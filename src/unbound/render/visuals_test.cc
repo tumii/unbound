@@ -23,6 +23,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
@@ -365,12 +375,13 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     map.layers.push_back(layer);
 
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.suit_type = suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    agent.arm_item = ArmItem::k_weapon;
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    agent.arm.item = ArmItem::k_weapon;
 
     Length const eye_height = eyePoint(agent).z;
     StructurePrimitive box;
@@ -388,12 +399,13 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.current_slot;
-    in.aim_target = Vec3Point<ExactLength>{40'000 * mm, 0 * mm,
-                                           exactLengthFromMm(static_cast<std::int64_t>(
-                                               std::llround(eye_height.numerical_value_in(mm))))};
-    in.fire_held = true;
-    in.fire_pressed = true;
+    in.intents.select_slot = agent.slots.current;
+    in.intents.aim_target = Vec3Point<ExactLength>{
+        40'000 * mm, 0 * mm,
+        exactLengthFromMm(
+            static_cast<std::int64_t>(std::llround(eye_height.numerical_value_in(mm))))};
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
 
     WorldInput input;
     input.agent_inputs.push_back(in);

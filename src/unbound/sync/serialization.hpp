@@ -10,7 +10,7 @@ namespace unbound {
 
 /// \brief The format-version byte every buffer this module writes carries, immediately after its
 ///   4-byte magic (byte offset 4: `u32 magic, u8 version, ...`) -- the same offset and value for
-///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerInputs`/
+///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerControls`/
 ///   `serializeMovementConstraint` alike, each with its own distinct magic.
 /// \detail Every `deserialize*` function reads this byte right after its own magic check and
 ///   throws `std::runtime_error` on anything other than this exact value -- there is no
@@ -21,7 +21,7 @@ namespace unbound {
 /// \detail Bumped to 21 (2026-09-07 developer playtest, PLAN-protector-arm-mines-findings finding
 ///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
 ///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
-///   slot and `PlayerState::grapple_anchor`/`grapple_remaining_ns`, landing after burst_remaining
+///   slot and `PlayerState::grapple.anchor`/`grapple.remaining_ns`, landing after burst_remaining
 ///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
 ///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
 ///   `DeployableState::lifetime_remaining_ns` -- a mine no longer carries a lifetime at all (see
@@ -30,25 +30,25 @@ namespace unbound {
 ///   `next_deployable_id` in the header, the former as an unconditional post-deployables section
 ///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
 ///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 (PLAN-grapple-physics) for
-///   `PlayerState::grapple_target`/`grapple_target_id`/`grapple_rest_length_mm`, landing right
-///   after `grapple_remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
-///   (PLAN-grapple-rope) for `PlayerState::grapple_bend_count`/`grapple_bends`/`grapple_miss`/
-///   `grapple_cast_origin`, landing right after `grapple_rest_length_mm`, in that order: `u8
-///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
-///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
+///   `PlayerState::grapple.target`/`grapple.target_id`/`grapple.rest_length_mm`, landing right
+///   after `grapple.remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
+///   (PLAN-grapple-rope) for `PlayerState::grapple.bend_count`/`grapple.bends`/`grapple.miss`/
+///   `grapple.cast_origin`, landing right after `grapple.rest_length_mm`, in that order: `u8
+///   grapple.bend_count`, both `grapple.bends` slots (each `i32 x, y, z`, always written, zeroed
+///   past `grapple.bend_count`), `u8 grapple.miss`, `grapple.cast_origin` (`i32 x, y, z`). Bumped
 ///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
 ///   `weapon::WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
 ///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
 ///   `toUnderlying(weapon::WeaponType::k_count)` 18 -> 21), so an old build's decoder would reject
 ///   a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
-///   `PlayerState::magazine_rounds`/`magazine_reload_remaining` (landing right after
+///   `PlayerState::slots.magazine_rounds`/`magazine_reload_remaining` (landing right after
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
 ///   range checks (`toUnderlying(weapon::ProjectileType::k_count)` 7 -> 9,
 ///   `toUnderlying(weapon::WeaponType::k_count)` 21 -> 27). Bumped to 29
 ///   (PLAN-shock-payload-flag-drop) for `weapon::PayloadType::k_shock` (then `k_grenade_payloads` 2
 ///   -> 3, read by the existing `weapon::PayloadType` range checks -- no new wire field there),
-///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
+///   `PlayerState::vitals.overcharge_remaining_ns` (landing right after `stowed_arm_item` in
 ///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
 ///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for
 ///   `DeployableState::mine_arm_remaining_ns`/`mine_armed_at`/`mine_alert` (landing right after
@@ -59,29 +59,29 @@ namespace unbound {
 ///   the old semantics must not silently accept the new bytes. Bumped to 32
 ///   (PLAN-event-feed-polish): `MatchEventKind` grew `k_flag_dropped` (12), read by
 ///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew. Bumped to
-///   33 (PLAN-hurt-ring) for `PlayerState::last_damage_yaw` (`u16`, landing right after
+///   33 (PLAN-hurt-ring) for `PlayerState::vitals.last_damage_yaw` (`u16`, landing right after
 ///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
 ///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
-///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
+///   `PlayerState::melee.swing_pitch` (`i16`, landing right after `melee.swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
 ///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
 ///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
 ///   build's decoder would reject a byte a new build legitimately writes. Bumped to 37
-///   (PLAN-night9-shield-flash) for `PlayerState::last_shield_block` (landing right after
+///   (PLAN-night9-shield-flash) for `PlayerState::vitals.last_shield_block` (landing right after
 ///   `last_damage_yaw` in `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed
 ///   damage, read by `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space
 ///   shield shell in from a block instead of leaving it permanently drawn. Bumped to 38
-///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::jump_cooldown_remaining`
-///   (landing right after `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's
-///   own countdown, range-checked non-negative like
+///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::body.jump_cooldown_remaining`
+///   (landing right after the dash-flash countdown in `putPlayer`/`getPlayer`) -- the jump rate
+///   limit's own countdown, range-checked non-negative like
 ///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
 ///   (PLAN-weapon-common-cleanup) for no new field -- the heavy-bullet `weapon::ProjectileType` is
 ///   gone, so every later `ProjectileType` byte shifts down by one. Bumped to 40
 ///   (PLAN-projectile-weapon-identity step 2): an `Explosion` carries its `source_weapon` byte in
 ///   place of its radius, projectile kind, push percent and payload, which are the weapon's.
-///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm_weapon` (one byte,
+///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm.weapon` (one byte,
 ///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
 ///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
 ///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
@@ -91,17 +91,32 @@ namespace unbound {
 ///   moves from 3 to 4). Bumped to 44 (PLAN-flag-as-projectile): a flag carries `launches` (`u32`)
 ///   after `return_remaining_ns`, `weapon::WeaponType` grows `k_flag_throw` (the weapon byte's
 ///   range check moves up by one), and a `k_flag_throw` projectile whose id does not have bit 62
-///   set and bit 63 clear (`flagProjectileId`) is rejected.
-inline constexpr std::uint8_t k_snapshot_format_version = 44;
+///   set and bit 63 clear (`flagProjectileId`) is rejected. Bumped to 45 (PLAN-client-actions
+///   Phase 1): the per-tick step outputs (`fire_requested_this_tick`, `fired_weapon`,
+///   `throw_requested_this_tick`) no longer ride an agent; the rest of Phase 1's agent layout
+///   changes land under the same version. Bumped to 46 (PLAN-client-actions Phase 2): an input
+///   is its controls then its intents, and the slot selection is an edge (`u8` presence, `u8`
+///   slot) instead of a level; the rest of Phase 2's input/action layouts land under the same
+///   version, among them the actions-received marker (`u64`) in the k_snapshot and
+///   k_delta_snapshot headers (net/messages.hpp). Bumped to 47 (PLAN-client-actions Phase 3): the
+///   game events ride k_game_events, whose header carries the host's map generation (`u32`)
+///   before the event count, the Welcome carries the host's current map generation (`u32`) after
+///   the agent id, and k_events/k_event_ack are retired.
+inline constexpr std::uint8_t k_snapshot_format_version = 47;
 
-/// Section bitmask controlling which optional bodies a snapshot carries.
-/// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
+/// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
+///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
+///   `AgentLoadout` follows its state. Without it, decoded agents carry a value-initialised
+///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
+///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
+///   later changes).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
-    k_projectiles = 0b001,
-    k_explosions = 0b010,
-    k_deployables = 0b100,
-    k_full = 0b111,
+    k_projectiles = 0b0001,
+    k_explosions = 0b0010,
+    k_deployables = 0b0100,
+    k_full = 0b0111,
+    k_loadouts = 0b1000,
 };
 
 /// Bitwise union of two section masks.
@@ -122,8 +137,6 @@ enum class SnapshotSections : std::uint8_t {
 /// Little-endian, fixed-width encoding of the authoritative sim state.
 /// WorldState is the snapshot channel, WorldInput the input channel. Field
 /// order/width is fixed, so a given value always encodes to the same bytes.
-/// PlayerState::debug is render-side (recomputed by step()) and never
-/// encoded; a decoded WorldState carries default (zeroed) debug info.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
@@ -134,11 +147,10 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 /// server maps the connection to an agent id, so no id rides the wire).
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
-/// Encodes a client's recent input history (ordered, oldest first). Sending
-/// the last N each packet lets the server reconstruct every input despite
-/// packet loss, so a single-tick edge (e.g. a disc click's fire edge) isn't
-/// dropped the way a latest-wins single input would be.
-std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs);
+/// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
+///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach levels, thrust_z,
+///   view_yaw, view_pitch) in the layout `serializeWorldInput` uses for an agent's controls.
+std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
 
 /// Encodes the session's movement clamp announcement -- its own wire message,
 /// never part of a snapshot (see WorldState::constraint).
@@ -150,18 +162,18 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// bitmask that was present in the serialized data.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
 /// count, a `PlayerState::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
-/// negative decoded `PlayerState::spawn_hold_remaining_ns`,
+/// negative decoded `PlayerState::vitals.spawn_hold_remaining_ns`,
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` or
-/// `PlayerState::melee_swing_pitch` outside `[-k_pitch_quarter_turn_units,
+/// `ProjectileState::owner_team`), a decoded `PlayerState::look.view_pitch` or
+/// `PlayerState::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
-/// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
-/// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
-/// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm_weapon`
+/// `PlayerState::grapple.target` at/past `k_grapple_target_kind_count`, a negative
+/// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
+/// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm.weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
@@ -174,12 +186,18 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
-/// @throws std::runtime_error on a bad magic/version or a truncated buffer.
+/// @throws std::runtime_error on a bad magic/version, a truncated buffer, an implausible count, an
+///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a present
+///   select slot at/past k_inventory_slot_count, or an action whose kind is at/past
+///   k_action_kind_count, whose slot is at/past k_inventory_slot_count, whose basis pitch lies
+///   outside the view-pitch range or whose thrust has a component outside {-1, 0, 1}.
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
-/// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, or any read past the end of `bytes`.
-std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes);
+/// \brief Decodes `serializePlayerControls`.
+/// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
+///   a `thrust_z` outside {-1, 0, 1}, or a `view_pitch` outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units].
+std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
 
 }  // namespace unbound

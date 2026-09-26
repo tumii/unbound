@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
@@ -160,9 +161,9 @@ struct AttachEvent {
 /// \brief A melee swing was committed this tick.
 /// \detail `owner` is the attacker's stable agent id, `position` its own position at the commit
 ///   tick (the sound origin), and `yaw` the same quantized heading step() wrote to
-///   PlayerState::melee_swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
+///   PlayerState::melee.swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
 ///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
-///   visual itself is drawn from PlayerState::melee_swing_remaining_ns/melee_swing_yaw directly,
+///   visual itself is drawn from PlayerState::melee.swing_remaining_ns/melee.swing_yaw directly,
 ///   not from this event, so a joined client sees it without ever seeing this.
 struct MeleeSwingEvent {
     TickPoint tick = tickFromNanos(0);
@@ -212,6 +213,17 @@ struct WorldStepEvents {
     std::vector<DeployableDamageEvent> deployable_damage;
     std::vector<DeployableDestroyedEvent> deployable_destroyed;
     std::vector<FlagEvent> flags;
+    /// \brief The agent id of every agent whose step() refused a ski grab this tick (too hard to
+    ///   hold), in agent order; filled by stepWorld. The HUD's refusal cue reads the ego's entry.
+    std::vector<std::uint64_t> attach_refused;
+    /// \brief Every action an agent performed this tick, per agent in agent order and per agent in
+    ///   step()'s evaluation order (`AgentStepOutput::actions`); filled by stepWorld. A spawning
+    ///   action carries the `LaunchBasis` and first projectile id it spawned from; a decided action
+    ///   has `seq` 0.
+    std::vector<AgentActionRecord> actions;
+    /// \brief Every authored action stepWorld refused this tick (the gate, a late resource, the
+    ///   plausibility or projectile-id checks), per agent in agent order.
+    std::vector<RejectedAction> rejected_actions;
 };
 
 }  // namespace unbound

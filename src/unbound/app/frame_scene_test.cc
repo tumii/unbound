@@ -29,10 +29,10 @@ PlayerState makeState(std::uint64_t agent_id, Vec3Point<ExactLength> prev_positi
                       suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState state;
     state.agent_id = agent_id;
-    state.prev_position = prev_position;
-    state.position = position;
+    state.body.prev_position = prev_position;
+    state.body.position = position;
     state.suit_type = suit;
-    state.energy = 777;
+    state.vitals.energy = 777;
     return state;
 }
 
@@ -139,10 +139,10 @@ TEST(BuildFrameSceneTest, EgoPositionIsSubTickBlendedByAgentFrac) {
 
     EXPECT_TRUE(scene.ego_has_body);
     EXPECT_EQ(scene.ego.agent_id, 5u);
-    EXPECT_EQ(scene.ego.energy, 777);
-    EXPECT_QUANTITY_EQ(expected.x, scene.ego.position.x);
-    EXPECT_QUANTITY_EQ(expected.y, scene.ego.position.y);
-    EXPECT_QUANTITY_EQ(expected.z, scene.ego.position.z);
+    EXPECT_EQ(scene.ego.vitals.energy, 777);
+    EXPECT_QUANTITY_EQ(expected.x, scene.ego.body.position.x);
+    EXPECT_QUANTITY_EQ(expected.y, scene.ego.body.position.y);
+    EXPECT_QUANTITY_EQ(expected.z, scene.ego.body.position.z);
 }
 
 // agent_frac's own default (1.0) is documented as "keeps position as-is
@@ -158,9 +158,9 @@ TEST(BuildFrameSceneTest, DefaultAgentFracLeavesPositionAtTheLiveValue) {
 
     FrameScene const scene = buildFrameScene(input);
 
-    EXPECT_QUANTITY_EQ(now.x, scene.ego.position.x);
-    EXPECT_QUANTITY_EQ(now.y, scene.ego.position.y);
-    EXPECT_QUANTITY_EQ(now.z, scene.ego.position.z);
+    EXPECT_QUANTITY_EQ(now.x, scene.ego.body.position.x);
+    EXPECT_QUANTITY_EQ(now.y, scene.ego.body.position.y);
+    EXPECT_QUANTITY_EQ(now.z, scene.ego.body.position.z);
 }
 
 // The spectator follow target is blended exactly like the ego.
@@ -176,7 +176,7 @@ TEST(BuildFrameSceneTest, FollowStateIsBlendedLikeTheEgo) {
     FrameScene const scene = buildFrameScene(input);
     Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.5);
 
-    EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.position.x);
+    EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.body.position.x);
 }
 
 // Every bot in input.bots survives to a RenderAgent, each blended by
@@ -201,8 +201,8 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
         return scene.agents.front();
     };
 
-    EXPECT_QUANTITY_EQ(500 * mm, find(101).state.position.x);
-    EXPECT_QUANTITY_EQ(1000 * mm, find(102).state.position.y);
+    EXPECT_QUANTITY_EQ(500 * mm, find(101).state.body.position.x);
+    EXPECT_QUANTITY_EQ(1000 * mm, find(102).state.body.position.y);
 }
 
 // A bot whose agent_id has a roster entry is drawn under that entry's name

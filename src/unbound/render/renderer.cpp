@@ -528,9 +528,10 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
                            char const* name) {
     double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
     float const armor_frac =
-        armor_max > 0.0 ? static_cast<float>(std::clamp(state.armor / armor_max, 0.0, 1.0)) : 0.0f;
+        armor_max > 0.0 ? static_cast<float>(std::clamp(state.vitals.armor / armor_max, 0.0, 1.0))
+                        : 0.0f;
     float const shield_frac = static_cast<float>(
-        std::clamp(static_cast<double>(state.shield) / k_shield_max_hitpoints, 0.0, 1.0));
+        std::clamp(static_cast<double>(state.vitals.shield) / k_shield_max_hitpoints, 0.0, 1.0));
 
     SDL_FPoint const top = worldToScreen(camera, center_s, capsule_top_z);
     float const bar_w = std::max(k_status_bar_min_width_px,
@@ -1005,7 +1006,7 @@ PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents) {
+                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1030,7 +1031,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         if (flag.phase == FlagPhase::k_carried) {
             PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.holder);
             if (holder == nullptr) continue;
-            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), now);
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1146,9 +1147,9 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
     Capsule const capsule = suitCapsule(state.suit_type);
     double const half_height_mm = 0.5 * capsule.heightMm().numerical_value_in(mm);
     Vec3d const capsule_center{
-        static_cast<double>(state.position.x.numerical_value_in(mm)),
-        static_cast<double>(state.position.y.numerical_value_in(mm)),
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + half_height_mm};
+        static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + half_height_mm};
     Vec3d const to_aim = aim_world_point - capsule_center;
     Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
     return Vec3<double>{dir.x, dir.y, dir.z};
@@ -1165,14 +1166,15 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
 // ever hold), where it reads cyan instead of the fallback red `weaponColor` would otherwise give a
 // row whose own `kind` is the neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     PlayerState const& state, Vec3<double> const& aim_dir) {
+                     PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim_dir);
+        weaponBoxPoses(state, aim_dir, now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        weapon::WeaponType const weapon = state.weapons[i];
+        weapon::WeaponType const weapon = state.loadout.weapons[i];
         auto const slot = static_cast<InventorySlot>(i);
-        double const spin_rad = chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot);
+        double const spin_rad =
+            chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
         WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
@@ -1196,7 +1198,7 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     if (!progress.has_value()) return;
 
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_lance
                                        ? weaponColor(melee_weapon)
                                        : effect_color;
@@ -1240,7 +1242,7 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 // width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
 // colours as the 3D addArm -- the root/joints and every segment in body_color darkened by
 // render::k_arm_darken_scale, the hand in the plain body_color (undarkened, distinguishable from
-// the joints) whenever something hangs off it (state.arm_item is k_weapon/k_grapple/k_flag,
+// the joints) whenever something hangs off it (state.arm.item is k_weapon/k_grapple/k_flag,
 // PLAN-weapon-presentation), the darkened colour otherwise (k_grenade/k_protector_turret, an
 // empty throwing hand; effect_color is unused here but kept for the same signature every other
 // draw* function in this file shares). From state alone, so a joined client draws a remote throw
@@ -1250,17 +1252,17 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 // rect is trimmed to start and end at its own joints' circle edges rather than at the joint
 // points themselves.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color) {
-    ArmPose const pose = armPose(state, aim_dir);
+             PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+             SDL_FColor const& body_color, SDL_FColor const& effect_color) {
+    ArmPose const pose = armPose(state, aim_dir, now);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
-    bool const hand_holds_something = state.arm_item == ArmItem::k_weapon ||
-                                      state.arm_item == ArmItem::k_grapple ||
-                                      state.arm_item == ArmItem::k_flag;
+    bool const hand_holds_something = state.arm.item == ArmItem::k_weapon ||
+                                      state.arm.item == ArmItem::k_grapple ||
+                                      state.arm.item == ArmItem::k_flag;
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -1298,16 +1300,17 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any other
 // arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                      PlayerState const& state, Vec3<double> const& aim_dir) {
-    if (state.arm_item == ArmItem::k_grapple) {
-        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+                      PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
+    if (state.arm.item == ArmItem::k_grapple) {
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, now);
         drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
         return;
     }
-    if (state.arm_item != ArmItem::k_weapon) return;
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    if (state.arm.item != ArmItem::k_weapon) return;
+    weapon::WeaponType const weapon =
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
-    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, now);
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
@@ -1347,21 +1350,21 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
-                char const* name, SDL_FColor const& effect_color) {
+                PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const s =
-        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.position.y.numerical_value_in(mm)));
-    double const base_z = static_cast<double>(state.position.z.numerical_value_in(mm));
+        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
+    double const base_z = static_cast<double>(state.body.position.z.numerical_value_in(mm));
 
     // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
     // spawn orb read straight off the state, no separate preview/marker path any more
     // (PLAN-spawn-funnel).
-    if (toNanos(state.spawn_hold_remaining_ns) > 0) {
+    if (toNanos(state.vitals.spawn_hold_remaining_ns) > 0) {
         double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
         double const shell_radius_mm = render::spawnGhostShellRadiusMm(
             state.suit_type, render::k_spawn_ghost_shell_margin_scale);
@@ -1380,7 +1383,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // fades over 600 ms (render::shieldFlashAlpha, PLAN-night9-shield-flash) -- nothing drawn
     // while merely holding or regenerating a shield. Drawn as a slightly larger capsule behind
     // the body so it reads as an outline ring.
-    float const shield_flash_alpha = render::shieldFlashAlpha(state);
+    float const shield_flash_alpha = render::shieldFlashAlpha(state, now);
     if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor border_color = k_shield_border_color;
@@ -1394,7 +1397,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // border above -- the shield border is now gated purely on shieldFlashAlpha (PLAN-night9-
     // shield-flash), unrelated to overchargeBlinkOn's own blink clock, so the two can draw on the
     // same tick or not entirely independently of one another.
-    if (render::overchargeBlinkOn(state)) {
+    if (render::overchargeBlinkOn(state, now)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color{
             static_cast<float>(render::k_overcharge_color[0]) / 255.0f,
@@ -1406,13 +1409,13 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
-    if (state.skiing) {
+    if (state.body.skiing) {
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
-    drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
-    drawArmWeaponBox(renderer, camera, slice, state, aim_dir);
-    drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
+    drawWeaponBoxes(renderer, camera, slice, state, aim_dir, now);
+    drawArmWeaponBox(renderer, camera, slice, state, aim_dir, now);
+    drawArm(renderer, camera, slice, state, aim_dir, now, color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, aim_dir);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
@@ -1493,16 +1496,17 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
         });
 }
 
-void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
+void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
+                      PlayerDebugInfo const& debug) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
     Capsule const capsule = suitCapsule(state.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const center_s =
-        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.position.y.numerical_value_in(mm)));
+        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
     double const center_z =
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + height_mm * 0.5;
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + height_mm * 0.5;
     SDL_FPoint const origin_sdl = worldToScreen(camera, center_s, center_z);
     ImVec2 const origin(origin_sdl.x, origin_sdl.y);
 
@@ -1524,36 +1528,35 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     // (render/visuals.hpp).
     auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
 
-    drawArrow(draw_list, origin, accel_point(state.debug.gravity_accel),
+    drawArrow(draw_list, origin, accel_point(debug.gravity_accel),
               im_color(k_debug_gravity_style.color), k_debug_gravity_style.label);
-    if (dot(state.debug.movement_accel, state.debug.movement_accel) >
+    if (dot(debug.movement_accel, debug.movement_accel) >
         k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
-        drawArrow(draw_list, origin, accel_point(state.debug.movement_accel),
+        drawArrow(draw_list, origin, accel_point(debug.movement_accel),
                   im_color(k_debug_movement_style.color), k_debug_movement_style.label);
     }
-    if (dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
+    if (dot(debug.air_drag_accel, debug.air_drag_accel) >
         k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
-        drawArrow(draw_list, origin, accel_point(state.debug.air_drag_accel),
+        drawArrow(draw_list, origin, accel_point(debug.air_drag_accel),
                   im_color(k_debug_air_drag_style.color), k_debug_air_drag_style.label);
     }
-    if (state.jetting) {
-        drawArrow(draw_list, origin, accel_point(state.debug.thrust_accel),
+    if (state.body.jetting) {
+        drawArrow(draw_list, origin, accel_point(debug.thrust_accel),
                   im_color(k_debug_thrust_style.color), k_debug_thrust_style.label);
     }
-    drawArrow(draw_list, origin, accel_point(state.debug.net_accel),
-              im_color(k_debug_net_style.color), k_debug_net_style.label);
+    drawArrow(draw_list, origin, accel_point(debug.net_accel), im_color(k_debug_net_style.color),
+              k_debug_net_style.label);
 
     double const height_above_ground_mm =
-        static_cast<double>(state.position.z.numerical_value_in(mm)) - state.debug.ground_height_mm;
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) - debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
-        double const normal_horizontal = dot(
-            Vec3d{state.debug.ground_normal.x, state.debug.ground_normal.y, 0.0}, slice.direction);
-        SDL_FPoint const ground_point_sdl =
-            worldToScreen(camera, center_s, state.debug.ground_height_mm);
-        SDL_FPoint const line_end_sdl = worldToScreen(
-            camera, center_s + normal_horizontal * line_length_mm,
-            state.debug.ground_height_mm + state.debug.ground_normal.z * line_length_mm);
+        double const normal_horizontal =
+            dot(Vec3d{debug.ground_normal.x, debug.ground_normal.y, 0.0}, slice.direction);
+        SDL_FPoint const ground_point_sdl = worldToScreen(camera, center_s, debug.ground_height_mm);
+        SDL_FPoint const line_end_sdl =
+            worldToScreen(camera, center_s + normal_horizontal * line_length_mm,
+                          debug.ground_height_mm + debug.ground_normal.z * line_length_mm);
         draw_list->AddLine(ImVec2(ground_point_sdl.x, ground_point_sdl.y),
                            ImVec2(line_end_sdl.x, line_end_sdl.y),
                            im_color(k_debug_ground_normal_color), 1.0f);

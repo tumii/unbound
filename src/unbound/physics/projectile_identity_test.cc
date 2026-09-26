@@ -24,6 +24,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct spawn call below stamps as the round's spawn_timestamp.
+constexpr TickPoint k_spawn_tick = tickFromNanos(0);
+
 std::vector<weapon::WeaponType> armThrowables() {
     std::vector<weapon::WeaponType> out;
     for (weapon::WeaponDescription const& d : weapon::k_weapons) {
@@ -77,14 +80,15 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
     for (weapon::WeaponType const w : armThrowables()) {
         if (weapon::behavior(w) == weapon::ImpactBehavior::k_placed) continue;
         PlayerState state;
-        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-        state.arm_weapon = w;
-        state.arm_item = armItemForWeapon(w);
+        state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.arm.weapon = w;
+        state.arm.item = armItemForWeapon(w);
         PlayerInputState input;
-        input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
+        input.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
-        ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
-        EXPECT_EQ(thrown.weapon, state.arm_weapon) << weapon::name(w);
+        ProjectileState const thrown =
+            spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});
+        EXPECT_EQ(thrown.weapon, state.arm.weapon) << weapon::name(w);
     }
 }
 

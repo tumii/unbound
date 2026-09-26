@@ -9,10 +9,10 @@
 // grapple_step.hpp (:sim) instead.
 namespace unbound {
 
-/// \brief What a grapple cord is attached to -- see `PlayerState::grapple_target`. `k_none`: no
+/// \brief What a grapple cord is attached to -- see `PlayerState::grapple.target`. `k_none`: no
 ///   cord. `k_world`: a fixed point on a map structure or deployable (immovable, infinite mass).
-///   `k_agent`: another agent's capsule centre (`grapple_target_id` = its `agent_id`). `k_flag`:
-///   a `k_dropped`/`k_flying` flag's pole midpoint (`grapple_target_id` = index into
+///   `k_agent`: another agent's capsule centre (`grapple.target_id` = its `agent_id`). `k_flag`:
+///   a `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` = index into
 ///   `WorldState::flags`).
 enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag };
 
@@ -27,8 +27,8 @@ inline constexpr std::size_t k_grapple_target_kind_count = 4;
 ///   range end, `kind` stays `k_none`.
 enum class GrappleCastOutcome : std::uint8_t { k_attached, k_ground, k_miss };
 
-/// \brief The post-cast presentation a `PlayerState` carries while `grapple_target == k_none` and
-///   `grapple_remaining_ns > 0` (PLAN-grapple-rope): `k_none` -- attached, or the timer already
+/// \brief The post-cast presentation a `PlayerState` carries while `grapple.target == k_none` and
+///   `grapple.remaining_ns > 0` (PLAN-grapple-rope): `k_none` -- attached, or the timer already
 ///   expired. `k_flying_off` -- a `k_miss` cast; the whole cord flies off along the cast direction
 ///   and fades out. `k_retracting` -- a `k_ground` cast; the hook end runs back to the hand.
 enum class GrappleMissKind : std::uint8_t { k_none, k_flying_off, k_retracting };

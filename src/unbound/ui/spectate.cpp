@@ -6,7 +6,7 @@
 namespace unbound::ui {
 
 bool spectatable(unbound::PlayerState const& agent) {
-    return agent.armor > 0 && agent.team_id != unbound::k_spectator_team;
+    return agent.vitals.armor > 0 && agent.team_id != unbound::k_spectator_team;
 }
 
 std::optional<std::uint64_t> nextSpectateTarget(std::vector<unbound::PlayerState> const& agents,
@@ -39,9 +39,10 @@ unbound::ListenerPose listenerPose(std::vector<unbound::PlayerState> const& agen
     if (unbound::PlayerState const* const followed = followedAgent(agents, spectate);
         followed != nullptr) {
         return unbound::ListenerPose{
-            unbound::SoundVec3{static_cast<double>(unbound::toMillimeters(followed->position.x)),
-                               static_cast<double>(unbound::toMillimeters(followed->position.y)),
-                               static_cast<double>(unbound::toMillimeters(followed->position.z))},
+            unbound::SoundVec3{
+                static_cast<double>(unbound::toMillimeters(followed->body.position.x)),
+                static_cast<double>(unbound::toMillimeters(followed->body.position.y)),
+                static_cast<double>(unbound::toMillimeters(followed->body.position.z))},
             view_yaw};
     }
     return fly_pose;

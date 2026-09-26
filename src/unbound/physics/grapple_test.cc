@@ -75,9 +75,9 @@ PlayerState makeAgentWithCapsuleCenterAt(std::uint64_t id, double x_mm, double c
     p.suit_type = suit;
     double const feet_z_mm =
         capsule_center_z_mm - suit::describe(suit).height.numerical_value_in(mm) * 0.5;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(feet_z_mm))};
-    p.prev_position = p.position;
+    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                             exactLengthFromMm(std::llround(feet_z_mm))};
+    p.body.prev_position = p.body.position;
     return p;
 }
 

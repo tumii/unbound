@@ -117,7 +117,8 @@ struct BoundaryPush {
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder);
 
 /// \brief Which kind of analytic face bore the body.
-/// \detail The two latches these drive (PlayerState::structure_supported / wall_supported) stay
+/// \detail The two latches these drive (PlayerState::body.structure_supported / wall_supported)
+/// stay
 ///   separate: each is its own hysteresis input.
 enum class SupportedFaceKind : std::uint8_t {
     k_structure = 0,

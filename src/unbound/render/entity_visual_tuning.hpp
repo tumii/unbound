@@ -85,8 +85,8 @@ constexpr double k_thruster_flame_base_offset_scale = 0.9;
 constexpr double k_thruster_flame_ring_radius_scale = 0.45;
 constexpr float k_thruster_flame_alpha = 0.55f;
 
-// Dash flash (PlayerState::dash_flash_ticks > 0): a firing flame turns fully opaque, lerps toward
-// white by this fraction, and its base radius scales up.
+// Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,
+// lerps toward white by this fraction, and its base radius scales up.
 constexpr float k_thruster_dash_flame_alpha = 1.0f;
 constexpr float k_thruster_dash_whiten = 0.6f;
 constexpr double k_thruster_dash_base_radius_scale = 1.5;

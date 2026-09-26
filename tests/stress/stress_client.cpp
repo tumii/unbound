@@ -19,6 +19,8 @@ constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_input_lead_ticks = 3;
+// Predicted ticks the client keeps for reconciliation replay (well past the input lead).
+constexpr std::size_t k_input_log_capacity = 256;
 }  // namespace
 
 weapon::WeaponType weaponForSuit(suit::SuitType suit) {
@@ -41,7 +43,7 @@ StressClient::StressClient(StressClientConfig config) : m_config(std::move(confi
 PlayerInputState StressClient::buildInput() {
     PlayerInputState in;
     int const ticks_since_sync = m_tick - m_tick_at_sync;
-    in.timestamp =
+    in.controls.tick =
         tickFromNanos(m_server_tick_ns + (ticks_since_sync + k_input_lead_ticks) * k_tick_ns);
 
     // Circle-strafe: forward + strafe, yaw rotates at ~1 rev / 5s.
@@ -50,23 +52,23 @@ PlayerInputState StressClient::buildInput() {
     double const dir = (m_config.team_id == 1) ? 1.0 : -1.0;
     double const yaw_per_tick = dir * 65536.0 / 500.0;
     auto const raw = static_cast<std::int64_t>(base_angle + m_tick * yaw_per_tick);
-    in.view_yaw = static_cast<std::uint16_t>(((raw % 65536) + 65536) % 65536);
-    in.move_forward = true;
+    in.controls.view_yaw = static_cast<std::uint16_t>(((raw % 65536) + 65536) % 65536);
+    in.controls.move_forward = true;
     if (m_config.team_id == 1)
-        in.move_right = true;
+        in.controls.move_right = true;
     else
-        in.move_left = true;
+        in.controls.move_left = true;
 
     // Energy-driven movement phases:
     //   jet until energy empty → ski until energy full → jump+jet → repeat
     switch (m_move_phase) {
         case MovePhase::k_jet:
-            in.jet_held = true;
+            in.controls.jet_held = true;
             if (m_energy <= 0) m_move_phase = MovePhase::k_ski;
             break;
         case MovePhase::k_ski:
-            in.ski_held = true;
-            in.attach_held = true;
+            in.controls.ski_held = true;
+            in.controls.attach_held = true;
             if (m_energy >= m_energy_max) {
                 m_move_phase = MovePhase::k_jump;
                 m_jump_ticks_left = 2;
@@ -75,7 +77,7 @@ PlayerInputState StressClient::buildInput() {
         case MovePhase::k_jump:
             // Only the first of the two ticks is a rising edge -- step() no
             // longer edge-detects jump_pressed itself (input/keymap.hpp does).
-            if (m_jump_ticks_left == 2) in.jump_pressed = true;
+            if (m_jump_ticks_left == 2) in.intents.jump_pressed = true;
             --m_jump_ticks_left;
             if (m_jump_ticks_left <= 0) m_move_phase = MovePhase::k_jet;
             break;
@@ -84,24 +86,24 @@ PlayerInputState StressClient::buildInput() {
     // Always the suit's small-slot weapon (see weaponForSuit): hold fire if it's automatic
     // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
     // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     if (weapon::describe(m_weapon).firing.automatic) {
-        in.fire_held = true;
+        in.intents.fire_held = true;
     } else {
         int const cooldown = fireCooldownTicks(m_weapon);
         int const ticks_since_fire = m_tick - m_last_fire_ack_tick;
         if (!m_fire_pending && ticks_since_fire >= cooldown + 2) {
-            in.fire_held = true;
-            in.fire_pressed = true;
+            in.intents.fire_held = true;
+            in.intents.fire_pressed = true;
             m_fire_pending = true;
         } else if (m_fire_pending) {
-            in.fire_held = false;
+            in.intents.fire_held = false;
             m_fire_pending = false;
         }
     }
 
     // Aim at map center (0,0,0) — projectiles converge on the arena.
-    in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     return in;
 }
@@ -151,11 +153,28 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 ++m_metrics.ticks_played;
 
                 PlayerInputState in = buildInput();
-                m_input_history.push_back(in);
-                while (m_input_history.size() > k_input_redundancy) m_input_history.pop_front();
+                // Predict up to the input lead over the last known server tick (at most two
+                // steps per loop while the lead ramps up), authoring the tick's actions; an
+                // edge intent acts on the first step only.
+                for (int steps = 0; steps < 2 && m_client && m_client->tick() < in.controls.tick;
+                     ++steps) {
+                    PredictedTick const predicted = m_client->predict(in);
+                    m_input_history.push_back(predicted.controls);
+                    while (m_input_history.size() > k_input_redundancy) {
+                        m_input_history.pop_front();
+                    }
+                    if (!predicted.actions.empty()) {
+                        m_reliable.send(encodeActions(predicted.actions));
+                    }
+                    in.intents.jump_pressed = false;
+                    in.intents.dash_pressed = false;
+                    in.intents.fire_pressed = false;
+                }
 
-                m_link.send(encodeInputs(
-                    std::vector<PlayerInputState>(m_input_history.begin(), m_input_history.end())));
+                if (!m_input_history.empty()) {
+                    m_link.send(encodeInputs(std::vector<PlayerControls>(m_input_history.begin(),
+                                                                         m_input_history.end())));
+                }
 
                 if (loop_now - m_last_ping >= k_ping_interval) {
                     m_link.send(encodePing(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -214,6 +233,7 @@ void StressClient::processDatagrams() {
             switch (messageType(datagram)) {
                 case MessageType::k_welcome: {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
+                    m_event_generation = decodeWelcomeMapGeneration(datagram);
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
@@ -233,9 +253,24 @@ void StressClient::processDatagrams() {
                             m_last_spawn_request = std::chrono::steady_clock::now();
                         }
                     } else {
-                        m_agent_id = id;
                         WorldState world = decodeWelcomeWorld(datagram);
+                        // The map-change Welcome arrives twice (plain and reliable): the second,
+                        // identical copy is not a new world.
+                        if (m_client && id == m_agent_id &&
+                            toNanos(world.tick) == m_last_welcome_tick_ns) {
+                            break;
+                        }
+                        m_last_welcome_tick_ns = toNanos(world.tick);
+                        m_agent_id = id;
                         m_server_tick_ns = toNanos(world.tick);
+                        if (m_client) m_next_action_seq = m_client->nextActionSeq();
+                        m_client.emplace(*m_config.map, id, world, k_input_log_capacity,
+                                         m_next_action_seq);
+                        if (m_constraint) m_client->setConstraintOverride(*m_constraint);
+                        if (m_sim_rules) {
+                            m_client->setMatchOverride(m_sim_rules->phase,
+                                                       m_sim_rules->friendly_fire);
+                        }
                         if (m_state == State::k_spawning || m_state == State::k_respawning) {
                             if (m_metrics.connect_time_ms == 0.0) {
                                 auto const elapsed =
@@ -258,11 +293,16 @@ void StressClient::processDatagrams() {
 
                 case MessageType::k_snapshot: {
                     ++m_metrics.snapshots_received;
-                    WorldState world = decodeSnapshot(datagram);
+                    SnapshotSections sections{};
+                    WorldState world = decodeSnapshot(datagram, &sections);
                     std::int64_t const snap_ns = toNanos(world.tick);
                     if (snap_ns > m_server_tick_ns) {
                         m_server_tick_ns = snap_ns;
                         m_tick_at_sync = m_tick;
+                        if (m_client && m_client->tick() >= world.tick) {
+                            m_client->applySnapshot(world, sections == SnapshotSections::k_full,
+                                                    decodeSnapshotActionsReceived(datagram));
+                        }
                     }
                     m_link.send(encodeSnapshotAck(snap_ns));
 
@@ -270,7 +310,7 @@ void StressClient::processDatagrams() {
                         bool found = false;
                         for (PlayerState const& a : world.agents) {
                             if (a.agent_id == m_agent_id) {
-                                m_energy = a.energy;
+                                m_energy = a.vitals.energy;
                                 found = true;
                                 break;
                             }
@@ -289,15 +329,38 @@ void StressClient::processDatagrams() {
                     ++m_metrics.delta_snapshots_received;
                     break;
 
-                case MessageType::k_events: {
-                    auto const delivered = decodeDeliveredEvents(datagram, &m_event_receiver);
+                case MessageType::k_agent_loadouts:
+                    for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                        if (m_client) m_client->setAgentLoadout(entry.agent_id, entry.loadout);
+                    }
+                    break;
+
+                case MessageType::k_action_verdicts:
+                    if (m_client) m_client->applyVerdicts(decodeActionVerdicts(datagram));
+                    break;
+
+                case MessageType::k_session_info:
+                    m_constraint = decodeSessionInfo(datagram).constraint;
+                    if (m_client) m_client->setConstraintOverride(*m_constraint);
+                    break;
+
+                case MessageType::k_sim_rules:
+                    m_sim_rules = decodeSimRules(datagram);
+                    if (m_client) {
+                        m_client->setMatchOverride(m_sim_rules->phase, m_sim_rules->friendly_fire);
+                    }
+                    break;
+
+                case MessageType::k_game_events: {
+                    std::uint32_t const generation = decodeGameEventsMapGeneration(datagram);
+                    if (generation != m_event_generation) break;
+                    std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                     m_metrics.events_received += static_cast<int>(delivered.size());
                     for (NetGameEvent const& e : delivered) {
                         if (e.kind == NetEventKind::k_fire && e.owner == m_agent_id) {
                             m_last_fire_ack_tick = m_tick;
                         }
                     }
-                    m_link.send(encodeEventAck(m_event_receiver.ackSeq()));
                     break;
                 }
 

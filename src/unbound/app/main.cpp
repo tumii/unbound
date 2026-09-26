@@ -141,9 +141,9 @@ constexpr bool k_can_hot_swap = false;
 }
 
 [[nodiscard]] unbound::Vec3d feetMm(unbound::PlayerState const& state) {
-    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.position.x)),
-                          static_cast<double>(unbound::toMillimeters(state.position.y)),
-                          static_cast<double>(unbound::toMillimeters(state.position.z))};
+    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.body.position.x)),
+                          static_cast<double>(unbound::toMillimeters(state.body.position.y)),
+                          static_cast<double>(unbound::toMillimeters(state.body.position.z))};
 }
 
 // The map's own flag-stand objectives, resolved once at map load (and again on a map change) --
@@ -162,7 +162,8 @@ constexpr bool k_can_hot_swap = false;
 [[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
                                                                 unbound::PlayerState const& state) {
     unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
-    unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
+    unbound::Vec3<unbound::Length> const feet{state.body.position.x, state.body.position.y,
+                                              state.body.position.z};
     unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
                                                 capsule.heightMm() * 0.5};
     unbound::NearestSurface const near_var = unbound::nearestStructureSurface(
@@ -1206,8 +1207,8 @@ int main(int argc, char** argv) {
     // Confirms a spawn at `point` facing `direction`: shared tail of the click/drag bird's-eye
     // pick and the no-click "reuse the remembered spawn" confirm. Remembers the spawn and
     // publishes the RespawnRequest immediately -- there is no countdown to arm, the spawn hold is
-    // sim-side (PlayerState::spawn_hold_remaining_ns). In map-edit mode (bind_map, alive) the
-    // request is reserve_only: the reservation/marker updates, the body is untouched.
+    // sim-side (PlayerState::vitals.spawn_hold_remaining_ns). In map-edit mode (bind_map, alive)
+    // the request is reserve_only: the reservation/marker updates, the body is untouched.
     auto const confirm_respawn = [&](unbound::Vec3d const& point, unbound::Vec3d const& direction) {
         // The join funnel gates the body: a team and a loadout come first, and
         // a watcher asked for none at all. The server refuses such a spawn
@@ -2246,8 +2247,8 @@ int main(int argc, char** argv) {
             }
         }
         // The K suicide is confirmed the moment the body is actually gone.
-        if (!local_view.has_body || snapshot.armor <= 0) awaiting_suicide = false;
-        if (local_view.has_body && snapshot.armor > 0) {
+        if (!local_view.has_body || snapshot.vitals.armor <= 0) awaiting_suicide = false;
+        if (local_view.has_body && snapshot.vitals.armor > 0) {
             awaiting_respawn = false;
             // A body can also arrive without a pick of our own -- a duel
             // promotion respawns us server-side -- so leave the picker the
@@ -2624,7 +2625,7 @@ int main(int argc, char** argv) {
         // window between publishing the RespawnRequest and the first snapshot showing it.
         // Centered near the bottom, where the confirm button sat.
         if (!config_menu.open) {
-            std::int64_t const hold_ns = unbound::toNanos(snapshot.spawn_hold_remaining_ns);
+            std::int64_t const hold_ns = unbound::toNanos(snapshot.vitals.spawn_hold_remaining_ns);
             bool const holding = local_view.has_body && hold_ns > 0;
             bool const in_flight = awaiting_respawn && !local_view.has_body;
             if (holding || in_flight) {
@@ -2923,10 +2924,12 @@ int main(int argc, char** argv) {
         scene_input.explosions = explosions;
         scene_input.deployables = deployables;
         scene_input.flags = flags;
+        scene_input.agent_debug = *view->agent_debug;
         scene_input.flag_stands = flag_stands;
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        scene.ego_attach_refused = view->attach_refused;
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
         // the way to confirm, faces).

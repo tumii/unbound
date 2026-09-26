@@ -12,9 +12,9 @@ bool shieldRegenerating(std::int32_t shield, std::int32_t shield_max,
     return gate_open && shield < shield_max;
 }
 
-bool shieldRegenerating(unbound::PlayerState const& state) {
-    return shieldRegenerating(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
-                              state.timestamp);
+bool shieldRegenerating(unbound::PlayerState const& state, unbound::TickPoint now) {
+    return shieldRegenerating(state.vitals.shield, unbound::k_shield_max_hitpoints,
+                              state.vitals.last_damage, now);
 }
 
 }  // namespace unbound::render

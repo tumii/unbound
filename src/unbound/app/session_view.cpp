@@ -24,16 +24,16 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
         }
     }
     if (local.has_body) {
-        local.state.position =
-            Vec3Point<ExactLength>{local.state.position.x + exactLengthFromMm(offset_mm.x),
-                                   local.state.position.y + exactLengthFromMm(offset_mm.y),
-                                   local.state.position.z + exactLengthFromMm(offset_mm.z)};
+        local.state.body.position =
+            Vec3Point<ExactLength>{local.state.body.position.x + exactLengthFromMm(offset_mm.x),
+                                   local.state.body.position.y + exactLengthFromMm(offset_mm.y),
+                                   local.state.body.position.z + exactLengthFromMm(offset_mm.z)};
     }
     // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
     // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
     // it any more.
-    if (!local.has_body) local.state.armor = 0;
+    if (!local.has_body) local.state.vitals.armor = 0;
 
     m_view.world_tick = world.tick;
     m_view.local = local;
@@ -72,6 +72,12 @@ void SessionViewBuilder::setPing(NetworkPing ping) { m_view.ping = ping; }
 void SessionViewBuilder::setTiming(PhysicsTickTiming timing) { m_view.timing = timing; }
 
 void SessionViewBuilder::setHit(HitConfirmation hit) { m_view.hit = hit; }
+
+void SessionViewBuilder::setAttachRefused(bool refused) { m_view.attach_refused = refused; }
+
+void SessionViewBuilder::setAgentDebug(std::vector<AgentDebugSample> samples) {
+    m_view.agent_debug = std::make_shared<std::vector<AgentDebugSample> const>(std::move(samples));
+}
 
 void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
     m_view.tutorial = std::move(view);

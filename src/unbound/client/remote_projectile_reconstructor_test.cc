@@ -5,7 +5,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
@@ -599,10 +599,10 @@ NetGameEvent makeAttachEvent(TickPoint tick, std::uint64_t projectile_id, std::u
 PlayerState agentAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     PlayerState a;
     a.agent_id = id;
-    a.armor = 100;
-    a.position = position;
-    a.prev_position = position;
-    a.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    a.vitals.armor = 100;
+    a.body.position = position;
+    a.body.prev_position = position;
+    a.body.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
     return a;
 }
 

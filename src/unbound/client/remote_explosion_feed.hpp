@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 
 namespace unbound {

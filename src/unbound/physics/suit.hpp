@@ -47,7 +47,7 @@ inline constexpr Speed k_jump_directional_boost = 3000.0 * mm / s;
 ///   (csvs/unbound - movement.csv's jump remark) if the crossing is faster than that -- see
 ///   PLAN-night10-ski-jump-exploit fix round 2's report for the full measurement table; no smaller
 ///   value closes the exploit given today's uncharged, fixed-height "simple jump". Read only by
-///   `PlayerState::jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
+///   `PlayerState::body.jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
 inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} * ns;
 /// \brief Energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_energy_drain_per_second = 1000;
@@ -96,7 +96,8 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 
 /// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /
 ///   energy_regen_per_second` ns, floored to the nanosecond (integer arithmetic).
-/// \detail Overcharge suspends regen (see `PlayerState::overcharge_remaining_ns`), so a dash's
+/// \detail Overcharge suspends regen (see `PlayerState::vitals.overcharge_remaining_ns`), so a
+/// dash's
 ///   full price is its cost plus the regen it forgoes for this long.
 /// \pre `t` valid (regen > 0 is a table invariant).
 [[nodiscard]] constexpr NanosecondI64 dashOverchargeNs(suit::SuitType t) {

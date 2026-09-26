@@ -53,7 +53,7 @@ struct SessionView;
 /// \detail request_id is bumped on every new request so the physics thread can tell "a new
 ///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
 ///   read() always returns *something*). `initial_state` already carries its spawn hold
-///   (PlayerState::spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
+///   (PlayerState::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
 ///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is.
@@ -130,9 +130,8 @@ struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
     unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
-    // The published world's own tick -- the frame's clock. A bodiless view
-    // has no `state.timestamp` (default-constructed), so anything timed off
-    // that field instead would freeze at 0.
+    // The published world's own tick -- the frame's clock (the one sim clock; a bodiless view
+    // has no agent state to time anything off).
     TickPoint world_tick = tickFromNanos(0);
     /// \brief The team the server has this player on right now
     ///   (k_spectator_team while watching or unspawned in a ladder mode) --
@@ -217,17 +216,14 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     std::unordered_set<std::uint64_t>* already_scheduled);
 
 /// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
-///   `ego_agent_id` carries `ego_input` and every other agent gets an otherwise no-op input whose
-///   `desired_slot` is seeded from that agent's own `PlayerState::current_slot`.
+///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input (its
+///   `select_slot` is empty, so it never switches).
 /// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
 ///   app/session_view.hpp, for the same rule over the published view) --
 ///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to
 ///   the EGO's own body even when a bot or a joiner sits ahead of it in `agents` (a bot death
 ///   pruning an earlier index, a joiner appended after construction), not to whichever agent
-///   happens to be first. The `desired_slot` seed mirrors `GameServer::tick()`'s no-input fallback:
-///   leaving it at `PlayerInputState`'s own default 0 would read as "switch to slot 0" for every
-///   non-ego agent whose current slot isn't already 0, so the look-ahead would predict them
-///   switching to melee each tick even though the authoritative sim never does. Pure.
+///   happens to be first. Pure.
 [[nodiscard]] WorldInput heldInputForEgo(std::span<PlayerState const> agents,
                                          std::uint64_t ego_agent_id,
                                          PlayerInputState const& ego_input);
@@ -253,9 +249,9 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `magazine_reload_remaining` starts all-zero. Also sets `arm_weapon = armWeapon(loadout)` (the
 ///   arm slot, or `weapon::k_default_arm_throw` for an empty one) and `arm_item =
 ///   armItemForWeapon(arm_weapon)`; `weapons[k_arm]` stays occupied only while that item is
-///   `k_weapon` (emptied otherwise). Sets `grenades_ready` to
+///   `k_weapon` (emptied otherwise). Sets `arm.items_ready` to
 ///   `suit::describe(loadout.suit).grenades` (a full pouch), and zeros
-///   `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
+///   `arm.refill_remaining_ns`. Used by the local respawn flow (main thread), the session
 ///   threads' world composition, and the host's server-side spawn factory. Delegates to
 ///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
 ///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited from

@@ -23,6 +23,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
+
 // Flat 2x2 heightfield, ground at z=0, up-normal everywhere -- no map asset.
 GameMap makeFlatMap() {
     GameMap map;
@@ -68,10 +71,10 @@ GameMap makeYSlopedMap(double k_slope) {
 
 PlayerState agentAt(double x_mm, double y_mm, double z_mm) {
     PlayerState s;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    s.prev_position = s.position;
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    s.body.prev_position = s.body.position;
     s.suit_type = suit::SuitType::k_light;
     return s;
 }
@@ -81,9 +84,9 @@ std::uint16_t yawQuanta(double turns) {
 }
 
 double dtSeconds() { return k_physics_tick.numerical_value_in(s); }
-double vx(PlayerState const& state) { return state.velocity.x.numerical_value_in(mm / s); }
-double vy(PlayerState const& state) { return state.velocity.y.numerical_value_in(mm / s); }
-double vz(PlayerState const& state) { return state.velocity.z.numerical_value_in(mm / s); }
+double vx(PlayerState const& state) { return state.body.velocity.x.numerical_value_in(mm / s); }
+double vy(PlayerState const& state) { return state.body.velocity.y.numerical_value_in(mm / s); }
+double vz(PlayerState const& state) { return state.body.velocity.z.numerical_value_in(mm / s); }
 double speed(PlayerState const& state) {
     return std::sqrt(vx(state) * vx(state) + vy(state) * vy(state) + vz(state) * vz(state));
 }
@@ -91,7 +94,7 @@ double speed(PlayerState const& state) {
 // Advance `ticks` unclamped steps holding a fixed input (the timestamp the
 // step derives isn't consumed by these tests, so a static input is fine).
 PlayerState stepN(PlayerState state, PlayerInputState const& in, GameMap const& map, int ticks) {
-    for (int i = 0; i < ticks; ++i) state = step(state, in, map, freeHeading());
+    for (int i = 0; i < ticks; ++i) state = step(state, in, k_step_now, map, freeHeading()).state;
     return state;
 }
 
@@ -102,9 +105,9 @@ PlayerState stepN(PlayerState state, PlayerInputState const& in, GameMap const& 
 PlayerState stepForwardFromRest(GameMap const& map, std::uint16_t view_yaw) {
     PlayerState const start = agentAt(0.0, 0.0, 0.0);  // z=0 == ground => grounded
     PlayerInputState in;
-    in.move_forward = true;
-    in.view_yaw = view_yaw;
-    return step(start, in, map, freeHeading());
+    in.controls.move_forward = true;
+    in.controls.view_yaw = view_yaw;
+    return step(start, in, k_step_now, map, freeHeading()).state;
 }
 
 TEST(HeadingMovementTest, ForwardLandsAlongTheQuantizedHeading) {
@@ -135,9 +138,9 @@ TEST(HeadingMovementTest, StrafeIsPerpendicularToHeading) {
 
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
     PlayerInputState right;
-    right.move_right = true;
-    right.view_yaw = yaw;
-    PlayerState const out_right = step(start, right, map, freeHeading());
+    right.controls.move_right = true;
+    right.controls.view_yaw = yaw;
+    PlayerState const out_right = step(start, right, k_step_now, map, freeHeading()).state;
 
     // Ego's right of a +y heading is +x. Velocity must be along +x with no +y.
     EXPECT_GT(vx(out_right), 0.0);
@@ -148,9 +151,9 @@ TEST(HeadingMovementTest, StrafeIsPerpendicularToHeading) {
 
     // move_left is the exact opposite (ego's left).
     PlayerInputState left;
-    left.move_left = true;
-    left.view_yaw = yaw;
-    PlayerState const out_left = step(start, left, map, freeHeading());
+    left.controls.move_left = true;
+    left.controls.view_yaw = yaw;
+    PlayerState const out_left = step(start, left, k_step_now, map, freeHeading()).state;
     EXPECT_NEAR(vx(out_left), -vx(out_right), 2.0);
     EXPECT_NEAR(vy(out_left), -vy(out_right), 2.0);
 }
@@ -162,12 +165,12 @@ TEST(HeadingMovementTest, TurningMidFlightDoesNotRotateMomentum) {
     // to velocity). Holding move_forward toward +y must NOT bleed any +y into
     // the velocity: momentum is world-space, the heading only re-aims thrust.
     PlayerState start = agentAt(0.0, 0.0, 5000.0);
-    start.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.25);  // heading +y, 90 deg off the +x velocity
-    PlayerState const out = step(start, in, map, freeHeading());
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.25);  // heading +y, 90 deg off the +x velocity
+    PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
 
     EXPECT_GT(vx(out), 0.0);      // still moving +x
     EXPECT_LT(vx(out), 20000.0);  // air drag shaved it a little
@@ -178,21 +181,21 @@ TEST(HeadingMovementTest, PitchHasNoMovementEffect) {
     GameMap const map = makeFlatMap();
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
     PlayerInputState base;
-    base.move_forward = true;
-    base.move_right = true;
-    base.jet_held = true;  // exercise the thrust path too
-    base.view_yaw = yawQuanta(0.3);
+    base.controls.move_forward = true;
+    base.controls.move_right = true;
+    base.controls.jet_held = true;  // exercise the thrust path too
+    base.controls.view_yaw = yawQuanta(0.3);
 
     PlayerInputState level = base;
-    level.view_pitch = 0;
+    level.controls.view_pitch = 0;
     PlayerInputState looking_up = base;
-    looking_up.view_pitch = k_pitch_quarter_turn_units;  // straight up
+    looking_up.controls.view_pitch = k_pitch_quarter_turn_units;  // straight up
     PlayerInputState looking_down = base;
-    looking_down.view_pitch = -k_pitch_quarter_turn_units;  // straight down
+    looking_down.controls.view_pitch = -k_pitch_quarter_turn_units;  // straight down
 
-    PlayerState const a = step(start, level, map, freeHeading());
-    PlayerState const b = step(start, looking_up, map, freeHeading());
-    PlayerState const c = step(start, looking_down, map, freeHeading());
+    PlayerState const a = step(start, level, k_step_now, map, freeHeading()).state;
+    PlayerState const b = step(start, looking_up, k_step_now, map, freeHeading()).state;
+    PlayerState const c = step(start, looking_down, k_step_now, map, freeHeading()).state;
 
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
@@ -200,9 +203,9 @@ TEST(HeadingMovementTest, PitchHasNoMovementEffect) {
     EXPECT_EQ(vx(a), vx(c));
     EXPECT_EQ(vy(a), vy(c));
     EXPECT_EQ(vz(a), vz(c));
-    EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
-    EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
-    EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
+    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
+    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
+    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
 }
 
 // The clamped (today's) path must be byte-identical whether or not the new
@@ -213,26 +216,26 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
 
     PlayerInputState plain;
-    plain.move_right = true;
-    plain.jet_held = true;
+    plain.controls.move_right = true;
+    plain.controls.jet_held = true;
 
     PlayerInputState with_axis = plain;
-    with_axis.move_forward = true;
-    with_axis.move_back = true;
-    with_axis.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
-    with_axis.view_pitch = 4000;
+    with_axis.controls.move_forward = true;
+    with_axis.controls.move_back = true;
+    with_axis.controls.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
+    with_axis.controls.view_pitch = 4000;
 
     // Default constraint == clamped to the origin/+x slice (today's behavior).
-    PlayerState const a = step(start, plain, map);
-    PlayerState const b = step(start, with_axis, map);
+    PlayerState const a = step(start, plain, k_step_now, map).state;
+    PlayerState const b = step(start, with_axis, k_step_now, map).state;
 
-    EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
-    EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
-    EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
+    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
+    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
+    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(a.energy, b.energy);
+    EXPECT_EQ(a.vitals.energy, b.vitals.energy);
 }
 
 // Unclamped skiing while steering carves along the held heading axis, not down
@@ -243,21 +246,22 @@ TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
     GameMap const map = makeYSlopedMap(0.5);  // gradient along +y
     PlayerState start = agentAt(0.0, 0.0, 0.0);
     // Fast enough (tangential ~13.4 m/s) to clear the skiMinSpeed walking gate.
-    start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
-    PlayerState const out = step(start, in, map, freeHeading());
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
+    AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
+    PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.skiing);
+    ASSERT_TRUE(out.body.skiing);
     // Ski accel projected onto +-x only: tangential omni accel is
     // (-100, -80, -40) mm/s^2; directional keeps just the x component.
-    EXPECT_LT(out.debug.movement_accel.x, -10.0);
-    EXPECT_NEAR(out.debug.movement_accel.y, 0.0, 1e-3);
-    EXPECT_NEAR(out.debug.movement_accel.z, 0.0, 1e-3);
+    EXPECT_LT(out_step.debug.movement_accel.x, -10.0);
+    EXPECT_NEAR(out_step.debug.movement_accel.y, 0.0, 1e-3);
+    EXPECT_NEAR(out_step.debug.movement_accel.z, 0.0, 1e-3);
 }
 
 // Same map and speed, but NO movement key: unclamped skiing stays
@@ -266,18 +270,19 @@ TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
 TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;  // no move_* keys => omnidirectional
-    in.attach_held = true;
-    in.view_yaw = yawQuanta(0.0);
-    PlayerState const out = step(start, in, map, freeHeading());
+    in.controls.ski_held = true;  // no move_* keys => omnidirectional
+    in.controls.attach_held = true;
+    in.controls.view_yaw = yawQuanta(0.0);
+    AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
+    PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.skiing);
+    ASSERT_TRUE(out.body.skiing);
     // Omni ski accel is (-100, -80, -40) mm/s^2: the -80 down-slope (+y) term is
     // retained, unlike the steered case above.
-    EXPECT_GT(std::abs(out.debug.movement_accel.y), 10.0);
+    EXPECT_GT(std::abs(out_step.debug.movement_accel.y), 10.0);
 }
 
 // THE bug regression: skiing well above runTopSpeed used to ignore the arrow
@@ -289,18 +294,18 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
 TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
     GameMap const map = makeFlatMap();
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     double const speed_start = speed(start);
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
 
     PlayerState const out = stepN(start, in, map, 20);
 
-    ASSERT_TRUE(out.skiing);
+    ASSERT_TRUE(out.body.skiing);
     // Bound derived from the hand-tuned steer constant (not a literal pin):
     // near-perpendicular carve accumulates ~k*dt per tick; require half.
     double const min_carve =
@@ -316,17 +321,17 @@ TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
 TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
     GameMap const map = makeFlatMap();
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.0);  // heading +x, aligned with the velocity
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.0);  // heading +x, aligned with the velocity
 
     PlayerState const out = stepN(start, in, map, 20);
 
-    ASSERT_TRUE(out.skiing);
+    ASSERT_TRUE(out.body.skiing);
     EXPECT_NEAR(vy(out), 0.0, 1.0);  // no sideways wobble when already aligned
     EXPECT_GT(vx(out), 0.0);
 }
@@ -337,24 +342,24 @@ TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
 TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_held = true;  // no move_* keys
-    plain.attach_held = true;
+    plain.controls.ski_held = true;  // no move_* keys
+    plain.controls.attach_held = true;
 
     PlayerInputState with_heading = plain;
-    with_heading.view_yaw = yawQuanta(0.37);  // irrelevant without a movement key
+    with_heading.controls.view_yaw = yawQuanta(0.37);  // irrelevant without a movement key
 
-    PlayerState const a = step(start, plain, map, freeHeading());
-    PlayerState const b = step(start, with_heading, map, freeHeading());
+    PlayerState const a = step(start, plain, k_step_now, map, freeHeading()).state;
+    PlayerState const b = step(start, with_heading, k_step_now, map, freeHeading()).state;
 
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
-    EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
-    EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
+    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
+    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
+    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
 }
 
 // The clamped path already skis along the slice; the new steering branch must
@@ -363,28 +368,28 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
 TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     GameMap const map = makeYSlopedMap(0.5);
     PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_held = true;
-    plain.attach_held = true;
-    plain.move_right = true;  // along the default +x slice
+    plain.controls.ski_held = true;
+    plain.controls.attach_held = true;
+    plain.controls.move_right = true;  // along the default +x slice
 
     PlayerInputState with_axis = plain;
-    with_axis.move_forward = true;
-    with_axis.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
+    with_axis.controls.move_forward = true;
+    with_axis.controls.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
 
     // Default constraint == clamped to the origin/+x slice.
-    PlayerState const a = step(start, plain, map);
-    PlayerState const b = step(start, with_axis, map);
+    PlayerState const a = step(start, plain, k_step_now, map).state;
+    PlayerState const b = step(start, with_axis, k_step_now, map).state;
 
-    EXPECT_EQ(a.skiing, b.skiing);
+    EXPECT_EQ(a.body.skiing, b.body.skiing);
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
-    EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
-    EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
+    EXPECT_EQ(toMillimeters(a.body.position.x), toMillimeters(b.body.position.x));
+    EXPECT_EQ(toMillimeters(a.body.position.y), toMillimeters(b.body.position.y));
+    EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
 }
 
 // Regression: projectiles must fly their true 3D trajectory in an unclamped

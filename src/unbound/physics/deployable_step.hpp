@@ -43,7 +43,7 @@ namespace unbound {
                                                    TickPoint now);
 
 /// \brief Where the arm puts a placed deployable of `kind`: along the horizontal aim from the
-///   placer's capsule centre (`input.aim_target`, else `input.view_yaw` when the aim has no
+///   placer's capsule centre (`aim_target`, else `view_yaw` when the aim has no
 ///   horizontal part), at a reach clamped to [suit radius + half extent + k_deploy_clearance_mm,
 ///   k_deploy_reach_max_mm], on the ground found by a downward clearanceAlong cast from 1 m
 ///   above the placer's feet (range 4 m, step 50 mm); the returned centre sits half the kind's
@@ -52,17 +52,18 @@ namespace unbound {
 ///   places it at the placer's own feet height. Deployables are not ground (map solids only).
 ///   Pure; int-mm result.
 [[nodiscard]] Vec3Point<ExactLength> deployPlacement(PlayerState const& placer,
-                                                     PlayerInputState const& input,
-                                                     GameMap const& map, DeployableKind kind);
+                                                     Vec3Point<ExactLength> aim_target,
+                                                     std::uint16_t view_yaw, GameMap const& map,
+                                                     DeployableKind kind);
 
 /// \brief The DeployableState a placement of `kind` by `placer` becomes, at `center` with `id`.
 /// \pre `kind != k_box`; `id != 0`.
 /// \detail `owner` is always the placer; `team_id` is the placer's team for every kind EXCEPT
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
 ///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
-///   your own base). `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
-///   shield, payload = `weapon::payload(placer.arm_weapon)`, damage_percent =
-///   `damagePercent(placer.arm_weapon)` (the table's, already halved for k_impulse),
+///   your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine: hitpoints 1, no
+///   shield, payload = `weapon::payload(placer.arm.weapon)`, damage_percent =
+///   `damagePercent(placer.arm.weapon)` (the table's, already halved for k_impulse),
 ///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
 ///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
 ///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
@@ -71,8 +72,8 @@ namespace unbound {
 ///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
 ///   `GameServer::resetAgent`'s own detonate-on-switch. Pure.
 [[nodiscard]] DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
-                                               PlayerInputState const& input,
-                                               Vec3Point<ExactLength> center, std::uint64_t id);
+                                               std::uint16_t yaw, Vec3Point<ExactLength> center,
+                                               std::uint64_t id);
 
 /// \brief The mine deployable a settling hover-mine projectile becomes: centre = its position
 ///   (mid-air allowed), owner/payload/damage_percent copied, `team_id = 0` regardless of the
@@ -91,7 +92,7 @@ namespace unbound {
 /// \brief Distance in whole mm from `mine_center` to the closest point of `agent`'s capsule
 ///   surface: the distance from `mine_center` to the capsule's axis segment (the same segment
 ///   `stepMine` builds from
-///   `agent.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
+///   `agent.body.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
 ///   `suit::describe(agent.suit_type).radius`, never below 0 (a centre on or inside the capsule
 ///   gives 0), rounded to the nearest mm.
 /// \detail A heavy and a light standing at the same axis distance are NOT equally near by this

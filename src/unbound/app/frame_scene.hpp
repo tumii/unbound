@@ -9,6 +9,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -78,6 +79,9 @@ struct FrameSceneInput {
     std::vector<DeployableState> deployables;
     /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.
     std::vector<FlagState> flags;
+    /// Every agent's force breakdown of the current tick, copied straight through (see
+    /// `FrameScene::agent_debug`).
+    std::vector<AgentDebugSample> agent_debug;
     /// The map's own flag-stand objectives -- static map data, resolved once at map load (the
     /// caller filters `map.objectives` to `ObjectiveKind::k_flag_stand`), copied straight through.
     std::vector<MapObjective> flag_stands;

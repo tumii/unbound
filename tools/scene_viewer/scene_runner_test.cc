@@ -8,6 +8,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
@@ -101,7 +102,7 @@ TEST(BuildSceneSetupTest, YawDegBecomesTheSameQuantumAngleHppWouldProduce) {
     script.agents[1].yaw_deg = 90.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(setup.world.agents[1].view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(setup.world.agents[1].look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
 
 TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
@@ -112,7 +113,7 @@ TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     // flatFloor()'s ground is 0 mm everywhere.
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 0);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 0);
 }
 
 TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
@@ -121,7 +122,7 @@ TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
     script.agents[1].z_mm = 4000.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 4000);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 4000);
 }
 
 TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
@@ -131,7 +132,7 @@ TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     ASSERT_EQ(setup.world.agents.size(), 2u);
-    EXPECT_EQ(setup.world.agents[1].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(setup.world.agents[1].arm.item, ArmItem::k_flag);
 
     bool found = false;
     for (FlagState const& flag : setup.world.flags) {
@@ -155,12 +156,12 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
-    Loadout loadout{agent.suit_type, agent.weapons};
-    setArmChoices(loadout, agent.arm_item, unbound::weapon::behavior(agent.arm_weapon),
-                  unbound::weapon::payload(agent.arm_weapon),
-                  agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+    Loadout loadout{agent.suit_type, agent.loadout.weapons};
+    setArmChoices(loadout, agent.arm.item, unbound::weapon::behavior(agent.arm.weapon),
+                  unbound::weapon::payload(agent.arm.weapon),
+                  agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
-    EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+    EXPECT_NE(agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_mortar);
 }
 
@@ -169,10 +170,10 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
     PlayerState agent;
     agent.suit_type = unbound::suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
-    Vec3<ExactLength> const offset = target - agent.position;
+    Vec3<ExactLength> const offset = target - agent.body.position;
     EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, magnitude(offset), 2.0 * mm);
 }
 
@@ -194,12 +195,14 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     ASSERT_EQ(input.agent_inputs.size(), 2u);
 
     Vec3Point<ExactLength> const expected_centre = agentCapsuleCentre(setup.world.agents[1]);
-    unbound::PlayerInputState const& aimer_input = input.agent_inputs[0];
-    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.aim_target.z);
+    unbound::PlayerInputState const aimer_input{
+        input.agent_inputs[0].controls,
+        std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
+    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.intents.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.intents.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.intents.aim_target.z);
     // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
-    EXPECT_EQ(aimer_input.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
 
 TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
@@ -211,12 +214,14 @@ TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
     ASSERT_EQ(input.agent_inputs.size(), 1u);
 
     PlayerState const& agent = setup.world.agents[0];
-    unbound::PlayerInputState const& agent_input = input.agent_inputs[0];
+    unbound::PlayerInputState const agent_input{
+        input.agent_inputs[0].controls,
+        std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
     Vec3Point<ExactLength> const expected =
-        aimTargetFor(agent, agent_input.view_yaw, agent_input.view_pitch);
-    EXPECT_QUANTITY_EQ(expected.x, agent_input.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected.y, agent_input.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected.z, agent_input.aim_target.z);
+        aimTargetFor(agent, agent_input.controls.view_yaw, agent_input.controls.view_pitch);
+    EXPECT_QUANTITY_EQ(expected.x, agent_input.intents.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected.y, agent_input.intents.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected.z, agent_input.intents.aim_target.z);
 }
 
 // -- appendTrace --------------------------------------------------------------------------------
@@ -228,15 +233,15 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     PlayerState agent;
     agent.agent_id = 7;
     agent.team_id = 1;
-    agent.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
-    agent.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
-    agent.armor = 400;
-    agent.shield = 500;
-    agent.energy = 900;
-    agent.current_slot = 2;
-    agent.weapons[2] = WeaponType::k_chaingun_s;
-    agent.grenades_ready = 3;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    agent.body.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
+    agent.vitals.armor = 400;
+    agent.vitals.shield = 500;
+    agent.vitals.energy = 900;
+    agent.slots.current = 2;
+    agent.loadout.weapons[2] = WeaponType::k_chaingun_s;
+    agent.arm.items_ready = 3;
+    agent.arm.item = ArmItem::k_grenade;
     world.agents.push_back(agent);
 
     ProjectileState projectile;
@@ -303,7 +308,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     std::vector<std::string> const agent_tokens = tokens_of(lines[1]);
     EXPECT_EQ(agent_tokens[0], "agent");
     // "agent" plus the 15 documented fields (id, team, x, y, z, vx, vy, vz, armor, shield, energy,
-    // current_slot, weapon_token, grenades_ready, arm_item_token).
+    // current_slot, weapon_token, arm.items_ready, arm_item_token).
     EXPECT_EQ(agent_tokens.size(), 16u);
 
     EXPECT_EQ(tokens_of(lines[2])[0], "projectile");

@@ -280,22 +280,34 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // itself takes.
     m_server_info_base.map_name = "maps/" + map_name + ".fpsmap";
     for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.last_acked_ns.reset();
         joiner.sent_snapshots.clear();
         joiner.snapshots_sent = 0;
-        joiner.event_sender.reset();
+        // The event backlog restarts with the new world; a batch still in flight from the old
+        // map carries the old generation and the joiner drops it.
+        joiner.pending_events.clear();
     }
+    ++m_map_generation;
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
     SessionInfoData const session_info{m_server.state().constraint, m_respawn_delay_s,
                                        m_reservation_mm / 1000.0, m_server_info_base.map_name};
+    // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
+    // lossy link cannot lose them for good; the stream delivers in order, after every old-map
+    // batch still unacked and before the first new-map one. The client adopts whichever copy
+    // arrives first and ignores the other (same world tick).
     for (Joiner& joiner : m_joiners) {
-        m_link->sendTo(joiner.peer, encodeSessionInfo(session_info));
-        m_link->sendTo(joiner.peer, encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
-                                                  m_server.state()));
+        std::vector<std::byte> const session_datagram = encodeSessionInfo(session_info);
+        std::vector<std::byte> const welcome = encodeWelcome(
+            joiner.agent_id.value_or(k_unspawned_agent_id), m_server.state(), m_map_generation);
+        m_link->sendTo(joiner.peer, session_datagram);
+        m_link->sendTo(joiner.peer, welcome);
+        joiner.reliable.send(session_datagram);
+        joiner.reliable.send(welcome);
     }
 }
 
@@ -303,9 +315,9 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     // The host's ego picks its spot in the same picker a joiner uses, so it
     // answers to the same authoritative zone/reservation rule: re-place the
     // requested column and rebuild the state when the map moved it.
-    double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
-    double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
-    Loadout const loadout{spawn.suit_type, spawn.weapons};
+    double const x_mm = static_cast<double>(toMillimeters(spawn.body.position.x));
+    double const y_mm = static_cast<double>(toMillimeters(spawn.body.position.y));
+    Loadout const loadout{spawn.suit_type, spawn.loadout.weapons};
     std::int32_t const dir_x_milli = dirMilli(direction.x);
     std::int32_t const dir_y_milli = dirMilli(direction.y);
     // Remembered regardless of whether this request lands right now (see
@@ -345,6 +357,8 @@ void GameHost::onHello(PeerId peer) {
         }
         Joiner fresh;
         fresh.peer = peer;
+        fresh.reliable =
+            ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
     }
@@ -353,7 +367,7 @@ void GameHost::onHello(PeerId peer) {
     // out full. Everything reset here is that client's alone.
     joiner->last_acked_ns.reset();
     joiner->sent_snapshots.clear();
-    joiner->event_sender.reset();
+    joiner->pending_events.clear();
     joiner->reliable.reset();
     joiner->snapshots_sent = 0;
     // Register the connection; do NOT spawn a body -- the client chooses a
@@ -364,8 +378,8 @@ void GameHost::onHello(PeerId peer) {
                              m_server.state().constraint, m_respawn_delay_s,
                              m_reservation_mm / 1000.0, m_server_info_base.map_name}));
     // Report its id (or the unspawned sentinel) + world.
-    m_link->sendTo(
-        peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state()));
+    m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
+                                       m_server.state(), m_map_generation));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
     // Recent chat, so a joiner is not talking into a void. Team lines only when
@@ -438,6 +452,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
+                    m_server.setAuthored(*joiner->agent_id);
                     m_server.setAgentName(*joiner->agent_id, joiner->identity
                                                                  ? joiner->identity->name
                                                                  : std::string());
@@ -454,19 +469,25 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 } else {
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
                 }
-                m_link->sendTo(peer, encodeWelcome(*joiner->agent_id, m_server.state()));
+                m_link->sendTo(
+                    peer, encodeWelcome(*joiner->agent_id, m_server.state(), m_map_generation));
             }
             break;
         }
         case MessageType::k_inputs:
             if (joiner->agent_id) {
-                // Tick-tagged redundant batch: the server applies each at
+                // Tick-tagged redundant controls batch: the server applies each at
                 // exactly its tagged tick; duplicate tags from the redundancy
-                // collapse inside queueInput.
-                for (PlayerInputState const& in : decodeInputs(datagram)) {
-                    m_server.queueInput(*joiner->agent_id, in);
+                // collapse inside queueControls.
+                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                    m_server.queueControls(*joiner->agent_id, controls);
                 }
             }
+            break;
+        case MessageType::k_actions:
+            // One predicted tick's authored actions (sent through the client's reliable stream):
+            // applied at their tick, late, or refused with a verdict routed back in tick().
+            if (joiner->agent_id) m_server.queueActions(*joiner->agent_id, decodeActions(datagram));
             break;
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
@@ -552,9 +573,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
-        case MessageType::k_event_ack:
-            joiner->event_sender.onAck(decodeEventAck(datagram));
-            break;
         case MessageType::k_hello:
         case MessageType::k_welcome:
         case MessageType::k_snapshot:
@@ -567,7 +585,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
         case MessageType::k_spawn_markers:
-        case MessageType::k_events:
+        case MessageType::k_game_events:
         case MessageType::k_match_state:
         case MessageType::k_sim_rules:
         case MessageType::k_chat_line:
@@ -578,6 +596,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview:
         case MessageType::k_overview_terrain_request:
         case MessageType::k_overview_terrain:
+        case MessageType::k_agent_loadouts:
+        case MessageType::k_action_verdicts:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
@@ -657,7 +677,11 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
 }
 
 void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
-                              std::vector<std::byte> const& lean_datagram) {
+                              std::vector<std::byte> const& lean_bytes) {
+    // What this joiner's own agent had authored and the server had taken when it produced this
+    // state (read after tick(), so every queueActions of the polls before it counts).
+    std::uint64_t const actions_received =
+        joiner.agent_id ? m_server.highestActionSeq(*joiner.agent_id) : k_every_action_received;
     // Two-tier cadence, counted per client: its first snapshot and every
     // k_full_snapshot_period-th thereafter is FULL (agents + projectiles +
     // explosions -- the correction substrate). The others are LEAN (agents
@@ -666,7 +690,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
         (joiner.snapshots_sent == 0) || (joiner.snapshots_sent % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
     if (!is_full) {
-        m_link->sendTo(joiner.peer, lean_datagram);
+        m_link->sendTo(joiner.peer, encodeSerializedSnapshot(lean_bytes, actions_received));
         return;
     }
     // Delta against THIS client's acked baseline, when it is still cached for
@@ -684,11 +708,14 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
     if (base != nullptr) {
         std::vector<std::byte> const delta = encodeByteDelta(*base, full_bytes);
         if (delta.size() + 9 < full_bytes.size()) {
-            m_link->sendTo(joiner.peer, encodeDeltaSnapshot(*joiner.last_acked_ns, delta));
+            m_link->sendTo(joiner.peer,
+                           encodeDeltaSnapshot(*joiner.last_acked_ns, delta, actions_received));
             sent_delta = true;
         }
     }
-    if (!sent_delta) m_link->sendTo(joiner.peer, encodeSnapshot(m_server.state()));
+    if (!sent_delta) {
+        m_link->sendTo(joiner.peer, encodeSerializedSnapshot(full_bytes, actions_received));
+    }
     // Cache FULL bytes as this client's future delta baselines.
     joiner.sent_snapshots.emplace_back(toNanos(m_server.state().tick), full_bytes);
     while (joiner.sent_snapshots.size() > k_max_cached_snapshots) {
@@ -696,7 +723,26 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
     }
 }
 
-void GameHost::tick(WorldStepTiming* timing_out) {
+void GameHost::routeActionVerdicts() {
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        m_server.takeActionVerdicts();
+    if (verdicts.empty()) return;
+    for (Joiner& joiner : m_joiners) {
+        if (!joiner.agent_id) continue;
+        std::vector<ActionVerdict> mine;
+        for (auto const& [agent_id, verdict] : verdicts) {
+            if (agent_id == *joiner.agent_id) mine.push_back(verdict);
+        }
+        for (std::size_t first = 0; first < mine.size(); first += 255) {
+            std::size_t const last = std::min(first + 255, mine.size());
+            joiner.reliable.send(encodeActionVerdicts(
+                std::vector<ActionVerdict>(mine.begin() + static_cast<std::ptrdiff_t>(first),
+                                           mine.begin() + static_cast<std::ptrdiff_t>(last))));
+        }
+    }
+}
+
+void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* debug_out) {
     // Client-liveness, per joiner: a healthy client sends input batches every
     // tick, so a long silence means it's gone -- remove its body and free its
     // slot (a returning client Hellos and spawns fresh with a new id via the
@@ -724,8 +770,20 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             ++i;
         }
     }
-    m_server.tick(timing_out);
+    m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
+    // Loadouts no longer ride snapshots (only the Welcome carries them): every change this tick
+    // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
+    std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
+    for (std::size_t first = 0; first < loadout_changes.size(); first += 255) {
+        std::size_t const last = std::min(first + 255, loadout_changes.size());
+        std::vector<std::byte> const message =
+            encodeAgentLoadouts(std::vector<AgentLoadoutEntryData>(
+                loadout_changes.begin() + static_cast<std::ptrdiff_t>(first),
+                loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
+        for (Joiner& joiner : m_joiners) joiner.reliable.send(message);
+    }
+    routeActionVerdicts();
     // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
     // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.
     for (Joiner& joiner : m_joiners) {
@@ -771,37 +829,40 @@ void GameHost::tick(WorldStepTiming* timing_out) {
                 }
             }
         }
-        // Feed this tick's events into EVERY joiner's reliable event sender --
+        // Feed this tick's events into EVERY joiner's event backlog --
         // including a bodiless spectator (no agent_id yet, e.g. one that chose
         // to watch before ever spawning): it has no shots of its own, but this
         // is the only channel it has for reconstructing OTHER agents'
         // projectiles/explosions client-side. Gating this on agent_id left such
         // a spectator's stream empty forever (playtest 2026-08-10).
-        joiner.event_sender.pushStepEvents(m_server.events());
+        std::vector<NetGameEvent> const events = toNetEvents(m_server.events());
+        joiner.pending_events.insert(joiner.pending_events.end(), events.begin(), events.end());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
         // Serialized once per tick, then handed to every joiner: the full bytes
-        // are also each client's next delta baseline, and the lean datagram is
-        // identical for everyone (no delta compression on it).
+        // are also each client's next delta baseline, and the lean bytes are
+        // identical for everyone (no delta compression on them); each datagram
+        // carries its joiner's own actions-received marker in its header.
         std::vector<std::byte> const full_bytes =
             serializeWorldState(m_server.state(), SnapshotSections::k_full);
-        std::vector<std::byte> const lean_datagram = encodeSnapshot(
+        std::vector<std::byte> const lean_bytes = serializeWorldState(
             m_server.state(), SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
         for (Joiner& joiner : m_joiners) {
-            sendSnapshotTo(joiner, full_bytes, lean_datagram);
-            // Reliable event batch on the snapshot cadence
-            // (included-until-acked), per client: acks differ, so the batches
-            // do too. Skipped when this client has no events pending -- NOT
-            // gated on agent_id (a bodiless spectator's event_sender is fed
-            // above just like anyone else's, and needs this send site too).
-            auto batch = joiner.event_sender.unacked(256);
-            if (batch.empty()) continue;
-            std::vector<std::byte> payload = encodeEvents(batch);
-            std::vector<std::byte> dg;
-            dg.reserve(payload.size() + 1);
-            dg.push_back(static_cast<std::byte>(MessageType::k_events));
-            dg.insert(dg.end(), payload.begin(), payload.end());
-            m_link->sendTo(joiner.peer, std::move(dg));
+            sendSnapshotTo(joiner, full_bytes, lean_bytes);
+            // The accumulated game events on the snapshot cadence, through this client's
+            // reliable stream (at most 255 per k_game_events message). NOT gated on agent_id: a
+            // bodiless spectator's backlog is fed above just like anyone else's.
+            std::vector<NetGameEvent>& pending = joiner.pending_events;
+            for (std::size_t first = 0; first < pending.size();
+                 first += k_max_game_events_per_message) {
+                std::size_t const last =
+                    std::min(first + k_max_game_events_per_message, pending.size());
+                joiner.reliable.send(encodeGameEvents(
+                    std::vector<NetGameEvent>(pending.begin() + static_cast<std::ptrdiff_t>(first),
+                                              pending.begin() + static_cast<std::ptrdiff_t>(last)),
+                    m_map_generation));
+            }
+            pending.clear();
         }
     }
     // Roster: on change immediately, plus a slow re-broadcast so a lost

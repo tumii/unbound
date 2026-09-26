@@ -174,22 +174,23 @@ DeployableState stepDeployableShield(DeployableState const& deployable, TickPoin
     return out;
 }
 
-Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputState const& input,
-                                       GameMap const& map, DeployableKind kind) {
-    double const feet_x = static_cast<double>(toMillimeters(placer.position.x));
-    double const feet_y = static_cast<double>(toMillimeters(placer.position.y));
-    double const feet_z = static_cast<double>(toMillimeters(placer.position.z));
+Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, Vec3Point<ExactLength> aim_target,
+                                       std::uint16_t view_yaw, GameMap const& map,
+                                       DeployableKind kind) {
+    double const feet_x = static_cast<double>(toMillimeters(placer.body.position.x));
+    double const feet_y = static_cast<double>(toMillimeters(placer.body.position.y));
+    double const feet_z = static_cast<double>(toMillimeters(placer.body.position.z));
     // The capsule centre's x/y equal the feet's (only z is offset by half the suit height), so
     // the horizontal aim below needs no z term at all -- only the ground probe (which starts
     // from the feet, not the capsule centre) reads feet_z directly.
-    double const aim_x = static_cast<double>(toMillimeters(input.aim_target.x)) - feet_x;
-    double const aim_y = static_cast<double>(toMillimeters(input.aim_target.y)) - feet_y;
+    double const aim_x = static_cast<double>(toMillimeters(aim_target.x)) - feet_x;
+    double const aim_y = static_cast<double>(toMillimeters(aim_target.y)) - feet_y;
     double const horizontal_len = std::sqrt(aim_x * aim_x + aim_y * aim_y);
 
     double dir_x;
     double dir_y;
     if (horizontal_len < 1.0) {
-        double const heading = yawFromQuantum(input.view_yaw);
+        double const heading = yawFromQuantum(view_yaw);
         dir_x = std::cos(heading);
         dir_y = std::sin(heading);
     } else {
@@ -219,18 +220,17 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputSta
     return toExactPointMm(spot_x, spot_y, ground_z + half_height_mm);
 }
 
-DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
-                                 PlayerInputState const& input, Vec3Point<ExactLength> center,
-                                 std::uint64_t id) {
+DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer, std::uint16_t yaw,
+                                 Vec3Point<ExactLength> center, std::uint64_t id) {
     DeployableState d;
     d.id = id;
     d.owner = placer.agent_id;
     d.team_id = kind == DeployableKind::k_mine ? 0 : placer.team_id;
     d.center = center;
     d.half_extents = deployableHalfExtents(kind);
-    d.yaw = input.view_yaw;
+    d.yaw = yaw;
     d.kind = kind;
-    d.aim_yaw = input.view_yaw;
+    d.aim_yaw = yaw;
     d.aim_pitch = 0;
 
     switch (kind) {
@@ -239,9 +239,9 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.hitpoints_max = k_mine_hitpoints;
             d.shield = 0;
             d.shield_max = 0;
-            d.payload = weapon::payload(placer.arm_weapon);
+            d.payload = weapon::payload(placer.arm.weapon);
             // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
-            d.damage_percent = damagePercent(placer.arm_weapon);
+            d.damage_percent = damagePercent(placer.arm.weapon);
             d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
             d.mine_armed = false;
             break;
@@ -284,7 +284,7 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
 std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
                                    PlayerState const& agent) {
     Capsule const volume = suitCapsule(agent.suit_type);
-    Vec3<Length> const feet = toLengthVec(agent.position);
+    Vec3<Length> const feet = toLengthVec(agent.body.position);
     Vec3<Length> const center = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Length> bottom;
     Vec3<Length> top;
@@ -316,7 +316,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         std::int32_t const surface_mm = mineSurfaceDistanceMm(mine.center, agent);
         if (!have_agent || surface_mm < nearest_mm) {
             have_agent = true;

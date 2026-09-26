@@ -18,6 +18,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, double hz) {
     StructurePrimitive s;
     s.kind = StructureKind::k_box;
@@ -299,13 +309,13 @@ TEST(StepDeployableShieldTest, ResultNeverExceedsMaxOrDropsBelowZero) {
 // --- deployPlacement ---
 
 PlayerState makePlacer(double x_mm, double y_mm, double z_mm) {
-    PlayerState placer;
+    PlayerState placer = freshAgent();
     placer.agent_id = 7;
     placer.team_id = 2;
     placer.suit_type = suit::SuitType::k_heavy;
-    placer.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
-                                             static_cast<Millimeters>(y_mm) * mm,
-                                             static_cast<Millimeters>(z_mm) * mm};
+    placer.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
+                                                  static_cast<Millimeters>(y_mm) * mm,
+                                                  static_cast<Millimeters>(z_mm) * mm};
     return placer;
 }
 
@@ -313,9 +323,10 @@ TEST(DeployPlacementTest, AimFiveMetersAheadReachesTheMaxReachAlongTheAim) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     Vec3Point<ExactLength> const center =
-        deployPlacement(placer, input, map, DeployableKind::k_protector_turret);
+        deployPlacement(placer, input.intents.aim_target, input.controls.view_yaw, map,
+                        DeployableKind::k_protector_turret);
     EXPECT_EQ(toMillimeters(center.x), 2000);
     EXPECT_EQ(toMillimeters(center.y), 0);
     // Ground at z=0, protector half-height 500mm.
@@ -326,10 +337,10 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
-    input.view_yaw = yawToQuantum(0.0);                                     // world +x
-    Vec3Point<ExactLength> const center =
-        deployPlacement(placer, input, map, DeployableKind::k_mine);
+    input.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
+    input.controls.view_yaw = yawToQuantum(0.0);                                    // world +x
+    Vec3Point<ExactLength> const center = deployPlacement(
+        placer, input.intents.aim_target, input.controls.view_yaw, map, DeployableKind::k_mine);
     EXPECT_GT(toMillimeters(center.x), 0);
     EXPECT_NEAR(static_cast<double>(toMillimeters(center.y)), 0.0, 1.0);
 }
@@ -338,12 +349,13 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.arm_weapon =
+    placer.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse);
     PlayerInputState input;
-    input.view_yaw = 1234;
+    input.controls.view_yaw = 1234;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
-    DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
+    DeployableState const d =
+        placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
 
     EXPECT_EQ(d.id, 42u);
     EXPECT_EQ(d.owner, placer.agent_id);
@@ -368,8 +380,8 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{0 * mm, 0 * mm, 0 * mm};
-    DeployableState const d =
-        placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 9);
+    DeployableState const d = placedDeployable(DeployableKind::k_protector_turret, placer,
+                                               input.controls.view_yaw, center, 9);
 
     EXPECT_EQ(d.kind, DeployableKind::k_protector_turret);
     EXPECT_EQ(d.hitpoints,
@@ -415,7 +427,8 @@ TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
     placer.team_id = 0;
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
-    DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
+    DeployableState const d =
+        placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
     EXPECT_EQ(d.team_id, 0);
 }
 
@@ -429,8 +442,8 @@ TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTw
     for (std::uint8_t const placer_team : {std::uint8_t{0}, std::uint8_t{2}}) {
         PlayerState placer = makePlacer(0.0, 0.0, 0.0);
         placer.team_id = placer_team;
-        DeployableState const turret =
-            placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 1);
+        DeployableState const turret = placedDeployable(DeployableKind::k_protector_turret, placer,
+                                                        input.controls.view_yaw, center, 1);
         EXPECT_EQ(turret.team_id, placer_team) << "placer_team=" << static_cast<int>(placer_team);
     }
 }
@@ -447,10 +460,11 @@ double capsuleCenterZMm(suit::SuitType suit) {
 }
 
 PlayerState makeAgentOfSuitAt(suit::SuitType suit, double x_mm) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit;
-    agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    agent.body.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
 
@@ -573,10 +587,11 @@ DeployableState makeArmedMine(double x_mm) {
 // `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
 // `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    agent.body.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
 
@@ -631,7 +646,7 @@ TEST(StepMineTest, ArmedWithNoAgentsAtAllClearsAlertAndNeverDetonates) {
 TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    agent.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_alert);
@@ -640,7 +655,7 @@ TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
 TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.armor = 0;
+    agent.vitals.armor = 0;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
 }
@@ -741,7 +756,7 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
                           static_cast<double>(ds_mm) +
                               toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius));
     heavy.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
         << "the light's own axis distance must be the nearer of the two";
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
@@ -757,7 +772,7 @@ TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     heavy.agent_id = 1;
     PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, 2900.0);
     light.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
         << "the light must be the nearer of the two by axis distance";
 
     std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.center, heavy);
@@ -967,7 +982,7 @@ TEST(HostileToDeployableTest, FfaSameOwnerIsNotHostile) {
 
 // The PlayerState overload applies the identical owner/team rule.
 TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.team_id = 1;
     DeployableState d;
     d.team_id = 2;
@@ -975,7 +990,7 @@ TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 9;
     agent.team_id = 1;
     DeployableState d;
@@ -985,7 +1000,7 @@ TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 5;
     DeployableState d;
     d.owner = 6;
@@ -993,7 +1008,7 @@ TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaSameOwnerIsNotHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 5;
     DeployableState d;
     d.owner = 5;

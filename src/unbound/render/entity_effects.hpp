@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 
@@ -24,15 +25,19 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`physics/thruster_layout.hpp`): bodies and glowing outlets (always,
-///   `body_color` darkened / `effect_color` respectively), cone flames while `state.jetting` for
-///   every thruster `thrusterFires` allows (brighter and fatter while `state.dash_flash_ticks >
-///   0`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the exhaust
+///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
+///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
+///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
+///   exhaust
 ///   -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what is
 ///   drawn is what the sim used for the ground-effect gain.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
+///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
+///   flames (straight down when below `k_thruster_min_thrust_mm_per_s2`).
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
+                  unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+                  unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
                   SDL_FColor effect_color);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
@@ -67,8 +72,10 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   lance -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the
 ///   melee slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
 ///   nothing.
+///   `now` is the published world tick (the chaingun barrel spin reads it).
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
@@ -81,11 +88,13 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
 ///   nothing for any other `arm_item`.
 /// \pre `aim_dir` is a unit vector.
+///   `now` is the published world tick the swap animation reads.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): three segment
+/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir, now)`): three segment
 ///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
 ///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
 ///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
@@ -95,7 +104,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   spheres and every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
 ///   `k_arm_darken_scale` (both scales from physics/weapon_shape.hpp). The hand sphere
 ///   (`segment_radius * k_arm_hand_radius_scale`) reads in the plain `body_color` (undarkened,
-///   distinguishable from the joints) whenever something hangs off it (`state.arm_item` is
+///   distinguishable from the joints) whenever something hangs off it (`state.arm.item` is
 ///   `k_weapon`, `k_grapple` or `k_flag` -- PLAN-weapon-presentation), the darkened body colour
 ///   otherwise (`k_grenade`/`k_protector_turret`, an empty throwing hand; `effect_color` is unused
 ///   here but kept for the same signature every other `add*` entity-effect function in this
@@ -103,7 +112,8 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   alone, so a joined client draws a remote throw identically.
 /// \pre `aim_dir` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
+            unbound::Vec3<double> const& aim_dir, unbound::TickPoint now, SDL_FColor body_color,
+            SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws

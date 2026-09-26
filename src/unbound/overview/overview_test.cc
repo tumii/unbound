@@ -29,14 +29,15 @@ PlayerState makePlayer(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm,
                        suit::SuitType suit = suit::SuitType::k_light, std::uint8_t team_id = 0) {
     PlayerState p;
     p.agent_id = id;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
+    p.body.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
     p.suit_type = suit;
     p.team_id = team_id;
     return p;
 }
 
 PlayerState withVelocity(PlayerState p, std::int64_t vx_mm_s, std::int64_t vy_mm_s) {
-    p.velocity = Vec3<ExactSpeed>{vx_mm_s * (mm / s), vy_mm_s * (mm / s), 0 * (mm / s)};
+    p.body.velocity = Vec3<ExactSpeed>{vx_mm_s * (mm / s), vy_mm_s * (mm / s), 0 * (mm / s)};
     return p;
 }
 

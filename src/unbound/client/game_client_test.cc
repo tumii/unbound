@@ -30,6 +30,13 @@
 namespace unbound {
 namespace {
 
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
+
 // Fixtures (flat map, agents, input patterns, worldSignature) come from
 // testing/net_test_util.hpp, shared across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
@@ -45,7 +52,7 @@ TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
     for (int t = 1; t <= ticks; ++t) {
         // predict() stamps the input with the tick it produces; the stamped
         // input is what crosses the wire.
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         // Input channel over the wire: client serializes its input, server decodes.
         server.setInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
         server.setInput(bot, botInput(t));
@@ -70,7 +77,8 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     int const now = 120;           // client predicts this far ahead
     int const snapshot_tick = 80;  // server has only processed this far
 
-    for (int t = 1; t <= now; ++t) (void)client.predict(egoInput(t));
+    std::vector<PredictedTick> predicted_ticks;
+    for (int t = 1; t <= now; ++t) predicted_ticks.push_back(client.predict(egoInput(t)));
     WorldState const predicted = client.state();
 
     for (int t = 1; t <= snapshot_tick; ++t) {
@@ -80,12 +88,15 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     }
     WorldState const snapshot = server.state();
 
-    // Independent expectation: from the authoritative snapshot, replay the
-    // client's own inputs (ego real, every other agent no-input) forward to now.
+    // Independent expectation: from the authoritative snapshot, replay the client's own
+    // predicted controls and actions (the ego applies what it performed, every other agent gets
+    // default controls and no actions) forward to now.
     WorldState expected = snapshot;
     for (int t = snapshot_tick + 1; t <= now; ++t) {
+        PredictedTick const& tick = predicted_ticks[static_cast<std::size_t>(t - 1)];
         WorldInput wi;
-        wi.agent_inputs = {egoInput(t), PlayerInputState{}};
+        wi.agent_inputs = {AgentInput{tick.controls, tick.actions},
+                           AgentInput{PlayerControls{}, std::vector<AgentAction>{}}};
         expected = stepWorld(expected, wi, map);
     }
 
@@ -98,12 +109,12 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
-// PLAN-hurt-ring: PlayerState::last_damage_yaw is authoritative and "rides the wire" (state.hpp's
-// own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts the entire
-// world" -- so a remote agent's damage bearing set by the server must survive the client's
-// reconcile exactly like every other authoritative field, not just the ones worldSignature happens
-// to dig into. Forges the bearing directly (rather than staging a real hit) since the property
-// under test is the snapshot plumbing, not the damage math (covered elsewhere).
+// PLAN-hurt-ring: PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
+// (state.hpp's own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts
+// the entire world" -- so a remote agent's damage bearing set by the server must survive the
+// client's reconcile exactly like every other authoritative field, not just the ones worldSignature
+// happens to dig into. Forges the bearing directly (rather than staging a real hit) since the
+// property under test is the snapshot plumbing, not the damage math (covered elsewhere).
 TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -118,15 +129,16 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
     WorldState authoritative = client.state();
     ASSERT_EQ(authoritative.agents.size(), 2u);
     ASSERT_EQ(authoritative.agents[1].agent_id, 1u);
-    authoritative.agents[1].last_damage = authoritative.tick;
-    authoritative.agents[1].last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+    authoritative.agents[1].vitals.last_damage = authoritative.tick;
+    authoritative.agents[1].vitals.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
 
     client.applySnapshot(authoritative);
 
     ASSERT_EQ(client.state().agents.size(), 2u);
     ASSERT_EQ(client.state().agents[1].agent_id, 1u);
-    EXPECT_TRUE(client.state().agents[1].last_damage.has_value());
-    EXPECT_EQ(client.state().agents[1].last_damage_yaw, yawToQuantum(std::numbers::pi / 3.0));
+    EXPECT_TRUE(client.state().agents[1].vitals.last_damage.has_value());
+    EXPECT_EQ(client.state().agents[1].vitals.last_damage_yaw,
+              yawToQuantum(std::numbers::pi / 3.0));
 }
 
 // The sticky constraint override: WorldState::constraint is deliberately not
@@ -136,6 +148,7 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
 TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     GameServer server(makeFlatMap(), Slice{}, 512);
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     GameClient client(makeFlatMap(), ego, server.state(), 512);
 
     server.setConstraint(freeHeading());
@@ -143,8 +156,9 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
 
     for (int t = 1; t <= 20; ++t) {
-        PlayerInputState const stamped = client.predict(egoInput(t));
-        server.queueInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
+        PredictedTick const predicted = client.predict(egoInput(t));
+        server.queueControls(ego, predicted.controls);
+        if (!predicted.actions.empty()) server.queueActions(ego, predicted.actions);
         server.tick();
     }
     // Without the override, this reconcile would re-clamp (documented
@@ -320,24 +334,24 @@ TEST(GameClientTest,
     server.tick();  // grabs team 1's flag
     std::optional<std::size_t> const held_index = flagIndexHeldBy(server.state().flags, carrier);
     ASSERT_TRUE(held_index.has_value()) << "test setup: the carrier must actually grab a flag";
-    ASSERT_EQ(server.state().agents[0].arm_item, ArmItem::k_flag);
+    ASSERT_EQ(server.state().agents[0].arm.item, ArmItem::k_flag);
 
     // Lifted off the ground first: a drop landing exactly at ground level would settle to
     // k_dropped within this same tick (advanceFlags' own "landing sticks" rule), which would
     // muddy this test's own "flying" check with a second, unrelated flag rule.
     PlayerState airborne = server.state().agents[0];
-    airborne.position.z = 5000 * mm;
+    airborne.body.position.z = 5000 * mm;
     server.resetAgent(carrier, airborne);
 
     GameClient client(map, carrier, server.state(), 64);
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
 
     // Input channel over the wire, exactly like the reconciliation tests above.
-    PlayerInputState const stamped = client.predict(dash_input);
+    PlayerInputState const stamped = predictStamped(client, dash_input);
     server.setInput(carrier, deserializePlayerInput(serializePlayerInput(stamped)));
     server.tick();
 
@@ -354,13 +368,13 @@ TEST(GameClientTest,
 
     ASSERT_EQ(server.state().agents.size(), 1u);
     ASSERT_EQ(server.state().agents[0].suit_type, suit::SuitType::k_light) << "test setup";
-    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns,
+    EXPECT_EQ(server.state().agents[0].vitals.overcharge_remaining_ns,
               dashOverchargeNs(suit::SuitType::k_light));
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);
-    EXPECT_EQ(client.state().agents[0].overcharge_remaining_ns,
-              server.state().agents[0].overcharge_remaining_ns)
+    EXPECT_EQ(client.state().agents[0].vitals.overcharge_remaining_ns,
+              server.state().agents[0].vitals.overcharge_remaining_ns)
         << "the client must independently predict the same overcharge as the server";
     EXPECT_EQ(client.state().flags[*held_index].phase, FlagPhase::k_flying)
         << "the client must independently predict the same flag drop as the server";

@@ -60,18 +60,18 @@ struct TetherImpulse {
 /// \brief One wrap/unwrap pass over `owner`'s rope against `solids` (PLAN-grapple-rope): at most
 ///   one unwrap then at most one wrap per call. Returns true when a third bend would have formed
 ///   (the caller cuts the cord instead).
-/// \pre `owner` non-null; `owner->grapple_target != k_none`; `owner->grapple_bend_count <=
+/// \pre `owner` non-null; `owner->grapple.target != k_none`; `owner->grapple.bend_count <=
 ///   k_grapple_max_bends`.
-/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a sphere of radius
-///   `weapon::describe(k_grapple_hook).radius` from the point after `grapple_bends[0]`
-///   (`grapple_bends[1]` if `grapple_bend_count == 2`, else `far_end`) to `owner_end`; if the sweep
-///   finds no contact, drop `grapple_bends[0]` (shifting `grapple_bends[1]` down when there were
-///   two) and decrement `grapple_bend_count`. Wrap: sweep the same radius from the point after
-///   `owner_end` (`grapple_bends[0]` if any bend remains after the unwrap step, else `far_end`) to
+/// \detail Unwrap: if `grapple.bend_count > 0`, sweep a sphere of radius
+///   `weapon::describe(k_grapple_hook).radius` from the point after `grapple.bends[0]`
+///   (`grapple.bends[1]` if `grapple.bend_count == 2`, else `far_end`) to `owner_end`; if the sweep
+///   finds no contact, drop `grapple.bends[0]` (shifting `grapple.bends[1]` down when there were
+///   two) and decrement `grapple.bend_count`. Wrap: sweep the same radius from the point after
+///   `owner_end` (`grapple.bends[0]` if any bend remains after the unwrap step, else `far_end`) to
 ///   `owner_end`; a contact at point `c` with outward normal `n` strictly more than one hook radius
 ///   short of `owner_end` inserts `round(c + n * weapon::describe(k_grapple_hook).radius)` at the
-///   front of `grapple_bends` (nearest the owner) and increments `grapple_bend_count` -- unless
-///   `grapple_bend_count` is already at `k_grapple_max_bends`, in which case the state is left
+///   front of `grapple.bends` (nearest the owner) and increments `grapple.bend_count` -- unless
+///   `grapple.bend_count` is already at `k_grapple_max_bends`, in which case the state is left
 ///   untouched and this returns true. Both sweeps' own start point (`far_end`/an existing bend)
 ///   already rests exactly one hook radius off the surface it came from (grappleCast's own anchor
 ///   rule; this function's own inserted bend points), so whatever solid is already touching that
@@ -79,39 +79,39 @@ struct TetherImpulse {
 ///   exact-tangent probe at precisely that radius never reports a contact) is excluded from that
 ///   sweep's own candidate solids -- otherwise it would immediately re-detect that same solid as a
 ///   spurious contact at hit_t == 0. Pure apart from writing
-///   `owner->grapple_bends`/`grapple_bend_count`.
+///   `owner->grapple.bends`/`grapple.bend_count`.
 [[nodiscard]] bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
                                       Vec3<Length> const& far_end,
                                       std::span<StructurePrimitive const> solids);
 
 /// \brief The per-tick tether pass of `stepWorld` (PLAN-grapple-physics, bends added by
-///   PLAN-grapple-rope): for every agent of `next->agents` with `grapple_target != k_none`, in
+///   PLAN-grapple-rope): for every agent of `next->agents` with `grapple.target != k_none`, in
 ///   vector order, resolves the far end, wraps/unwraps against `solids`
 ///   (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites the
-///   owner's `grapple_anchor` to the far end's live centre.
+///   owner's `grapple.anchor` to the far end's live centre.
 /// \pre `next` non-null; `dt > 0`.
-/// \detail Far end by `grapple_target`: `k_world` -- `grapple_anchor`, immovable. `k_agent` --
-///   the agent whose `agent_id == grapple_target_id`; absent, `spawn_hold_remaining_ns > 0` or
-///   `armor <= 0` DETACHES (the owner's `grapple_target = k_none`, `grapple_target_id = 0`,
-///   `grapple_rest_length_mm = 0`, `grapple_remaining_ns = 0`, `grapple_bend_count = 0`; the
+/// \detail Far end by `grapple.target`: `k_world` -- `grapple.anchor`, immovable. `k_agent` --
+///   the agent whose `agent_id == grapple.target_id`; absent, `spawn_hold_remaining_ns > 0` or
+///   `armor <= 0` DETACHES (the owner's `grapple.target = k_none`, `grapple.target_id = 0`,
+///   `grapple.rest_length_mm = 0`, `grapple.remaining_ns = 0`, `grapple.bend_count = 0`; the
 ///   anchor is left as it was) -- otherwise its capsule centre (`position +
 ///   (0,0,suit::describe(suit_type).height/2)`), its velocity and `suit::describe(suit_type).mass`.
-///   `k_flag` -- `next->flags[grapple_target_id]` if the index is in range and the phase is
+///   `k_flag` -- `next->flags[grapple.target_id]` if the index is in range and the phase is
 ///   `k_dropped` or `k_flying`, else DETACHES (same fields); end = pole midpoint (pole base +
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
-///   (`flagProjectileId(grapple_target_id, launches)`, centre minus the `k_flag` body radius in z)
+///   (`flagProjectileId(grapple.target_id, launches)`, centre minus the `k_flag` body radius in z)
 ///   while it is `k_flying` and that projectile exists, else `flag.position`/`flag.velocity`; mass
 ///   the `k_flag` body's. Once the far end
 ///   is resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
-///   the cord (same fields as the F-cut DETACHES above, plus `arm_charge_ns = 0` and
-///   `arm_cooldown_remaining = max(arm_cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
+///   the cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
+///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
 ///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
-///   `grapple_bend_count == 0` the pull is owner-centre to far-end exactly as before
-///   (`rest = grapple_rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
-///   as resolved above). With `grapple_bend_count > 0` the pull is owner-centre to
-///   `grapple_bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are
-///   `grapple_rest_length_mm`/`grappleMaxLength(grapple_rest_length_mm)` each reduced by the
-///   polyline length from `grapple_bends[0]` through the intervening bends to the far end
+///   `grapple.bend_count == 0` the pull is owner-centre to far-end exactly as before
+///   (`rest = grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
+///   as resolved above). With `grapple.bend_count > 0` the pull is owner-centre to
+///   `grapple.bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are
+///   `grapple.rest_length_mm`/`grappleMaxLength(grapple.rest_length_mm)` each reduced by the
+///   polyline length from `grapple.bends[0]` through the intervening bends to the far end
 ///   (floored at 0 for rest, at `rest + 1mm` for max) -- the far end itself (a hooked agent or
 ///   flag) receives no impulse this tick while bent (deliberate simplification: the rope is
 ///   pinned at the bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's
@@ -123,7 +123,7 @@ struct TetherImpulse {
 ///   a
 ///   `k_dropped` flag receiving a non-zero impulse is launched with it through
 ///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
-///   keeping the return timer. `grapple_anchor` is always rewritten to the TRUE far end's live
+///   keeping the return timer. `grapple.anchor` is always rewritten to the TRUE far end's live
 ///   centre regardless of bends. Positions are never written. An owner hooked by another agent and
 ///   hooking one itself is handled by two independent tethers in vector order. A map with no
 ///   tethers is a no-op, byte-identical to before PLAN-grapple-physics (`replay_test`).

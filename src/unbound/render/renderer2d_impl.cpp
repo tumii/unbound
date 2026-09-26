@@ -141,9 +141,9 @@ class Renderer2d final : public Renderer {
 
         // Camera + trail bookkeeping (presentation-only, tick-gated).
         double const slice_coord =
-            sliceCoordinate(s.slice, mmD(snapshot.position.x), mmD(snapshot.position.y));
-        followCamera(&m_camera, slice_coord, mmD(snapshot.position.z), *m_map, s.slice, m_width,
-                     m_height);
+            sliceCoordinate(s.slice, mmD(snapshot.body.position.x), mmD(snapshot.body.position.y));
+        followCamera(&m_camera, slice_coord, mmD(snapshot.body.position.z), *m_map, s.slice,
+                     m_width, m_height);
         updateTrails(s);
 
         // This frame's mouse-aim direction, the same source the ego's held weapon (below) and the
@@ -189,7 +189,8 @@ class Renderer2d final : public Renderer {
             render::drawScoreboard(s.scoreboard, s.match.mode, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay)
-            drawDebugVectors(m_camera, s.slice, snapshot);
+            drawDebugVectors(m_camera, s.slice, snapshot,
+                             agentDebugOf(s.agent_debug, snapshot.agent_id));
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
@@ -199,13 +200,14 @@ class Renderer2d final : public Renderer {
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
             drawPlayBounds2D(m_renderer, m_camera, *m_map, s.slice, m_width, m_height,
-                             s.ego_has_body, mmD(snapshot.position.x), mmD(snapshot.position.y));
+                             s.ego_has_body, mmD(snapshot.body.position.x),
+                             mmD(snapshot.body.position.y));
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.snapshot_ns));
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
-                           s.ego, s.agents);
+                           s.ego, s.agents, tickFromNanos(s.snapshot_ns));
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
@@ -213,11 +215,12 @@ class Renderer2d final : public Renderer {
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
             // read for them, so their held weapon aims along their own authoritative view angles
-            // (PlayerState::view_yaw/view_pitch, physics/weapon_pose.hpp's aimDirFromViewAngles) --
-            // the same source the 3D backend uses for a remote's weapon boxes.
+            // (PlayerState::look.view_yaw/view_pitch, physics/weapon_pose.hpp's
+            // aimDirFromViewAngles) -- the same source the 3D backend uses for a remote's weapon
+            // boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, agent.state,
-                           aimDirFromViewAngles(agent.state),
+                           aimDirFromViewAngles(agent.state), tickFromNanos(s.snapshot_ns),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
@@ -229,7 +232,8 @@ class Renderer2d final : public Renderer {
                 Vec3d const ego_aim_world = screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y);
                 drawPlayer(m_renderer, m_camera, s.slice, snapshot,
                            weaponAimDirFromWorldPoint(snapshot, s.slice, ego_aim_world),
-                           player_color, s.ego_name.c_str(), player_effect_color);
+                           tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
+                           player_effect_color);
             }
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
@@ -277,7 +281,7 @@ class Renderer2d final : public Renderer {
 
     void updateTrails(FrameScene const& s) {
         if (s.ego_has_body && s.snapshot_ns != m_last_trail_tick_ns) {
-            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.position)});
+            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.body.position)});
             m_last_trail_tick_ns = s.snapshot_ns;
         }
         while (!m_trail.empty() &&

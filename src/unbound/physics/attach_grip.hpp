@@ -19,7 +19,7 @@ namespace unbound {
 ///   as both ends of `requiredAttachPull` makes its curvature term vanish identically (the
 ///   tangential part of any velocity is, by construction, already orthogonal to `attach_normal`),
 ///   leaving just gravity's outward component `required_pull = -k_gravity * attach_normal.z`,
-///   independent of `state.velocity`. `gripNormalLoad(required_pull) > 0` then reduces to
+///   independent of `state.body.velocity`. `gripNormalLoad(required_pull) > 0` then reduces to
 ///   `required_pull > -k_attach_grip_taper` (`k_attach_grip_preload > 0` makes the tension side,
 ///   `required_pull >= 0`, always true; the compression side's linear taper to zero crosses zero at
 ///   exactly
@@ -27,8 +27,8 @@ namespace unbound {
 ///   sub-vertical roof or structure a body merely skis on -- reads as unloaded even while the latch
 ///   is set. Read-only query over already-computed state, no sim behaviour change. Pure.
 [[nodiscard]] inline bool attachGripLoaded(PlayerState const& state) {
-    if (!state.structure_supported && !state.wall_supported) return false;
-    Acceleration const required_pull = -k_gravity * state.attach_normal.z;
+    if (!state.body.structure_supported && !state.body.wall_supported) return false;
+    Acceleration const required_pull = -k_gravity * state.body.attach_normal.z;
     return required_pull > -k_attach_grip_taper;
 }
 

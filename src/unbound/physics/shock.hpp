@@ -21,7 +21,7 @@ inline constexpr int k_shock_damage_percent_of_energy = 25;
 
 /// \brief How long a shock hit (grenade payload or shock lance) overcharges its target --
 ///   developer decision 2026-09-19 (PLAN-overcharge-state, replacing the earlier 2 s
-///   shock-only constant of the same shape). See `PlayerState::overcharge_remaining_ns`.
+///   shock-only constant of the same shape). See `PlayerState::vitals.overcharge_remaining_ns`.
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
 
 /// \brief Hitpoints a shock hit at blast falloff `fraction` (1 = a direct/centre hit, 0 = exactly

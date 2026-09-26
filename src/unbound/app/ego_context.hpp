@@ -19,7 +19,7 @@ namespace unbound::app {
 ///   Otherwise grounded/jetting/weapons/current_slot/arm_item/suit_type come straight from
 ///   `view.local.state` (PLAN-arm-alternatives: `arm_item` is what lets `KeyMapper::map`'s
 ///   `arm_is_weapon` gate actually see a `k_weapon`/`k_grapple` arm), and attached is
-///   `view.local.state.structure_supported || view.local.state.wall_supported`.
+///   `view.local.state.body.structure_supported || view.local.state.body.wall_supported`.
 [[nodiscard]] EgoContext egoContextFrom(SessionView const& view,
                                         std::optional<Vec3d> nearest_face_normal);
 

@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -53,7 +53,12 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///     (re)sends a Welcome (the world + the client's id, or the unspawned sentinel) -- it does
 ///     NOT spawn a body, and it is refused with k_join_refused once the session is at
 ///     max_players. A SpawnRequest is what actually spawns/respawns that joiner, server-side, via
-///     the spawn factory (which resolves ground height); Input is routed to that joiner's agent.
+///     the spawn factory (which resolves ground height) and marks that agent authored
+///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
+///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`).
+///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
+///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
+///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
 ///     delta compression is per client, against the baseline that client itself acked.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
@@ -143,11 +148,17 @@ class GameHost {
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
     ///   reservation, last-requested spawn, snapshot delta baseline (so its next snapshot is a
-    ///   FULL) and reliable EVENT sender (a fresh seq run -- its client rebuilds its own receiver
-    ///   on the Welcome below), plus the host's own local reservation memory. Every joiner then
-    ///   receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
-    ///   unspawned sentinel) over the new, bodiless world -- so every screen lands back on the
+    ///   FULL) and pending game events (its reliable stream is kept), plus the host's own local
+    ///   reservation memory, and raises the map generation. Every joiner then receives a fresh
+    ///   k_session_info and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and
+    ///   the new map generation over the new, bodiless world -- so every screen lands back on the
     ///   spawn picker with its roster/team assignment intact.
+    /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
+    ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
+    ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
+    ///   still in flight and before the first new-map one. The two copies are identical (same world
+    ///   tick, same generation), so a client adopts whichever arrives first and ignores the other
+    ///   as stale.
     /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
     void changeMap(std::string map_name, GameMap map, WorldState initial);
 
@@ -170,8 +181,10 @@ class GameHost {
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
-    /// \detail A no-op until a client is connected.
-    void tick(WorldStepTiming* timing_out = nullptr);
+    /// \detail A no-op until a client is connected. `debug_out` is forwarded to
+    ///   `GameServer::tick`.
+    void tick(WorldStepTiming* timing_out = nullptr,
+              std::vector<AgentDebugSample>* debug_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
 
@@ -287,11 +300,13 @@ class GameHost {
         int snapshots_sent = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
-        // Reliable event channel: accumulates game events each tick and streams
-        // them to this client, included-until-acked, on the snapshot cadence.
-        ReliableEventSender event_sender;
+        // Game events (fires, attaches, explosions, despawns) accumulated since the last snapshot
+        // cadence tick; sent then through `reliable` as k_game_events (at most 255 per message)
+        // and cleared.
+        std::vector<NetGameEvent> pending_events;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
-        // datagram must not lose (hit confirms, chat, match events).
+        // datagram must not lose (hit confirms, chat, match events, action verdicts, game
+        // events). Resends on the snapshot cadence (set by onHello).
         ReliableStream reliable;
     };
 
@@ -315,10 +330,11 @@ class GameHost {
     // Admits `peer` (opening a slot, or reusing the one it already holds) and
     // answers its Hello -- or refuses it when the session is full.
     void onHello(PeerId peer);
-    // Sends one joiner its own snapshot for the current tick: full (delta
-    // compressed against ITS acked baseline) or lean, on its own cadence count.
+    /// \brief Sends one joiner its own snapshot for the current tick: full (delta compressed
+    ///   against ITS acked baseline) or lean, on its own cadence count, each datagram stamped with
+    ///   the joiner's own agent's GameServer::highestActionSeq.
     void sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
-                        std::vector<std::byte> const& lean_datagram);
+                        std::vector<std::byte> const& lean_bytes);
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
@@ -361,6 +377,9 @@ class GameHost {
     SpawnFactory m_spawn_factory;
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
+    // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
+    // batch produced before the latest map change it has seen.
+    std::uint32_t m_map_generation = 0;
     // Two-tier cadence: every k_full_snapshot_period-th snapshot on cadence is
     // FULL (agents + projectiles + explosions); the others are LEAN (agents
     // only). ~5 Hz full, ~20 Hz lean at default cadence.
@@ -383,10 +402,14 @@ class GameHost {
     // Server-browser info (see configureServerInfo).
     ServerInfoData m_server_info_base;
     bool m_local_player_is_playing = false;
-    // Client inputs are tick-tagged (GameClient::predict stamps each with the
-    // tick it produces) and go straight into GameServer::queueInput, which
+    // Client controls are tick-tagged (GameClient::predict stamps them with the
+    // tick they produce) and go straight into GameServer::queueControls, which
     // applies each at exactly its tagged tick -- redundant batch re-sends
-    // collapse on the tag.
+    // collapse on the tag. Client actions go into GameServer::queueActions.
+    // Sends every verdict GameServer::takeActionVerdicts drained through the
+    // reliable stream of the joiner whose agent it names (at most 255 per
+    // k_action_verdicts message); a verdict naming no connected joiner is dropped.
+    void routeActionVerdicts();
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
     // The last phase actually broadcast via k_sim_rules -- lets tick() send an

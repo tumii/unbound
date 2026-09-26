@@ -10,6 +10,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -171,6 +172,13 @@ struct FrameScene {
     // Ego.
     bool ego_has_body = false;
     PlayerState ego;
+    /// The ego's ski-grab refusal cue this tick (`SessionView::attach_refused`); the 3D attach
+    /// indicator latches it into a short flash.
+    bool ego_attach_refused = false;
+    /// The force breakdown of every simulated agent's step this tick, by agent id
+    /// (`SessionView::agent_debug`): the debug overlays and the thruster flames look an agent up
+    /// with `agentDebugOf`.
+    std::vector<AgentDebugSample> agent_debug;
     RenderColor ego_body_color;
     RenderColor ego_effect_color;
     std::string ego_name;
@@ -190,7 +198,7 @@ struct FrameScene {
 
     // Respawn / map-select overlay. There is no client-side preview camera or countdown any
     // more (confirm spawns immediately, PLAN-spawn-funnel) -- the held shell/capsule draw is
-    // driven straight off each agent's own PlayerState::spawn_hold_remaining_ns instead.
+    // driven straight off each agent's own PlayerState::vitals.spawn_hold_remaining_ns instead.
     std::vector<SpawnMarker> spawn_markers;
     bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
     Vec3d live_pick_point;        // the anchor a live drag would confirm from

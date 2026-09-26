@@ -2,7 +2,7 @@
 # PLAN-night7-melee-pitch: the melee swing now tilts with the latched view pitch instead of always
 # arcing at horizontal pitch. The ego looks 45 degrees UP (`look:0,45@0`) before committing a swing
 # (`fire@100`, current_slot 0 is the default loadout's melee slot already, so no `switch` needed) --
-# resolveMeleeHits/meleeBladePose latch melee_swing_pitch from that same tick's view_pitch. From a
+# resolveMeleeHits/meleeBladePose latch melee.swing_pitch from that same tick's view_pitch. From a
 # fixed side orbit (world y-axis, perpendicular to the swing's own rotation axis at yaw 0 -- see
 # physics/weapon_pose.hpp's meleeSwingDirection: at yaw 0 the swing plane is spanned by the tilted
 # aim direction and pure world +y, so every point on the arc sits on the SAME ray from the pivot at

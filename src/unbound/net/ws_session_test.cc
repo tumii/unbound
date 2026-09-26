@@ -48,7 +48,7 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -101,10 +101,11 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
             }
         }
         PlayerInputState in;
-        in.move_left = (t / 10) % 2 == 0;
-        in.jet_held = (t % 2) == 0;
-        PlayerInputState const stamped = client->predict(in);
-        client_link->send(encodeInputs({stamped}));
+        in.controls.move_left = (t / 10) % 2 == 0;
+        in.controls.jet_held = (t % 2) == 0;
+        PredictedTick const predicted = client->predict(in);
+        client_link->send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
 
         host.setLocalInput(PlayerInputState{});  // host stands still
         host.poll();
@@ -141,7 +142,7 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -223,7 +224,7 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

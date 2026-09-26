@@ -185,7 +185,7 @@ TEST(SliceWarsTest, CapturerFindsAHolderStandingInsideItsOwnOpenSpawnZone) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 2;
-    holder.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};  // spawn_zones[1]
+    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};  // spawn_zones[1]
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -203,7 +203,8 @@ TEST(SliceWarsTest, CapturerIsNulloptStandingInTheWrongTeamsZone) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 2;
-    holder.position = Vec3Point<ExactLength>{-1500 * mm, -6000 * mm, 0 * mm};  // team 1's own zone
+    holder.body.position =
+        Vec3Point<ExactLength>{-1500 * mm, -6000 * mm, 0 * mm};  // team 1's own zone
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -219,7 +220,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhileTheFlagIsDropped) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 2;
-    holder.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -246,7 +247,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheHolderIsOnTheFlagsOwnTeam) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 1;  // same team as the flag it "carries"
-    holder.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners = sliceWarsZoneOwners(3, 0);
 
@@ -262,7 +263,7 @@ TEST(SliceWarsTest, CapturerIsNulloptWhenTheOwnersCloseTheHoldersZone) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 2;
-    holder.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
     std::vector<std::uint8_t> const owners_open_elsewhere = sliceWarsZoneOwners(3, 1);  // not 0
 
@@ -280,7 +281,7 @@ TEST(SliceWarsTest, CapturerUsesTheAuthoredOwnerWhenLiveOwnersAreEmpty) {
     PlayerState holder;
     holder.agent_id = 42;
     holder.team_id = 2;
-    holder.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{1500 * mm, -6000 * mm, 0 * mm};
     world.agents = {holder};
 
     std::optional<std::uint64_t> const capturer =

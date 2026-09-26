@@ -11,11 +11,15 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
+
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
 
 Vec3<Length> pos(double x, double y, double z) { return {x * mm, y * mm, z * mm}; }
 double asMm(Length l) { return l.numerical_value_in(mm); }
@@ -50,12 +54,12 @@ StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, do
 PlayerState lightAgentAt(double x_mm, double vx_mm_s) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.position =
+    state.body.position =
         Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(x_mm)) * mm, 0 * mm, 0 * mm};
-    state.prev_position = state.position;
-    state.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx_mm_s)) * (mm / s),
-                                      0 * (mm / s), 0 * (mm / s)};
-    state.energy = 0;  // no jets/energy, keep it a pure ground-walker
+    state.body.prev_position = state.body.position;
+    state.body.velocity = Vec3<ExactSpeed>{
+        static_cast<std::int64_t>(std::llround(vx_mm_s)) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    state.vitals.energy = 0;  // no jets/energy, keep it a pure ground-walker
     return state;
 }
 
@@ -136,16 +140,15 @@ TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = 1000;
+    agent.vitals.energy = 1000;
     PlayerInputState input;
-    input.move_right = true;  // clamped default slice is +x
+    input.controls.move_right = true;  // clamped default slice is +x
     for (int t = 0; t < 300; ++t) {
-        input.timestamp = agent.timestamp;
-        agent = step(agent, input, map);
+        agent = step(agent, input, k_step_now, map).state;
     }
     // Never penetrated the near face (a 300mm capsule stops ~300mm short).
-    EXPECT_LT(asMm(agent.position.x), 4000.0);
-    EXPECT_GT(asMm(agent.position.x), 3000.0);  // did move up against it
+    EXPECT_LT(asMm(agent.body.position.x), 4000.0);
+    EXPECT_GT(asMm(agent.body.position.x), 3000.0);  // did move up against it
 }
 
 // The trailing-`solids` overload of step() resolves push-out/support against
@@ -158,15 +161,14 @@ TEST(StepSolidsOverloadTest, BlocksOnASolidThatIsNotInMapStructures) {
         box(5000, 0, 1000, 1000, 1000, 1000)};  // near (-x) face at x=4000
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = 1000;
+    agent.vitals.energy = 1000;
     PlayerInputState input;
-    input.move_right = true;
+    input.controls.move_right = true;
     for (int t = 0; t < 300; ++t) {
-        input.timestamp = agent.timestamp;
-        agent = step(agent, input, map, MovementConstraint{}, solids);
+        agent = step(agent, input, k_step_now, map, MovementConstraint{}, solids).state;
     }
-    EXPECT_LT(asMm(agent.position.x), 4000.0);
-    EXPECT_GT(asMm(agent.position.x), 3000.0);
+    EXPECT_LT(asMm(agent.body.position.x), 4000.0);
+    EXPECT_GT(asMm(agent.body.position.x), 3000.0);
 }
 
 // \detail: "The five-argument form forwards to this one with
@@ -178,16 +180,15 @@ TEST(StepSolidsOverloadTest, FiveArgFormMatchesSixArgFormForwardingMapStructures
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState five_arg = lightAgentAt(0.0, 0.0);
-    five_arg.energy = 1000;
+    five_arg.vitals.energy = 1000;
     PlayerState six_arg = five_arg;
     PlayerInputState input;
-    input.move_right = true;
+    input.controls.move_right = true;
     for (int t = 0; t < 200; ++t) {
-        input.timestamp = five_arg.timestamp;
-        five_arg = step(five_arg, input, map);
-        six_arg = step(six_arg, input, map, MovementConstraint{}, map.structures);
-        ASSERT_EQ(asMm(five_arg.position.x), asMm(six_arg.position.x)) << "tick " << t;
-        ASSERT_EQ(asMm(five_arg.position.z), asMm(six_arg.position.z)) << "tick " << t;
+        five_arg = step(five_arg, input, k_step_now, map).state;
+        six_arg = step(six_arg, input, k_step_now, map, MovementConstraint{}, map.structures).state;
+        ASSERT_EQ(asMm(five_arg.body.position.x), asMm(six_arg.body.position.x)) << "tick " << t;
+        ASSERT_EQ(asMm(five_arg.body.position.z), asMm(six_arg.body.position.z)) << "tick " << t;
     }
 }
 
@@ -199,8 +200,8 @@ TEST(StepStructureTest, SkiSpeedDoesNotTunnelAThinWall) {
     map.structures.push_back(box(5000, 0, 1000, 200, 1000, 1000));
 
     PlayerState agent = lightAgentAt(4000.0, 200000.0);
-    agent = step(agent, PlayerInputState{}, map);
-    EXPECT_LT(asMm(agent.position.x), 4800.0);  // stopped on the near side, not through
+    agent = step(agent, PlayerInputState{}, k_step_now, map).state;
+    EXPECT_LT(asMm(agent.body.position.x), 4800.0);  // stopped on the near side, not through
 }
 
 namespace {
@@ -209,13 +210,12 @@ namespace {
 // to a resting contact (the state where the swept query reports hit_t == 0).
 PlayerState agentRestingOnBoxTop(GameMap const& map, double box_top_z) {
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(suit::SuitType::k_light).energy;
-    agent.position.z =
+    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.body.position.z =
         static_cast<std::int64_t>(std::llround(box_top_z + 100.0)) * mm;  // a hair above the top
     PlayerInputState input;
     for (int t = 0; t < 120; ++t) {
-        input.timestamp = agent.timestamp;
-        agent = step(agent, input, map);
+        agent = step(agent, input, k_step_now, map).state;
     }
     return agent;
 }
@@ -226,37 +226,36 @@ TEST(StepStructureRestingTest, JetsFreeAnAgentRestingOnABoxTop) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 1000, 1000, 500));  // top at z=1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.position.z), 1000.0, 50.0);  // actually resting on the top
+    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);  // actually resting on the top
 
-    double const z_at_rest = asMm(agent.position.z);
+    double const z_at_rest = asMm(agent.body.position.z);
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;  // "up": jets vertically
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;  // "up": jets vertically
     for (int t = 0; t < 25; ++t) {
-        input.timestamp = agent.timestamp;
-        agent = step(agent, input, map);
+        agent = step(agent, input, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.position.z), z_at_rest + 150.0);  // rose off the top
-    EXPECT_GT(static_cast<double>(agent.velocity.z.numerical_value_in(mm / s)), 0.0);  // still +z
+    EXPECT_GT(asMm(agent.body.position.z), z_at_rest + 150.0);  // rose off the top
+    EXPECT_GT(static_cast<double>(agent.body.velocity.z.numerical_value_in(mm / s)),
+              0.0);  // still +z
 }
 
 TEST(StepStructureRestingTest, LateralVelocityCarriesAnAgentOffABoxTop) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 1000, 1000, 500));  // top at z=1000, +x edge at 1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.position.z), 1000.0, 50.0);
+    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);
 
     // An explosion-like lateral kick along the slice: the resting box-top
     // contact must not freeze it -- it slides across and off the +x edge. The
     // box top is now walkable support (Phase 2), so real ground friction opposes
     // the slide; the kick clears the 1m roof anyway.
-    agent.velocity.x = std::int64_t{20000} * (mm / s);
+    agent.body.velocity.x = std::int64_t{20000} * (mm / s);
     PlayerInputState input;
     for (int t = 0; t < 60; ++t) {
-        input.timestamp = agent.timestamp;
-        agent = step(agent, input, map);
+        agent = step(agent, input, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.position.x), 1000.0);  // left the box footprint entirely
+    EXPECT_GT(asMm(agent.body.position.x), 1000.0);  // left the box footprint entirely
 }
 
 TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
@@ -266,28 +265,26 @@ TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
     // Walk into the wall until it rests against the face (grounded, overlapping
     // at tick start), then jet up while still pressing into it.
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState walk;
-    walk.move_right = true;
+    walk.controls.move_right = true;
     for (int t = 0; t < 200; ++t) {
-        walk.timestamp = agent.timestamp;
-        agent = step(agent, walk, map);
+        agent = step(agent, walk, k_step_now, map).state;
     }
-    ASSERT_LT(asMm(agent.position.x), 4000.0);  // stopped at the face
-    ASSERT_GT(asMm(agent.position.x), 3000.0);
-    double const z_at_rest = asMm(agent.position.z);
+    ASSERT_LT(asMm(agent.body.position.x), 4000.0);  // stopped at the face
+    ASSERT_GT(asMm(agent.body.position.x), 3000.0);
+    double const z_at_rest = asMm(agent.body.position.z);
 
     PlayerInputState jet;
-    jet.move_right = true;  // keep pressing into the wall
-    jet.jet_held = true;
-    jet.thrust_z = 1;  // + up
+    jet.controls.move_right = true;  // keep pressing into the wall
+    jet.controls.jet_held = true;
+    jet.controls.thrust_z = 1;  // + up
     for (int t = 0; t < 45; ++t) {
-        jet.timestamp = agent.timestamp;
-        agent = step(agent, jet, map);
+        agent = step(agent, jet, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.position.z), z_at_rest + 150.0);  // slid up the wall face
-    EXPECT_LT(asMm(agent.position.x), 4000.0);             // never tunnelled through it
-    EXPECT_GT(static_cast<double>(agent.velocity.z.numerical_value_in(mm / s)), 0.0);
+    EXPECT_GT(asMm(agent.body.position.z), z_at_rest + 150.0);  // slid up the wall face
+    EXPECT_LT(asMm(agent.body.position.x), 4000.0);             // never tunnelled through it
+    EXPECT_GT(static_cast<double>(agent.body.velocity.z.numerical_value_in(mm / s)), 0.0);
 }
 
 // --- Phase 2: skiable-support classification + its feed into step() ---
@@ -469,32 +466,30 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     GameMap map = flatMap();
     map.structures.push_back(box(0, 0, 500, 20000, 20000, 500));  // wide roof, top at z=1000
     PlayerState agent = agentRestingOnBoxTop(map, 1000.0);
-    ASSERT_NEAR(asMm(agent.position.z), 1000.0, 50.0);
-    ASSERT_TRUE(agent.grounded);
-    ASSERT_TRUE(agent.structure_supported);  // classified as standing on the roof
+    ASSERT_NEAR(asMm(agent.body.position.z), 1000.0, 50.0);
+    ASSERT_TRUE(agent.body.grounded);
+    ASSERT_TRUE(agent.body.structure_supported);  // classified as standing on the roof
 
     // Stand still: the roof support cancels gravity, so it neither sinks nor
     // drifts (terrain-tight, no midair float).
-    double const z_stand = asMm(agent.position.z);
-    double const x_start = asMm(agent.position.x);
+    double const z_stand = asMm(agent.body.position.z);
+    double const x_start = asMm(agent.body.position.x);
     PlayerInputState idle;
     for (int t = 0; t < 60; ++t) {
-        idle.timestamp = agent.timestamp;
-        agent = step(agent, idle, map);
+        agent = step(agent, idle, k_step_now, map).state;
     }
-    EXPECT_NEAR(asMm(agent.position.z), z_stand, 30.0);
-    EXPECT_TRUE(agent.grounded);
+    EXPECT_NEAR(asMm(agent.body.position.z), z_stand, 30.0);
+    EXPECT_TRUE(agent.body.grounded);
 
     // Walk +x: the roof drives walking just like terrain and stays underfoot.
     PlayerInputState walk;
-    walk.move_right = true;
+    walk.controls.move_right = true;
     for (int t = 0; t < 80; ++t) {
-        walk.timestamp = agent.timestamp;
-        agent = step(agent, walk, map);
+        agent = step(agent, walk, k_step_now, map).state;
     }
-    EXPECT_GT(asMm(agent.position.x), x_start + 500.0);  // walked across the roof
-    EXPECT_NEAR(asMm(agent.position.z), 1000.0, 60.0);   // still on top, not fallen
-    EXPECT_TRUE(agent.structure_supported);
+    EXPECT_GT(asMm(agent.body.position.x), x_start + 500.0);  // walked across the roof
+    EXPECT_NEAR(asMm(agent.body.position.z), 1000.0, 60.0);   // still on top, not fallen
+    EXPECT_TRUE(agent.body.structure_supported);
 }
 
 // The wallRider helper and k_yaw_plus_y live further down (near the other
@@ -503,11 +498,11 @@ namespace {
 constexpr std::uint16_t k_yaw_plus_y_early = 16384;  // quarter turn: heading +y
 PlayerState wallRiderAt(double vy_mm_s) {
     PlayerState a = lightAgentAt(1650.0, 0.0);  // pressed on the -x face at x=1900
-    a.position.z = 2000 * mm;
-    a.velocity =
+    a.body.position.z = 2000 * mm;
+    a.body.velocity =
         Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy_mm_s) * (mm / s), 0 * (mm / s)};
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return a;
 }
 }  // namespace
@@ -523,20 +518,19 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
     auto speed_after = [&](bool left_key) {
         PlayerState a = wallRiderAt(7000.0);
         PlayerInputState in;
-        in.ski_held = true;
-        in.attach_held = true;
-        in.move_left = left_key;
-        in.view_yaw = k_yaw_plus_y_early;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.move_left = left_key;
+        in.controls.view_yaw = k_yaw_plus_y_early;
         for (int t = 0; t < 30; ++t) {
-            in.timestamp = a.timestamp;
-            a = step(a, in, map, freeHeading());
+            a = step(a, in, k_step_now, map, freeHeading()).state;
             // Re-pin at zero every tick: passive regen would otherwise fund the
             // grip brake (gated on energy > 0) a tick in, defeating this
             // fixture's "no jets/energy, keep it a pure ground-walker" intent.
-            a.energy = 0;
+            a.vitals.energy = 0;
         }
-        EXPECT_TRUE(a.structure_supported);  // held the wall the whole run
-        return magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+        EXPECT_TRUE(a.body.structure_supported);  // held the wall the whole run
+        return magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
     };
     EXPECT_LT(speed_after(true), speed_after(false));
 }
@@ -662,11 +656,11 @@ constexpr std::uint16_t k_yaw_plus_y = 16384;  // quarter turn: heading +y
 
 PlayerState wallRider(double vy_mm_s) {
     PlayerState a = lightAgentAt(1650.0, 0.0);  // pressed on the -x face at x=1900
-    a.position.z = 2000 * mm;
-    a.velocity =
+    a.body.position.z = 2000 * mm;
+    a.body.velocity =
         Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy_mm_s) * (mm / s), 0 * (mm / s)};
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return a;
 }
 
@@ -682,24 +676,23 @@ TEST(StepStructureSupportTest, NoDirectionWallRideFallsUnderFullTangentialGravit
 
     PlayerState a = wallRider(12000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;  // heading forward along +y
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;  // heading forward along +y
     int const ticks = 40;
     for (int t = 0; t < ticks; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, contradicting this test's name.
-        a.energy = 0;
+        a.vitals.energy = 0;
     }
-    ASSERT_TRUE(a.structure_supported);  // still riding the wall, just falling on it
+    ASSERT_TRUE(a.body.structure_supported);  // still riding the wall, just falling on it
     // A plumb face puts all of gravity in the tangent plane, so the fall is free
     // fall: 0.5*g*t^2 over 0.4 s. Ski friction and drag only shave a little off.
     double const t_s = ticks * k_physics_tick.numerical_value_in(s);
     double const free_fall = 0.5 * k_gravity.numerical_value_in(mm / (s * s)) * t_s * t_s;
-    EXPECT_NEAR(z0 - asMm(a.position.z), free_fall, 0.15 * free_fall);
-    EXPECT_LT(a.velocity.z.numerical_value_in(mm / s), -0.85 * 9810.0 * t_s);
+    EXPECT_NEAR(z0 - asMm(a.body.position.z), free_fall, 0.15 * free_fall);
+    EXPECT_LT(a.body.velocity.z.numerical_value_in(mm / s), -0.85 * 9810.0 * t_s);
 }
 
 // Riding straight UP a plumb face decelerates at the tangential-gravity rate,
@@ -713,39 +706,37 @@ TEST(StepStructureSupportTest, UpTheFaceDeceleratesAtGravityAndComesBackDown) {
 
     double const v0 = 12000.0;
     PlayerState a = wallRider(0.0);
-    a.velocity.z = static_cast<std::int64_t>(v0) * (mm / s);  // straight up the face
-    double const z0 = asMm(a.position.z);
+    a.body.velocity.z = static_cast<std::int64_t>(v0) * (mm / s);  // straight up the face
+    double const z0 = asMm(a.body.position.z);
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;
 
     // One tick of climb: the whole of gravity is tangential here, so the loss is
     // g*dt plus a little friction/drag -- never zero, as the glide made it.
-    in.timestamp = a.timestamp;
-    PlayerState const after_one = step(a, in, map, freeHeading());
-    ASSERT_TRUE(after_one.structure_supported);
+    PlayerState const after_one = step(a, in, k_step_now, map, freeHeading()).state;
+    ASSERT_TRUE(after_one.body.structure_supported);
     double const g_dt =
         k_gravity.numerical_value_in(mm / (s * s)) * k_physics_tick.numerical_value_in(s);
-    double const dv = v0 - after_one.velocity.z.numerical_value_in(mm / s);
+    double const dv = v0 - after_one.body.velocity.z.numerical_value_in(mm / s);
     EXPECT_NEAR(dv, g_dt, 0.2 * g_dt);
 
     // Climb to the apex, then fall back to the launch height.
     bool rising = true;
     double speed_back = 0.0;
     for (int t = 0; t < 600; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, damping the excursion this test
         // measures.
-        a.energy = 0;
-        ASSERT_TRUE(a.structure_supported) << "left the face at tick " << t;
-        double const vz = a.velocity.z.numerical_value_in(mm / s);
+        a.vitals.energy = 0;
+        ASSERT_TRUE(a.body.structure_supported) << "left the face at tick " << t;
+        double const vz = a.body.velocity.z.numerical_value_in(mm / s);
         if (rising && vz <= 0.0) rising = false;
-        if (!rising && asMm(a.position.z) <= z0) {
-            speed_back = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+        if (!rising && asMm(a.body.position.z) <= z0) {
+            speed_back = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
             break;
         }
     }
@@ -763,19 +754,18 @@ TEST(StepStructureSupportTest, RightKeyAnglesDownTheFaceAndAccelerates) {
     // the along-line gravity accelerates it -- it descends and gains speed.
     PlayerState a = wallRider(9000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_right = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_right = true;
+    in.controls.view_yaw = k_yaw_plus_y;
 
-    double const speed0 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    double const speed0 = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
     for (int t = 0; t < 20; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
     }
-    ASSERT_TRUE(a.structure_supported);
-    EXPECT_LT(asMm(a.position.z), z0 - 150.0);  // descended the down-angled line
-    double const speed1 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    ASSERT_TRUE(a.body.structure_supported);
+    EXPECT_LT(asMm(a.body.position.z), z0 - 150.0);  // descended the down-angled line
+    double const speed1 = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
     EXPECT_GT(speed1, speed0);  // gravity accelerated it along the line
 }
 
@@ -787,20 +777,19 @@ TEST(StepStructureSupportTest, FreshGrabNeedsNoMinSpeedThroughStep) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;
 
     for (double vy : {3000.0, 12000.0}) {
         PlayerState a = lightAgentAt(1650.0, 0.0);
-        a.position.z = 2000 * mm;
+        a.body.position.z = 2000 * mm;
         // A small heading-in component (+x, toward the face) satisfies the
         // fresh-grab rule; vy is the tangential speed under test.
-        a.velocity = Vec3<ExactSpeed>{400 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
-                                      0 * (mm / s)};
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        EXPECT_TRUE(a.structure_supported) << "no grab at vy=" << vy;
+        a.body.velocity = Vec3<ExactSpeed>{400 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
+                                           0 * (mm / s)};
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        EXPECT_TRUE(a.body.structure_supported) << "no grab at vy=" << vy;
     }
 }
 
@@ -812,28 +801,25 @@ TEST(StepStructureSupportTest, ReleasingSkiDetachesSameTickAndFalls) {
     PlayerState a = wallRider(12000.0);
 
     PlayerInputState hold;
-    hold.ski_held = true;
-    hold.attach_held = true;
-    hold.view_yaw = k_yaw_plus_y;
+    hold.controls.ski_held = true;
+    hold.controls.attach_held = true;
+    hold.controls.view_yaw = k_yaw_plus_y;
     for (int t = 0; t < 5; ++t) {
-        hold.timestamp = a.timestamp;
-        a = step(a, hold, map, freeHeading());
+        a = step(a, hold, k_step_now, map, freeHeading()).state;
     }
-    ASSERT_TRUE(a.structure_supported);  // riding the wall
-    double const z_before = asMm(a.position.z);
+    ASSERT_TRUE(a.body.structure_supported);  // riding the wall
+    double const z_before = asMm(a.body.position.z);
 
     // Release ski (key up): the attach latch clears on this very tick.
     PlayerInputState release;
-    release.view_yaw = k_yaw_plus_y;  // ski_held stays false
-    release.timestamp = a.timestamp;
-    a = step(a, release, map, freeHeading());
-    EXPECT_FALSE(a.structure_supported);  // detached immediately, not next-next tick
+    release.controls.view_yaw = k_yaw_plus_y;  // ski_held stays false
+    a = step(a, release, k_step_now, map, freeHeading()).state;
+    EXPECT_FALSE(a.body.structure_supported);  // detached immediately, not next-next tick
 
     for (int t = 0; t < 15; ++t) {
-        release.timestamp = a.timestamp;
-        a = step(a, release, map, freeHeading());
+        a = step(a, release, k_step_now, map, freeHeading()).state;
     }
-    EXPECT_LT(asMm(a.position.z), z_before);  // fell once released
+    EXPECT_LT(asMm(a.body.position.z), z_before);  // fell once released
 }
 
 // A ride across a genuinely curving face: the per-tick re-projection onto the
@@ -849,13 +835,13 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
 
     double const v0 = 12000.0;
     PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
-    a.position.z = 2000 * mm;
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.position.z = 2000 * mm;
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
     double const g = k_gravity.numerical_value_in(mm / (s * s));
     double const e0 = 0.5 * v0 * v0;  // z0 == the trough, so no potential term
 
@@ -870,18 +856,17 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     double worst_residual = 0.0;
     double x_max = 0.0;
     for (int t = 0; t < 250; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, taxing this energy audit outside
         // the friction/drag terms it accounts for.
-        a.energy = 0;
-        ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
-        double const speed = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+        a.vitals.energy = 0;
+        ASSERT_TRUE(a.body.structure_supported) << "left the pipe at tick " << t;
+        double const speed = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
         dissipated += (friction * speed + drag * speed * speed) * speed * dt;
-        double const e = 0.5 * speed * speed + g * (asMm(a.position.z) - 2000.0);
+        double const e = 0.5 * speed * speed + g * (asMm(a.body.position.z) - 2000.0);
         worst_residual = std::max(worst_residual, std::abs(e + dissipated - e0));
-        x_max = std::max(x_max, asMm(a.position.x));
+        x_max = std::max(x_max, asMm(a.body.position.x));
     }
     EXPECT_GT(x_max, 4000.0);              // really did climb a curving part of the pipe
     EXPECT_LT(worst_residual, 0.02 * e0);  // neither taxed nor free-energy
@@ -901,15 +886,15 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
 
     double const v0 = 12000.0;
     PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
-    a.position.z = 2000 * mm;
-    a.energy =
+    a.body.position.z = 2000 * mm;
+    a.vitals.energy =
         suit::describe(suit::SuitType::k_light).energy;  // funded, unlike the free-swing pin above
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
     double const g = k_gravity.numerical_value_in(mm / (s * s));
     double const e0 = 0.5 * v0 * v0;
 
@@ -921,17 +906,16 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     double worst_residual = 0.0;
     int compressed_ticks = 0;
     for (int t = 0; t < 250; ++t) {
-        Vec3<double> const n_prev = a.attach_normal;
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
-        Vec3<Speed> const v_now{a.velocity};
-        if (requiredAttachPull(v_now, n_prev, a.attach_normal) > -k_attach_grip_preload) break;
+        Vec3<double> const n_prev = a.body.attach_normal;
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        ASSERT_TRUE(a.body.structure_supported) << "left the pipe at tick " << t;
+        Vec3<Speed> const v_now{a.body.velocity};
+        if (requiredAttachPull(v_now, n_prev, a.body.attach_normal) > -k_attach_grip_preload) break;
         ++compressed_ticks;
 
         double const speed = magnitude(v_now).numerical_value_in(mm / s);
         dissipated += (friction * speed + drag * speed * speed) * speed * dt;
-        double const e = 0.5 * speed * speed + g * (asMm(a.position.z) - 2000.0);
+        double const e = 0.5 * speed * speed + g * (asMm(a.body.position.z) - 2000.0);
         worst_residual = std::max(worst_residual, std::abs(e + dissipated - e0));
     }
     ASSERT_GT(compressed_ticks, 20) << "the compression regime lasted too few ticks to audit";
@@ -945,20 +929,19 @@ TEST(StepStructureSupportTest, GapTrackingSpringClosesAnOpenGap) {
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face at x=1900
 
     PlayerState a = wallRider(9000.0);
-    a.position.x = 1540 * mm;  // ~60mm off the face: in band, but not touching
-    double const x0 = asMm(a.position.x);
+    a.body.position.x = 1540 * mm;  // ~60mm off the face: in band, but not touching
+    double const x0 = asMm(a.body.position.x);
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;
     for (int t = 0; t < 12; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        ASSERT_TRUE(a.structure_supported) << "drifted out of the band at tick " << t;
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        ASSERT_TRUE(a.body.structure_supported) << "drifted out of the band at tick " << t;
     }
-    EXPECT_GT(asMm(a.position.x), x0 + 50.0);  // pulled in against the face
-    EXPECT_LT(asMm(a.position.x), 1900.0);     // and never through it
+    EXPECT_GT(asMm(a.body.position.x), x0 + 50.0);  // pulled in against the face
+    EXPECT_LT(asMm(a.body.position.x), 1900.0);     // and never through it
 }
 
 // The same budget on the other sign of curvature, through step(): a face that
@@ -985,21 +968,20 @@ GameMap convexCrestMap() {
 PlayerState crestRiderAfter(double vx_mm_s, int ticks, bool* held) {
     GameMap const map = convexCrestMap();
     PlayerState a = lightAgentAt(0.0, vx_mm_s);
-    a.position.z = 6000 * mm;  // standing on the crest
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.position.z = 6000 * mm;  // standing on the crest
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
     *held = true;
     for (int t = 0; t < ticks; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, contradicting lightAgentAt's
         // "no jets/energy, keep it a pure ground-walker" fixture intent.
-        a.energy = 0;
-        if (!a.structure_supported) {
+        a.vitals.energy = 0;
+        if (!a.body.structure_supported) {
             *held = false;
             break;
         }
@@ -1025,13 +1007,13 @@ TEST(StepStructureSupportTest, RideVelocityStaysTangentToACurvingAwayFace) {
     bool held = false;
     PlayerState const a = crestRiderAfter(4000.0, 20, &held);
     ASSERT_TRUE(held);
-    Vec3<Speed> const v{a.velocity};
+    Vec3<Speed> const v{a.body.velocity};
     double const speed = magnitude(v).numerical_value_in(mm / s);
     ASSERT_GT(speed, 1000.0);
     // ~15 deg of face rotation was travelled; without the per-tick carve the
     // velocity lags the surface by several times this much (and with neither the
     // carve nor the tracking spring it is leaving at ~20% of its speed).
-    EXPECT_LT(std::abs(dot(v, a.attach_normal).numerical_value_in(mm / s)), 0.02 * speed);
+    EXPECT_LT(std::abs(dot(v, a.body.attach_normal).numerical_value_in(mm / s)), 0.02 * speed);
 }
 
 // A ride continues while the attachment can supply the normal pull the face
@@ -1047,25 +1029,24 @@ TEST(StepStructureSupportTest, FlatOverhangRideHeldWithinAdhesionBudget) {
     map.structures.push_back(box(0, 0, 8000, 20000, 20000, 1000));  // underside at z=7000
 
     PlayerState a = lightAgentAt(0.0, 10000.0);  // 10 m/s along the ceiling
-    a.position.z = 5190 * mm;                    // capsule top ~10mm under the face
-    a.structure_supported = true;
-    a.attach_normal = Vec3<double>{0.0, 0.0, -1.0};
+    a.body.position.z = 5190 * mm;               // capsule top ~10mm under the face
+    a.body.structure_supported = true;
+    a.body.attach_normal = Vec3<double>{0.0, 0.0, -1.0};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
     for (int t = 0; t < 10; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
+        a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, bleeding the carried speed this
         // test measures.
-        a.energy = 0;
-        ASSERT_TRUE(a.structure_supported) << "ceiling ride dropped at tick " << t;
+        a.vitals.energy = 0;
+        ASSERT_TRUE(a.body.structure_supported) << "ceiling ride dropped at tick " << t;
     }
     // Held: no fall developed, and the ride speed is carried (minus ski bleed).
-    EXPECT_GT(a.velocity.z.numerical_value_in(mm / s), -200.0);
-    EXPECT_GT(a.velocity.x.numerical_value_in(mm / s), 9000.0);
+    EXPECT_GT(a.body.velocity.z.numerical_value_in(mm / s), -200.0);
+    EXPECT_GT(a.body.velocity.x.numerical_value_in(mm / s), 9000.0);
 }
 
 // --- Grab at the contact event. The decision lives in the structure sweep, so a
@@ -1076,22 +1057,23 @@ namespace {
 
 // Steps a light agent from `x_mm` toward the wall at (vx, vy) with ski held,
 // stopping the moment it attaches. Starts far enough out that the real contact
-// falls mid-tick -- the case a start-of-tick band test cannot see.
-PlayerState skiIntoWall(GameMap const& map, double x_mm, double vx, double vy, int max_ticks) {
-    PlayerState a = lightAgentAt(x_mm, 0.0);
-    a.position.z = 2000 * mm;
-    a.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s),
-                                  static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+// falls mid-tick -- the case a start-of-tick band test cannot see. Returns the last step's
+// state and output.
+AgentStep skiIntoWall(GameMap const& map, double x_mm, double vx, double vy, int max_ticks) {
+    AgentStep last{lightAgentAt(x_mm, 0.0), AgentStepOutput{}};
+    last.state.body.position.z = 2000 * mm;
+    last.state.body.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s),
+                         static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;  // forward = +y along the wall
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;  // forward = +y along the wall
     for (int t = 0; t < max_ticks; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        if (a.structure_supported) break;
+        last = step(last.state, in, k_step_now, map, freeHeading());
+        if (last.state.body.structure_supported) break;
     }
-    return a;
+    return last;
 }
 
 }  // namespace
@@ -1101,14 +1083,43 @@ TEST(StepStructureSupportTest, SkiingIntoAWallGrabsOnTheContactTick) {
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
     // 12 m/s into the face, 12 m/s along it: 120mm of travel per tick, four times
     // the 30mm attach band, so no tick boundary need land inside it.
-    PlayerState const a = skiIntoWall(map, 0.0, 12000.0, 12000.0, 40);
-    EXPECT_TRUE(a.structure_supported);
-    EXPECT_FALSE(a.attach_refused);
-    EXPECT_LT(asMm(a.position.x), 1900.0);  // stopped on the near side of the face
+    AgentStep const result = skiIntoWall(map, 0.0, 12000.0, 12000.0, 40);
+    PlayerState const& a = result.state;
+    EXPECT_TRUE(a.body.structure_supported);
+    EXPECT_FALSE(result.output.attach_refused);
+    EXPECT_LT(asMm(a.body.position.x), 1900.0);  // stopped on the near side of the face
     // The grab resolved like a landing, not a wall bounce: it is still travelling
     // along the face, not flung back off it.
-    EXPECT_GT(a.velocity.y.numerical_value_in(mm / s), 0.0);
-    EXPECT_GT(a.velocity.x.numerical_value_in(mm / s), -1000.0);
+    EXPECT_GT(a.body.velocity.y.numerical_value_in(mm / s), 0.0);
+    EXPECT_GT(a.body.velocity.x.numerical_value_in(mm / s), -1000.0);
+}
+
+// PLAN-client-actions: the refusal reaches stepWorld's events as the agent's id, exactly when
+// its step() refuses the grab.
+TEST(StepStructureSupportTest, StepWorldReportsARefusedGrabByAgentId) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+    auto run = [&](double x_mm, double vx, double vy) {
+        PlayerState a = lightAgentAt(x_mm, 0.0);
+        a.agent_id = 5;
+        a.body.position.z = 2000 * mm;
+        a.body.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s),
+                                           static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+        WorldState w;
+        w.constraint = freeHeading();
+        w.agents = {a};
+        PlayerInputState in;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.view_yaw = k_yaw_plus_y;
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(in)};
+        WorldStepEvents events;
+        (void)stepWorld(w, wi, map, nullptr, &events);
+        return events.attach_refused;
+    };
+    EXPECT_EQ(run(1500.0, 13000.0, 100.0), std::vector<std::uint64_t>{5});
+    EXPECT_TRUE(run(1500.0, 3000.0, 100.0).empty());
 }
 
 TEST(StepStructureSupportTest, HeadOnDiveGrabsUnderCapAndRefusesAbove) {
@@ -1117,18 +1128,18 @@ TEST(StepStructureSupportTest, HeadOnDiveGrabsUnderCapAndRefusesAbove) {
 
     // Almost straight into the face at 11 m/s, under k_attach_grab_max_normal_speed
     // (12 m/s): the grab takes.
-    PlayerState const under_cap = skiIntoWall(map, 0.0, 11000.0, 100.0, 40);
-    EXPECT_TRUE(under_cap.structure_supported);
-    EXPECT_FALSE(under_cap.attach_refused);
+    AgentStep const under_cap = skiIntoWall(map, 0.0, 11000.0, 100.0, 40);
+    EXPECT_TRUE(under_cap.state.body.structure_supported);
+    EXPECT_FALSE(under_cap.output.attach_refused);
 
     // Almost straight into the face at 13 m/s, over the cap: the fresh-grab rule
     // refuses it and the ordinary wall push-out stands instead. The 300mm-radius
     // capsule touches the face at x=1600; starting 100mm short of that (x=1500)
     // puts the whole dive, and the refusal, within one tick.
-    PlayerState const over_cap = skiIntoWall(map, 1500.0, 13000.0, 100.0, 1);
-    EXPECT_FALSE(over_cap.structure_supported);
-    EXPECT_TRUE(over_cap.attach_refused);
-    EXPECT_LT(over_cap.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced off the face (-x)
+    AgentStep const over_cap = skiIntoWall(map, 1500.0, 13000.0, 100.0, 1);
+    EXPECT_FALSE(over_cap.state.body.structure_supported);
+    EXPECT_TRUE(over_cap.output.attach_refused);
+    EXPECT_LT(over_cap.state.body.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced off (-x)
 }
 
 // A body merely proximate but heading past or away from the face never
@@ -1138,37 +1149,35 @@ TEST(StepStructureSupportTest, ParallelBrushPastNeverLatches) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
     PlayerState a = lightAgentAt(1540.0, 0.0);  // 60mm off the face, inside the attach band
-    a.position.z = 2000 * mm;
-    a.velocity = Vec3<ExactSpeed>{0 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};  // parallel
+    a.body.position.z = 2000 * mm;
+    a.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};  // parallel
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;
     for (int t = 0; t < 40; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        EXPECT_FALSE(a.structure_supported) << "latched at tick " << t;
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        EXPECT_FALSE(a.body.structure_supported) << "latched at tick " << t;
     }
-    EXPECT_NEAR(asMm(a.position.x), 1540.0, 5.0);  // nothing pulled it toward the face
+    EXPECT_NEAR(asMm(a.body.position.x), 1540.0, 5.0);  // nothing pulled it toward the face
 }
 
 TEST(StepStructureSupportTest, SmallestSteerTowardTheFaceLatchesWithinFiveTicks) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
     PlayerState a = lightAgentAt(1540.0, 0.0);
-    a.position.z = 2000 * mm;
+    a.body.position.z = 2000 * mm;
     // A small heading-in component (+x, toward the face), otherwise the same
     // brushing pass as above.
-    a.velocity = Vec3<ExactSpeed>{300 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};
+    a.body.velocity = Vec3<ExactSpeed>{300 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y;
     bool latched = false;
     for (int t = 0; t < 5 && !latched; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        latched = a.structure_supported;
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        latched = a.body.structure_supported;
     }
     EXPECT_TRUE(latched);
 }
@@ -1186,7 +1195,7 @@ namespace {
 // A wall-rider carrying enough +y speed to hold the ski attach, plus jet energy.
 PlayerState jettingWallRider(double vy_mm_s) {
     PlayerState a = wallRider(vy_mm_s);
-    a.energy = suit::describe(suit::SuitType::k_light).energy;
+    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return a;
 }
 
@@ -1201,19 +1210,20 @@ TEST(JettingWallRideTest, SkiJetEngagesHoldWithGravityCancelThrust) {
     PlayerState a = jettingWallRider(12000.0);                       // 12 m/s along +y
 
     PlayerInputState in;
-    in.jet_held = true;
-    in.ski_held = true;  // ski + jet, no jump => the hold
-    in.attach_held = true;
-    in.move_forward = true;  // horizontal ride line
-    in.view_yaw = k_yaw_plus_y;
-    PlayerState const out = step(a, in, map, freeHeading());
+    in.controls.jet_held = true;
+    in.controls.ski_held = true;  // ski + jet, no jump => the hold
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;  // horizontal ride line
+    in.controls.view_yaw = k_yaw_plus_y;
+    AgentStep const out_step = step(a, in, k_step_now, map, freeHeading());
+    PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.jetting);
+    ASSERT_TRUE(out.body.jetting);
     // The hold's thrust is a pure gravity-cancel: no into-face or along-face share.
     double const g = k_gravity.numerical_value_in(mm / (s * s));
-    EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.y, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.z, g, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.x, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.y, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.z, g, 1e-6);
 }
 
 TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
@@ -1222,18 +1232,19 @@ TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
     PlayerState a = jettingWallRider(12000.0);
 
     PlayerInputState in;
-    in.jet_held = true;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y;
-    PlayerState const out = step(a, in, map, freeHeading());
+    in.controls.jet_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y;
+    AgentStep const out_step = step(a, in, k_step_now, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     // Full gravity still shows in the debug gravity field (jetting never rests),
     // but the NET accel carries none of it: thrust replaces it. Velocity is
     // horizontal (+y), so air drag has ~no z -- net z is ~0, not free fall.
-    EXPECT_NEAR(out.debug.gravity_accel.z, -k_gravity.numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(out.debug.net_accel.z, 0.0, 1.0);
+    EXPECT_NEAR(out_step.debug.gravity_accel.z, -k_gravity.numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(out_step.debug.net_accel.z, 0.0, 1.0);
 }
 
 // Ski + jet holds the ride stuck to the face without running it away: gravity
@@ -1243,24 +1254,23 @@ TEST(JettingWallRideTest, ForwardSkiJetHoldsStuckAtSteadySpeed) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
     PlayerState a = jettingWallRider(8000.0);
-    double const vy0 = a.velocity.y.numerical_value_in(mm / s);
-    double const z0 = asMm(a.position.z);
+    double const vy0 = a.body.velocity.y.numerical_value_in(mm / s);
+    double const z0 = asMm(a.body.position.z);
 
     PlayerInputState in;
-    in.jet_held = true;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y;
+    in.controls.jet_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y;
     for (int t = 0; t < 30; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, freeHeading());
-        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+        a = step(a, in, k_step_now, map, freeHeading()).state;
+        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
     }
-    EXPECT_LT(asMm(a.position.x), 1900.0);       // never pushed through the face
-    EXPECT_GT(asMm(a.position.x), 1000.0);       // nor flung away from it
-    EXPECT_NEAR(asMm(a.position.z), z0, 100.0);  // held its height (gravity cancelled)
-    double const vy = a.velocity.y.numerical_value_in(mm / s);
+    EXPECT_LT(asMm(a.body.position.x), 1900.0);       // never pushed through the face
+    EXPECT_GT(asMm(a.body.position.x), 1000.0);       // nor flung away from it
+    EXPECT_NEAR(asMm(a.body.position.z), z0, 100.0);  // held its height (gravity cancelled)
+    double const vy = a.body.velocity.y.numerical_value_in(mm / s);
     EXPECT_LT(vy, vy0);        // no along-face thrust: only bleeds
     EXPECT_GT(vy, 0.9 * vy0);  // ...but only slightly
 }
@@ -1268,29 +1278,30 @@ TEST(JettingWallRideTest, ForwardSkiJetHoldsStuckAtSteadySpeed) {
 TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     GameMap const map = flatMap();  // no structures => never attached
     PlayerState a = lightAgentAt(0.0, 0.0);
-    a.position.z = 5000 * mm;  // airborne
-    a.energy = suit::describe(suit::SuitType::k_light).energy;
+    a.body.position.z = 5000 * mm;  // airborne
+    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
 
     PlayerInputState in;
-    in.jet_held = true;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.thrust_z = -1;  // world -z here, not "into a face"
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y;  // heading +y
-    PlayerState const out = step(a, in, map, freeHeading());
+    in.controls.jet_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.thrust_z = -1;  // world -z here, not "into a face"
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y;  // heading +y
+    AgentStep const out_step = step(a, in, k_step_now, map, freeHeading());
+    PlayerState const out = out_step.state;
 
-    ASSERT_TRUE(out.jetting);
-    ASSERT_FALSE(out.structure_supported);
+    ASSERT_TRUE(out.body.jetting);
+    ASSERT_FALSE(out.body.structure_supported);
     // Unchanged world-space formula: normalize((walk.x, walk.y, dir_z)) * thrust
     // = normalize((0, 1, -1)) * thrust.
     double const thrust = thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const c = thrust / std::sqrt(2.0);
-    EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.y, c, 1.0);
-    EXPECT_NEAR(out.debug.thrust_accel.z, -c, 1.0);
+    EXPECT_NEAR(out_step.debug.thrust_accel.x, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.y, c, 1.0);
+    EXPECT_NEAR(out_step.debug.thrust_accel.z, -c, 1.0);
     // Off-surface, gravity is NOT cancelled: net z carries free fall + thrust.
-    EXPECT_LT(out.debug.net_accel.z, -1000.0);
+    EXPECT_LT(out_step.debug.net_accel.z, -1000.0);
 }
 
 TEST(NearestStructureSurfaceTest, FindsSideFaceNormalAndDistance) {

@@ -126,7 +126,7 @@ constexpr ImU32 k_attach_gray_dark = IM_COL32(70, 70, 78, 210);  // free, possib
 constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);   // attached, safely riding
 constexpr ImU32 k_attach_red = IM_COL32(230, 45, 35, 245);       // grab attempted and refused
 // How long a refused grab flashes red, latched in the render layer since
-// PlayerState::attach_refused is a single 100 Hz tick's one-shot flag (see
+// SessionView::attach_refused is a single 100 Hz tick's one-shot flag (see
 // drawAttachIndicator3d) -- same class of timed marker as k_hitmarker_duration_ns.
 constexpr double k_attach_refused_flash_duration_s = 0.3;  // 300 ms
 

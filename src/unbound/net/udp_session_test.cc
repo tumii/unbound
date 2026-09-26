@@ -48,7 +48,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -103,12 +103,13 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
             }
         }
         PlayerInputState in;
-        in.move_left = (t / 10) % 2 == 0;
-        in.jet_held = (t % 2) == 0;
+        in.controls.move_left = (t / 10) % 2 == 0;
+        in.controls.jet_held = (t % 2) == 0;
         // predict() stamps the input with its tick-tag; the stamped input is
         // what goes on the wire.
-        PlayerInputState const stamped = client->predict(in);
-        client_link->send(encodeInputs({stamped}));
+        PredictedTick const predicted = client->predict(in);
+        client_link->send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
 
         host.setLocalInput(PlayerInputState{});  // host stands still
         host.poll();
@@ -147,7 +148,7 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -580,7 +581,7 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

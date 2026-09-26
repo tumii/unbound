@@ -81,8 +81,8 @@ using render3d::Vec3;
 ///   UNBOUND_HAVE_2D/3D define and linked independently, so this is duplicated rather than shared
 ///   across that boundary) -- see finding 7, PLAN-protector-arm-mines-findings, PLAYTEST 294: the
 ///   side view's own ego weapon/arm/thruster pose used to read
-///   `PlayerState::view_yaw`/`view_pitch` (`aimDirFromViewAngles`), which main.cpp freezes at the
-///   slice direction for the whole time `k_side` is active (`MouseLookAngles`' own "slice-
+///   `PlayerState::look.view_yaw`/`view_pitch` (`aimDirFromViewAngles`), which main.cpp freezes at
+///   the slice direction for the whole time `k_side` is active (`MouseLookAngles`' own "slice-
 ///   direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
 ///   physics/projectile.cpp's own `spawnProjectileFromWeapon` fire-direction rule instead: the
 ///   direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
@@ -94,9 +94,9 @@ using render3d::Vec3;
                                                                  Vec3d const& aim_world_point) {
     double const capsule_center_up_mm = render::capsuleCenterUpMm(state.suit_type);
     Vec3d const capsule_center{
-        static_cast<double>(state.position.x.numerical_value_in(mm)),
-        static_cast<double>(state.position.y.numerical_value_in(mm)),
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + capsule_center_up_mm};
+        static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + capsule_center_up_mm};
     Vec3d const to_aim = aim_world_point - capsule_center;
     Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
     return unbound::Vec3<double>{dir.x, dir.y, dir.z};
@@ -153,8 +153,9 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 ///   `render::k_shield_flash_duration_ns`, at the shell's ordinary alpha the instant it does,
 ///   fading in between. `std::nullopt` (never `alpha == 0`'s SDL_FColor) so a caller's `if` skips
 ///   the draw call outright rather than submitting an invisible one.
-[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state) {
-    float const flash_alpha = render::shieldFlashAlpha(state);
+[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state,
+                                                              unbound::TickPoint now) {
+    float const flash_alpha = render::shieldFlashAlpha(state, now);
     if (flash_alpha <= 0.0f) return std::nullopt;
     SDL_FColor color = render::k_shield_shell_color;
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
@@ -353,7 +354,7 @@ class Renderer3d final : public Renderer {
         m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
-        Vec3 const ego_pos = toRenderVec3(snapshot.position);
+        Vec3 const ego_pos = toRenderVec3(snapshot.body.position);
         // Identity color from the roster, pulled toward the team hue when the
         // agent is on one (render/visuals.hpp owns the palette and the blend).
         SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
@@ -362,7 +363,8 @@ class Renderer3d final : public Renderer {
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
         // agent instead of its own (absent) body; everything else is unchanged.
-        Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
+        Vec3 const anchor_pos =
+            s.follow_active ? toRenderVec3(s.follow_state.body.position) : ego_pos;
         suit::SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
@@ -434,7 +436,8 @@ class Renderer3d final : public Renderer {
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
-            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
+            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, s.ego_attach_refused,
+                                          *m_map);
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
@@ -453,7 +456,8 @@ class Renderer3d final : public Renderer {
         // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
         // conditions (HudState::modal_open's own doc).
         if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
-            render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
+            render::drawDebugVectors3d(cam, m_width, m_height, snapshot,
+                                       agentDebugOf(s.agent_debug, snapshot.agent_id), hud.layout);
         }
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
@@ -480,7 +484,8 @@ class Renderer3d final : public Renderer {
                 } else if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder),
+                                        tickFromNanos(s.snapshot_ns));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -914,6 +919,8 @@ class Renderer3d final : public Renderer {
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
                    Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
+        // The published world tick: the clock every sim-timed agent cue below reads.
+        unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.snapshot_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
         // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine,
         // PLAN-grapple-physics review round 1) needs pixels-per-radian to convert its target
@@ -937,7 +944,7 @@ class Renderer3d final : public Renderer {
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body    ? ego_pos
-                                  : s.follow_active ? toRenderVec3(s.follow_state.position)
+                                  : s.follow_active ? toRenderVec3(s.follow_state.body.position)
                                                     : cam.position;
         float const bounds_focus_x = static_cast<float>(bounds_focus.x);
         float const bounds_focus_y = static_cast<float>(bounds_focus.y);
@@ -1091,7 +1098,7 @@ class Renderer3d final : public Renderer {
                 if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), frame_tick);
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1150,35 +1157,39 @@ class Renderer3d final : public Renderer {
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                     toRenderVec3(agent.state.position), color);
+                                     toRenderVec3(agent.state.body.position), color);
                 if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(agent.state)) {
+                        agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                    toRenderVec3(agent.state.position),
+                                                    toRenderVec3(agent.state.body.position),
                                                     render::k_shield_shell_inflate_scale,
                                                     *shell_color);
                 }
-                if (render::overchargeBlinkOn(agent.state)) {
+                if (render::overchargeBlinkOn(agent.state, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                toRenderVec3(agent.state.position),
+                                                toRenderVec3(agent.state.body.position),
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, agent.state, effect);
                 unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
-                double const remote_yaw = yawFromQuantum(agent.state.view_yaw);
-                render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
+                double const remote_yaw = yawFromQuantum(agent.state.look.view_yaw);
+                render::addThrusters(*m_entity, *m_map, agent.state,
+                                     agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
+                                     remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
-                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
-                render::addArm(*m_entity, agent.state, remote_aim, color, effect);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
+                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
+                                        weaponColor);
+                render::addArm(*m_entity, agent.state, remote_aim, frame_tick, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
-                if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(agent.state.suit_type, toRenderVec3(agent.state.position),
-                                      color, effect, /*draw_capsule=*/true);
+                if (toNanos(agent.state.vitals.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(agent.state.suit_type,
+                                      toRenderVec3(agent.state.body.position), color, effect,
+                                      /*draw_capsule=*/true);
                 }
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
@@ -1186,19 +1197,20 @@ class Renderer3d final : public Renderer {
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
-                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(s.ego)) {
+                if (std::optional<SDL_FColor> const shell_color =
+                        agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                     render::k_shield_shell_inflate_scale,
                                                     *shell_color);
                 }
-                if (render::overchargeBlinkOn(s.ego)) {
+                if (render::overchargeBlinkOn(s.ego, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 // Side view: see weaponAimDirFromWorldPoint3d's own doc (PLAYTEST 294) for why
-                // this, not look_heading_yaw/PlayerState::view_yaw, is the ego's own aim here.
+                // this, not look_heading_yaw/PlayerState::look.view_yaw, is the ego's own aim here.
                 // m_last_aim is this very frame's mouse-aim world point (aimWorldPosition, called
                 // once per frame before drawFrame), the same source PlayerInputState::aim_target
                 // is built from.
@@ -1207,10 +1219,11 @@ class Renderer3d final : public Renderer {
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_side_aim.y, ego_side_aim.x)
                                                     : s.look_heading_yaw;
-                render::addThrusters(*m_entity, *m_map, s.ego, ego_thruster_yaw, player_color,
-                                     player_effect_color);
+                render::addThrusters(*m_entity, *m_map, s.ego,
+                                     agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
+                                     ego_thruster_yaw, player_color, player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
-                if (toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
                                       /*draw_capsule=*/true);
                 }
@@ -1225,16 +1238,17 @@ class Renderer3d final : public Renderer {
                     s.view_mode == ViewMode::k_side
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
-                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
-                render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
+                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
+                render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
+                               player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
                 if (s.view_mode == ViewMode::k_first &&
-                    toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                    toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
                                       /*draw_capsule=*/false);
                 }
