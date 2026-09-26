@@ -650,6 +650,54 @@ TEST(RemoteProjectileReconstructor, AttachEventMakesAStickyRoundFollowTheSupplie
     EXPECT_QUANTITY_EQ(3000 * mm / s, on_second.velocity.x);
 }
 
+TEST(RemoteProjectileReconstructor, FireAndAttachInOneBatchCarryTheRoundOntoTheAgentAtOnce) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 80);
+    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    Vec3<ExactLength> const offset{0 * mm, 50 * mm, 700 * mm};
+    Vec3Point<ExactLength> const where{20'000 * mm, 0 * mm, 0 * mm};
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire, makeAttachEvent(fire_tick, 80, 5, offset)}, constraint);
+    reconstructor.step(fire_tick, map, constraint, {}, {agentAt(5, where)});
+
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ProjectileState const& p = reconstructor.projectiles()[0];
+    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
+    Vec3Point<ExactLength> const expected = where + offset;
+    EXPECT_QUANTITY_EQ(expected.x, p.position.x);
+    EXPECT_QUANTITY_EQ(expected.y, p.position.y);
+    EXPECT_QUANTITY_EQ(expected.z, p.position.z);
+}
+
+TEST(RemoteProjectileReconstructor, LateAttachSeedsTheFullFuseWithoutRewinding) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 81);
+    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    NanosecondI64 const fuse = extension<weapon::Fuse>(fire.weapon)->fuse_after_impact;
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    TickPoint const now = tickFromNanos(toNanos(fire_tick) + 10 * k_physics_tick_ns);
+    reconstructor.step(now, map, constraint, {}, {});
+    TickPoint const stale = tickFromNanos(toNanos(fire_tick) + 2 * k_physics_tick_ns);
+    reconstructor.ingest({makeAttachEvent(stale, 81, 5, Vec3<ExactLength>{})}, constraint);
+
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    reconstructor.step(tickFromNanos(toNanos(now) + k_physics_tick_ns), map, constraint, {},
+                       {agentAt(5, Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 0 * mm})});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ProjectileState const& p = reconstructor.projectiles()[0];
+    EXPECT_EQ(p.motion, ProjectileMotion::k_attached);
+    // Seeded with the whole fuse at ingest, then one catch-up tick counted down -- not the eight
+    // ticks between the event's own tick and the round's stepped-to tick.
+    EXPECT_QUANTITY_EQ(fuse - k_physics_tick_ns * ns, p.armed_remaining_ns);
+}
+
 TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
     GameMap const map = makeFlatMap();
     MovementConstraint const constraint = freeHeading();

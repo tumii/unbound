@@ -838,6 +838,22 @@ TEST(SerializationTest, AttachedProjectileRoundTrips) {
     EXPECT_EQ(signature(restored), signature(world));
 }
 
+TEST(SerializationTest, AttachOffsetBeyondTheWireBoundThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].motion = ProjectileMotion::k_attached;
+    world.projectiles[0].attach_offset =
+        Vec3<ExactLength>{0 * mm, 0 * mm, k_max_wire_attach_offset_mm * mm};
+    EXPECT_NO_THROW((void)deserializeWorldState(serializeWorldState(world)));
+
+    world.projectiles[0].attach_offset =
+        Vec3<ExactLength>{0 * mm, 0 * mm, (k_max_wire_attach_offset_mm + 1) * mm};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+    world.projectiles[0].attach_offset =
+        Vec3<ExactLength>{-(k_max_wire_attach_offset_mm + 1) * mm, 0 * mm, 0 * mm};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());

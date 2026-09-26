@@ -11,6 +11,9 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -623,7 +626,6 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
     std::vector<ExplosionEvent> explosions;
     std::int64_t explosion_ticks_after_attach = -1;
     Vec3Point<ExactLength> target_at_explosion{};
-    double max_tracking_error_mm = 0.0;
     double max_step_mm = 0.0;
     for (std::int64_t t = 1; t <= fuse_ticks + 5; ++t) {
         PlayerInputState walk;
@@ -636,41 +638,44 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
         PlayerState const* target = agentById(world, k_target);
         ASSERT_NE(target, nullptr);
         max_step_mm = std::max(max_step_mm, distanceMm(target->position, target_before));
-        if (ProjectileState const* p = roundById(world, attach->projectile_id)) {
-            EXPECT_EQ(p->motion, ProjectileMotion::k_attached) << "tick " << t;
-            double const expected = distanceMm(p->position, target->position + attach->offset);
-            max_tracking_error_mm = std::max(max_tracking_error_mm, expected);
-        }
         for (ExplosionEvent const& e : events.explosions) {
             explosions.push_back(e);
             explosion_ticks_after_attach = (toNanos(e.tick) - toNanos(attach_tick)) / k_tick;
             target_at_explosion = target->position;
         }
+        ProjectileState const* p = roundById(world, attach->projectile_id);
+        if (p == nullptr || p->should_despawn) continue;
+        // The carry runs after every agent's step: the round sits exactly at the target's
+        // post-step position plus its offset, with the target's velocity.
+        EXPECT_EQ(p->motion, ProjectileMotion::k_attached) << "tick " << t;
+        expectSamePosition(p->position, target->position + attach->offset);
+        EXPECT_QUANTITY_EQ(target->velocity.x, p->velocity.x) << "tick " << t;
     }
 
     double const walked =
         static_cast<double>(toMillimeters(agentById(world, k_target)->position.x)) - start_x;
     EXPECT_GT(walked, 500.0) << "test setup: the target must actually walk";
-    // stepWorld does not document whether the carry runs before or after the agents move, so the
-    // round may lag its agent by at most one tick of the agent's own travel.
-    EXPECT_LE(max_tracking_error_mm, max_step_mm + 1.0);
 
     ASSERT_EQ(explosions.size(), 1u);
     EXPECT_EQ(explosions[0].projectile_id, attach->projectile_id);
     EXPECT_NEAR(static_cast<double>(explosion_ticks_after_attach), static_cast<double>(fuse_ticks),
                 1.0);
-    double const offset_mm = distanceMm(target_at_explosion + attach->offset, target_at_explosion);
-    EXPECT_LE(distanceMm(explosions[0].position, target_at_explosion),
-              offset_mm + max_step_mm + 1.0)
+    // The header does not say whether the detonating tick's carry still moves the round, so the
+    // blast may sit one target step behind the target's final position plus the offset.
+    EXPECT_LE(distanceMm(explosions[0].position, target_at_explosion + attach->offset),
+              max_step_mm + 1.0)
         << "the blast is where the target is, not where the round first hit";
 }
 
+// The plan's kill path: the target, on 1 armor, is killed by a second shot while the first round
+// rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
+// in T+1 held and then detached at T's position; flies from T+2.
 TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseAfterAttaching) {
     GameMap const map = smokeMap();
     WorldState world = impalerDuel();
     bool hit = false;
     // Aimed low so the loose round has a short fall to the floor inside its fuse.
-    std::optional<AttachEvent> const attach = fireUntilAttached(&world, map, &hit, 400);
+    std::optional<AttachEvent> const attach = fireUntilAttached(&world, map, &hit, 300);
     ASSERT_TRUE(attach.has_value());
     std::uint64_t const round_id = attach->projectile_id;
     std::int64_t const fuse_ticks =
@@ -678,52 +683,209 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
 
     for (PlayerState& a : world.agents) {
         if (a.agent_id == k_target) {
-            a.armor = 0;  // killed while the round rides on it
+            a.armor = 1;
             a.shield = 0;
         }
     }
 
-    bool target_pruned = false;
-    bool pruned_last_tick = false;
-    bool saw_free = false;
+    std::optional<std::int64_t> kill_tick;
+    std::optional<Vec3Point<ExactLength>> position_at_kill;
     bool reached_stuck = false;
     std::optional<std::int64_t> last_free_z;
     std::optional<std::int64_t> explosion_ticks_after_attach;
     for (std::int64_t t = 1; t <= fuse_ticks + 5 && !explosion_ticks_after_attach; ++t) {
+        PlayerState const* target = agentById(world, k_target);
+        WorldInput input;
+        if (target != nullptr) {
+            // The killing shot is aimed high so it lands well clear of the first round.
+            input.agent_inputs = {fireAtTarget(*target, true, 1300), PlayerInputState{}};
+        }
         WorldStepEvents events;
-        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        world = stepWorld(world, input, map, nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (e.projectile_id == round_id) {
                 explosion_ticks_after_attach = (toNanos(e.tick) - toNanos(attach->tick)) / k_tick;
             }
         }
-        bool const pruned_now = agentById(world, k_target) == nullptr;
-        target_pruned = target_pruned || pruned_now;
         ProjectileState const* p = roundById(world, round_id);
-        if (p == nullptr) continue;
-        if (pruned_last_tick) {
-            EXPECT_NE(p->motion, ProjectileMotion::k_attached) << "tick " << t;
+        for (DeathEvent const& d : events.deaths) {
+            if (d.victim == k_target) {
+                kill_tick = t;
+                ASSERT_NE(p, nullptr);
+                EXPECT_EQ(p->motion, ProjectileMotion::k_attached) << "carried in the kill tick";
+                position_at_kill = p->position;
+            }
         }
-        pruned_last_tick = pruned_now;
+        if (p == nullptr || p->should_despawn || !kill_tick || t == *kill_tick) continue;
+        if (t == *kill_tick + 1) {
+            EXPECT_EQ(p->motion, ProjectileMotion::k_free) << "detached in the tick after the kill";
+            expectSamePosition(p->position, *position_at_kill);
+            last_free_z = toMillimeters(p->position.z);
+            continue;
+        }
         if (p->motion == ProjectileMotion::k_free) {
             EXPECT_FALSE(reached_stuck) << "tick " << t;
-            saw_free = true;
-            if (last_free_z) {
-                EXPECT_LT(toMillimeters(p->position.z), *last_free_z) << "tick " << t;
-            }
+            ASSERT_TRUE(last_free_z.has_value());
+            EXPECT_LT(toMillimeters(p->position.z), *last_free_z) << "tick " << t;
             last_free_z = toMillimeters(p->position.z);
-        } else if (p->motion == ProjectileMotion::k_stuck) {
+        } else {
+            EXPECT_EQ(p->motion, ProjectileMotion::k_stuck) << "tick " << t;
             reached_stuck = true;
             EXPECT_GE(p->position.z, 0 * mm) << "tick " << t;
         }
     }
 
-    ASSERT_TRUE(target_pruned) << "test setup: the dead target must be pruned";
-    EXPECT_TRUE(saw_free) << "the round must come loose once its agent is gone";
+    ASSERT_TRUE(kill_tick.has_value()) << "test setup: the second shot must kill the target";
     EXPECT_TRUE(reached_stuck) << "the loose round must fall and stick to the floor";
     ASSERT_TRUE(explosion_ticks_after_attach.has_value());
     EXPECT_NEAR(static_cast<double>(*explosion_ticks_after_attach), static_cast<double>(fuse_ticks),
                 1.0);
+}
+
+// M1 (stepProjectile's stuck_this_tick + resolveProjectileCollisions): a free round whose one
+// step crosses an agent's capsule and ends on the map-edge wall behind it hits and attaches to the
+// agent, through stepWorld.
+namespace {
+
+void expectCrossingRoundAttaches(WeaponType w) {
+    GameMap const map = flatFloor();  // edge wall at x = +8000 mm
+    Millimeters const mid = static_cast<Millimeters>(toMillimetersF64(LightSuit{}.heightMm()) / 2);
+    WorldState world;
+    PlayerState shooter = standingAgent(k_shooter);
+    shooter.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
+    shooter.prev_position = shooter.position;
+    PlayerState target = standingAgent(k_target);
+    target.position = Vec3Point<ExactLength>{7400 * mm, 0 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {shooter, target};
+
+    ProjectileState round = freeRound(w);
+    round.owner = k_shooter;
+    round.id = 555;
+    round.spawn_timestamp = world.tick;
+    round.position = Vec3Point<ExactLength>{6600 * mm, 0 * mm, mid * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{250'000 * mm / s, 0 * mm / s, 0 * mm / s};  // 2.5 m/tick
+    world.projectiles = {round};
+
+    WorldStepEvents events;
+    world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    std::size_t hits = 0;
+    for (DamageEvent const& d : events.damage) {
+        if (d.target_agent == k_target && d.source == DamageSource::k_projectile) ++hits;
+    }
+    EXPECT_EQ(hits, 1u) << static_cast<int>(w);
+    ASSERT_EQ(events.attaches.size(), 1u) << static_cast<int>(w);
+    EXPECT_EQ(events.attaches[0].agent_id, k_target);
+    ProjectileState const* p = roundById(world, 555);
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(p->attached_agent, k_target);
+}
+
+}  // namespace
+
+TEST(StickyCrossingTest, ExTipCrossingAnAgentIntoAWallAttachesToTheAgent) {
+    expectCrossingRoundAttaches(WeaponType::k_impaler_ex_s);
+}
+
+TEST(StickyCrossingTest, StickyGrenadeCrossingAnAgentIntoAWallAttachesToTheAgent) {
+    expectCrossingRoundAttaches(WeaponType::k_grenade_sticky_explosive);
+}
+
+// --- review round 1 additions ---
+
+TEST(ContactRuleTest, LooseRoundWithARunningCountdownIsNeverHardFuseDue) {
+    WeaponType const w = WeaponType::k_grenade_sticky_explosive;
+    std::int64_t const hard = nanos(fuseOf(w).hard_fuse);
+    ProjectileState loose = freeRound(w);
+    loose.armed_remaining_ns = 1 * ns;
+    EXPECT_FALSE(contactRule(loose, at(hard)).hard_fuse_due);
+    EXPECT_FALSE(contactRule(loose, at(hard * 10)).hard_fuse_due);
+}
+
+TEST(ContactRuleTest, MortarBouncesUntilItsWindowThenHasItsRowsProximityRadius) {
+    WeaponType const w = WeaponType::k_mortar;
+    ASSERT_EQ(weapon::behavior(w), weapon::ImpactBehavior::k_bouncy);
+    std::int64_t const window = nanos(fuseOf(w).bounce_window);
+    ContactRule const inside = contactRule(freeRound(w), at(window - k_tick));
+    EXPECT_TRUE(inside.bounces);
+    EXPECT_QUANTITY_EQ(0.0 * mm, inside.proximity_radius);
+    ContactRule const past = contactRule(freeRound(w), at(window));
+    EXPECT_FALSE(past.bounces);
+    EXPECT_QUANTITY_EQ(fuseOf(w).proximity_radius, past.proximity_radius);
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, TeammateStillCarriesTheRoundWithFriendlyFireOff) {
+    PlayerState agent = standingAgent(2);
+    agent.team_id = 1;
+    PlayerState firer = standingAgent(7);
+    firer.team_id = 1;
+    firer.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
+    firer.prev_position = firer.position;
+    std::vector<PlayerState> agents = {agent, firer};
+    ProjectileState round = roundSweepingIntoAgent(WeaponType::k_impaler_ex_s);
+    round.owner_team = 1;
+    std::vector<ProjectileState> rounds = {round};
+    std::vector<DamageEvent> damage;
+    std::vector<AttachEvent> attaches;
+    resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false, &attaches);
+
+    EXPECT_EQ(agents[0].armor, agent.armor) << "friendly fire off: no damage";
+    EXPECT_TRUE(damage.empty());
+    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(rounds[0].attached_agent, 2u);
+    EXPECT_EQ(attaches.size(), 1u);
+}
+
+TEST(ExplosionNonFreeRoundsTest, BlastPushesOnlyFreeRounds) {
+    Explosion blast;
+    blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    blast.source_weapon = WeaponType::k_disc_launcher_s;
+
+    ProjectileState free_round = freeRound(WeaponType::k_ball_launcher);
+    free_round.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 500 * mm};
+    ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
+    stuck.motion = ProjectileMotion::k_stuck;
+    stuck.position = Vec3Point<ExactLength>{-500 * mm, 0 * mm, 500 * mm};
+    ProjectileState attached = attachedTo(4);
+    attached.position = Vec3Point<ExactLength>{0 * mm, 500 * mm, 500 * mm};
+    std::vector<ProjectileState> rounds = {free_round, stuck, attached};
+    std::vector<PlayerState> agents;
+
+    applyExplosionForce(blast, 1'000'000.0 * kg * mm / s, 100.0, 3, 0, &agents, &rounds);
+
+    EXPECT_GT(rounds[0].velocity.x, 0 * mm / s) << "test setup: the blast reaches the free round";
+    expectZeroVelocity(rounds[1].velocity);
+    EXPECT_QUANTITY_EQ(attached.velocity.x, rounds[2].velocity.x);
+    EXPECT_QUANTITY_EQ(attached.velocity.y, rounds[2].velocity.y);
+    EXPECT_QUANTITY_EQ(attached.velocity.z, rounds[2].velocity.z);
+}
+
+TEST(FlagNonFreeRoundsTest, StuckAndAttachedRoundsAreNeverConsumedByAFlag) {
+    FlagState flag;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.stand = flag.position;
+    ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
+    stuck.motion = ProjectileMotion::k_stuck;
+    stuck.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 300 * mm};
+    stuck.prev_position = stuck.position;
+    ProjectileState attached = attachedTo(4);
+    attached.position = stuck.position;
+    attached.prev_position = Vec3Point<ExactLength>{-1000 * mm, 0 * mm, 300 * mm};
+    ProjectileState control = freeRound(WeaponType::k_disc_launcher_s);
+    control.position = stuck.position;
+    control.prev_position = attached.prev_position;
+    std::vector<ProjectileState> rounds = {stuck, attached, control};
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&rounds, {flag}, &damage);
+
+    EXPECT_TRUE(rounds[2].should_despawn) << "test setup: a free round there is consumed";
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_FALSE(rounds[1].should_despawn);
+    EXPECT_EQ(damage.size(), 1u);
 }
 
 }  // namespace unbound
