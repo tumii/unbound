@@ -302,3 +302,20 @@ Correct overall: the flag behaves like a heavy, dead-bouncing object in the worl
 ## DR. Grapple and protector numbers moved (PLAN-arm-item-extensions, merged 2026-09-26 `fdace24`; values bit-identical, no feel change intended; relations tested)
 
 639. `./play`, practice map. Grapple (any suit): hook a wall 20 m away, swing, release; hook a dropped flag; miss into the sky and watch the cord fly off. Heavy suit with protector: place it, let a bot fire discs at you nearby. Correct: range, pull, turn rate, the turret's shots and every refill time feel exactly as before. Wrong: anything different.
+
+## DS. Suit table, no CRTP (PLAN-suit-common-table, merged 2026-09-26 `b39900b`; kernel output verified identical to the CRTP kernel by the coder (uncommitted replay hash over 8554 signatures, three suits); table, free functions, wire boundaries tested; no behaviour change intended)
+
+
+No behaviour should change. Run `./play`, local game, testbed map.
+
+640. Spawn as each of light, medium and heavy in turn (loadout screen, N).
+   - Correct: the HUD armor and energy bars start full at the same size as on `main`. The loadout screen shows "Light", "Medium" and "Heavy" with the same stats (mass, armor, energy, thrusters, weapon slots). The heavy can still equip mortar and large weapons; the light cannot.
+   - Wrong: any stat that differs from a `main` build, or a heavy restricted to two weapon positions.
+641. For each suit, jet straight up from standstill for one second, then double-tap to dash.
+   - Correct: the light rises fastest. The heavy dash is the long lunge with the ~3.2 s regen pause.
+   - Wrong: all three suits feel identical, which would mean the kernel is reading one suit for everyone.
+642. Host with one bot per suit (`\bot spawn` or the default fill) and open the minimap.
+   - Correct: dot and bar glyphs per suit as before, with bot names `bot_light` / `bot_medium` / `bot_heavy`.
+643. `./play --configure`, loadout tab.
+   - Correct: the suit dropdown lists light / medium / heavy. Switching the suit filters the weapon positions as before.
+

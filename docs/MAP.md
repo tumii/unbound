@@ -21,10 +21,11 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                                                     <- render:backend_3d
                                                          ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
-input:keymap <- core, physics:types      app depends on everything
+input:keymap <- core, physics:types, common:suit      app depends on everything
 common (//unbound/common) <- core, world, physics, audio, net, overview, ui, client,
-                              render:hud, render:visuals, render:backend_3d, server, sync,
-                              tools/scene_viewer
+                              render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
+                              hud_overlays_3d, minimap_layout, suit_render, view_cameras,
+                              visuals), input, serve, server, sync, testing, tools/scene_viewer
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
@@ -67,7 +68,9 @@ common (//unbound/common) <- core, world, physics, audio, net, overview, ui, cli
   `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
   per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`, `grapple.hpp`
   (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`),
-  `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`. Include the narrowest header (the enum
+  `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`; `suit/` (`:suit`): `suit_type.hpp`
+  (`suit::SuitType`), `suit_description.hpp` (`SuitDescription`, `WeaponCapacity`), `suits.hpp`
+  (`k_suits`, `describe`, `name`, `displayName`, `suitFromName`, `weaponPositionCount`). Include the narrowest header (the enum
   header when only the type is named) and give the including target a direct
   `//unbound/common:*` dep so `scripts/dependency-graph.sh` sees the edge. Human review
   pending after the 2026-09-25 refactor series.
@@ -115,7 +118,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
-`melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `suitCapacity`/`capacityHolds`/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
+`melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `capacityHolds` (reads `suit::describe(t).capacity`)/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
 `loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
 pure checks) under `weapon.hpp` (table reads), `unbound/common/weapon/projectile_type.hpp` (`weapon::ProjectileType`, the enum; `projectiles.hpp` its table), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
@@ -123,20 +126,22 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `projectileBehavior`, `projectilePayload`, `contactRule`, `carryAttachedProjectiles`), `projectile_motion.hpp`
 (`ProjectileMotion` incl. `k_attached`, data leaf; was `grenade.hpp`),
 `explosion.hpp` (`Explosion` = position, `source_weapon`, time, damage; `explosionRadius`,
-`explosionPushPercent`, `explosionPayload` read the table), `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `suit.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
+`explosionPushPercent`, `explosionPayload` read the table), `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `unbound/common/suit/suit_type.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
 `weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
-`suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source),
+`suit.hpp` (the derived suit physics over `suit::describe`: `suitCapsule`, `thrustAccel`,
+`groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `eyeHeightMm`, and the typed shared
+movement constants),
 `tutorial_course.hpp` (`:tutorial_course`, deps `world`: the tutorial's phases,
 zone-name constants, `resolveCourseMap` — every target, blocker and respawn anchor
 comes from the map's `k_course` zones and linked spawn zones, no world coordinate
 in code — blocker sets, per-phase loadouts/visibility, course constants).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
-point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
-no vtables. 13 test targets, `replay_test` pins determinism.
+point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are rows of
+`//unbound/common:suit` (`suit::describe`); `step` reads `prev.suit_type`, no CRTP, no vtables. 13 test targets, `replay_test` pins determinism.
 
 ### sync
 Thread hand-off and serialization. `snapshot_buffer.hpp` (generic, dep-free),
