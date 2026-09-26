@@ -801,6 +801,7 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     link.client().send(encodeHello());
@@ -819,6 +820,7 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     host.setSliceViewAllowed(false);

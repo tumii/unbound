@@ -512,10 +512,18 @@ int main(int argc, char** argv) {
     // session (slope forces drift every agent off the visual plane, reading
     // as "falling through the map"), so 2D hosting always clamps to the
     // classic y=0 slice. 3D hosting keeps the configured value.
-    // A no_slice host never shows the slice view (PLAN-server-view-policy): it swaps to 3D
-    // instead, so it keeps its session unclamped.
+    // A no_slice host never shows the slice view (PLAN-server-view-policy): when this build can
+    // swap to 3D it does so instead and keeps its session unclamped; a 2D-only build cannot
+    // honour no_slice and clamps as before.
+    bool const host_swaps_to_3d =
+        k_can_hot_swap && !unbound::app::sliceViewAllowedByClamp(config.server_clamp);
     if (net.mode == NetMode::k_host && config.render_mode == "2d" && !server_constraint.clamped() &&
-        config.server_clamp != "no_slice") {
+        !host_swaps_to_3d) {
+        if (!unbound::app::sliceViewAllowedByClamp(config.server_clamp)) {
+            std::printf(
+                "[session] server_clamp = no_slice can't be honoured on this 2D-only "
+                "build\n");
+        }
         std::printf("[session] 2D render can't host unclamped -- clamping to the y=0 slice\n");
         server_constraint = unbound::clampedTo(unbound::Slice{});
     }
@@ -550,7 +558,7 @@ int main(int argc, char** argv) {
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                                   config.server_clamp != "no_slice"},
+                                   unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
             net.port, server_constraint, mode_rules, config.respawn_delay_s,
             config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
         return 0;  // unreachable
@@ -768,7 +776,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                                       config.server_clamp != "no_slice"},
+                                       unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
                 config.spawn_reservation_distance_m, config.bots, config.bot_team,
                 config.upnp != 0);
@@ -1293,7 +1301,9 @@ int main(int argc, char** argv) {
     // swap reads the current render3d to know the direction.
     bool pending_backend_swap = false;
     // Set when a 2D -> 3D swap failed, so a no-slice session's per-frame mouselook enforcement
-    // (PLAN-server-view-policy) does not retry the swap every frame.
+    // (PLAN-server-view-policy) does not retry the swap every frame; cleared whenever the
+    // session stops forcing mouselook (a different session or a policy change), so the next
+    // no-slice session tries the swap afresh.
     bool mouselook_swap_failed = false;
     // Set by an SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED event whose size differs from
     // window_width/window_height (e.g. the compositor settled on a different size than
@@ -1373,6 +1383,11 @@ int main(int argc, char** argv) {
                 // Re-stand the previous backend and undo any pending mouselook
                 // entry rather than crashing on a device-loss swap.
                 renderer = make_renderer(render3d);
+                if (want_3d && !mouselook_swap_failed && !view->session.slice_view_allowed) {
+                    std::printf(
+                        "[view] no 3D backend -- this session's no-slice policy can't be "
+                        "honoured\n");
+                }
                 if (want_3d) mouselook_swap_failed = true;
                 fly_active = false;
                 leave_mouselook();
@@ -1502,6 +1517,7 @@ int main(int argc, char** argv) {
         // predicate). A spectator never sits in k_side, so it is left alone.
         unbound::app::ViewPolicyInputs const view_policy{!local_play, !session_free_heading(),
                                                          view->session.slice_view_allowed};
+        if (!unbound::app::forcesMouselook(view_policy)) mouselook_swap_failed = false;
         if (unbound::app::forcesMouselook(view_policy) && view_mode == unbound::ViewMode::k_side &&
             !spectating && !pending_backend_swap) {
             if (renderer->supportsMouselook()) {

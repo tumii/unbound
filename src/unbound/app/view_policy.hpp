@@ -1,8 +1,17 @@
 #pragma once
 
+#include <string_view>
+
 // The server's rule on which views a client may use (PLAN-server-view-policy): a header-only,
 // dependency-free leaf so main.cpp and any test can evaluate it without a render backend.
 namespace unbound::app {
+
+/// \brief Whether a `server_clamp` config value lets joiners use the 2D slice view: false
+///   exactly for `"no_slice"`, true for every other string (including `"none"` and `"y0"`).
+///   Pure.
+[[nodiscard]] inline bool sliceViewAllowedByClamp(std::string_view server_clamp) {
+    return server_clamp != "no_slice";
+}
 
 /// \brief What the view-mode rules need to know about the current session.
 struct ViewPolicyInputs {

@@ -96,7 +96,9 @@ class GameHost {
 
     /// \brief Re-clamp/unclamp the served session live (the host owns its clamp).
     /// \detail The next k_session_info broadcast announces the new mode to every joiner, whose
-    ///   view gates react.
+    ///   view gates react. While the constraint is clamped, that session info carries
+    ///   `slice_view_allowed = true` whatever setSliceViewAllowed said; unclamping again
+    ///   restores the set value.
     /// \pre Call between ticks.
     void setConstraint(MovementConstraint const& constraint) { m_server.setConstraint(constraint); }
 
@@ -116,6 +118,8 @@ class GameHost {
     /// \brief Whether the session info this host sends (at join and on its re-broadcast
     ///   cadence) allows the 2D slice view; true until set. Takes effect from the next session
     ///   info sent.
+    /// \detail A clamped session always announces `true` (SessionInfoData's invariant), so
+    ///   `false` only reaches joiners while the host's constraint is free heading.
     void setSliceViewAllowed(bool allowed) { m_slice_view_allowed = allowed; }
 
     /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated

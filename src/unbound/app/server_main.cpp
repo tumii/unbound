@@ -7,6 +7,7 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/slice_wars.hpp"
@@ -84,7 +85,7 @@ int main(int argc, char** argv) {
     unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                               config.server_clamp != "no_slice"},
+                               unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
         args.port, session_constraint, mode_rules, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
