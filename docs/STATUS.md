@@ -1073,6 +1073,11 @@ history of `docs/plans/PLAN-keymapping.md`)
   blast push comes from `physics/grenade.hpp` `kineticImpulsePercent`, capped
   by `k_fired_kinetic_push_cap_vs_disc` (0.666). With today's yield table the
   cap does not bind: fired and thrown both resolve to 200 %.
+- **Upward dashes pay their gravity loss** (PLAN-dash-gravity-loss, merged 2026-09-26
+  `1f388b8`): `dashImpulse(suit, up)` subtracts `k_gravity * up * burn` for the z component of
+  the final unit dash direction (after the grounded projection), clamped at 0; level and
+  downward dashes are bit-identical to before. One site in `step()` serves the decide and the
+  late/apply path. The heavy's vertical lunge is gone.
 - **Shock payload and forced flag drops** (landed 2026-09-19 `fe4f8da`,
   PLAN-shock-payload-flag-drop; design in git history of
   `docs/plans/PLAN-shock-payload-flag-drop.md`; PLAYTEST §CC).
