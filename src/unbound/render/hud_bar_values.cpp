@@ -124,6 +124,31 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
                       1.0f);
 }
 
+std::vector<float> dashMarkerFractions(suit::SuitType t) {
+    auto const& spec = suit::describe(t);
+    auto const energy = spec.energy;
+    auto const cost = spec.dash_energy_cost;
+    std::vector<float> out;
+    for (auto k = decltype(cost){1}; k * cost <= energy; ++k) {
+        out.push_back(static_cast<float>(k * cost) / static_cast<float>(energy));
+    }
+    return out;
+}
+
+Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return weapon::describe(weapon::payload(arm_weapon))
+                .color.value_or(Color{255, 255, 255, 255});
+        case ArmItem::k_weapon:
+            return weapon::color(weapon::WeaponType::k_railgun);
+        case ArmItem::k_grapple:
+            return weapon::color(weapon::WeaponType::k_grapple);
+        default:
+            return weapon::color(weapon::k_default_arm_throw);
+    }
+}
+
 std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.loadout.weapons[slot];
     if (!hasMagazine(weapon)) return "";

@@ -71,15 +71,6 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
-// arm row's own grenade pips take the payload's hue instead of the flat orange every arm item
-// used to share.
-ImU32 imColorForGrenadePayload(weapon::PayloadType payload) {
-    SDL_FColor const c = mineCoreColor(payload);
-    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
-                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
-}
-
 // PLAN-night4-weapon-pips-pistol-magazine: the pip rectangle loop the arm row's own grenade/mine
 // pouch pip drawer used before this plan, generalized so an ordinary weapon row (a magazine
 // weapon, or the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
@@ -314,8 +305,37 @@ ImVec2 contentSizeFor(render::HudElement const& e) {
     }
 }
 
+/// \brief Draws a white (alpha 220) dashed 1 px line across a bar's short axis at each of
+///   `fractions` along its fill axis (2 px dash, 2 px gap): vertical lines measured from the left
+///   edge for a `horizontal` bar, horizontal lines measured up from the bottom edge otherwise --
+///   the same direction the bar fills.
+void drawBarMarkers(ImDrawList* draw_list, ImVec2 origin, ImVec2 size,
+                    std::span<float const> fractions, bool horizontal) {
+    constexpr float k_dash_px = 2.0f;
+    constexpr float k_gap_px = 2.0f;
+    ImU32 const color = IM_COL32(255, 255, 255, 220);
+    for (float const fraction : fractions) {
+        if (horizontal) {
+            float const x = std::floor(origin.x + size.x * fraction) - 0.5f;
+            for (float y = origin.y; y < origin.y + size.y; y += k_dash_px + k_gap_px) {
+                draw_list->AddLine(ImVec2(x, y),
+                                   ImVec2(x, std::min(y + k_dash_px, origin.y + size.y)), color);
+            }
+        } else {
+            float const y = std::floor(origin.y + size.y * (1.0f - fraction)) + 0.5f;
+            for (float x = origin.x; x < origin.x + size.x; x += k_dash_px + k_gap_px) {
+                draw_list->AddLine(ImVec2(x, y),
+                                   ImVec2(std::min(x + k_dash_px, origin.x + size.x), y), color);
+            }
+        }
+    }
+}
+
+/// \brief Draws a bar's body at `origin`/`size`: the dark track, the fill for `fraction` in
+///   `fill_color` (from the left for a `horizontal` bar, from the bottom otherwise), then
+///   `drawBarMarkers` at `markers`, then (when `box`) the light border on top.
 void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fraction,
-                  ImU32 fill_color, bool horizontal, bool box) {
+                  ImU32 fill_color, bool horizontal, bool box, std::span<float const> markers) {
     ImVec2 const end(origin.x + size.x, origin.y + size.y);
     draw_list->AddRectFilled(origin, end, IM_COL32(40, 40, 40, 200));
     if (horizontal) {
@@ -323,6 +343,7 @@ void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fract
     } else {
         draw_list->AddRectFilled(ImVec2(origin.x, end.y - size.y * fraction), end, fill_color);
     }
+    drawBarMarkers(draw_list, origin, size, markers, horizontal);
     if (box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
 }
 
@@ -508,8 +529,11 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
                   render::k_hud_row_caption_font_px);
     }
+    std::vector<float> const dash_markers = e.stat == render::HudBarStat::k_energy
+                                                ? render::dashMarkerFractions(snap.suit_type)
+                                                : std::vector<float>{};
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
-                 e.horizontal, e.box);
+                 e.horizontal, e.box, dash_markers);
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                              ImVec2(rect.w, rect.h));
@@ -521,22 +545,30 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                             ImVec2(rect.w, rect.h));
     }
-    // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
-    // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
-    // "80/100"), since the stat's name draws above per the block at the top of this function; empty
-    // for `k_arm` (no discrete number to show), which then draws no inside label at all.
-    // PLAN-overcharge-visuals fix round 1: addTextWithHalo (both diagonals, always fully opaque),
-    // not addTextWithShadow's single fixed-alpha corner -- the energy reading sits over the
-    // overcharge pulse's light, near-opaque yellow fill during the blink, where a 1px shadow alone
-    // measured as the HUD's lowest-contrast number at 720p.
+    // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (PLAN-hud-findings fix round
+    // 1: inside, it covered the energy bar's dash markers): a horizontal bar draws it
+    // right-aligned on the caption row, the same row as the left-aligned stat name, bottoms
+    // aligned just above the bar. A vertical bar without markers (every stat but energy, e.g.
+    // the speed bar) keeps its pre-fix-round-1 place INSIDE the bar body at the bottom-right
+    // corner (inset k_hud_row_value_inset_px), directly above its unit caption below the bar
+    // (fix round 2: above the name it was small and far from "km/h"); a vertical energy bar,
+    // whose markers the value would cover, draws it centred directly BELOW the bar instead
+    // (energy has no unit caption there). Empty for `k_arm`. Haloed (addTextWithHalo).
     if (e.label) {
         std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
             ImVec2 const value_size =
                 calcTextSizeAt(value.c_str(), render::k_hud_row_value_font_px);
-            ImVec2 const value_pos(
-                rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
-                rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
+            float const caption_row_bottom = rect.y - render::k_hud_row_caption_gap_px;
+            ImVec2 value_pos(rect.x + rect.w - value_size.x, caption_row_bottom - value_size.y);
+            if (!e.horizontal && dash_markers.empty()) {
+                value_pos =
+                    ImVec2(rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
+                           rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
+            } else if (!e.horizontal) {
+                value_pos = ImVec2(rect.x + (rect.w - value_size.x) / 2.0f,
+                                   rect.y + rect.h + render::k_hud_row_caption_gap_px);
+            }
             addTextWithHalo(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
                             render::k_hud_row_value_font_px);
         }
@@ -731,17 +763,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
-    // \detail PLAN-night2-color-redesign: a live (non-crossed-out, non-dead) pip fills in
-    // `imColorForGrenadePayload(weapon::payload(snap.arm_weapon))` while `snap.arm_item ==
-    // ArmItem::k_grenade` (explosive red, kinetic orange, shock cyan), the same payload palette the
-    // world draws a thrown grenade/mine in -- protector and grapple pip rows keep the flat
-    // `imColorForWeapon(weapon::k_default_arm_throw)` they always used, since neither carries a
-    // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
-    // instead reads `imColorForWeapon(weapon::WeaponType::k_railgun)`, the beam's own bright hue,
-    // matching the active-slot outline just below (which already used it) rather than the generic
-    // arm-throw orange -- this branch is only reached once `k_weapon` with a non-railgun weapon
-    // has already returned via the ordinary `draw_row` above, so `snap.arm_item ==
-    // ArmItem::k_weapon` here always means the railgun.
+    // \detail A live (non-crossed-out, non-dead) pip fills in `render::armPipColor(snap.arm.item,
+    // snap.arm.weapon)` (PLAN-hud-findings): the payload colour for grenades, the railgun's and
+    // the grapple's own colours for those items, the default arm-throw colour for the protector.
+    // `k_weapon` is only reached here once a non-railgun weapon has already returned via the
+    // ordinary `draw_row` above, so it always means the railgun.
     // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
@@ -799,11 +825,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm.item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
-        ImU32 const pip_item_color =
-            snap.arm.item == ArmItem::k_grenade
-                ? imColorForGrenadePayload(weapon::payload(snap.arm.weapon))
-            : snap.arm.item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
-                                                 : imColorForWeapon(weapon::k_default_arm_throw);
+        Color const pip_rgba = render::armPipColor(snap.arm.item, snap.arm.weapon);
+        ImU32 const pip_item_color = IM_COL32(pip_rgba.r, pip_rgba.g, pip_rgba.b, pip_rgba.a);
         if (pip_count > 0) {
             drawPipRow(
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),
@@ -1148,13 +1171,77 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     }
 }
 
+/// \brief White at `alpha` in [0, 1] as an ImU32.
+ImU32 whiteAt(float alpha) {
+    return IM_COL32(255, 255, 255, static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
+}
+
+/// \brief Black at `alpha` in [0, 1] as an ImU32.
+ImU32 blackAt(float alpha) {
+    return IM_COL32(0, 0, 0, static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
+}
+
+/// \brief Draws the viewer's FOV on the minimap around `center`: the dark wedge between `rays`
+///   then the two white rays, `thickness` px wide, each over a black halo.
+/// \detail The span from the rays' inner to outer end is split into `render::k_fov_bands` equal
+///   bands. Each band of the wedge is a black quad between the two rays whose inner and outer
+///   vertices carry `render::minimapFovAlpha(f).fill` at their own radius fraction `f`, so the
+///   shade fades smoothly from the ego outward (a dark tint survives light and patterned terrain;
+///   a white one did not). Each ray band is a white segment at the `.ray` alpha of its midpoint,
+///   drawn over a black segment `thickness + 2` px wide at `.ray * k_fov_ray_halo_factor`. The
+///   wedge is drawn first, then every halo, then the rays.
+void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
+                         std::array<render::MinimapFovRay, 2> const& rays, float thickness) {
+    auto const at = [&](render::MinimapFovRay const& ray, float t) {
+        return ImVec2(center.x + ray.from.x + (ray.to.x - ray.from.x) * t,
+                      center.y + ray.from.y + (ray.to.y - ray.from.y) * t);
+    };
+    ImVec2 const uv = ImGui::GetFontTexUvWhitePixel();
+    float const band = 1.0f / static_cast<float>(render::k_fov_bands);
+    for (int i = 0; i < render::k_fov_bands; ++i) {
+        float const t0 = static_cast<float>(i) * band;
+        float const t1 = t0 + band;
+        ImU32 const near_color = blackAt(render::minimapFovAlpha(t0).fill);
+        ImU32 const far_color = blackAt(render::minimapFovAlpha(t1).fill);
+        draw_list->PrimReserve(6, 4);
+        ImDrawIdx const base = static_cast<ImDrawIdx>(draw_list->_VtxCurrentIdx);
+        draw_list->PrimWriteVtx(at(rays[0], t0), uv, near_color);
+        draw_list->PrimWriteVtx(at(rays[1], t0), uv, near_color);
+        draw_list->PrimWriteVtx(at(rays[1], t1), uv, far_color);
+        draw_list->PrimWriteVtx(at(rays[0], t1), uv, far_color);
+        draw_list->PrimWriteIdx(base);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+        draw_list->PrimWriteIdx(base);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 3));
+    }
+    for (bool const halo : {true, false}) {
+        for (render::MinimapFovRay const& ray : rays) {
+            for (int i = 0; i < render::k_fov_bands; ++i) {
+                float const t0 = static_cast<float>(i) * band;
+                float const t1 = t0 + band;
+                float const alpha = render::minimapFovAlpha(0.5f * (t0 + t1)).ray;
+                if (halo) {
+                    draw_list->AddLine(at(ray, t0), at(ray, t1),
+                                       blackAt(alpha * render::k_fov_ray_halo_factor),
+                                       thickness + 2.0f);
+                } else {
+                    draw_list->AddLine(at(ray, t0), at(ray, t1), whiteAt(alpha), thickness);
+                }
+            }
+        }
+    }
+}
+
 /// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
 /// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
 ///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
-///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees), white, `1.5 * scale` thick,
-///   each starting just outside the viewer ring's line and running
-///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol then gets no
-///   centre tick. Otherwise the viewer gets the single heading tick of
+///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint dark wedge
+///   (`drawMinimapFovWedge`, fading outward), white on a black halo, `1.5 * scale` thick, each
+///   starting just outside the viewer ring's line and running
+///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol, drawn after, gets
+///   no centre tick. Otherwise the viewer gets the single heading tick of
 ///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
 ///   a non-viewer gets no tick.
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
@@ -1178,12 +1265,9 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                 render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale);
             float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
             double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
-            for (render::MinimapFovRay const& ray :
-                 render::minimapFovRays(heading_x, heading_y, fov, inner, outer)) {
-                draw_list->AddLine(ImVec2(center.x + ray.from.x, center.y + ray.from.y),
-                                   ImVec2(center.x + ray.to.x, center.y + ray.to.y),
-                                   IM_COL32(255, 255, 255, 255), 1.5f * scale);
-            }
+            drawMinimapFovWedge(draw_list, ImVec2(center.x, center.y),
+                                render::minimapFovRays(heading_x, heading_y, fov, inner, outer),
+                                1.5f * scale);
         } else if (has_heading) {
             float const len = render::k_overview_heading_tick_factor * radius;
             heading_dx = static_cast<float>(heading_x * len);
@@ -1327,6 +1411,58 @@ void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font
     addTextWithHalo(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
 }
 
+/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
+///   set, else `tone_color` -- both at `alpha`.
+ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
+    if (segment.color) {
+        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
+                           static_cast<float>(segment.color->g) / 255.0f,
+                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
+        return colorU32FromSDL(c, alpha);
+    }
+    return colorU32FromSDL(tone_color, alpha);
+}
+
+/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
+///   line (drawAnnounceElement) needs before it can place its first segment.
+float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
+    float width = 0.0f;
+    for (HudTextSegment const& segment : segments) {
+        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return width;
+}
+
+/// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
+///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
+///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
+///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
+///   faded most of the way out still needs its dark outline at full strength to stay legible over
+///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
+///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
+///   background. Returns the cursor x past the last segment.
+float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
+                       float y, float font_px, SDL_FColor const& tone_color, float alpha) {
+    float cursor_x = x;
+    for (HudTextSegment const& segment : segments) {
+        ImU32 const color = segmentColorU32(segment, tone_color, alpha);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
+        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return cursor_x;
+}
+
+/// \brief Row 2 of a score-box flag column while that flag is carried: "has the " (untinted,
+///   drawn in the row's grey) then the word "flag" in team `flag_team`'s colour (white when the
+///   team has none) -- the HUD-side twin of ui::flagWordSegment, never a colour word.
+std::vector<HudTextSegment> scoreFlagCarriedSegments(std::uint8_t flag_team) {
+    SDL_FColor const c = teamColor(flag_team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+    return {HudTextSegment{"has the "},
+            HudTextSegment{"flag", SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
+                                                static_cast<std::uint8_t>(c.g * 255.0f),
+                                                static_cast<std::uint8_t>(c.b * 255.0f)}}};
+}
+
 void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
                       render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;
@@ -1391,31 +1527,31 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
         if (!left_side && flag.team_id != 2) continue;
 
         std::string row1_text;
-        std::string row2_text;
+        std::vector<HudTextSegment> row2_segments;
         ImU32 row1_color = IM_COL32(255, 255, 255, 255);
         if (flag.phase == FlagPhase::k_carried) {
             row1_text = flag.carrier_name;
-            row2_text = "has the " + std::string(k_team_names[flag.team_id]) + " flag";
+            row2_segments = scoreFlagCarriedSegments(flag.team_id);
             if (std::optional<SDL_FColor> const c = teamColor(flag.carrier_team)) {
                 row1_color = colorU32FromSDL(*c, 1.0f);
             }
         } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
             row1_text = "dropped";
-            row2_text = "back in " +
-                        std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) +
-                        " s";
+            row2_segments.push_back(HudTextSegment{
+                "back in " +
+                std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) + " s"});
         } else {
             continue;
         }
 
         ImVec2 const row1_size = calcTextSizeAt(row1_text.c_str(), k_score_sub_font_px);
-        ImVec2 const row2_size = calcTextSizeAt(row2_text.c_str(), k_score_sub_font_px);
+        float const row2_w = segmentsWidth(row2_segments, k_score_sub_font_px);
         float const row1_x = left_side ? left_x : right_x - row1_size.x;
-        float const row2_x = left_side ? left_x : right_x - row2_size.x;
+        float const row2_x = left_side ? left_x : right_x - row2_w;
         addTextWithHalo(draw_list, ImVec2(row1_x, side_row1_y), row1_color, row1_text.c_str(),
                         k_score_sub_font_px);
-        addTextWithHalo(draw_list, ImVec2(row2_x, side_row2_y), IM_COL32(220, 220, 220, 255),
-                        row2_text.c_str(), k_score_sub_font_px);
+        drawTextSegments(draw_list, row2_segments, row2_x, side_row2_y, k_score_sub_font_px,
+                         SDL_FColor{220.0f / 255.0f, 220.0f / 255.0f, 220.0f / 255.0f, 1.0f}, 1.0f);
     }
 }
 
@@ -1518,47 +1654,6 @@ SDL_FColor toneColor(AnnouncementTone tone) {
     if (tone == AnnouncementTone::k_good) return k_banner_good_color;
     if (tone == AnnouncementTone::k_bad) return k_banner_bad_color;
     return k_banner_neutral_color;
-}
-
-/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
-///   set, else `tone_color` -- both at `alpha`.
-ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
-    if (segment.color) {
-        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
-                           static_cast<float>(segment.color->g) / 255.0f,
-                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
-        return colorU32FromSDL(c, alpha);
-    }
-    return colorU32FromSDL(tone_color, alpha);
-}
-
-/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
-///   line (drawAnnounceElement) needs before it can place its first segment.
-float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
-    float width = 0.0f;
-    for (HudTextSegment const& segment : segments) {
-        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
-    }
-    return width;
-}
-
-/// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
-///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
-///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
-///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
-///   faded most of the way out still needs its dark outline at full strength to stay legible over
-///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
-///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
-///   background. Returns the cursor x past the last segment.
-float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
-                       float y, float font_px, SDL_FColor const& tone_color, float alpha) {
-    float cursor_x = x;
-    for (HudTextSegment const& segment : segments) {
-        ImU32 const color = segmentColorU32(segment, tone_color, alpha);
-        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
-        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
-    }
-    return cursor_x;
 }
 
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,

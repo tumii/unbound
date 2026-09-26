@@ -483,5 +483,18 @@ TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToO
     EXPECT_DOUBLE_EQ(eventLogAlpha(-1.0), 1.0);
 }
 
+// -- flagWordSegment ---------------------------------------------------------------------------
+
+TEST(FlagWordSegmentTest, IsTheWordFlagTintedInTheTeamsColourWithNoAgent) {
+    for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2},
+                              static_cast<std::uint8_t>(k_spectator_team)}) {
+        TextSegment const segment = flagWordSegment(team);
+        EXPECT_EQ(segment.text, "flag");
+        EXPECT_EQ(segment.agent, 0u);
+        EXPECT_EQ(segment.tint, SegmentTint::k_team);
+        EXPECT_EQ(segment.tint_value, team);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::ui

@@ -38,77 +38,41 @@ struct FlagAnnouncement {
 
 /// \brief The feed line `event` shows a viewer on `viewer_team`, or nullopt for every kind other
 ///   than k_flag_taken/k_flag_returned/k_flag_captured. `subject_name` is the acting agent's
-///   display name (already resolved by the caller; ignored when `event.subject_agent == 0`, its
-///   own segment carrying `event.subject_agent` otherwise); `flag_team_name` the flag team's
-///   colour word (`k_team_names[event.winner_team]`).
-/// \detail Whose flag: `own = (viewer_team == event.winner_team)`; a viewer on no numbered team
-///   (0 or the spectator sentinel) gets the colour form. The concatenation of every segment's
-///   text is exactly, in each case:
-///   taken:    own "your flag was taken by <name>" (k_bad) | enemy "enemy flag was taken by
-///             <name>" (k_good) | neutral "<colour> flag was taken by <name>" (k_neutral)
-///   returned: own "your flag was returned by <name>" (k_good) | enemy "enemy flag was returned
-///             by <name>" (k_bad) | neutral "<colour> flag was returned by <name>"; with
-///             `subject_agent == 0` the " by <name>" suffix (and its name segment) is dropped
-///             ("your flag was returned").
-///   captured: own "your flag was captured by <name>" (k_bad) | enemy "enemy flag was captured
-///             by <name>" (k_good) | neutral "<colour> flag was captured by <name>".
+///   display name (its own segment carrying `event.subject_agent`; ignored when that is 0 on a
+///   return).
+/// \detail The text is the same for every viewer; only the tone differs. With `[flag]` =
+///   `flagWordSegment(event.winner_team)`, the segments are exactly `"the "`, `[flag]`, the verb
+///   run and, when present, the name segment, concatenating to:
+///   taken "the [flag] was taken by <name>"; returned "the [flag] was returned by <name>", or
+///   "the [flag] was returned" when `subject_agent == 0` (no name segment); captured "the [flag]
+///   was captured by <name>". Taken and captured always carry the name segment (agent 0 when
+///   `subject_agent == 0`). Tone: `own` = viewer on a numbered team (1..k_max_teams) equal to
+///   `winner_team`; taken own k_bad / enemy k_good; returned own k_good / enemy k_bad; captured
+///   own k_bad / enemy k_good; a viewer on no numbered team (0 or the spectator sentinel)
+///   k_neutral.
 [[nodiscard]] inline std::optional<FlagAnnouncement> flagAnnouncementFor(
-    MatchEventData const& event, std::uint8_t viewer_team, std::string_view subject_name,
-    std::string_view flag_team_name) {
-    bool const numbered_team = viewer_team >= 1 && viewer_team <= k_max_teams;
-    bool const own = numbered_team && viewer_team == event.winner_team;
-    bool const enemy = numbered_team && !own;
-    std::string const colour_flag = std::string(flag_team_name) + " flag";
-    TextSegment const name_segment{std::string(subject_name), event.subject_agent};
-
+    MatchEventData const& event, std::uint8_t viewer_team, std::string_view subject_name) {
+    char const* verb = nullptr;
     switch (event.kind) {
-        case MatchEventKind::k_flag_taken: {
-            if (own) {
-                return FlagAnnouncement{{{"your flag was taken by "}, name_segment},
-                                        AnnouncementTone::k_bad};
-            }
-            if (enemy) {
-                return FlagAnnouncement{{{"enemy flag was taken by "}, name_segment},
-                                        AnnouncementTone::k_good};
-            }
-            return FlagAnnouncement{{{colour_flag + " was taken by "}, name_segment},
-                                    AnnouncementTone::k_neutral};
-        }
-        case MatchEventKind::k_flag_returned: {
-            if (event.subject_agent == 0) {
-                if (own)
-                    return FlagAnnouncement{{{"your flag was returned"}}, AnnouncementTone::k_good};
-                if (enemy)
-                    return FlagAnnouncement{{{"enemy flag was returned"}}, AnnouncementTone::k_bad};
-                return FlagAnnouncement{{{colour_flag + " was returned"}},
-                                        AnnouncementTone::k_neutral};
-            }
-            if (own) {
-                return FlagAnnouncement{{{"your flag was returned by "}, name_segment},
-                                        AnnouncementTone::k_good};
-            }
-            if (enemy) {
-                return FlagAnnouncement{{{"enemy flag was returned by "}, name_segment},
-                                        AnnouncementTone::k_bad};
-            }
-            return FlagAnnouncement{{{colour_flag + " was returned by "}, name_segment},
-                                    AnnouncementTone::k_neutral};
-        }
-        case MatchEventKind::k_flag_captured: {
-            if (own) {
-                return FlagAnnouncement{{{"your flag was captured by "}, name_segment},
-                                        AnnouncementTone::k_bad};
-            }
-            if (enemy) {
-                return FlagAnnouncement{{{"enemy flag was captured by "}, name_segment},
-                                        AnnouncementTone::k_good};
-            }
-            return FlagAnnouncement{{{colour_flag + " was captured by "}, name_segment},
-                                    AnnouncementTone::k_neutral};
-        }
+        case MatchEventKind::k_flag_taken:
+            verb = " was taken by ";
+            break;
+        case MatchEventKind::k_flag_returned:
+            verb = event.subject_agent == 0 ? " was returned" : " was returned by ";
+            break;
+        case MatchEventKind::k_flag_captured:
+            verb = " was captured by ";
+            break;
         default:
             return std::nullopt;
     }
+    FlagAnnouncement out{
+        {TextSegment{"the "}, flagWordSegment(event.winner_team), TextSegment{verb}},
+        detail::flagTone(event.kind, viewer_team, event.winner_team)};
+    if (event.kind != MatchEventKind::k_flag_returned || event.subject_agent != 0) {
+        out.segments.push_back(TextSegment{std::string(subject_name), event.subject_agent});
+    }
+    return out;
 }
 
 /// \brief Opacity of a feed line `age_s` after it was received: 1 for `age_s <=
