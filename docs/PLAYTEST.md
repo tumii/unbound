@@ -367,3 +367,13 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 667. Fire a mortar and hit it with an ex-tip impaler bolt. Correct: the bolt explodes on the shell, and the shell flies on (pushed) and explodes by its own fuse or contact. Wrong: the shell stops mid-air.
 668. Throw the flag and hit it in flight with a disc. Correct: the disc explodes on the flag. Wrong: the disc bounces off.
 669. Throw two grenades into each other inside their bounce window. Correct: they bounce apart. Wrong: they pass through each other or stick together.
+
+## DX. Flag hit volume and mass (PLAN-flag-hit-volume-and-mass, merged 2026-09-27 `07181d0`; hit volume, scaled pushes, obstacle rebound, flag pairs tested through stepWorld; no picture)
+
+670. Local CTF on `rolling_hills`, flag dropped in the field (kill a carrier bot). Fire one disc at the ground a metre beside it. Correct: the flag hops a few metres and plants again. Wrong (still too strong): it sails tens of metres. Over-corrected: a disc landing right beside it does not move it at all.
+671. Mortar next to a dropped flag: a bigger hop, still well under the old catapult.
+672. Throw the flag standing: noticeably further than now (roughly √2 faster), about the pre-refactor distance.
+673. Shoot a disc straight at the flag's cloth, standing and while it flies. Correct: it explodes on the cloth. Also the pole: hittable, but only with care.
+674. Chaingun a flying flag: it drifts slightly, no big shove.
+675. Carry the flag in each suit: the carry drag is lighter than today (half the added mass).
+676. Throw a grenade and fire the ball launcher at a planted flag's cloth. Correct: both bounce off and fly away. Wrong: a round hangs beside the flag.
