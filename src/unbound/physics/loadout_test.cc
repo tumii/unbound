@@ -834,6 +834,30 @@ TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
     }
 }
 
+// PLAN-flag-as-projectile: the free flag's weapon is never equipped.
+TEST(FitsArmSlotTest, RejectsTheFlagThrow) {
+    EXPECT_FALSE(fitsArmSlot(weapon::WeaponType::k_flag_throw));
+}
+
+TEST(SanitizeLoadoutTest, FlagThrowInTheArmSlotIsEmptied) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        Loadout loadout = defaultLoadout(suit);
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_flag_throw;
+        EXPECT_FALSE(validateLoadout(loadout));
+        Loadout const sanitized = sanitizeLoadout(loadout);
+        EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                  weapon::WeaponType::k_none);
+        EXPECT_TRUE(validateLoadout(sanitized));
+    }
+}
+
+TEST(ArmThrowBehaviorsTest, TheArmOptionListNeverOffersTheFlag) {
+    for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
+        EXPECT_NE(b, weapon::ImpactBehavior::k_landing);
+    }
+}
+
 TEST(ValidateLoadoutTest, TheProtectorNeedsTheGrenadeSlotsOnlyAHeavyHas) {
     Loadout light = defaultLoadout(SuitType::k_light);
     setArmItem(light, ArmItem::k_protector_turret);

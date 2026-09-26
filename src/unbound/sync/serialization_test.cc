@@ -1698,6 +1698,68 @@ TEST(SerializationTest, FlagReturnRemainingNegativeThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN-flag-as-projectile (format 44): a flying flag and its flag projectile round-trip, and so
+// does `launches`; a k_flag_throw projectile whose id is not a flag id is rejected.
+namespace {
+
+ProjectileState flagProjectileOf(FlagState const& flag, std::size_t index) {
+    ProjectileState p;
+    p.id = flagProjectileId(index, flag.launches);
+    p.weapon = weapon::WeaponType::k_flag_throw;
+    p.owner = 7;
+    p.owner_team = 0;
+    p.damage_percent = 0;
+    p.position = flag.position;
+    p.position.z += 40 * mm;
+    p.prev_position = p.position;
+    p.velocity = flag.velocity;
+    return p;
+}
+
+}  // namespace
+
+TEST(SerializationTest, AFlyingFlagAndItsProjectileRoundTripWithLaunches) {
+    WorldState world = makeVariedWorld();
+    FlagState flying = makeFlagGamma();
+    flying.launches = 0xFFFF'FFFEu;
+    FlagState dropped = makeFlagDelta();
+    dropped.launches = 3;
+    world.flags = {flying, dropped};
+    world.projectiles.push_back(flagProjectileOf(flying, 0));
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+
+    ASSERT_EQ(restored.flags.size(), 2u);
+    EXPECT_EQ(restored.flags[0].launches, 0xFFFF'FFFEu);
+    EXPECT_EQ(restored.flags[1].launches, 3u);
+    EXPECT_EQ(restored.flags[0].phase, FlagPhase::k_flying);
+    bool found = false;
+    for (ProjectileState const& p : restored.projectiles) {
+        if (p.id != flagProjectileId(0, flying.launches)) continue;
+        found = true;
+        EXPECT_EQ(p.weapon, weapon::WeaponType::k_flag_throw);
+        EXPECT_EQ(p.owner, 7u);
+        EXPECT_EQ(toMillimeters(p.position.x), toMillimeters(world.projectiles.back().position.x));
+        EXPECT_EQ(toMillimeters(p.position.z), toMillimeters(world.projectiles.back().position.z));
+        EXPECT_EQ(p.velocity.z.numerical_value_in(mm / s),
+                  flying.velocity.z.numerical_value_in(mm / s));
+    }
+    EXPECT_TRUE(found) << "the flag projectile did not survive the round trip";
+}
+
+TEST(SerializationTest, AFlagThrowProjectileWithANonFlagIdThrows) {
+    WorldState world = makeVariedWorld();
+    FlagState flying = makeFlagGamma();
+    world.flags = {flying};
+    ProjectileState p = flagProjectileOf(flying, 0);
+    p.id = (std::uint64_t{3} << 32) | 1;  // an agent-minted id: bit 62 clear
+    world.projectiles.push_back(p);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+
+    world.projectiles.back().id = flagProjectileId(0, 0) | (std::uint64_t{1} << 63);  // bit 63
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-grapple-physics: PlayerState::grapple_target/grapple_target_id/
 // grapple_rest_length_mm, wire format v25 -- landing right after
