@@ -499,6 +499,7 @@ std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info) {
     // starts.
     std::vector<std::byte> payload;
     putShortString(payload, info.map_name, k_max_map_name_bytes);
+    payload.push_back(static_cast<std::byte>(info.slice_view_allowed ? 1U : 0U));
     putU64le(payload, std::bit_cast<std::uint64_t>(info.respawn_delay_s));
     putU64le(payload, std::bit_cast<std::uint64_t>(info.spawn_reservation_distance_m));
     std::vector<std::byte> const constraint_bytes = serializeMovementConstraint(info.constraint);
@@ -511,6 +512,10 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram) {
     std::size_t pos = 1;
     SessionInfoData info;
     info.map_name = getShortString(datagram, &pos, k_max_map_name_bytes);
+    if (pos >= datagram.size()) throw std::runtime_error("net message: session info: truncated");
+    std::uint8_t const slice_raw = static_cast<std::uint8_t>(datagram[pos++]);
+    if (slice_raw > 1) throw std::runtime_error("net message: session info: bad slice flag");
+    info.slice_view_allowed = slice_raw == 1;
     info.respawn_delay_s = std::bit_cast<double>(getU64le(datagram, &pos));
     info.spawn_reservation_distance_m = std::bit_cast<double>(getU64le(datagram, &pos));
     info.constraint = deserializeMovementConstraint(payloadOf(datagram, pos));

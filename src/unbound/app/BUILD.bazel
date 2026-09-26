@@ -141,6 +141,23 @@ cc_test(
     ],
 )
 
+# The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
+cc_library(
+    name = "view_policy",
+    hdrs = ["view_policy.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_policy_test",
+    srcs = ["view_policy_test.cc"],
+    deps = [
+        ":view_policy",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # FOV action-level -> render/fov.hpp FovCommands edge detection (PLAN-add-fov): the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
@@ -894,6 +911,7 @@ cc_binary(
         ":tutorial_channels",
         ":tutorial_input",
         ":tutorial_shell",
+        ":view_policy",
         ":window_mode_apply",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_player",
@@ -959,6 +977,7 @@ cc_binary(
         ":cli_args",
         ":loadout_config",
         ":session",
+        ":view_policy",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",

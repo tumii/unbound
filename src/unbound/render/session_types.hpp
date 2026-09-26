@@ -124,6 +124,9 @@ struct SessionInfo {
     double respawn_delay_s = 1.0;
     double spawn_reservation_distance_m = 5.0;
     std::string map_name;
+    /// The announced SessionInfoData::slice_view_allowed; true for local play, the tutorial
+    /// and any session whose server did not forbid the 2D slice view.
+    bool slice_view_allowed = true;
 };
 
 /// \brief One other player's reserved spawn, published to the render thread (the spawn-

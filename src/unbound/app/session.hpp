@@ -179,6 +179,9 @@ struct ServeSettings {
     std::string server_name;
     std::string map_name;
     int max_players = 8;
+    /// Whether joiners may use the 2D slice view (false for `server_clamp = "no_slice"`);
+    /// handed to GameHost::setSliceViewAllowed and the listen host's own SessionInfo.
+    bool slice_view_allowed = true;
 };
 
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --

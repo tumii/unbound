@@ -258,7 +258,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"server_name", ConfigSection::k_server, StringField{&GameConfig::server_name}},
         {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
         {"server_clamp", ConfigSection::k_server,
-         EnumField{&GameConfig::server_clamp, {"none", "y0"}}},
+         EnumField{&GameConfig::server_clamp, {"none", "y0", "no_slice"}}},
         {"respawn_delay_s", ConfigSection::k_server,
          DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
         {"spawn_reservation_distance_m", ConfigSection::k_server,
