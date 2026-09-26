@@ -309,6 +309,17 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     }
 }
 
+// PLAN-client-actions acceptance 7: energy and armor start full for the loadout's own suit.
+TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
+    GameMap const map = makeFlatMap();
+    for (auto i = 0U; i < toUnderlying(suit::SuitType::k_count); ++i) {
+        auto const suit = static_cast<suit::SuitType>(i);
+        PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
+        EXPECT_EQ(spawn.vitals.energy, suit::describe(suit).energy) << "suit " << i;
+        EXPECT_EQ(spawn.vitals.armor, suit::describe(suit).armor) << "suit " << i;
+    }
+}
+
 // PLAN-spawn-funnel: makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
 // verbatim, whatever the caller passes.
 TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
