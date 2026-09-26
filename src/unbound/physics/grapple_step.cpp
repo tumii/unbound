@@ -349,10 +349,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
                     auto const flying = std::ranges::find_if(
                         next->projectiles, [id = flagProjectileId(flag_index, flag.launches)](
                                                ProjectileState const& p) { return p.id == id; });
-                    if (flying != next->projectiles.end()) {
-                        flying->velocity = new_velocity;
-                        if (pulled) flying->motion = ProjectileMotion::k_free;
-                    }
+                    if (flying != next->projectiles.end()) flying->velocity = new_velocity;
                 }
             }
         }
