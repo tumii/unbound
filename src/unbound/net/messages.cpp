@@ -739,7 +739,10 @@ SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t*
     m.dir_x_milli = get_i32();
     m.dir_y_milli = get_i32();
     if (*pos + 1 > bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
-    m.suit = static_cast<suit::SuitType>(static_cast<std::uint8_t>(bytes[(*pos)++]));
+    std::uint8_t const suit_byte = static_cast<std::uint8_t>(bytes[(*pos)++]);
+    if (suit_byte >= toUnderlying(suit::SuitType::k_count))
+        throw std::runtime_error("net message: bad suit");
+    m.suit = static_cast<suit::SuitType>(suit_byte);
     return m;
 }
 

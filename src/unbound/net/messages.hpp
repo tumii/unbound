@@ -470,7 +470,9 @@ std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 /// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: the server's
 ///   broadcast of the known reservation set (capped at 255 rows, one datagram) -- filled from each
 ///   client's own k_spawn_request, never a separate client -> server marker message.
-/// \detail Bounds-checked on decode.
+/// \detail Bounds-checked on decode: `decodeSpawnMarkers` throws std::runtime_error on a wrong type
+///   tag, a truncated payload, or a marker whose suit byte is `>= toUnderlying(suit::SuitType::
+///   k_count)` (the same range check the snapshot and spawn-request decoders apply).
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
 

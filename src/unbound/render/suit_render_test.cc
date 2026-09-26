@@ -33,7 +33,7 @@ TEST(SuitRenderTest, CapsuleCenterUpMatchesEachSuitsOwnTable) {
     }
 }
 
-// Regression pin on the suit table's current numbers (physics/suit.hpp): a
+// Regression pin on the suit table's current numbers (unbound/common/suit/suits.hpp): a
 // silent table change should be visible here, not just in a wrong-looking
 // bubble in the field.
 TEST(SuitRenderTest, CapsuleCenterUpKnownValues) {

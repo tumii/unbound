@@ -148,9 +148,10 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 }
 
 /// \brief The eye-frame offset scale for a suit: `suit::describe(suit).radius /
-/// suit::describe(k_light).radius`
-///   (1 for Light, 5/3 Medium, 7/3 Heavy). Every hand/shoulder/throw offset is multiplied by it
-///   so a muzzle sits at the same screen position on every suit.
+///   suit::describe(k_light).radius` (1 for Light, 5/3 Medium, 7/3 Heavy). Every
+///   hand/shoulder/throw offset is multiplied by it so a muzzle sits at the same screen position
+///   on every suit.
+/// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr double suitOffsetScale(suit::SuitType suit) {
     return suit::describe(suit).radius.numerical_value_in(mm) /
            suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm);

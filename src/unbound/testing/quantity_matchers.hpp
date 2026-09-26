@@ -12,8 +12,8 @@
 // underlying-value unwrap only ever happens on the failure path, never in
 // the test source.
 //
-//   EXPECT_QUANTITY_EQ(64'000 * mm / (s * s), suit.runAccel());
-//   EXPECT_QUANTITY_NEAR(6.38 / s, suit.groundFrictionCoeff(), 1e-9 / s);
+//   EXPECT_QUANTITY_EQ(64'000 * mm / (s * s), k_run_accel);
+//   EXPECT_QUANTITY_NEAR(6.38 / s, groundFrictionCoeff(suit::SuitType::k_light), 1e-9 / s);
 
 #include <gtest/gtest.h>
 #include <mp-units/compat_macros.h>

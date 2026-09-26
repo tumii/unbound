@@ -103,9 +103,8 @@ struct PlayerState {
     std::optional<TickPoint> last_shield_block;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
-    // is templated on the suit, but this state object alone flows on to
-    // rendering and collision, which need to know how big this player's
-    // capsule is.
+    // reads its tunables from this field (suit::describe), and rendering and
+    // collision read this player's capsule size from it (suitCapsule).
     suit::SuitType suit_type = suit::SuitType::k_light;
     // Which team this agent plays for: 0 = no team (FFA, and every mode with
     // team_count == 0), otherwise a numbered team in [1, k_max_teams], or the

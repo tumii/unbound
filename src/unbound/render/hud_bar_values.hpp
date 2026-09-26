@@ -20,6 +20,7 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   energy / the suit's energyMax; speed = |velocity| in km/h over k_hud_speed_bar_max_kph (360);
 ///   arm = armFillFraction(snap). A zero maximum yields 0; every result is clamped to [0, 1], so a
 ///   negative or over-maximum reading never leaves the bar. Pure.
+/// \pre `snap.suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] float hudBarFraction(HudBarStat stat, PlayerState const& snap);
 
 /// \brief The word a `bar` element's row-name caption draws above its bar for `stat`: "Health",
@@ -35,6 +36,7 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   speed expressed in `unit` (speedInUnit, rounded half away from zero, NO unit suffix), or
 ///   empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so only
 ///   its `hudBarStatName` caption draws). `unit` is ignored for every stat but speed. Pure.
+/// \pre `snap.suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
 /// \brief The caption a `bar` element draws directly BELOW its own bar: `speedUnitCaption(unit)`
