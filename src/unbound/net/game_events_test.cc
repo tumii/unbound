@@ -19,7 +19,7 @@ namespace {
 
 using weapon::WeaponType;
 
-constexpr std::size_t k_header = 2;
+constexpr std::size_t k_header = 1 + 4 + 1;
 constexpr std::size_t k_event_bytes = 106;
 constexpr std::size_t k_kind_at = 0;
 constexpr std::size_t k_weapon_at = 1 + 8 + 8 + 8;

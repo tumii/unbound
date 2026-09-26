@@ -98,8 +98,10 @@ namespace unbound {
 ///   is its controls then its intents, and the slot selection is an edge (`u8` presence, `u8`
 ///   slot) instead of a level; the rest of Phase 2's input/action layouts land under the same
 ///   version, among them the actions-received marker (`u64`) in the k_snapshot and
-///   k_delta_snapshot headers (net/messages.hpp).
-inline constexpr std::uint8_t k_snapshot_format_version = 46;
+///   k_delta_snapshot headers (net/messages.hpp). Bumped to 47 (PLAN-client-actions Phase 3): the
+///   game events ride k_game_events, whose header carries the host's map generation (`u32`)
+///   before the event count, and k_events/k_event_ack are retired.
+inline constexpr std::uint8_t k_snapshot_format_version = 47;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

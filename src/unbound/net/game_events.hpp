@@ -46,15 +46,22 @@ struct NetGameEvent {
 /// \brief The most events one k_game_events message carries (its count is one byte).
 inline constexpr std::size_t k_max_game_events_per_message = 255;
 
-/// \brief A complete k_game_events datagram: the type byte, `u8 count`, then per event `u8 kind,
+/// \brief A complete k_game_events datagram: the type byte, `u32 map_generation` (GameHost's
+///   count of map changes when the batch was produced), `u8 count`, then per event `u8 kind,
 ///   i64 tick_ns, u64 owner, u64 projectile_id, u8 weapon, 3 x i64 position mm, 3 x i64 velocity
 ///   mm/s, u64 attached_agent, 3 x i64 attach_offset mm` (106 bytes), every multi-byte field
 ///   little-endian.
 /// \pre `events.size() <= k_max_game_events_per_message`.
-[[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events);
+[[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
+                                                      std::uint32_t map_generation = 0);
+
+/// \brief The map generation of a k_game_events datagram; throws std::runtime_error on a wrong
+///   type tag or a header cut short.
+[[nodiscard]] std::uint32_t decodeGameEventsMapGeneration(std::vector<std::byte> const& datagram);
 
 /// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
-///   payload (the count byte missing or any event cut short), a kind byte past `k_attach`, a
+///   payload (the map generation or the count byte missing, or any event cut short), a kind byte
+///   past `k_attach`, a
 ///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or an `attach_offset`
 ///   component whose magnitude exceeds `k_max_wire_attach_offset_mm`. `attached_agent` is taken as
 ///   sent for every kind. Bytes after the last event are ignored.
