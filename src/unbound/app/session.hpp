@@ -14,6 +14,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
@@ -62,10 +63,23 @@ struct SessionView;
 struct RespawnRequest {
     std::uint64_t request_id = 0;
     PlayerState initial_state;
+    /// The loadout the player picked for this spawn, unmodified: the arm slot holds the arm's
+    /// weapon whatever the arm item (unlike `initial_state`, whose arm slot is cleared unless the
+    /// arm fires a weapon). What a joiner sends the server.
+    Loadout loadout;
     Slice slice;
     Vec3d direction{1.0, 0.0, 0.0};
     bool reserve_only = false;
 };
+
+/// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
+///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when
+///   `clamped` else the initial state's body y (likewise), `dir_x_milli`/`dir_y_milli` =
+///   `lround(direction * 1000)`, `reserve_only` copied.
+/// \detail The arm slot of the result is the picked arm weapon for every arm item (grenade,
+///   grapple, protector, weapon), so the server's `armWeapon(loadout)` is the player's choice;
+///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
+[[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
 
 /// \brief Sent from the main thread to the physics thread to switch the session's movement
 ///   mode -- clamped (fixed slice) <-> free heading -- live, mid-life: the view toggle's
@@ -446,19 +460,23 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
 ///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
 ///   this is what the team picker must offer from instead of guessing off local config
-///   (see ISSUES.md). Every `RespawnRequest` updates this client's own promotion-replay memory
-///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
-///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
-///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the
-///   LATEST pick, never a stale pre-re-pick one. A server-administered map change
-///   (PLAN-chat-commands' `/map`) announces a new SessionInfo::map_name: the predicting client
-///   is dropped (a bodiless LocalPlayerView republished immediately) and rebuilt from the fresh
-///   k_welcome the host sends the same tick, on the newly reloaded map -- k_welcome may thus
-///   arrive more than once per connection (see net/messages.hpp). If that k_session_info/
-///   k_welcome pair is lost outright, this thread re-Hellos on the same 500ms cadence the
-///   initial handshake uses until one lands -- GameHost::onHello answers an already-admitted
-///   peer with a fresh Welcome for its KEPT agent id (never a new one), so recovery never
-///   re-joins from scratch.
+///   (see ISSUES.md). Each new `RespawnRequest` (a request_id not seen before) is sent to the
+///   host as the k_spawn_request `spawnRequestFor(respawn, clamped)` with `clamped` = no
+///   session constraint announced yet, or the announced one is clamped: the loadout, arm slot
+///   included, comes from `respawn.loadout`, never from `respawn.initial_state`, so the
+///   joiner's agent on the host carries the picked arm weapon. Every `RespawnRequest` updates this
+///   client's own promotion-replay memory unconditionally, `reserve_only` included -- matching
+///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
+///   `Joiner::last_spawn_request` (both themselves unconditional), so a promotion landing right
+///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one. A
+///   server-administered map change (PLAN-chat-commands' `/map`) announces a new
+///   SessionInfo::map_name: the predicting client is dropped (a bodiless LocalPlayerView
+///   republished immediately) and rebuilt from the fresh k_welcome the host sends the same tick, on
+///   the newly reloaded map -- k_welcome may thus arrive more than once per connection (see
+///   net/messages.hpp). If that k_session_info/ k_welcome pair is lost outright, this thread
+///   re-Hellos on the same 500ms cadence the initial handshake uses until one lands --
+///   GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT agent id
+///   (never a new one), so recovery never re-joins from scratch.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,

@@ -1469,6 +1469,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   flies about sqrt(2) further. `flag_hit_volume.hpp` gives it a real hit volume (pole plus cloth
   patch): flying flags meet rounds through `sweptSphereFlagHit` in the pair pass, and planted
   flags are obstacles that end triggering rounds and reflect bouncing ones.
+- **Projectile map edge** (PLAN-projectile-map-edge, merged 2026-09-27 `58069d1`). The map edge is no longer a surface for rounds: every round except the flag (`k_landing`) flies past it with no contact of any kind, is stamped `ProjectileState::left_map_at`, and expires silently `k_out_of_map_fade` (1 s) later; both renderers fade its head and trail by `outOfMapFade` (beams keep their own fade). A contact before the crossing still wins unless it leaves the round within 2 mm of the crossing point and still moving out (so resting and rolling rounds cross). A round crossing this tick still takes the direct-hit agent sweep (run log D10). Snapshot format 48. Rules in `physics/projectile.hpp` (`stepProjectile` map-edge `\detail`).
 - **Projectile pair contacts** (PLAN-projectile-pair-contacts, merged 2026-09-26 `69913b5`).
   In the round-round pass a round that `triggersOnProjectileContact` (impact and sticky rounds,
   bouncy rounds past their window) ends at the contact; the other takes the inelastic push and
@@ -2293,6 +2294,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   one locks the heading and keeps the old shared y=0 slice. The respawn delay
   replaces the client's own `config.respawn_delay_s` at its respawn scheduling
   (`app/main.cpp`), so every client in a session counts down the same amount.
+- **Client session fixes** (PLAN-client-session-fixes, merged 2026-09-27 `f0f87f1`): a joiner's spawn request carries the loadout it picked (`RespawnRequest::loadout`, `app::spawnRequestFor` in `session.hpp`), so its arm item (grapple, protector, non-default throwable) survives; relative mouse mode is reconciled once per frame from `app::wantsRelativeMouse` (`app/mouse_mode.hpp`) and applied only on change, from one call site, and re-applied after every renderer rebuild; Escape closes the loadout screen (a combo list or the name field first).
 - **Server view policy** (PLAN-server-view-policy, merged 2026-09-26 `4563c69`): `SessionInfoData::slice_view_allowed` (a flag byte after `map_name`) is false only for `server_clamp = no_slice` and always true for a clamped session. A client in such a session is forced into mouselook on the 3D backend (hot-swapping from 2D) and X is inert; leaving the session restores it. Pure rules in `app/view_policy.hpp` (`forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`). A 2D-only build hosting `no_slice` clamps to y0 and logs it.
 - **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
   kills/deaths/damage dealt/taken/top-speed authoritatively from the event

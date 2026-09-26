@@ -103,6 +103,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Zoom the map | wheel | map/spawn screen (since `a0c677c`, PLAN-minimap-again; zooms about the screen centre) |
 | Pan the map | RMB drag | map/spawn screen (right-click no longer cancels) |
 | Close the map screen (alive re-pick or spectator) | Escape | map/spawn screen |
+| Close the loadout screen (with a combo list open: closes only the list; in the name field: only leaves the field; never opens the settings menu, key repeat ignored) | Escape | loadout screen (N) |
 | Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn at the remembered point | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |

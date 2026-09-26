@@ -66,6 +66,14 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot) {
 
 namespace {
 
+/// \brief Inside an open combo, closes its popup when Escape was pressed this frame.
+/// \detail ImGui closes popups on Escape only with keyboard navigation enabled, which this
+///   project leaves off; main.cpp leaves an Escape to ImGui while a popup is open, so the
+///   loadout screen's combos close themselves. Call only between a true BeginCombo and EndCombo.
+void closeComboOnEscape() {
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+}
+
 // The window's own sizing (drawLoadoutScreen) fits the viewport with a fixed margin on every
 // side (never runs off a short screen, e.g. 720px tall); the left column is
 // k_left_column_fraction of the window's own content width, the right column the rest.
@@ -155,6 +163,7 @@ bool drawSlotCombo(char const* combo_id, InventorySlot slot,
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo(combo_id, current_label.c_str())) {
+        closeComboOnEscape();
         for (weapon::WeaponType const option : options) {
             bool const selected = option == *weapon;
             std::string const label = weaponOptionLabel(option);
@@ -196,6 +205,7 @@ bool drawGrenadeChassisCombo(weapon::ImpactBehavior* chassis) {
     ImGui::SetNextItemWidth(110.0f);
     std::string const current = capitalizedToken(weapon::name(*chassis));
     if (ImGui::BeginCombo("##chassis", current.c_str())) {
+        closeComboOnEscape();
         for (weapon::ImpactBehavior const option : armThrowBehaviors()) {
             bool const selected = option == *chassis;
             std::string const label = capitalizedToken(weapon::name(option));
@@ -218,6 +228,7 @@ bool drawGrenadePayloadCombo(weapon::PayloadType* payload) {
     ImGui::SetNextItemWidth(110.0f);
     std::string const current = capitalizedToken(weapon::name(*payload));
     if (ImGui::BeginCombo("##payload", current.c_str())) {
+        closeComboOnEscape();
         for (weapon::PayloadType const option : armThrowPayloads()) {
             bool const selected = option == *payload;
             std::string const label = capitalizedToken(weapon::name(option));
@@ -256,6 +267,7 @@ bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
     ImGui::SetNextItemWidth(120.0f);
     std::string const current = armItemDisplayLabel(*arm_item);
     if (ImGui::BeginCombo("##arm", current.c_str())) {
+        closeComboOnEscape();
         for (ArmItem const option : k_arm_item_options) {
             bool const selected = option == *arm_item;
             bool const is_protector = option == ArmItem::k_protector_turret;
@@ -516,7 +528,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     ImGui::SetNextWindowPos(ImVec2(display_size.x * 0.5f, display_size.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(window_w, window_h), ImGuiCond_Always);
-    ImGui::Begin("Loadouts (N to close)", &screen->open, ImGuiWindowFlags_NoResize);
+    ImGui::Begin("Loadouts (N or Esc to close)", &screen->open, ImGuiWindowFlags_NoResize);
     if (ImGui::Button("Save")) saveLoadoutScreen(screen, config, config_dir);
     ImGui::SameLine();
     if (ImGui::Button("Revert")) seedRows(screen, *config);
