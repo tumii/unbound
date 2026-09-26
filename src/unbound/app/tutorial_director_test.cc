@@ -70,7 +70,7 @@ PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase pha
                                              exactLengthFromMm(std::llround(y_mm)),
                                              exactLengthFromMm(std::llround(z_mm))};
     s.body.prev_position = s.body.position;
-    s.weapons = tutorial::weaponsForPhase(phase);
+    s.loadout.weapons = tutorial::weaponsForPhase(phase);
     s.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
@@ -618,7 +618,7 @@ TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     h.tick();  // entry effects apply in the next beforeTick
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s)
+    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s)
         << "k_disc's grant still follows";
 }
 
@@ -687,7 +687,7 @@ TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[1], weapon::WeaponType::k_pistol);
+    EXPECT_EQ(ego->loadout.weapons[1], weapon::WeaponType::k_pistol);
 }
 
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
@@ -696,7 +696,7 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s);
     EXPECT_EQ(ego->slots.current, 2);
 }
 

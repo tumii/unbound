@@ -615,7 +615,7 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
         // The arm slot (PLAN-arm-alternatives) never gets its own occupied-slot row here -- it
         // draws as the fixed arm row below, whatever it holds (grenade/protector/weapon/grapple).
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
+        if (snap.loadout.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
     }
     return occupied_count + arm_row;
 }
@@ -633,7 +633,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             continue;
         }
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != weapon::WeaponType::k_none) {
+        if (snap.loadout.weapons[i] != weapon::WeaponType::k_none) {
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
@@ -755,7 +755,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // competing with an already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
-        weapon::WeaponType const arm_weapon = snap.weapons[arm_index];
+        weapon::WeaponType const arm_weapon = snap.loadout.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
         if (snap.arm.item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.slots.current;
@@ -866,7 +866,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     std::uint8_t weapon_slot_rank = 0;
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
-        weapon::WeaponType const weapon_type = snap.weapons[slot];
+        weapon::WeaponType const weapon_type = snap.loadout.weapons[slot];
         bool const is_active = slot == snap.slots.current;
         float const reload_fraction = render::weaponRowFill(snap, slot);
         std::string_view key_label;

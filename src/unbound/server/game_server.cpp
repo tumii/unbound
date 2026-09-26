@@ -485,7 +485,7 @@ bool GameServer::setAgentWeapons(
         if (current_slot >= k_inventory_slot_count) return false;
         if (weapons[current_slot] == weapon::WeaponType::k_none) return false;
         if (!validateLoadout(Loadout{agent.suit_type, weapons})) return false;
-        agent.weapons = weapons;
+        agent.loadout.weapons = weapons;
         agent.slots.current = current_slot;
         agent.slots.cooldown_remaining.fill(0 * ns);
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {

@@ -79,7 +79,8 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.body.jetting ? 1 : 0);
     appendOptTick(sig, p.body.last_dash_at);
     sig.push_back(p.body.skiing ? 1 : 0);
-    for (weapon::WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
+    for (weapon::WeaponType const& w : p.loadout.weapons)
+        sig.push_back(static_cast<std::int64_t>(w));
     sig.push_back(p.slots.current);
     for (NanosecondI64 const& c : p.slots.cooldown_remaining) sig.push_back(toNanos(c));
 }
@@ -135,9 +136,9 @@ PlayerState makeAgentAlpha() {
     p.body.skiing = true;
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
-    p.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
-                 weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
-                 weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
+    p.loadout.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
+                         weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
+                         weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     p.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     p.slots.cooldown_remaining[0] = 10'000'000 * ns;
     p.slots.cooldown_remaining[2] = 250'000'000 * ns;
@@ -521,11 +522,11 @@ TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
 TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = weapon::k_default_arm_throw;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+    world.agents[0].loadout.weapons[0] = weapon::k_default_arm_throw;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
               weapon::k_default_arm_throw);
 
-    world.agents[0].weapons[0] = static_cast<weapon::WeaponType>(
+    world.agents[0].loadout.weapons[0] = static_cast<weapon::WeaponType>(
         toUnderlying(weapon::WeaponType::k_count));  // one past k_none
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
@@ -537,11 +538,11 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
 TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = weapon::WeaponType::k_none;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+    world.agents[0].loadout.weapons[0] = weapon::WeaponType::k_none;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
               weapon::WeaponType::k_none);
 
-    world.agents[0].weapons[0] =
+    world.agents[0].loadout.weapons[0] =
         static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
@@ -563,13 +564,14 @@ TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
 TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_shuriken_launcher_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              weapon::WeaponType::k_shuriken_launcher_l);
+    EXPECT_EQ(
+        restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+        weapon::WeaponType::k_shuriken_launcher_l);
 }
 
 // PLAN-night8-shock-lance: k_shock_lance (inserted directly before an arm throwable, growing
@@ -578,20 +580,20 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
 TEST(SerializationTest, WeaponByteAcceptsShockLance) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = weapon::WeaponType::k_shock_lance;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+    world.agents[0].loadout.weapons[0] = weapon::WeaponType::k_shock_lance;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
               weapon::WeaponType::k_shock_lance);
 }
 
 TEST(SerializationTest, LoadoutWithShockLanceInTheMeleeSlotRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+    EXPECT_EQ(restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_shock_lance);
 }
 
@@ -1542,7 +1544,7 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
 TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
     world.agents[0].slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     world.agents[0].grapple.anchor = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
@@ -1551,7 +1553,7 @@ TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     PlayerState const& agent = restored.agents.front();
-    EXPECT_EQ(agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+    EXPECT_EQ(agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::WeaponType::k_railgun);
     EXPECT_EQ(agent.slots.current, static_cast<std::uint8_t>(InventorySlot::k_arm));
     EXPECT_EQ(toMillimeters(agent.grapple.anchor.x), 1234);
@@ -1960,13 +1962,14 @@ TEST(SerializationTest, BoltExProjectileWeaponRoundTrips) {
 TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_impaler_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              weapon::WeaponType::k_impaler_l);
+    EXPECT_EQ(
+        restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+        weapon::WeaponType::k_impaler_l);
 }
 
 // --- PLAN-projectile-weapon-identity: the weapon is a projectile's, an agent's arm's and a blast's

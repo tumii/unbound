@@ -160,8 +160,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.
-/// \pre `aim_dir` is a unit vector; `state.weapons[slot] != weapon::WeaponType::k_none` (an empty
-/// slot's
+/// \pre `aim_dir` is a unit vector; `state.loadout.weapons[slot] != weapon::WeaponType::k_none` (an
+/// empty slot's
 ///   pose is meaningless -- callers skip it; the function still returns a finite pose with zero
 ///   half extents).
 /// \detail Hand and shoulder: muzzle-anchored in the aim frame per the "Eye-frame poses" section
@@ -192,7 +192,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     double const f = suitOffsetScale(state.suit_type);
 
@@ -332,7 +332,7 @@ struct WeaponPartPoses {
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
                                               TickPoint now) {
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
     if (state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
@@ -358,7 +358,7 @@ struct WeaponPartPoses {
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    weapon::WeaponType const weapon = state.weapons[i];
+    weapon::WeaponType const weapon = state.loadout.weapons[i];
     int const limbs = crossbowLimbCount(weapon);
     if (limbs <= 0) return 0.0;
 
@@ -384,7 +384,8 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
-/// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.weapons)` -- the
+/// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.loadout.weapons)` --
+/// the
 ///   pose the muzzle is read from, unaffected by any swap in flight. For
 ///   `state.slots.current == InventorySlot::k_arm` this is the right-shoulder mount
 ///   (PLAN-arm-alternatives).
@@ -392,7 +393,7 @@ struct WeaponPartPoses {
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
     auto const slot = static_cast<InventorySlot>(state.slots.current);
-    WeaponMount const mount = heldMountForSlot(slot, state.weapons);
+    WeaponMount const mount = heldMountForSlot(slot, state.loadout.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -400,7 +401,7 @@ struct WeaponPartPoses {
 /// \pre As `weaponPose`.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir, InventorySlot slot) {
-    WeaponMount const mount = idleMountForSlot(slot, state.weapons);
+    WeaponMount const mount = idleMountForSlot(slot, state.loadout.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -436,8 +437,9 @@ struct WeaponPartPoses {
 }
 
 /// \brief The arm-slot launcher's own muzzle -- today's `k_right_shoulder` muzzle formula, read
-///   independently of whatever `state.weapons[k_arm]`/`state.slots.current` actually are: `eye +
-///   suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right * k_shoulder_muzzle_left_mm
+///   independently of whatever `state.loadout.weapons[k_arm]`/`state.slots.current` actually are:
+///   `eye + suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right *
+///   k_shoulder_muzzle_left_mm
 ///   + up * k_shoulder_muzzle_up_mm)`. The grapple's own cast origin (PLAN-weapon-presentation,
 ///   `world_step.cpp`) and the rope's player end in both renderers (`grappleRopeGeometry(state,
 ///   grappleMuzzlePoint(state, aim_dir))`).
@@ -498,7 +500,7 @@ struct WeaponPartPoses {
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
     if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
     NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
@@ -520,7 +522,7 @@ struct WeaponPartPoses {
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
     double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
@@ -548,8 +550,9 @@ struct WeaponPartPoses {
 ///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
 ///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(held-as-if-current,
 ///   idle, slotSwitchProgress(state, now))`;
-///   every other slot -> its idle pose. Colour is the caller's (`weaponColor(state.weapons[i])`).
-///   Pure; both renderers draw exactly this set (plus their own separate `armWeaponBoxPose` draw).
+///   every other slot -> its idle pose. Colour is the caller's
+///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
+///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim_dir` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
@@ -559,7 +562,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint 
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (state.weapons[i] == weapon::WeaponType::k_none) continue;
+        if (state.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
         if (slot == InventorySlot::k_arm) continue;
 
@@ -578,7 +581,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint 
 
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
             progress < 1.0) {
-            WeaponMount const held_mount = heldMountForSlot(slot, state.weapons);
+            WeaponMount const held_mount = heldMountForSlot(slot, state.loadout.weapons);
             WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);

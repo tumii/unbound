@@ -236,7 +236,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
-    EXPECT_EQ(spawn.weapons, loadout.weapons);
+    EXPECT_EQ(spawn.loadout.weapons, loadout.weapons);
     EXPECT_EQ(spawn.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
     for (NanosecondI64 const& cooldown : spawn.slots.cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
@@ -355,7 +355,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
     setArmChoices(loadout, ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
                   weapon::PayloadType::k_explosive, weapon::WeaponType::k_railgun);
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
-    EXPECT_EQ(spawn.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+    EXPECT_EQ(spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::WeaponType::k_railgun);
     EXPECT_EQ(spawn.arm.item, ArmItem::k_weapon);
 }
@@ -376,7 +376,7 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     EXPECT_EQ(via_map.body.position.y, via_surface.body.position.y);
     EXPECT_EQ(via_map.body.position.z, via_surface.body.position.z);
     EXPECT_EQ(via_map.suit_type, via_surface.suit_type);
-    EXPECT_EQ(via_map.weapons, via_surface.weapons);
+    EXPECT_EQ(via_map.loadout.weapons, via_surface.loadout.weapons);
     EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
 }
 
@@ -1329,7 +1329,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
                                                      exactLengthFromMm(std::llround(y))};
             p.body.prev_position = p.body.position;
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -1391,7 +1391,7 @@ PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_m
                                              exactLengthFromMm(std::llround(y_mm))};
     p.body.prev_position = p.body.position;
     p.suit_type = loadout.suit;
-    p.weapons = loadout.weapons;
+    p.loadout.weapons = loadout.weapons;
     return p;
 }
 

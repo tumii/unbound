@@ -38,7 +38,7 @@ enum class InventorySlot : std::uint8_t {
 };
 
 /// \brief Number of `InventorySlot` values -- the fixed width of every per-slot array
-///   (`Loadout::weapons`, `PlayerState::weapons`/`slot_cooldown_remaining`).
+///   (`Loadout::weapons`, `PlayerState::loadout.weapons`/`slot_cooldown_remaining`).
 inline constexpr std::size_t k_inventory_slot_count = 6;
 
 /// \brief One `weapon::WeaponType` per inventory slot.

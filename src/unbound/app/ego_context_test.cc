@@ -23,7 +23,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     view.local.state.body.grounded = true;
     view.local.state.body.structure_supported = true;
     view.local.state.body.jetting = true;
-    view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    view.local.state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     view.local.state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     view.local.state.suit_type = suit::SuitType::k_heavy;
@@ -79,7 +79,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     view.local.has_body = true;
     view.local.state.body.grounded = true;
     view.local.state.body.jetting = true;
-    view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    view.local.state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_mortar;
     view.local.state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     view.local.state.suit_type = suit::SuitType::k_medium;

@@ -459,7 +459,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
         PlayerState const& attacker = (*agents)[a];
         if (!outputs[a].melee_committed) continue;
         weapon::WeaponType const melee_weapon =
-            attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+            attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
         weapon::Melee const& spec = meleeOf(melee_weapon);
         bool const shock = meleeIsShock(melee_weapon);
         double const swing_yaw = yawFromQuantum(attacker.melee.swing_yaw);
@@ -1507,7 +1507,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // step() need not re-check suit fit every tick.
     std::uint8_t new_current_slot = prev.slots.current;
     if (input.desired_slot != prev.slots.current && input.desired_slot < k_inventory_slot_count &&
-        prev.weapons[input.desired_slot] != weapon::WeaponType::k_none) {
+        prev.loadout.weapons[input.desired_slot] != weapon::WeaponType::k_none) {
         new_current_slot = input.desired_slot;
     }
     // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
@@ -1530,7 +1530,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // no cooldown), same as an arm press during cooldown. While the swing is out (including the
     // commit tick) it locks the hand weapon's fire rule and the arm's launch below.
     weapon::WeaponType const melee_weapon =
-        prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        prev.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
     NanosecondI64 const decayed_melee_cooldown =
         std::max<NanosecondI64>(0 * ns, prev.melee.cooldown_remaining - tick_dt);
@@ -1578,7 +1578,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         magazine_ticks[i] = stepMagazine(
-            weapon::describe(prev.weapons[i]), prev.slots.magazine_rounds[i],
+            weapon::describe(prev.loadout.weapons[i]), prev.slots.magazine_rounds[i],
             prev.slots.magazine_reload_remaining[i], i == new_current_slot,
             i == new_current_slot && i != prev.slots.current, input.reload_pressed, tick_dt);
     }
@@ -1600,7 +1600,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
     // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
     // other refused press already leaves it.
-    weapon::WeaponType const new_current_weapon = prev.weapons[new_current_slot];
+    weapon::WeaponType const new_current_weapon = prev.loadout.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo =
@@ -1766,7 +1766,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.body.skiing = effective_skiing;
     out.body.last_dash_at = dash_triggered ? std::optional<TickPoint>(now) : prev.body.last_dash_at;
     out.body.jump_cooldown_remaining = new_jump_cooldown;
-    out.weapons = prev.weapons;
+    out.loadout.weapons = prev.loadout.weapons;
     out.slots.current = new_current_slot;
     out.slots.previous = new_previous_slot;
     out.slots.switched_at = new_switched_at;

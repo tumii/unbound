@@ -147,7 +147,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -817,7 +817,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         [k_hold](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             p.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
@@ -856,7 +856,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
         [k_hold](Loadout const& loadout, double x, double /*y*/) {
             PlayerState p = makeAgent(x, 5000.0, 0);  // same height as the host ego -- a level shot
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             p.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
@@ -1176,7 +1176,7 @@ GameHost::SpawnFactory loadoutCopyingSpawnFactory() {
     return [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
         p.suit_type = loadout.suit;
-        p.weapons = loadout.weapons;
+        p.loadout.weapons = loadout.weapons;
         return p;
     };
 }
@@ -1211,7 +1211,7 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     for (PlayerState const& a : host.state().agents) {
         if (a.agent_id != my_id) continue;
         EXPECT_EQ(a.suit_type, suit::SuitType::k_light);
-        EXPECT_EQ(a.weapons, expected.weapons)
+        EXPECT_EQ(a.loadout.weapons, expected.weapons)
             << "shotgun/chaingun_s (both legal) should survive; only the mortar-in-a-slot-light-"
                "lacks should be cleared";
         checked = true;
@@ -1240,7 +1240,7 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
     for (PlayerState const& a : host.state().agents) {
         if (a.agent_id != my_id) continue;
         EXPECT_EQ(a.suit_type, suit::SuitType::k_medium);
-        EXPECT_EQ(a.weapons, custom.weapons);
+        EXPECT_EQ(a.loadout.weapons, custom.weapons);
         checked = true;
     }
     EXPECT_TRUE(checked) << "the joiner never got a body to check";
@@ -1529,7 +1529,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -2583,7 +2583,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -2676,7 +2676,7 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -2814,7 +2814,7 @@ TEST(GameHostTest,
             p.body.position.y = exactLengthFromMm(std::llround(y));
             p.body.prev_position = p.body.position;
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         256, 5);

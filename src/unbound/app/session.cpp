@@ -398,14 +398,15 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     // while the arm fires that weapon (ArmItem::k_weapon).
     state.arm.weapon = armWeapon(loadout);
     state.arm.item = armItemForWeapon(state.arm.weapon);
-    state.weapons = loadout.weapons;
+    state.loadout.weapons = loadout.weapons;
     if (state.arm.item != ArmItem::k_weapon) {
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_none;
     }
-    state.slots.current = defaultSpawnSlot(state.weapons);
+    state.slots.current = defaultSpawnSlot(state.loadout.weapons);
     state.slots.cooldown_remaining.fill(0 * ns);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.slots.magazine_rounds[i] = magazineRounds(state.weapons[i]);
+        state.slots.magazine_rounds[i] = magazineRounds(state.loadout.weapons[i]);
     }
     state.slots.magazine_reload_remaining.fill(0 * ns);
     state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
@@ -2352,7 +2353,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_processed_request_id = respawn.request_id;
                 SpawnRequestData request;
                 request.loadout =
-                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.weapons};
+                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.loadout.weapons};
                 request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
                 // Clamped session: everyone shares the y=0 slice, so snap y.
                 // Unclamped: the pick's own y is the real spawn point.

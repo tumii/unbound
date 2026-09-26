@@ -1171,7 +1171,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         weaponBoxPoses(state, aim_dir, now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        weapon::WeaponType const weapon = state.weapons[i];
+        weapon::WeaponType const weapon = state.loadout.weapons[i];
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad =
             chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
@@ -1198,7 +1198,7 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     if (!progress.has_value()) return;
 
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_lance
                                        ? weaponColor(melee_weapon)
                                        : effect_color;
@@ -1307,7 +1307,8 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         return;
     }
     if (state.arm.item != ArmItem::k_weapon) return;
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    weapon::WeaponType const weapon =
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, now);
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);

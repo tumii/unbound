@@ -1699,7 +1699,7 @@ TEST(WeaponSwitchTest, SwitchesToDesiredSlotWhenOccupied) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_melee);  // the default (slot 0)
 
@@ -1715,7 +1715,8 @@ TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_none;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_none;
 
     PlayerInputState input;
     input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
@@ -1733,9 +1734,9 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTic
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -1763,7 +1764,8 @@ TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_none;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_none;
 
     PlayerInputState input;
     input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
@@ -1778,9 +1780,9 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -1809,7 +1811,7 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -1865,7 +1867,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: the pistol now gates fire on its own magazine --
@@ -1903,7 +1905,7 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
@@ -1935,7 +1937,7 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = weapon::WeaponType::k_pistol;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slots.magazine_rounds[slot] = magazineRounds(weapon::WeaponType::k_pistol);
 
@@ -1988,7 +1990,7 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
 
@@ -2013,7 +2015,7 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -2043,7 +2045,7 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_mortar;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
 
@@ -2079,7 +2081,7 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_thumper;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2116,9 +2118,9 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // equipped: small
     state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -2361,7 +2363,7 @@ TEST(StepMagazineIntegrationTest,
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
@@ -2406,7 +2408,7 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
         weapon::describe(weapon::WeaponType::k_impaler_s);  // magazine 2, simplest case
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_impaler_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -2450,9 +2452,9 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);  // impaler off-hand
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
@@ -2483,9 +2485,9 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_pistol);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // pistol off-hand
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2519,7 +2521,7 @@ TEST(StepMagazineIntegrationTest,
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = weapon::WeaponType::k_pistol;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slots.magazine_rounds[slot] =
         magazineRounds(spec.type);  // fresh, as if just spawned/reloaded
@@ -2568,7 +2570,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
     weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
@@ -2613,8 +2615,8 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
     std::size_t const other = static_cast<std::size_t>(InventorySlot::k_weapon_2);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[slot] = weapon;
-    state.weapons[other] = weapon::WeaponType::k_chaingun_s;
+    state.loadout.weapons[slot] = weapon;
+    state.loadout.weapons[other] = weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(slot);
     state.slots.magazine_rounds[slot] = magazineRounds(spec.type);
 
@@ -2677,7 +2679,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[slot] = weapon::WeaponType::k_impaler_m;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.slots.current = static_cast<std::uint8_t>(slot);
     auto const partial = static_cast<std::uint8_t>(magazineRounds(spec.type) - 1);
     state.slots.magazine_rounds[slot] = partial;
@@ -2716,7 +2718,7 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -2853,7 +2855,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     WorldState world;
     PlayerState agent = freshAgent();
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     world.agents.push_back(agent);
@@ -2911,7 +2913,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     WorldState world;
     PlayerState agent = freshAgent();
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_l;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     world.agents.push_back(agent);
@@ -2943,7 +2945,7 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
     PlayerState agent = freshAgent();
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.team_id = 2;
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_l;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     world.agents.push_back(agent);
@@ -5947,7 +5949,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     WorldState world;
     PlayerState agent = freshAgent();
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     world.agents.push_back(agent);
@@ -6203,7 +6205,7 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.body.prev_position = agent.body.position;
     agent.vitals.spawn_hold_remaining_ns = 30'000'000 * ns;
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     world.agents.push_back(agent);
@@ -6242,7 +6244,7 @@ TEST(StepHeldBodyTest, SlotSwitchStillRunsWhileHeld) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.vitals.spawn_hold_remaining_ns = 10'000'000 * ns;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
 
     PlayerInputState input;
@@ -6707,7 +6709,7 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 TEST(ResolveMeleeHitsTest,
      ShockHitOnFullEnergyTargetRemovesShockHitpointsOverchargesAndLeavesEnergyUnchanged) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     std::int32_t const starting_energy = target.vitals.energy;
@@ -6734,7 +6736,7 @@ TEST(ResolveMeleeHitsTest,
 
 TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOvercharges) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.vitals.energy = 0;
@@ -6753,7 +6755,7 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOverch
 // k_overcharge_ns (never lowers it)".
 TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     NanosecondI64 const longer = k_overcharge_ns + 500'000'000 * ns;
@@ -6768,7 +6770,7 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
 
 TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.vitals.shield = 300;
@@ -6787,7 +6789,7 @@ TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
 // damage and shield is present to absorb it.
 TEST(ResolveMeleeHitsTest, ShockHitNeverSetsLastShieldBlockEvenWithShieldPresent) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.vitals.shield = 300;
@@ -6804,7 +6806,7 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverSetsLastShieldBlockEvenWithShieldPresent
 
 TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     attacker.team_id = 1;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
@@ -6832,7 +6834,7 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
 TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
     weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_shock_lance);
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
-    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     std::vector<PlayerState> agents = {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
@@ -7149,7 +7151,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
@@ -7178,7 +7180,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
@@ -7330,7 +7332,7 @@ namespace {
 PlayerState shockLanceState() {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     return state;
 }
@@ -8696,7 +8698,8 @@ PlayerState makeRailgunnerAtOrigin() {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm.item = ArmItem::k_weapon;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
     return state;
 }
 
@@ -9494,7 +9497,7 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
         agent.body.position =
             Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 10'000 * mm, 0 * mm, 5000 * mm};
         agent.body.prev_position = agent.body.position;
-        agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
             weapon::WeaponType::k_chaingun_s;
         agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         world.agents.push_back(agent);

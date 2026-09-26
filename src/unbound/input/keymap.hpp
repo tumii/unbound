@@ -87,7 +87,7 @@ struct EgoContext {
     bool grounded = false;
     bool attached = false;
     bool jetting = false;
-    /// The ego's own inventory (PlayerState::weapons) -- k_none marks an empty slot.
+    /// The ego's own inventory (PlayerState::loadout.weapons) -- k_none marks an empty slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (PlayerState::slots.current).
     std::uint8_t current_slot = 0;

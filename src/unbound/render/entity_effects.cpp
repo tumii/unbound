@@ -202,7 +202,7 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
     if (!progress.has_value()) return;
 
     unbound::weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
     SDL_FColor const trail_color = melee_weapon == unbound::weapon::WeaponType::k_shock_lance
                                        ? unbound::weaponColor(melee_weapon)
                                        : effect_color;
@@ -224,7 +224,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::weaponBoxPoses(state, aim_dir, now);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        unbound::weapon::WeaponType const weapon = state.weapons[i];
+        unbound::weapon::WeaponType const weapon = state.loadout.weapons[i];
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
             unbound::chaingunSpinAngle(state, slot, now) + unbound::crossbowSpinAngle(state, slot);
@@ -286,7 +286,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
     }
     if (state.arm.item != unbound::ArmItem::k_weapon) return;
     unbound::weapon::WeaponType const weapon =
-        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
+        state.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
     if (weapon == unbound::weapon::WeaponType::k_none) return;
     unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir, now);
     unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0);

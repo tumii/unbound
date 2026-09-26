@@ -155,12 +155,12 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
-    Loadout loadout{agent.suit_type, agent.weapons};
+    Loadout loadout{agent.suit_type, agent.loadout.weapons};
     setArmChoices(loadout, agent.arm.item, unbound::weapon::behavior(agent.arm.weapon),
                   unbound::weapon::payload(agent.arm.weapon),
-                  agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+                  agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
-    EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+    EXPECT_NE(agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_mortar);
 }
 
@@ -234,7 +234,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     agent.vitals.shield = 500;
     agent.vitals.energy = 900;
     agent.slots.current = 2;
-    agent.weapons[2] = WeaponType::k_chaingun_s;
+    agent.loadout.weapons[2] = WeaponType::k_chaingun_s;
     agent.arm.items_ready = 3;
     agent.arm.item = ArmItem::k_grenade;
     world.agents.push_back(agent);

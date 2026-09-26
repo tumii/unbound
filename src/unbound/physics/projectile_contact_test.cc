@@ -545,7 +545,7 @@ WorldState impalerDuel() {
     PlayerState shooter = standingAgent(k_shooter);
     shooter.vitals.armor = 1000;
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    shooter.weapons[slot] = WeaponType::k_impaler_ex_s;
+    shooter.loadout.weapons[slot] = WeaponType::k_impaler_ex_s;
     shooter.slots.current = static_cast<std::uint8_t>(slot);
     shooter.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_impaler_ex_s);
     PlayerState target = standingAgent(k_target);

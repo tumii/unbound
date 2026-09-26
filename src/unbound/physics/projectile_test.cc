@@ -2043,7 +2043,7 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     EXPECT_EQ(projectileBody(thrown), weapon::ProjectileType::k_grenade);
 
     PlayerState fired_state = state;
-    fired_state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
+    fired_state.loadout.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
     fired_state.slots.current = 0;
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, k_spawn_tick, MovementConstraint{});
@@ -2205,7 +2205,7 @@ TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForEverySu
 TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
+    state.loadout.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
     state.slots.current = 0;
     state.arm.item = ArmItem::k_grenade;
 
@@ -2234,7 +2234,7 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
 TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2255,7 +2255,7 @@ TEST(SpawnFiredProjectileTest,
      DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2278,7 +2278,7 @@ TEST(SpawnFiredProjectileTest,
 TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCentrePellet) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2324,7 +2324,7 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -2356,7 +2356,7 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2402,7 +2402,8 @@ void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pi
     PlayerState state = freshAgent();
     state.suit_type = suit_type;
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state.arm.item = ArmItem::k_weapon;
 
@@ -2462,7 +2463,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2498,7 +2499,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
 TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -2559,7 +2560,7 @@ void expectFiredRayPassesThroughAimTarget(suit::SuitType suit, weapon::WeaponTyp
     PlayerState state = freshAgent();
     state.suit_type = suit;
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(slot)] = weapon;
+    state.loadout.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.slots.current = static_cast<std::uint8_t>(slot);
 
     PlayerInputState input;
@@ -2635,7 +2636,7 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -2698,7 +2699,7 @@ void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(suit::SuitType suit,
     PlayerState state = freshAgent();
     state.suit_type = suit;
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(slot)] = weapon;
+    state.loadout.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.slots.current = static_cast<std::uint8_t>(slot);
 
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
@@ -3156,7 +3157,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -3175,7 +3176,7 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_thumper;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
@@ -3201,7 +3202,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
           weapon::WeaponType::k_grenade_launcher_l}) {
         PlayerState state = freshAgent();
         state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
         state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
         ProjectileState const fired =

@@ -223,7 +223,7 @@ PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapo
     PlayerState state;
     state.suit_type = suit;
     state.arm.item = ArmItem::k_weapon;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
     return state;
 }
 
