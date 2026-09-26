@@ -118,11 +118,11 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_TRUE(server.state().projectiles.empty());
     server.tick();  // -> tick 3: the tagged fire edge lands here and only here
     EXPECT_EQ(server.state().projectiles.size(), 1u);
-    EXPECT_EQ(server.lateInputsDropped(), 0);
+    EXPECT_EQ(server.lateControlsDropped(), 0);
 
     // A tag for an already-produced tick is late: dropped and counted.
     server.queueInput(shooter, tagged(2, true));
-    EXPECT_EQ(server.lateInputsDropped(), 1);
+    EXPECT_EQ(server.lateControlsDropped(), 1);
     server.tick();  // -> tick 4: the held-false tag applies; no second shot
     EXPECT_EQ(server.state().projectiles.size(), 1u);
 }

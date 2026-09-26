@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -74,11 +76,19 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_history.record(m_world, WorldInput{});
     m_inputs.clear();
     m_queued.clear();
+    m_authored.clear();
+    m_controls.clear();
+    m_queued_controls.clear();
+    m_queued_actions.clear();
+    m_late_actions.clear();
+    m_verdicts.clear();
 
     m_pending_loadout_changes.clear();
     for (PlayerState const& agent : m_world.agents)
         recordLoadoutChange(agent.agent_id, agent.loadout);
-    m_late_inputs_dropped = 0;
+    m_late_controls_dropped = 0;
+    m_late_actions_applied = 0;
+    m_actions_rejected = 0;
     m_stats.clear();
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
@@ -440,6 +450,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
         m_uid_owner[uid] = survivor;
     }
     removeBody(agent_id);
+    m_authored.erase(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names/m_teams) stays -- only the body
     // and the input bookkeeping go. isPresent(agent_id) now reads false, matching the
     // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
@@ -451,6 +462,26 @@ void GameServer::removeBody(std::uint64_t agent_id) {
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
+    dropAuthoredQueues(agent_id);
+}
+
+void GameServer::dropAuthoredQueues(std::uint64_t agent_id) {
+    m_controls.erase(agent_id);
+    m_queued_controls.erase(agent_id);
+    m_queued_actions.erase(agent_id);
+    m_late_actions.erase(agent_id);
+}
+
+void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> const& actions,
+                           ActionRejectReason reason) {
+    for (AgentAction const& action : actions) {
+        ActionVerdict verdict;
+        verdict.seq = action.seq;
+        verdict.kind = VerdictKind::k_rejected;
+        verdict.reason = reason;
+        m_verdicts.emplace_back(agent_id, verdict);
+        ++m_actions_rejected;
+    }
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
@@ -470,6 +501,7 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
+    dropAuthoredQueues(agent_id);
 
     recordLoadoutChange(agent_id, state.loadout);
     for (PlayerState& agent : m_world.agents) {
@@ -525,12 +557,123 @@ void GameServer::queueInput(std::uint64_t agent_id, PlayerInputState input) {
     if (tag_ns <= toNanos(m_world.tick)) {
         // That tick has already been produced -- applying it now would place
         // the input at a different tick than the client predicted with it.
-        ++m_late_inputs_dropped;
+        ++m_late_controls_dropped;
         return;
     }
     auto& queue = m_queued[agent_id];
     queue[tag_ns] = input;
     while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
+}
+
+void GameServer::setAuthored(std::uint64_t agent_id) { m_authored.insert(agent_id); }
+
+void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) {
+    std::int64_t const tag_ns = toNanos(controls.tick);
+    if (tag_ns <= toNanos(m_world.tick)) {
+        ++m_late_controls_dropped;
+        return;
+    }
+    auto& queue = m_queued_controls[agent_id];
+    queue[tag_ns] = controls;
+    while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
+}
+
+void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions) {
+    if (!hasBody(agent_id)) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
+        return;
+    }
+    TickPoint const tick = actions.front().tick;
+    if (tick > m_world.tick) {
+        auto& queue = m_queued_actions[agent_id];
+        std::vector<AgentAction>& slot = queue[toNanos(tick)];
+        slot.insert(slot.end(), actions.begin(), actions.end());
+        while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
+        return;
+    }
+    std::int64_t const lateness_ticks = toNanos(m_world.tick - tick) / k_physics_tick_ns;
+    TickPoint const before_tick = tick - k_physics_tick_ns * ns;
+    HistoryEntry const* const before = m_history.at(before_tick);
+    HistoryEntry const* const at = m_history.at(tick);
+    if (lateness_ticks >= k_action_late_window_ticks || before == nullptr || at == nullptr) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_too_late);
+        return;
+    }
+    std::size_t author_index = before->state.agents.size();
+    for (std::size_t i = 0; i < before->state.agents.size(); ++i) {
+        if (before->state.agents[i].agent_id == agent_id) author_index = i;
+    }
+    if (author_index == before->state.agents.size()) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
+        return;
+    }
+    PlayerControls const controls = author_index < at->input.agent_inputs.size()
+                                        ? at->input.agent_inputs[author_index].controls
+                                        : PlayerControls{};
+    MovementConstraint const constraint =
+        before->state.constraint.clamped() ? clampedTo(before->state.slice) : freeHeading();
+    std::vector<std::optional<ActionRejectReason>> const judged = checkAuthoredActions(
+        before->state.agents[author_index], controls, actions, m_map, constraint);
+    TickPoint const applied_at = m_world.tick + k_physics_tick_ns * ns;
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        ActionVerdict verdict;
+        verdict.seq = actions[i].seq;
+        if (judged[i].has_value()) {
+            verdict.kind = VerdictKind::k_rejected;
+            verdict.reason = *judged[i];
+            ++m_actions_rejected;
+        } else {
+            verdict.kind = VerdictKind::k_applied_late;
+            verdict.applied_at = applied_at;
+            m_late_actions[agent_id].push_back(actions[i]);
+            ++m_late_actions_applied;
+        }
+        m_verdicts.emplace_back(agent_id, verdict);
+    }
+}
+
+AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns) {
+    auto const controls_it = m_queued_controls.find(agent_id);
+    if (controls_it != m_queued_controls.end()) {
+        auto& queue = controls_it->second;
+        while (!queue.empty() && queue.begin()->first < produced_ns) {
+            queue.erase(queue.begin());
+            ++m_late_controls_dropped;
+        }
+        if (!queue.empty() && queue.begin()->first == produced_ns) {
+            m_controls[agent_id] = queue.begin()->second;
+            queue.erase(queue.begin());
+        }
+    }
+    auto const applied_it = m_controls.find(agent_id);
+    PlayerControls const controls =
+        applied_it != m_controls.end() ? applied_it->second : PlayerControls{};
+
+    std::vector<AgentAction> actions;
+    auto const actions_it = m_queued_actions.find(agent_id);
+    if (actions_it != m_queued_actions.end()) {
+        auto& queue = actions_it->second;
+        while (!queue.empty() && queue.begin()->first < produced_ns) {
+            rejectAll(agent_id, queue.begin()->second, ActionRejectReason::k_too_late);
+            queue.erase(queue.begin());
+        }
+        if (!queue.empty() && queue.begin()->first == produced_ns) {
+            actions = std::move(queue.begin()->second);
+            queue.erase(queue.begin());
+        }
+    }
+    auto const late_it = m_late_actions.find(agent_id);
+    if (late_it != m_late_actions.end()) {
+        actions.insert(actions.end(), late_it->second.begin(), late_it->second.end());
+        m_late_actions.erase(late_it);
+    }
+    return AgentInput{controls, std::move(actions)};
+}
+
+std::vector<std::pair<std::uint64_t, ActionVerdict>> GameServer::takeActionVerdicts() {
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> out = std::move(m_verdicts);
+    m_verdicts.clear();
+    return out;
 }
 
 WorldState const& GameServer::tick(WorldStepTiming* timing_out,
@@ -549,12 +692,16 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             auto& queue = queued_it->second;
             while (!queue.empty() && queue.begin()->first < produced_ns) {
                 queue.erase(queue.begin());  // missed its tick in the buffer
-                ++m_late_inputs_dropped;
+                ++m_late_controls_dropped;
             }
             if (!queue.empty() && queue.begin()->first == produced_ns) {
                 m_inputs[agent.agent_id] = queue.begin()->second;
                 queue.erase(queue.begin());
             }
+        }
+        if (m_authored.contains(agent.agent_id)) {
+            input.agent_inputs.push_back(authoredInput(agent.agent_id, produced_ns));
+            continue;
         }
         auto const it = m_inputs.find(agent.agent_id);
         // No input on record yet (a brand-new agent's very first tick, or the tick right after
@@ -567,6 +714,14 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     WorldStepEvents events;
     m_world = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
     m_history.record(m_world, input);
+    for (RejectedAction const& rejected : events.rejected_actions) {
+        ActionVerdict verdict;
+        verdict.seq = rejected.seq;
+        verdict.kind = VerdictKind::k_rejected;
+        verdict.reason = rejected.reason;
+        m_verdicts.emplace_back(rejected.agent_id, verdict);
+        ++m_actions_rejected;
+    }
 
     // Authoritative stats from the tick's events + a top-speed sample. Keyed by
     // stable id (persists across respawn); m_stats[...] lazily creates entries.
@@ -607,6 +762,12 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         };
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_controls, [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_queued_controls,
+                      [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_queued_actions,
+                      [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_late_actions, [&](auto const& entry) { return !is_present(entry.first); });
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
