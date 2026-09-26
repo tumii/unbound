@@ -23,6 +23,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
@@ -365,7 +375,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     map.layers.push_back(layer);
 
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.suit_type = suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;

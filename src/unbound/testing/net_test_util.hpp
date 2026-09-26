@@ -11,6 +11,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Shared fixtures for the netcode test suites (client, server, host, session):
 // one flat map, agent/input factories, and a compact world signature for
@@ -38,7 +39,8 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
 /// \brief A PlayerState at position `(x_mm, 0, z_mm)` mm (`prev_position` set
 /// equal to `position`), with the given `id` and `suit`, its small inventory
-/// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`.
+/// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`,
+/// and the suit's own energy/armor maxima and a full arm pouch (`armCapacity`), like a spawn.
 /// \detail Every suite that fires through this fixture gets the old
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
@@ -50,6 +52,9 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
     p.suit_type = suit;
+    p.vitals.energy = suit::describe(suit).energy;
+    p.vitals.armor = suit::describe(suit).armor;
+    p.arm.items_ready = armCapacity(suit, p.arm.item);
     p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     return p;

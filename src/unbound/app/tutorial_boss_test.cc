@@ -20,6 +20,16 @@
 namespace unbound::app {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 std::int32_t cooldownTicks(weapon::WeaponType weapon) {
     return static_cast<std::int32_t>(weapon::describe(weapon).cooldown.numerical_value_in(ns) /
                                      k_physics_tick_ns);
@@ -30,7 +40,7 @@ std::int32_t armSpinupTicks() {
 }
 
 PlayerState makeBoss() {
-    PlayerState boss;
+    PlayerState boss = freshAgent();
     boss.suit_type = suit::SuitType::k_heavy;
     boss.weapons = tutorial::bossLoadout().weapons;
     boss.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};

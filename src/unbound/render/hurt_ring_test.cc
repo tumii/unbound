@@ -11,25 +11,35 @@
 namespace unbound::render {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 // The tick every sample below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
 // --- hurtRingAlpha ---
 
 TEST(HurtRingAlphaTest, UnsetLastDamageIsZero) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = std::nullopt;
     EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, AgeZeroIsPeak) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = k_now;
     EXPECT_FLOAT_EQ(hurtRingAlpha(state, k_now), k_hurt_ring_peak_alpha);
 }
 
 TEST(HurtRingAlphaTest, MidAgeStrictlyDecreasesOverTwoSamples) {
-    PlayerState early;
+    PlayerState early = freshAgent();
     early.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
 
     PlayerState late = early;
@@ -44,26 +54,26 @@ TEST(HurtRingAlphaTest, MidAgeStrictlyDecreasesOverTwoSamples) {
 }
 
 TEST(HurtRingAlphaTest, ExactlyDurationIsZero) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns));
     EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, BeyondDurationIsZero) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) * 2);
     EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, DeadAgentIsZero) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = k_now;
     state.vitals.armor = 0;
     EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = tickFromNanos(1'000'000'000 + 50'000'000);
     EXPECT_FLOAT_EQ(hurtRingAlpha(state, k_now), k_hurt_ring_peak_alpha);
 }
@@ -73,7 +83,7 @@ TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
 // what keeps sustained fire (repeated hits well under the duration apart) visibly pulsing instead
 // of sitting near-solid.
 TEST(HurtRingAlphaTest, DropsFasterThanALinearFadeEarlyOn) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
     EXPECT_LT(hurtRingAlpha(state, k_now), 0.75f * k_hurt_ring_peak_alpha);
 }
@@ -207,13 +217,13 @@ TEST(HurtArcWeightTest, SymmetricLeftAndRightOfCentre) {
 // --- hurtRingUsesOverchargeColor ---
 
 TEST(HurtRingUsesOverchargeColorTest, TrueWhileOvercharged) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.overcharge_remaining_ns = k_overcharge_ns;
     EXPECT_TRUE(hurtRingUsesOverchargeColor(state));
 }
 
 TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.overcharge_remaining_ns = 0 * ns;
     EXPECT_FALSE(hurtRingUsesOverchargeColor(state));
 }
@@ -221,7 +231,7 @@ TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
 // --- overchargeRingAlpha ---
 
 PlayerState overchargedState(NanosecondI64 remaining) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.vitals.armor = 100;
     state.vitals.overcharge_remaining_ns = remaining;
     return state;
