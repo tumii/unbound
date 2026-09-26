@@ -28,13 +28,6 @@
 namespace unbound {
 namespace {
 
-/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
-///   on the input wire.
-PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
-    input.controls.tick = client.predict(input).controls.tick;
-    return input;
-}
-
 TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     std::optional<UdpChannel> host_link;
     std::optional<UdpChannel> client_link;
@@ -114,8 +107,9 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
         in.controls.jet_held = (t % 2) == 0;
         // predict() stamps the input with its tick-tag; the stamped input is
         // what goes on the wire.
-        PlayerInputState const stamped = predictStamped(*client, in);
-        client_link->send(encodeInputs({stamped}));
+        PredictedTick const predicted = client->predict(in);
+        client_link->send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
 
         host.setLocalInput(PlayerInputState{});  // host stands still
         host.poll();

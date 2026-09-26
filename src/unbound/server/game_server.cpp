@@ -75,7 +75,6 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_history.clear();
     m_history.record(m_world, WorldInput{});
     m_inputs.clear();
-    m_queued.clear();
     m_authored.clear();
     m_controls.clear();
     m_queued_controls.clear();
@@ -461,7 +460,6 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
 void GameServer::removeBody(std::uint64_t agent_id) {
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
-    m_queued.erase(agent_id);
     dropAuthoredQueues(agent_id);
 }
 
@@ -500,7 +498,6 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // The old life's inputs must not drive the fresh spawn (a stale held-fire
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
-    m_queued.erase(agent_id);
     dropAuthoredQueues(agent_id);
 
     recordLoadoutChange(agent_id, state.loadout);
@@ -552,24 +549,13 @@ void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {
     m_inputs[agent_id] = input;
 }
 
-void GameServer::queueInput(std::uint64_t agent_id, PlayerInputState input) {
-    std::int64_t const tag_ns = toNanos(input.controls.tick);
-    if (tag_ns <= toNanos(m_world.tick)) {
-        // That tick has already been produced -- applying it now would place
-        // the input at a different tick than the client predicted with it.
-        ++m_late_controls_dropped;
-        return;
-    }
-    auto& queue = m_queued[agent_id];
-    queue[tag_ns] = input;
-    while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
-}
-
 void GameServer::setAuthored(std::uint64_t agent_id) { m_authored.insert(agent_id); }
 
 void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) {
     std::int64_t const tag_ns = toNanos(controls.tick);
     if (tag_ns <= toNanos(m_world.tick)) {
+        // That tick has already been produced -- applying them now would place the controls at
+        // a different tick than the client predicted with them.
         ++m_late_controls_dropped;
         return;
     }
@@ -584,6 +570,10 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
         return;
     }
     TickPoint const tick = actions.front().tick;
+    if (std::ranges::any_of(actions, [&](AgentAction const& a) { return a.tick != tick; })) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
+        return;
+    }
     if (tick > m_world.tick) {
         auto& queue = m_queued_actions[agent_id];
         std::vector<AgentAction>& slot = queue[toNanos(tick)];
@@ -684,21 +674,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
-        // A tick-tagged input for exactly the tick being produced wins and
-        // becomes the new coasting input; without one, coast on the latest
-        // applied/staged input (the setInput path / the last consumed tag).
-        auto const queued_it = m_queued.find(agent.agent_id);
-        if (queued_it != m_queued.end()) {
-            auto& queue = queued_it->second;
-            while (!queue.empty() && queue.begin()->first < produced_ns) {
-                queue.erase(queue.begin());  // missed its tick in the buffer
-                ++m_late_controls_dropped;
-            }
-            if (!queue.empty() && queue.begin()->first == produced_ns) {
-                m_inputs[agent.agent_id] = queue.begin()->second;
-                queue.erase(queue.begin());
-            }
-        }
+        // An authored agent's controls tagged for exactly the tick being produced win and become
+        // its coasting controls; a non-authored agent coasts on its latest setInput.
         if (m_authored.contains(agent.agent_id)) {
             input.agent_inputs.push_back(authoredInput(agent.agent_id, produced_ns));
             continue;
@@ -761,7 +738,6 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             return false;
         };
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
-        std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_controls, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued_controls,
                       [&](auto const& entry) { return !is_present(entry.first); });

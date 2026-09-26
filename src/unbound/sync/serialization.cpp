@@ -42,7 +42,6 @@ using Bytes = std::vector<std::byte>;
 constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;      // "FSWZ"
 constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;      // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;     // "FSPZ"
-constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;    // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;       // "FSCZ" (session clamp)
 constexpr std::uint32_t k_player_controls_magic = 0x5A4B'5346;  // "FSKZ" (controls batch)
 
@@ -1069,15 +1068,6 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes) {
     return getInput(r);
 }
 
-std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs) {
-    Bytes b;
-    putU32(b, k_player_inputs_magic);
-    putU8(b, k_snapshot_format_version);
-    putU32(b, static_cast<std::uint32_t>(inputs.size()));
-    for (PlayerInputState const& in : inputs) putInput(b, in);
-    return b;
-}
-
 std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls) {
     Bytes b;
     putU32(b, k_player_controls_magic);
@@ -1098,19 +1088,6 @@ std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> con
     controls.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) controls.push_back(getCheckedControls(r));
     return controls;
-}
-
-std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes) {
-    Reader r(bytes);
-    if (r.u32() != k_player_inputs_magic)
-        throw std::runtime_error("deserialize: bad PlayerInputs magic");
-    if (r.u8() != k_snapshot_format_version)
-        throw std::runtime_error("deserialize: unsupported version");
-    std::vector<PlayerInputState> inputs;
-    std::uint32_t const count = checkedCount(r);
-    inputs.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) inputs.push_back(getInput(r));
-    return inputs;
 }
 
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint) {

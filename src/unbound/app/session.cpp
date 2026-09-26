@@ -68,7 +68,7 @@ constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 // in-process Channel; UdpChannel is the drop-in for actual remote play.
 //
 // Inputs are tick-tagged (GameClient::predict stamps each with the tick it
-// produces; GameServer::queueInput applies it at exactly that tick), and the
+// produces; GameServer::queueControls applies it at exactly that tick), and the
 // client runs a fixed lead ahead of the server so tags arrive in time -- with
 // that alignment a correct prediction reconciles as a no-op (covered by
 // net_session_test). Genuinely mispredicted corrections are eased out
@@ -950,7 +950,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
-        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity);
+        std::uint64_t const next_action_seq = client ? client->nextActionSeq() : 1;
+        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity,
+                       next_action_seq);
+        // The predicting ego authors its actions; the in-process server applies them.
+        server.setAuthored(k_ego_agent_id);
         // The fresh predicted client inherits the session's movement mode --
         // snapshots can't carry it (see GameClient's constraint-override
         // landmine), so the sticky override is how it survives every
@@ -1168,16 +1172,31 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
                 session_view.setAgentDebug(std::move(predicted_debug));
-                PlayerInputState stamped = ego_input;
-                stamped.controls.tick = predicted.controls.tick;
-                link->client().send(serializePlayerInput(stamped));
+                link->client().send(encodeInputs({predicted.controls}));
+                // The link only delays (no drop), so the actions need no reliable wrapper here.
+                if (!predicted.actions.empty()) {
+                    link->client().send(encodeActions(predicted.actions));
+                }
             }
-            // (3) Server buffers the tick-tagged inputs (bots stand: no input),
-            // advances, and emits a snapshot on cadence.
+            // (3) Server buffers the tick-tagged controls and the authored actions (bots stand:
+            // no input), advances, and emits a snapshot on cadence.
             for (auto const& [from, datagram] : link->server().receive()) {
-                server.queueInput(k_ego_agent_id, deserializePlayerInput(datagram));
+                if (messageType(datagram) == MessageType::k_actions) {
+                    server.queueActions(k_ego_agent_id, decodeActions(datagram));
+                    continue;
+                }
+                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                    server.queueControls(k_ego_agent_id, controls);
+                }
             }
             server.tick(&step_timing);
+            // Verdicts on the ego's actions reach the predicting client directly (no simulated
+            // delay; they are rare).
+            std::vector<ActionVerdict> ego_verdicts;
+            for (auto const& [agent_id, verdict] : server.takeActionVerdicts()) {
+                if (agent_id == k_ego_agent_id) ego_verdicts.push_back(verdict);
+            }
+            if (!ego_verdicts.empty()) client->applyVerdicts(ego_verdicts);
             // Loadouts never ride a snapshot: the in-process server's changes reach the predicting
             // client directly (no simulated delay, like the server's own verdicts later).
             for (AgentLoadoutEntryData const& entry : server.loadoutChanges()) {
@@ -1639,6 +1658,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // FOREVER (Hello every 500ms): "--connect before the host is up" simply
     // waits for the host to appear, same as a reconnect after an outage.
     std::optional<GameClient> client;
+    // The seq the next authored action gets, carried into every rebuilt client so seqs never
+    // repeat within the session (a stale verdict must never name a fresh action).
+    std::uint64_t next_action_seq = 1;
     std::uint64_t local_id = k_unspawned_agent_id;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
@@ -1706,6 +1728,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // The world we are predicting is about to be replaced under us (PLAN-chat-commands'
             // /map): drop it and wait for the fresh k_welcome the host sends in the same tick --
             // client.emplace there rebuilds against the NEW map, never this stale one.
+            if (client) next_action_seq = client->nextActionSeq();
             client.reset();
             local_id = k_unspawned_agent_id;
             awaiting_map_welcome = true;
@@ -1737,7 +1760,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
-                                   k_input_log_capacity);
+                                   k_input_log_capacity, next_action_seq);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->phase,
@@ -1847,7 +1870,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms
     // today) and acks them. Its clock is this loop's own iteration count -- the
     // stream never reads a wall clock.
-    ReliableStream reliable;
+    // Resent every iteration until acked: an authored action lost on the wire must still arrive
+    // before (or barely after) its tick, so a lost one costs one tick, not a round trip.
+    ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
     // Remote explosions render from the reliable event stream at full rate
@@ -1859,7 +1884,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // fire edge -- is routinely dropped, while a held signal (chaingun)
     // survives.
     constexpr std::size_t k_input_redundancy = 8;
-    std::deque<PlayerInputState> input_history;
+    std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
     // Baselines for delta snapshots: the canonical serialized bytes of
     // recently applied snapshots, keyed by tick. The ack we send names which
@@ -2003,8 +2028,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // the defensive fallback for the rare reorder where the Welcome is
                         // processed first -- a no-op once the right map is already loaded.
                         reload_map_for(last_announced_map_name);
+                        if (client) next_action_seq = client->nextActionSeq();
                         client.emplace(*active_map, local_id, std::move(world),
-                                       k_input_log_capacity);
+                                       k_input_log_capacity, next_action_seq);
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -2221,6 +2247,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (client) client->setAgentLoadout(entry.agent_id, entry.loadout);
                         }
                         break;
+                    case MessageType::k_action_verdicts:
+                        // The host's answers about our authored actions: a late one replays at
+                        // its applied tick, a refused one (and its predicted rounds) goes now.
+                        if (client) client->applyVerdicts(decodeActionVerdicts(datagram));
+                        break;
                     case MessageType::k_join_refused:
                         // Refused mid-session (a reconnect into a now-full
                         // server): the session is over, so stop rather than
@@ -2397,16 +2428,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
                 session_view.setAgentDebug(std::move(predicted_debug));
                 if (predicted.attach_refused) session_view.setAttachRefused(true);
-                PlayerInputState stamped = input;
-                stamped.controls.tick = predicted.controls.tick;
-                input_history.push_back(stamped);
+                input_history.push_back(predicted.controls);
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
+                // The tick's authored actions ride the reliable stream (resent every tick until
+                // acked), one k_actions message per predicted tick that acted.
+                if (!predicted.actions.empty()) reliable.send(encodeActions(predicted.actions));
             }
-            // Ship the last N stamped inputs (redundant) so the server never
+            // Ship the last N stamped controls (redundant) so the server never
             // misses one; duplicate tags collapse server-side.
             if (!input_history.empty()) {
                 link.send(encodeInputs(
-                    std::vector<PlayerInputState>(input_history.begin(), input_history.end())));
+                    std::vector<PlayerControls>(input_history.begin(), input_history.end())));
+            }
+            for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
+                link.send(std::move(outgoing));
             }
         }
 

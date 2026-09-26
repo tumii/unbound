@@ -4,15 +4,19 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
@@ -29,6 +33,9 @@ struct StressClientConfig {
     std::string player_name = "stress";
     int client_index = 0;
     int duration_ticks = 6000;
+    // The map the host plays: the client predicts its own agent on it (GameClient) to author its
+    // actions. Shared, never copied per client.
+    std::shared_ptr<GameMap const> map;
 };
 
 struct StressClientMetrics {
@@ -81,13 +88,21 @@ class StressClient {
 
     StressClientConfig m_config;
     UdpChannel m_link;
-    ReliableStream m_reliable;
+    // Resent every tick until acked, like the game client's: carries the authored actions.
+    ReliableStream m_reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
+    // This client's own prediction (from its Welcome on), which authors its actions.
+    std::optional<GameClient> m_client;
+    std::uint64_t m_next_action_seq = 1;
+    // The host's announced movement mode and match rules (never part of a snapshot), re-armed on
+    // every rebuilt client.
+    std::optional<MovementConstraint> m_constraint;
+    std::optional<SimRulesData> m_sim_rules;
     ReliableEventReceiver m_event_receiver;
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;
     int m_tick = 0;
     std::int64_t m_server_tick_ns = 0;
-    std::deque<PlayerInputState> m_input_history;
+    std::deque<PlayerControls> m_input_history;
     StressClientMetrics m_metrics;
 
     std::chrono::steady_clock::time_point m_start_time;

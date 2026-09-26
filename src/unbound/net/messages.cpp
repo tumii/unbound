@@ -48,8 +48,8 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
     return withType(MessageType::k_welcome, std::move(payload));
 }
 
-std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs) {
-    return withType(MessageType::k_inputs, serializePlayerInputs(inputs));
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls) {
+    return withType(MessageType::k_inputs, serializePlayerControls(controls));
 }
 
 std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections) {
@@ -109,9 +109,9 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     return deserializeWorldState(payloadOf(datagram, 1 + 8));
 }
 
-std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram) {
+std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
-    return deserializePlayerInputs(payloadOf(datagram, 1));
+    return deserializePlayerControls(payloadOf(datagram, 1));
 }
 
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out) {

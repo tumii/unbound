@@ -39,6 +39,28 @@
 namespace unbound {
 namespace {
 
+/// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
+///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
+///   (k_actions).
+void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
+    PredictedTick const predicted = client.predict(input);
+    channel.send(encodeInputs({predicted.controls}));
+    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+}
+
+/// \brief Queues one client datagram on `server` for the authored `agent`, as GameHost routes it:
+///   k_actions to queueActions, k_inputs to queueControls.
+void queueAuthored(GameServer& server, std::uint64_t agent,
+                   std::vector<std::byte> const& datagram) {
+    if (messageType(datagram) == MessageType::k_actions) {
+        server.queueActions(agent, decodeActions(datagram));
+        return;
+    }
+    for (PlayerControls const& controls : decodeInputs(datagram)) {
+        server.queueControls(agent, controls);
+    }
+}
+
 /// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
 ///   on the input wire.
 PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
@@ -475,6 +497,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     constexpr int k_latency = 3;
@@ -504,12 +527,9 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
         std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw = t <= k_lead + k_latency ? PlayerInputState{} : egoInput(t);
-            PlayerInputState const stamped = predictStamped(client, raw);
-            link.client().send(serializePlayerInput(stamped));
+            sendPredicted(client, raw, link.client());
         }
-        for (auto const& [from, dg] : link.server().receive()) {
-            server.queueInput(ego, deserializePlayerInput(dg));
-        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
     }
@@ -530,6 +550,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     GameServer server(map, Slice{}, 512);
     server.setConstraint(freeHeading());
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     client.setConstraintOverride(freeHeading());  // the server's announcement
@@ -576,12 +597,9 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw =
                 t <= k_lead + k_latency ? PlayerInputState{} : free_input(t);
-            PlayerInputState const stamped = predictStamped(client, raw);
-            link.client().send(serializePlayerInput(stamped));
+            sendPredicted(client, raw, link.client());
         }
-        for (auto const& [from, dg] : link.server().receive()) {
-            server.queueInput(ego, deserializePlayerInput(dg));
-        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
         for (PlayerState const& a : server.state().agents) {
@@ -1276,7 +1294,7 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     link.client().send(encodeHello());
     std::uint64_t joiner_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && joiner_id == k_unspawned_agent_id; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));  // keep the observer alive
+        observer_link.send(encodeInputs({PlayerControls{}}));  // keep the observer alive
         link.advance();
         host.poll();
         host.tick();
@@ -1298,8 +1316,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
 
     // A few more ticks so the reliable k_player_joined has time to reach the observer.
     for (int t = 0; t < 20; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
-        link.client().send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
+        link.client().send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1318,7 +1336,7 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     // the observer sees its k_player_left.
     observed.clear();
     for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1464,7 +1482,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     move_in.controls.move_right = true;
     move_in.controls.jet_held = true;
     move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    a_link.send(encodeInputs({move_in}));
+    a_link.send(encodeInputs({move_in.controls}));
     for (int t = 0; t < 60; ++t) {
         link.advance();
         host.poll();
@@ -1476,7 +1494,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // is reached it stays fixed for the rest of this test, however many more ticks pass.
     PlayerInputState stop_in;
     stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    a_link.send(encodeInputs({stop_in}));
+    a_link.send(encodeInputs({stop_in.controls}));
     for (int t = 0; t < 40; ++t) {
         link.advance();
         host.poll();
@@ -1638,7 +1656,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
         if (t % 10 == 0) {
             PlayerInputState keep_alive;
             keep_alive.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-            a_link.send(encodeInputs({keep_alive}));
+            a_link.send(encodeInputs({keep_alive.controls}));
         }
         link.advance();
         host.poll();
@@ -1825,8 +1843,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     // One host tick: the observer (and the restarted client once it exists) stay alive, the
     // newest k_stats each of them receives is kept.
     auto const step = [&]() {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
-        if (new_link != nullptr) new_link->send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
+        if (new_link != nullptr) new_link->send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1874,14 +1892,14 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     move_in.controls.move_right = true;
     move_in.controls.jet_held = true;
     move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    old_link.send(encodeInputs({move_in}));
+    old_link.send(encodeInputs({move_in.controls}));
     for (int t = 0; t < 60; ++t) {
         step();
         (void)old_link.receive();
     }
     PlayerInputState stop_in;
     stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    old_link.send(encodeInputs({stop_in}));
+    old_link.send(encodeInputs({stop_in.controls}));
     for (int t = 0; t < 40; ++t) {
         step();
         (void)old_link.receive();
@@ -2017,7 +2035,7 @@ INSTANTIATE_TEST_SUITE_P(
 // One host tick with every channel in `keep_alive` sending an empty input batch first, so none
 // of them times out while a test waits on the host.
 void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> const& keep_alive) {
-    for (Channel* channel : keep_alive) channel->send(encodeInputs({PlayerInputState{}}));
+    for (Channel* channel : keep_alive) channel->send(encodeInputs({PlayerControls{}}));
     link.advance();
     host.poll();
     host.tick();

@@ -20,7 +20,7 @@ inline constexpr SecondF64 k_physics_tick = 0.01 * s;
 /// \brief The same fixed tick as a raw nanosecond count.
 /// \detail The world-clock increment (WorldState::tick advances by exactly this per stepWorld) and
 ///   the granularity of the netcode's input tick-tags (PlayerInputState::timestamp names the tick
-///   an input produces -- see GameServer::queueInput).
+///   an input produces -- see GameServer::queueControls).
 inline constexpr std::int64_t k_physics_tick_ns =
     static_cast<std::int64_t>(k_physics_tick.numerical_value_in(s) * 1e9);
 

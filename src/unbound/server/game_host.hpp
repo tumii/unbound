@@ -53,7 +53,12 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///     (re)sends a Welcome (the world + the client's id, or the unspawned sentinel) -- it does
 ///     NOT spawn a body, and it is refused with k_join_refused once the session is at
 ///     max_players. A SpawnRequest is what actually spawns/respawns that joiner, server-side, via
-///     the spawn factory (which resolves ground height); Input is routed to that joiner's agent.
+///     the spawn factory (which resolves ground height) and marks that agent authored
+///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
+///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`).
+///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
+///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
+///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
 ///     delta compression is per client, against the baseline that client itself acked.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
@@ -385,10 +390,14 @@ class GameHost {
     // Server-browser info (see configureServerInfo).
     ServerInfoData m_server_info_base;
     bool m_local_player_is_playing = false;
-    // Client inputs are tick-tagged (GameClient::predict stamps each with the
-    // tick it produces) and go straight into GameServer::queueInput, which
+    // Client controls are tick-tagged (GameClient::predict stamps them with the
+    // tick they produce) and go straight into GameServer::queueControls, which
     // applies each at exactly its tagged tick -- redundant batch re-sends
-    // collapse on the tag.
+    // collapse on the tag. Client actions go into GameServer::queueActions.
+    // Sends every verdict GameServer::takeActionVerdicts drained through the
+    // reliable stream of the joiner whose agent it names (at most 255 per
+    // k_action_verdicts message); a verdict naming no connected joiner is dropped.
+    void routeActionVerdicts();
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
     // The last phase actually broadcast via k_sim_rules -- lets tick() send an

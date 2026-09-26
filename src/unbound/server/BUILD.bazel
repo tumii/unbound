@@ -165,6 +165,7 @@ cc_test(
     deps = [
         ":game_host",
         ":spawn_select",
+        "//src/unbound/client:game_client",
         "//src/unbound/core",
         "//src/unbound/net",
         "//src/unbound/net:messages",

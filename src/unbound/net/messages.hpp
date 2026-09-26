@@ -280,7 +280,9 @@ std::vector<std::byte> encodeHello();
 /// \brief The Welcome: `agent_id` then `world` serialized with `SnapshotSections::k_full |
 ///   SnapshotSections::k_loadouts` -- the one snapshot that carries every agent's loadout.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
-std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
+/// \brief A k_inputs datagram: the redundant batch of the client's recent stamped controls
+///   (oldest first), `serializePlayerControls` after the type byte.
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
                                       SnapshotSections sections = SnapshotSections::k_full);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
@@ -418,7 +420,10 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
-std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
+/// \brief Decodes k_inputs; throws std::runtime_error on a wrong type tag or whatever
+///   `deserializePlayerControls` rejects (bad magic/version, an implausible count, truncation, a
+///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range).
+std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);
 /// \brief Decodes a k_spawn_request datagram.

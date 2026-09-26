@@ -19,6 +19,8 @@ constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_input_lead_ticks = 3;
+// Predicted ticks the client keeps for reconciliation replay (well past the input lead).
+constexpr std::size_t k_input_log_capacity = 256;
 }  // namespace
 
 weapon::WeaponType weaponForSuit(suit::SuitType suit) {
@@ -151,11 +153,28 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 ++m_metrics.ticks_played;
 
                 PlayerInputState in = buildInput();
-                m_input_history.push_back(in);
-                while (m_input_history.size() > k_input_redundancy) m_input_history.pop_front();
+                // Predict up to the input lead over the last known server tick (at most two
+                // steps per loop while the lead ramps up), authoring the tick's actions; an
+                // edge intent acts on the first step only.
+                for (int steps = 0; steps < 2 && m_client && m_client->tick() < in.controls.tick;
+                     ++steps) {
+                    PredictedTick const predicted = m_client->predict(in);
+                    m_input_history.push_back(predicted.controls);
+                    while (m_input_history.size() > k_input_redundancy) {
+                        m_input_history.pop_front();
+                    }
+                    if (!predicted.actions.empty()) {
+                        m_reliable.send(encodeActions(predicted.actions));
+                    }
+                    in.intents.jump_pressed = false;
+                    in.intents.dash_pressed = false;
+                    in.intents.fire_pressed = false;
+                }
 
-                m_link.send(encodeInputs(
-                    std::vector<PlayerInputState>(m_input_history.begin(), m_input_history.end())));
+                if (!m_input_history.empty()) {
+                    m_link.send(encodeInputs(std::vector<PlayerControls>(m_input_history.begin(),
+                                                                         m_input_history.end())));
+                }
 
                 if (loop_now - m_last_ping >= k_ping_interval) {
                     m_link.send(encodePing(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -236,6 +255,14 @@ void StressClient::processDatagrams() {
                         m_agent_id = id;
                         WorldState world = decodeWelcomeWorld(datagram);
                         m_server_tick_ns = toNanos(world.tick);
+                        if (m_client) m_next_action_seq = m_client->nextActionSeq();
+                        m_client.emplace(*m_config.map, id, world, k_input_log_capacity,
+                                         m_next_action_seq);
+                        if (m_constraint) m_client->setConstraintOverride(*m_constraint);
+                        if (m_sim_rules) {
+                            m_client->setMatchOverride(m_sim_rules->phase,
+                                                       m_sim_rules->friendly_fire);
+                        }
                         if (m_state == State::k_spawning || m_state == State::k_respawning) {
                             if (m_metrics.connect_time_ms == 0.0) {
                                 auto const elapsed =
@@ -258,11 +285,15 @@ void StressClient::processDatagrams() {
 
                 case MessageType::k_snapshot: {
                     ++m_metrics.snapshots_received;
-                    WorldState world = decodeSnapshot(datagram);
+                    SnapshotSections sections{};
+                    WorldState world = decodeSnapshot(datagram, &sections);
                     std::int64_t const snap_ns = toNanos(world.tick);
                     if (snap_ns > m_server_tick_ns) {
                         m_server_tick_ns = snap_ns;
                         m_tick_at_sync = m_tick;
+                        if (m_client && m_client->tick() >= world.tick) {
+                            m_client->applySnapshot(world, sections == SnapshotSections::k_full);
+                        }
                     }
                     m_link.send(encodeSnapshotAck(snap_ns));
 
@@ -290,7 +321,25 @@ void StressClient::processDatagrams() {
                     break;
 
                 case MessageType::k_agent_loadouts:
-                    (void)decodeAgentLoadouts(datagram);  // no prediction, nothing to store
+                    for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                        if (m_client) m_client->setAgentLoadout(entry.agent_id, entry.loadout);
+                    }
+                    break;
+
+                case MessageType::k_action_verdicts:
+                    if (m_client) m_client->applyVerdicts(decodeActionVerdicts(datagram));
+                    break;
+
+                case MessageType::k_session_info:
+                    m_constraint = decodeSessionInfo(datagram).constraint;
+                    if (m_client) m_client->setConstraintOverride(*m_constraint);
+                    break;
+
+                case MessageType::k_sim_rules:
+                    m_sim_rules = decodeSimRules(datagram);
+                    if (m_client) {
+                        m_client->setMatchOverride(m_sim_rules->phase, m_sim_rules->friendly_fire);
+                    }
                     break;
 
                 case MessageType::k_events: {
