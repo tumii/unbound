@@ -745,7 +745,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 // render:weapon_presentation_snapshot_test (ISSUES.md "Weapon-models-2 leftovers" (d)): it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
 // wire-preservation property (current_slot/previous_slot/slot_switch_ticks/
-// melee_cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
+// melee.cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
 // trip, without needing a live client/server/link session for it.
 
 // The entire networked session -- deterministic sim + seeded link -- reproduces

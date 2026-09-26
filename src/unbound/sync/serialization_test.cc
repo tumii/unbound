@@ -649,36 +649,36 @@ TEST(SerializationTest, PreviousSlotAtOrPastInventoryCountThrows) {
 TEST(SerializationTest, MeleeFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].melee_swing_remaining_ns = 123'000'000 * ns;
-    world.agents[0].melee_cooldown_remaining = 456'000'000 * ns;
-    world.agents[0].melee_swing_yaw = 65535;  // the max uint16 -- an exact boundary value
+    world.agents[0].melee.swing_remaining_ns = 123'000'000 * ns;
+    world.agents[0].melee.cooldown_remaining = 456'000'000 * ns;
+    world.agents[0].melee.swing_yaw = 65535;  // the max uint16 -- an exact boundary value
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(toNanos(restored.agents[0].melee_swing_remaining_ns), 123'000'000);
-    EXPECT_EQ(toNanos(restored.agents[0].melee_cooldown_remaining), 456'000'000);
-    EXPECT_EQ(restored.agents[0].melee_swing_yaw, 65535);
+    EXPECT_EQ(toNanos(restored.agents[0].melee.swing_remaining_ns), 123'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].melee.cooldown_remaining), 456'000'000);
+    EXPECT_EQ(restored.agents[0].melee.swing_yaw, 65535);
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night7-melee-pitch: PlayerState::melee_swing_pitch, wire format v35 -- k_snapshot_format_
+// PLAN-night7-melee-pitch: PlayerState::melee.swing_pitch, wire format v35 -- k_snapshot_format_
 // version's own doc comment: "range-checked like view_pitch via the same checkedViewPitch".
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MeleeSwingPitchRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].melee_swing_pitch = -1000;
+    world.agents[0].melee.swing_pitch = -1000;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].melee_swing_pitch, -1000);
+    EXPECT_EQ(restored.agents[0].melee.swing_pitch, -1000);
 }
 
 TEST(SerializationTest, MeleeSwingPitchOutOfRangeThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].melee_swing_pitch =
+    world.agents[0].melee.swing_pitch =
         static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);  // 16385
 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
@@ -687,15 +687,15 @@ TEST(SerializationTest, MeleeSwingPitchOutOfRangeThrows) {
 TEST(SerializationTest, MeleeSwingPitchAtTheQuarterTurnBoundsSurvives) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].melee_swing_pitch = k_pitch_quarter_turn_units;
+    world.agents[0].melee.swing_pitch = k_pitch_quarter_turn_units;
     WorldState const positive = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(positive.agents.empty());
-    EXPECT_EQ(positive.agents[0].melee_swing_pitch, k_pitch_quarter_turn_units);
+    EXPECT_EQ(positive.agents[0].melee.swing_pitch, k_pitch_quarter_turn_units);
 
-    world.agents[0].melee_swing_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);
+    world.agents[0].melee.swing_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);
     WorldState const negative = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(negative.agents.empty());
-    EXPECT_EQ(negative.agents[0].melee_swing_pitch, -k_pitch_quarter_turn_units);
+    EXPECT_EQ(negative.agents[0].melee.swing_pitch, -k_pitch_quarter_turn_units);
 }
 
 TEST(SerializationTest, PlayerInputMeleePressedRoundTrips) {

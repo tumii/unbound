@@ -98,7 +98,7 @@ struct AgentStep {
 ///   interval. Melee commits on `input.melee_pressed` OR
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
-///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
+///   (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
 ///   `prev.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
 ///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
 ///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
@@ -109,8 +109,8 @@ struct AgentStep {
 ///   the blade, a no-op either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)`
 ///   below), an overcharged agent can still commit a melee swing and pay its cost -- overcharge
 ///   suspends energy regen and freezes the arm only, never the melee gate. A commit resets
-///   `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
-///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
+///   `melee.swing_remaining_ns`/`melee.cooldown_remaining` to
+///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee.swing_yaw`/`melee.swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
 ///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
 ///   tests it against, PLAN-night7-melee-pitch) holds at whatever facing/pitch was looked at the
@@ -449,11 +449,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 /// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
 ///   was latched into (PLAN-night7-melee-pitch).
 /// \pre `agents` non-null; `outputs.size() == agents->size()`; every attacker's
-///   `melee_swing_yaw`/`melee_swing_pitch` were already set by this tick's step().
+///   `melee.swing_yaw`/`melee.swing_pitch` were already set by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) whose `outputs` entry (same index) has
 ///   `melee_committed`, reads
 ///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
-///   yawFromQuantum(a.melee_swing_yaw)` and `pitch = pitchFromQuantum(a.melee_swing_pitch)`
+///   yawFromQuantum(a.melee.swing_yaw)` and `pitch = pitchFromQuantum(a.melee.swing_pitch)`
 ///   (`core/angle.hpp`), and builds the swing frame `physics/weapon_pose.hpp` also draws from:
 ///   `f = aimDirFromYawPitch(yaw, pitch)` (the latched aim direction) and `n =
 ///   meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal). For every OTHER agent `t` in

@@ -20,7 +20,7 @@ std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state) {
     unbound::weapon::Melee const& spec = unbound::meleeOf(melee_weapon);
     double const swing_ns = static_cast<double>(unbound::toNanos(spec.swing));
     double const elapsed_ns = static_cast<double>(
-        unbound::toNanos(unbound::meleeCooldown(melee_weapon) - state.melee_cooldown_remaining));
+        unbound::toNanos(unbound::meleeCooldown(melee_weapon) - state.melee.cooldown_remaining));
     double const fading_ns = std::max(0.0, elapsed_ns - swing_ns);
 
     std::vector<MeleeTrailSlab> slabs;

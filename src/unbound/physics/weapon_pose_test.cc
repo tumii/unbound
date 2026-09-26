@@ -802,18 +802,18 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     PlayerState state;
-    state.melee_cooldown_remaining = 0 * ns;
+    state.melee.cooldown_remaining = 0 * ns;
     EXPECT_FALSE(meleeSwingProgress(state).has_value());
 
-    state.melee_cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
+    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 0.0, 1e-9);
 
-    state.melee_cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
+    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 
-    state.melee_cooldown_remaining = 1 * ns;
+    state.melee.cooldown_remaining = 1 * ns;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 }
@@ -824,7 +824,7 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
 
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.melee_swing_yaw = 0;
+    state.melee.swing_yaw = 0;
 
     WeaponBoxPose const at_start = meleeBladePose(state, 0.0);
     EXPECT_NEAR(at_start.forward.x, std::cos(half_angle), 1e-9);
@@ -853,7 +853,7 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     state.suit_type = suit::SuitType::k_light;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
-    state.melee_swing_yaw = 0;
+    state.melee.swing_yaw = 0;
 
     weapon::WeaponType const equipped =
         state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
@@ -868,13 +868,13 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
 
 // meleeBladePose's own \detail: "at swing_pitch == 0 this reduces exactly to the old horizontal
 // fan (up world up, right = (sin yaw, -cos yaw, 0))" -- pinned here as its own regression, on top
-// of the pre-existing forward-sweep test above (which already runs at the default melee_swing_yaw
-// == 0 and never sets melee_swing_pitch, i.e. also pitch 0).
+// of the pre-existing forward-sweep test above (which already runs at the default melee.swing_yaw
+// == 0 and never sets melee.swing_pitch, i.e. also pitch 0).
 TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.melee_swing_yaw = yawToQuantum(0.6);
-    // melee_swing_pitch left at its default (0).
+    state.melee.swing_yaw = yawToQuantum(0.6);
+    // melee.swing_pitch left at its default (0).
 
     WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
 
@@ -882,7 +882,7 @@ TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
     EXPECT_NEAR(pose.up.y, 0.0, 1e-9);
     EXPECT_NEAR(pose.up.z, 1.0, 1e-9);
 
-    double const yaw = yawFromQuantum(state.melee_swing_yaw);
+    double const yaw = yawFromQuantum(state.melee.swing_yaw);
     EXPECT_NEAR(pose.right.x, std::sin(yaw), 1e-9);
     EXPECT_NEAR(pose.right.y, -std::cos(yaw), 1e-9);
     EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
@@ -894,11 +894,11 @@ TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
 TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchAndUpMatchesMeleeSwingNormal) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.melee_swing_yaw = yawToQuantum(0.2);
-    state.melee_swing_pitch = pitchToQuantum(1.0);  // ~57 degrees up
+    state.melee.swing_yaw = yawToQuantum(0.2);
+    state.melee.swing_pitch = pitchToQuantum(1.0);  // ~57 degrees up
 
-    double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
 
     WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
 
@@ -997,7 +997,7 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
 TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     PlayerState state = makeState(suit::SuitType::k_light);
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
-    state.melee_cooldown_remaining =
+    state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 

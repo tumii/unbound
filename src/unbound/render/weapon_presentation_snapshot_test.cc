@@ -42,7 +42,7 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 5;  // mid-swap: previous_slot and current_slot both live
-    state.melee_cooldown_remaining =
+    state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     WorldState world;
@@ -55,7 +55,7 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     EXPECT_EQ(decoded.current_slot, state.current_slot);
     EXPECT_EQ(decoded.previous_slot, state.previous_slot);
     EXPECT_EQ(decoded.slot_switch_ticks, state.slot_switch_ticks);
-    EXPECT_EQ(decoded.melee_cooldown_remaining, state.melee_cooldown_remaining);
+    EXPECT_EQ(decoded.melee.cooldown_remaining, state.melee.cooldown_remaining);
 
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     auto const original_poses = weaponBoxPoses(state, aim_dir);

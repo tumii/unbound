@@ -64,7 +64,7 @@ namespace unbound {
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
 ///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
-///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
+///   `PlayerState::melee.swing_pitch` (`i16`, landing right after `melee.swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
 ///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
 ///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
@@ -156,7 +156,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
 /// `ProjectileState::owner_team`), a decoded `PlayerState::look.view_pitch` or
-/// `PlayerState::melee_swing_pitch` outside `[-k_pitch_quarter_turn_units,
+/// `PlayerState::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
