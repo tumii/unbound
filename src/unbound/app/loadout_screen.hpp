@@ -27,6 +27,9 @@ struct LoadoutScreen {
     bool dirty = false;
     int selected_row = 1;
     std::optional<InventorySlot> focused_slot;
+    /// The `focused_slot` the right column last scrolled into view; `drawLoadoutScreen` scrolls
+    /// again whenever `focused_slot` differs from it.
+    std::optional<InventorySlot> scrolled_to_slot;
 };
 
 /// \brief Called when a row is selected (the row's own Select button, or -- driven by main.cpp's
@@ -92,7 +95,10 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   selected_row - 1], screen->focused_slot, hover)`, built after the left column in the same
 ///   frame -- suit lines, capacity pip rows, one weapon card per entry of `weapon_cards` (title,
 ///   lines, each delta after its line in green for `k_better` and red for `k_worse`, a preview
-///   card's title in amber, a frame around the focused card), the arm line, the chassis/payload
+///   card's title in amber; the focused card gets a faint tint and a frame spanning the full column
+///   width with half an item spacing of margin above and below, and on the first frame
+///   `focused_slot` differs from `scrolled_to_slot` the column scrolls to centre that card and
+///   records it there), the arm line, the chassis/payload
 ///   description lines under the grenade arm, the warning line in red when present. No-op while
 ///   `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,

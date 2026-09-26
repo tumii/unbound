@@ -80,6 +80,8 @@ constexpr float k_weapon_combo_chrome_px = 40.0f;
 constexpr ImU32 k_delta_better_color = IM_COL32(110, 220, 110, 255);
 constexpr ImU32 k_delta_worse_color = IM_COL32(235, 90, 80, 255);
 constexpr ImU32 k_preview_title_color = IM_COL32(240, 210, 60, 255);
+// The focused card's full-width background tint, under its NavHighlight frame.
+constexpr ImU32 k_focused_card_tint = IM_COL32(255, 255, 255, 18);
 
 // The width every weapon-slot combo (a numbered position, the arm's own weapon slot, or the melee
 // slot -- PLAN-night8-shock-lance) uses: the longest `weapon::describe(...).display_name` in
@@ -419,8 +421,9 @@ void drawCapacityRows(std::vector<CapacityRowView> const& rows) {
 }
 
 /// \brief One weapon card: title (highlight tone on a preview), lines with coloured deltas, and a
-///   frame around it while the card is focused.
-void drawWeaponCard(WeaponCardView const& card) {
+///   full-width tinted frame around it while the card is focused, scrolling it into view when
+///   `scroll_into_view`.
+void drawWeaponCard(WeaponCardView const& card, bool scroll_into_view) {
     ImGui::BeginGroup();
     if (card.preview) {
         ImGui::PushStyleColor(ImGuiCol_Text, k_preview_title_color);
@@ -443,25 +446,30 @@ void drawWeaponCard(WeaponCardView const& card) {
     ImGui::Unindent();
     ImGui::EndGroup();
     if (card.focused) {
-        ImVec2 const pad = ImGui::GetStyle().FramePadding;
-        ImVec2 const min = ImGui::GetItemRectMin();
-        ImVec2 const max = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - pad.x, min.y - pad.y),
-                                            ImVec2(max.x + pad.x, max.y + pad.y),
-                                            ImGui::GetColorU32(ImGuiCol_NavHighlight));
+        float const margin = 0.5f * ImGui::GetStyle().ItemSpacing.y;
+        float const left = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMin().x;
+        float const right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        ImVec2 const min(left, ImGui::GetItemRectMin().y - margin);
+        ImVec2 const max(right, ImGui::GetItemRectMax().y + margin);
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddRectFilled(min, max, k_focused_card_tint);
+        draw_list->AddRect(min, max, ImGui::GetColorU32(ImGuiCol_NavHighlight));
+        if (scroll_into_view) {
+            ImGui::SetScrollFromPosY(0.5f * (min.y + max.y) - ImGui::GetWindowPos().y, 0.5f);
+        }
     }
 }
 
 // The right column: the LoadoutPanelModel blocks, the warning line in red.
 void drawRightColumn(LoadoutScreenRow const& row, std::optional<InventorySlot> focused_slot,
-                     std::optional<SlotPreview> hover) {
+                     std::optional<SlotPreview> hover, bool scroll_to_focus) {
     LoadoutPanelModel const model = loadoutPanelModel(row, focused_slot, hover);
     for (std::string const& line : model.suit_lines) ImGui::TextUnformatted(line.c_str());
     ImGui::Separator();
     drawCapacityRows(model.capacity_rows);
     for (WeaponCardView const& card : model.weapon_cards) {
         ImGui::Separator();
-        drawWeaponCard(card);
+        drawWeaponCard(card, scroll_to_focus);
     }
     ImGui::Separator();
     for (std::string const& line : model.arm_lines) ImGui::TextUnformatted(line.c_str());
@@ -528,7 +536,8 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     ImGui::SameLine();
     ImGui::BeginChild("##right", ImVec2(right_w, 0.0f), ImGuiChildFlags_Borders);
     drawRightColumn(screen->rows[static_cast<std::size_t>(screen->selected_row - 1)],
-                    screen->focused_slot, hover);
+                    screen->focused_slot, hover, screen->focused_slot != screen->scrolled_to_slot);
+    screen->scrolled_to_slot = screen->focused_slot;
     ImGui::EndChild();
     ImGui::End();
 }
