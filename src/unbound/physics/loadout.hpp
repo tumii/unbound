@@ -15,6 +15,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -354,7 +355,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 /// \brief Whether putting `t` into `slot` of `loadout` keeps the per-slot rules (`suit` has
 ///   `slot`; `k_none` always fits a slot the suit has; the arm slot takes exactly what
 ///   `fitsArmSlot` allows -- the protector only on a suit with at least
-///   `k_protector_min_grenade_slots` grenade slots; an arm item or the railgun never fits any
+///   `Protector::min_grenade_slots` grenade slots; an arm item or the railgun never fits any
 ///   other slot; a melee-category weapon only in `k_melee`) and, for the four numbered positions,
 ///   `capacityHolds` once `t` is placed there -- the loadout screen's live option filter.
 /// \pre `loadout.weapons`' entries and `t` are valid `weapon::WeaponType`s.
@@ -368,7 +369,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     if (slot == InventorySlot::k_arm) {
         if (!fitsArmSlot(t)) return false;
         return t != weapon::WeaponType::k_protector ||
-               grenadeCountForSuit(loadout.suit) >= k_protector_min_grenade_slots;
+               grenadeCountForSuit(loadout.suit) >=
+                   extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
     }
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return false;
     weapon::WeaponDescription const& spec = weapon::describe(t);
@@ -400,7 +402,9 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (slot == InventorySlot::k_arm) {
             if (!fitsArmSlot(w)) return false;
             if (w == weapon::WeaponType::k_protector &&
-                grenadeCountForSuit(loadout.suit) < k_protector_min_grenade_slots) {
+                grenadeCountForSuit(loadout.suit) <
+                    extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                        ->min_grenade_slots) {
                 return false;
             }
             continue;
@@ -419,7 +423,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 /// \brief Repairs `loadout` so `validateLoadout` holds on the result. Pure.
 /// \detail Per slot: an out-of-range weapon byte, a weapon in a slot the suit lacks, anything in
 ///   the arm slot `fitsArmSlot` rejects (or the protector on a suit with fewer than
-///   `k_protector_min_grenade_slots` grenade slots), an arm item or the railgun outside the arm
+///   `Protector::min_grenade_slots` grenade slots), an arm item or the railgun outside the arm
 ///   slot, or a non-melee weapon in the melee slot becomes `k_none` (an emptied arm slot throws the
 ///   default grenade, which is also canonically stored as an empty arm slot). After every slot is
 ///   fixed, an empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the
@@ -442,7 +446,9 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (slot == InventorySlot::k_arm) {
             bool const protector_without_slots =
                 w == weapon::WeaponType::k_protector &&
-                grenadeCountForSuit(result.suit) < k_protector_min_grenade_slots;
+                grenadeCountForSuit(result.suit) <
+                    extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                        ->min_grenade_slots;
             // the default grenade's canonical form is an empty arm slot
             if (!fitsArmSlot(w) || protector_without_slots || w == weapon::k_default_arm_throw) {
                 w = weapon::WeaponType::k_none;

@@ -452,6 +452,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -599,6 +600,7 @@ cc_library(
         ":loadout_screen_row",
         "//src/unbound/config",
         "//src/unbound/physics:types",
+        "//unbound/common:weapon",
         "@imgui",
     ],
 )

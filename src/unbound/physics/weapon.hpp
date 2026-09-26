@@ -10,10 +10,16 @@
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
+
+static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload ==
+                  5 * k_grenade_reload_ns,
+              "the protector refills once per grenade slot it occupies (5 slots)");
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
 ///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw
@@ -57,20 +63,21 @@ namespace unbound {
 }
 
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
-///   `k_protector_reload_ns` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for the arm
-///   weapon's pouch, `k_grapple_reload_ns` (30 s) for the grapple's pouch, `k_grenade_reload_ns`
-///   for `k_flag` (unread: `armCapacity`/`grenades_ready` are both 1 for the whole time the arm
-///   holds the flag, so the refill rule never fires -- documented rather than left undefined).
+///   `weapon::Protector::pouch_reload` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for
+///   the arm weapon's pouch, `weapon::Grapple::pouch_reload` (30 s) for the grapple's pouch,
+///   `k_grenade_reload_ns` for `k_flag` (unread: `armCapacity`/`grenades_ready` are both 1 for the
+///   whole time the arm holds the flag, so the refill rule never fires -- documented rather than
+///   left undefined).
 [[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return k_grenade_reload_ns;
         case ArmItem::k_protector_turret:
-            return k_protector_reload_ns;
+            return extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload;
         case ArmItem::k_weapon:
             return k_railgun_reload_ns;
         case ArmItem::k_grapple:
-            return k_grapple_reload_ns;
+            return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->pouch_reload;
         case ArmItem::k_flag:
             return k_grenade_reload_ns;
     }
@@ -98,7 +105,7 @@ namespace unbound {
 /// \brief The arm's own reload after launching `item`: `weapon::describe(an arm
 /// throwable).cooldown`
 ///   for a grenade or the protector, `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown`
-///   for the flag, `k_grapple_fire_cooldown_ns` (1.5s, draft "as
+///   for the flag, `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s, draft "as
 ///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
@@ -110,7 +117,7 @@ namespace unbound {
         case ArmItem::k_flag:
             return weapon::describe(weapon::WeaponType::k_flag_throw).cooldown;
         case ArmItem::k_grapple:
-            return k_grapple_fire_cooldown_ns;
+            return weapon::describe(weapon::WeaponType::k_grapple).cooldown;
         case ArmItem::k_weapon:
             return 0 * ns;
     }

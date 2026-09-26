@@ -12,11 +12,19 @@
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
 namespace {
+
+constexpr weapon::Grapple const& k_grapple_spec =
+    *extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+
+constexpr MilliMeterF64 k_hook_radius_mm =
+    weapon::describe(weapon::ProjectileType::k_grapple_hook).radius;
 
 // State<->math boundary conversions, same local per-TU copy convention as every other physics TU
 // (grapple.cpp/physics_world.cpp/projectile.cpp/explosion.cpp keep their own).
@@ -95,7 +103,7 @@ void detach(PlayerState& owner) {
 // penetration (dist < radius; see collision.cpp's capsuleBoxOverlap: "if (!inside && dist >=
 // radius_mm) return false"), so a probe at exactly the query radius from a surface -- precisely
 // where updateGrappleBends places every bend it inserts (contact.point + normal *
-// k_grapple_hook_radius_mm, an exact tangent, zero penetration by construction) -- is reported as
+// k_hook_radius_mm, an exact tangent, zero penetration by construction) -- is reported as
 // NOT touching anything. solidsNotTouching below must therefore probe with a strictly LARGER
 // radius than the sweep itself uses, or it would never exclude the very bend point it is meant to
 // exclude. The margin only has to clear rounding noise (grapple_bends is stored rounded to whole
@@ -103,7 +111,7 @@ void detach(PlayerState& owner) {
 // bend in practice.
 inline constexpr MilliMeterF64 k_touch_probe_pad_mm = 1.0 * mm;
 
-// `solids` with every element currently touching (within k_grapple_hook_radius_mm of) `point`
+// `solids` with every element currently touching (within k_hook_radius_mm of) `point`
 // removed -- every updateGrappleBends sweep below starts at a point (far_end or an existing bend)
 // that is ITSELF already resting exactly one hook radius off the surface of the solid it is
 // attached to/wraps around (grappleCast's own anchor rule; this function's own inserted bend
@@ -116,8 +124,8 @@ inline constexpr MilliMeterF64 k_touch_probe_pad_mm = 1.0 * mm;
 // against.
 std::vector<StructurePrimitive> solidsNotTouching(std::span<StructurePrimitive const> solids,
                                                   Vec3<Length> const& point) {
-    std::vector<SurfaceContact> const touching = queryStructureContacts(
-        solids, point, point, k_grapple_hook_radius_mm + k_touch_probe_pad_mm);
+    std::vector<SurfaceContact> const touching =
+        queryStructureContacts(solids, point, point, k_hook_radius_mm + k_touch_probe_pad_mm);
     if (touching.empty()) return {solids.begin(), solids.end()};
     std::vector<StructurePrimitive> out;
     out.reserve(solids.size());
@@ -130,7 +138,7 @@ std::vector<StructurePrimitive> solidsNotTouching(std::span<StructurePrimitive c
     return out;
 }
 
-// True when a k_grapple_hook_radius_mm sphere swept from `from` to `to` finds no solid in the
+// True when a k_hook_radius_mm sphere swept from `from` to `to` finds no solid in the
 // way (excluding whatever `from` already rests against) -- shared by updateGrappleBends's own
 // unwrap and wrap checks below.
 bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const& from,
@@ -138,7 +146,7 @@ bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const
     std::vector<StructurePrimitive> const others = solidsNotTouching(solids, from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(others, from, from, to, to, k_grapple_hook_radius_mm, &hit_t);
+        sweptStructureContacts(others, from, from, to, to, k_hook_radius_mm, &hit_t);
     return contacts.empty();
 }
 
@@ -157,8 +165,8 @@ ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t fla
 }  // namespace
 
 Length grappleMaxLength(Length rest) {
-    Length const min_stretch = k_grapple_min_stretch_mm;
-    Length const stretch = std::max(rest * k_grapple_stretch_ratio, min_stretch);
+    Length const min_stretch = k_grapple_spec.min_stretch;
+    Length const stretch = std::max(rest * k_grapple_spec.stretch_ratio, min_stretch);
     return rest + stretch;
 }
 
@@ -181,7 +189,8 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
     Vec3d const n = normalized(d);
     double const max_m = max.numerical_value_in(m);
     double const stretch_fraction = std::clamp((l - rest_m) / (max_m - rest_m), 0.0, 1.0);
-    double const force_n = k_grapple_full_stretch_force.numerical_value_in(N) * stretch_fraction;
+    double const force_n =
+        k_grapple_spec.full_stretch_force.numerical_value_in(N) * stretch_fraction;
     double const dt_s = dt.numerical_value_in(s);
     double const spring_impulse = force_n * dt_s;
 
@@ -195,7 +204,7 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
         Vec3d const post_a = va + delta_a;
         Vec3d const post_b = vb + delta_b;
         double const v_sep = dot(post_b - post_a, n);
-        double const bias = k_grapple_constraint_bias * (l - max_m) / dt_s;
+        double const bias = k_grapple_spec.constraint_bias * (l - max_m) / dt_s;
         double const total = v_sep + bias;
         if (total > 0.0) {
             double const j = total / w;
@@ -224,15 +233,15 @@ bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
     std::vector<StructurePrimitive> const wrap_solids = solidsNotTouching(solids, wrap_from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-        wrap_solids, wrap_from, wrap_from, owner_end, owner_end, k_grapple_hook_radius_mm, &hit_t);
+        wrap_solids, wrap_from, wrap_from, owner_end, owner_end, k_hook_radius_mm, &hit_t);
     if (contacts.empty()) return false;
 
     Length const segment_length = magnitude(owner_end - wrap_from);
     Length const hit_distance = segment_length * hit_t;
-    if (hit_distance >= segment_length - k_grapple_hook_radius_mm) return false;
+    if (hit_distance >= segment_length - k_hook_radius_mm) return false;
 
     SurfaceContact const& contact = contacts.front();
-    Vec3<Length> const bend_point = contact.point + contact.normal * k_grapple_hook_radius_mm;
+    Vec3<Length> const bend_point = contact.point + contact.normal * k_hook_radius_mm;
     if (owner->grapple_bend_count >= k_grapple_max_bends) return true;
 
     if (owner->grapple_bend_count == 1) owner->grapple_bends[1] = owner->grapple_bends[0];
@@ -304,7 +313,8 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             detach(owner);
             owner.arm_charge_ns = 0 * ns;
             owner.arm_cooldown_remaining =
-                std::max<NanosecondI64>(owner.arm_cooldown_remaining, k_grapple_fire_cooldown_ns);
+                std::max<NanosecondI64>(owner.arm_cooldown_remaining,
+                                        weapon::describe(weapon::WeaponType::k_grapple).cooldown);
             continue;
         }
 

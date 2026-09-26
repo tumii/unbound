@@ -20,6 +20,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -329,8 +330,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         Vec3<Length> const to_aim = toLengthVec(in.aim_target) - origin;
         Vec3<double> const aim_dir =
             magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);
-        GrappleHit const hit = grappleCast(toExactLengthPoint(origin), aim_dir, k_grapple_range_mm,
-                                           map, solids, next.agents, agent.agent_id, next.flags);
+        GrappleHit const hit =
+            grappleCast(toExactLengthPoint(origin), aim_dir,
+                        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, map,
+                        solids, next.agents, agent.agent_id, next.flags);
         agent.grapple_target = hit.kind;
         agent.grapple_target_id = hit.target_id;
         agent.grapple_anchor = hit.anchor;
@@ -348,13 +351,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             case GrappleCastOutcome::k_ground:
                 agent.grapple_rest_length_mm = 0;
-                agent.grapple_remaining_ns = k_grapple_retract_ns;
+                agent.grapple_remaining_ns =
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
                 agent.grapple_miss = GrappleMissKind::k_retracting;
                 agent.grapple_cast_origin = toExactLengthPoint(origin);
                 break;
             case GrappleCastOutcome::k_miss:
                 agent.grapple_rest_length_mm = 0;
-                agent.grapple_remaining_ns = k_grapple_line_ns;
+                agent.grapple_remaining_ns =
+                    weapon::describe(weapon::WeaponType::k_grapple).lifetime;
                 agent.grapple_miss = GrappleMissKind::k_flying_off;
                 agent.grapple_cast_origin = toExactLengthPoint(origin);
                 break;

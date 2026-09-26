@@ -123,7 +123,7 @@ TEST(GrenadePipFillsTest,
 }
 
 // The grapple's own pouch shares the same 3/4/5-shot ladder and 30s reload as the arm weapon
-// (both read grenadeCountForSuit/k_grapple_reload_ns through the same indirection) -- a full
+// (both read grenadeCountForSuit/Grapple::pouch_reload through the same indirection) -- a full
 // Heavy pouch (5) fills every meaningful pip.
 TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
     PlayerState state;

@@ -10,6 +10,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 namespace unbound {
 namespace {
@@ -302,7 +303,8 @@ TEST(ArmFireCooldownNsTest, GrenadeAndProtectorShareTheArmThrowsOwnFireCooldown)
 }
 
 TEST(ArmFireCooldownNsTest, GrappleUsesItsOwnDedicatedFireCooldown) {
-    EXPECT_EQ(armFireCooldownNs(ArmItem::k_grapple), k_grapple_fire_cooldown_ns);
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_grapple),
+              weapon::describe(weapon::WeaponType::k_grapple).cooldown);
     // Distinct from the grenade/protector throw cooldown -- a real per-item value, not an alias.
     EXPECT_NE(armFireCooldownNs(ArmItem::k_grapple),
               weapon::describe(weapon::k_default_arm_throw).cooldown);
@@ -330,7 +332,8 @@ TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
 
 TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) {
     EXPECT_EQ(armReloadNs(ArmItem::k_weapon), k_railgun_reload_ns);
-    EXPECT_EQ(armReloadNs(ArmItem::k_grapple), k_grapple_reload_ns);
+    EXPECT_EQ(armReloadNs(ArmItem::k_grapple),
+              extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->pouch_reload);
     // Distinct from the grenade's own (much shorter) reload -- a real per-item value.
     EXPECT_NE(armReloadNs(ArmItem::k_weapon), armReloadNs(ArmItem::k_grenade));
 }

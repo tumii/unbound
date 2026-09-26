@@ -57,6 +57,7 @@ cc_library(
         "weapon/damage_profile.hpp",
         "weapon/explosion.hpp",
         "weapon/fuse.hpp",
+        "weapon/grapple.hpp",
         "weapon/impact_behavior.hpp",
         "weapon/impact_behavior_description.hpp",
         "weapon/impact_behaviors.hpp",
@@ -68,6 +69,7 @@ cc_library(
         "weapon/projectile_description.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
+        "weapon/protector.hpp",
         "weapon/weapon_categories.hpp",
         "weapon/weapon_category_description.hpp",
         "weapon/weapon_category_type.hpp",
@@ -98,6 +100,17 @@ cc_test(
     name = "arm_weapon_test",
     srcs = ["weapon/arm_weapons_test.cc"],
     deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "arm_item_extensions_test",
+    srcs = ["weapon/arm_item_extensions_test.cc"],
+    deps = [
+        ":extension",
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

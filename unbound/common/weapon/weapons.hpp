@@ -401,8 +401,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 100'000'000 * ns,
          .firing = {.flat_hit_damage = 180.0, .profile = DamageProfile::k_direct_impact}},
         {//
-         // TODO(review): reload, range and rope numbers (src physics/grapple.hpp) wait for the
-         // extension mechanism
          .type = WeaponType::k_grapple,
          .name = "grapple",
          .display_name = "Grapple",
@@ -414,8 +412,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 1'500'000'000 * ns,
          .lifetime = 1'000'000'000 * ns},
         {//
-         // TODO(review): turret numbers (src physics/deployable*.hpp) wait for the extension
-         // mechanism
          .type = WeaponType::k_protector,
          .name = "protector",
          .display_name = "Protector",

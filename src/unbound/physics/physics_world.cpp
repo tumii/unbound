@@ -1801,8 +1801,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.fired_weapon = new_current_weapon;
     out.arm_charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.arm_cooldown_remaining =
-        grapple_cut ? std::max<NanosecondI64>(arm_tick.cooldown, k_grapple_fire_cooldown_ns)
-                    : arm_tick.cooldown;
+        grapple_cut
+            ? std::max<NanosecondI64>(arm_tick.cooldown,
+                                      weapon::describe(weapon::WeaponType::k_grapple).cooldown)
+            : arm_tick.cooldown;
     out.arm_item = prev.arm_item;
     out.arm_weapon = prev.arm_weapon;
     NanosecondI64 const decayed_overcharge =

@@ -42,6 +42,10 @@ using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, F64
 using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, F64>;
 
+/// @brief Force in newtons, e.g. the grapple cord's spring pull; times a duration it gives an
+///        impulse
+using NewtonF64 = mp_units::quantity<mp_units::si::newton, F64>;
+
 /// @brief Momentum (impulse) in kg*mm/s, e.g. an explosion's peak impulse
 using MomentumF64 = mp_units::quantity<
     mp_units::si::kilogram * mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, F64>;
