@@ -2097,5 +2097,108 @@ TEST(SerializationTest, ExplosionWhoseSourceWeaponHasNoExplosionRowIsRejected) {
     }
 }
 
+// --- PLAN-client-actions: the k_loadouts section and the controls codec ---
+
+TEST(SerializationTest, FullDoesNotIncludeTheLoadoutsSection) {
+    EXPECT_FALSE(hasSection(SnapshotSections::k_full, SnapshotSections::k_loadouts));
+    EXPECT_TRUE(hasSection(k_with_loadouts, SnapshotSections::k_loadouts));
+}
+
+TEST(SerializationTest, ASnapshotReEncodesToTheSameBytesWithAndWithoutLoadouts) {
+    WorldState const original = makeVariedWorld();
+    for (SnapshotSections const sections : {SnapshotSections::k_full, k_with_loadouts}) {
+        std::vector<std::byte> const bytes = serializeWorldState(original, sections);
+        SnapshotSections decoded_sections{};
+        WorldState const restored = deserializeWorldState(bytes, &decoded_sections);
+        EXPECT_EQ(decoded_sections, sections);
+        EXPECT_EQ(serializeWorldState(restored, sections), bytes);
+    }
+}
+
+TEST(SerializationTest, WithoutTheLoadoutsSectionEveryAgentDecodesADefaultLoadout) {
+    WorldState const original = makeVariedWorld();
+    ASSERT_NE(original.agents[0].loadout.weapons, AgentLoadout{}.weapons)
+        << "test setup: the first agent carries a non-default loadout";
+    WorldState const restored =
+        deserializeWorldState(serializeWorldState(original, SnapshotSections::k_full));
+    ASSERT_EQ(restored.agents.size(), original.agents.size());
+    for (PlayerState const& a : restored.agents) {
+        EXPECT_EQ(a.loadout.weapons, AgentLoadout{}.weapons) << "agent " << a.agent_id;
+    }
+    WorldState const with = deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+    EXPECT_EQ(with.agents[0].loadout.weapons, original.agents[0].loadout.weapons);
+}
+
+std::vector<PlayerControls> variedControls() {
+    std::vector<PlayerControls> out;
+    for (int i = 0; i < 5; ++i) {
+        PlayerControls c;
+        c.tick = tickFromNanos(static_cast<std::int64_t>(i + 3) * 10'000'000);
+        c.move_left = i % 2 == 0;
+        c.move_right = i % 3 == 0;
+        c.move_forward = i % 2 == 1;
+        c.move_back = i == 4;
+        c.jet_held = i != 2;
+        c.thrust_z = static_cast<std::int8_t>(i % 3 - 1);
+        c.ski_held = i >= 3;
+        c.attach_held = i == 1;
+        c.view_yaw = static_cast<std::uint16_t>(0xFFFF - i * 1000);
+        c.view_pitch = static_cast<std::int16_t>(i % 2 == 0 ? k_pitch_quarter_turn_units
+                                                            : -k_pitch_quarter_turn_units);
+        out.push_back(c);
+    }
+    return out;
+}
+
+void expectSameControls(PlayerControls const& a, PlayerControls const& b) {
+    EXPECT_EQ(a.tick, b.tick);
+    EXPECT_EQ(a.move_left, b.move_left);
+    EXPECT_EQ(a.move_right, b.move_right);
+    EXPECT_EQ(a.move_forward, b.move_forward);
+    EXPECT_EQ(a.move_back, b.move_back);
+    EXPECT_EQ(a.jet_held, b.jet_held);
+    EXPECT_EQ(a.thrust_z, b.thrust_z);
+    EXPECT_EQ(a.ski_held, b.ski_held);
+    EXPECT_EQ(a.attach_held, b.attach_held);
+    EXPECT_EQ(a.view_yaw, b.view_yaw);
+    EXPECT_EQ(a.view_pitch, b.view_pitch);
+}
+
+TEST(SerializationTest, AControlsBatchRoundTripsOldestFirst) {
+    std::vector<PlayerControls> const in = variedControls();
+    std::vector<PlayerControls> const out = deserializePlayerControls(serializePlayerControls(in));
+    ASSERT_EQ(out.size(), in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) expectSameControls(out[i], in[i]);
+    EXPECT_TRUE(deserializePlayerControls(serializePlayerControls({})).empty());
+}
+
+TEST(SerializationTest, AControlsBatchRejectsTruncationAndABadMagic) {
+    std::vector<std::byte> const bytes = serializePlayerControls(variedControls());
+    for (std::size_t n = 0; n < bytes.size(); ++n) {
+        std::vector<std::byte> const cut(bytes.begin(),
+                                         bytes.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)deserializePlayerControls(cut), std::runtime_error) << n << " bytes";
+    }
+    std::vector<std::byte> bad_magic = bytes;
+    bad_magic[0] = static_cast<std::byte>(static_cast<std::uint8_t>(bad_magic[0]) ^ 0xFF);
+    EXPECT_THROW((void)deserializePlayerControls(bad_magic), std::runtime_error);
+}
+
+TEST(SerializationTest, AControlsBatchRejectsAThrustZOutsideMinusOneToOne) {
+    std::vector<PlayerControls> bad = variedControls();
+    bad[2].thrust_z = 2;
+    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
+    bad[2].thrust_z = -2;
+    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
+}
+
+TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
+    std::vector<PlayerControls> bad = variedControls();
+    bad[1].view_pitch = static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);
+    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
+    bad[1].view_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units - 1);
+    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace unbound
