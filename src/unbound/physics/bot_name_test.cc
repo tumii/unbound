@@ -12,7 +12,7 @@ TEST(BotDisplayNameTest, OneTokenPerSuit) {
 }
 
 TEST(BotDisplayNameTest, UnknownSuitFallsBackToPlainBot) {
-    EXPECT_EQ(botDisplayName(static_cast<SuitType>(k_suit_type_count)), "bot");
+    EXPECT_EQ(botDisplayName(suit::SuitType::k_count), "bot");
 }
 
 }  // namespace

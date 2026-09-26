@@ -1,30 +1,17 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <string_view>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/entity.hpp"
-#include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
-/// \brief Light/medium/heavy armor classes.
-/// \detail Numbers sourced from "csvs/unbound - numbers - armors.csv" where the design doc gives
-///   one (mass, height, energy pool/regen, dash energy cost, #thrusters, relative air drag), and
-///   otherwise noted per-constant below.
-enum class SuitType {
-    k_light,
-    k_medium,
-    k_heavy,
-};
-
-/// \brief Number of SuitType values -- the wire-decode range check (sync/serialization) rejects any
-///   raw byte at/past this.
-inline constexpr std::size_t k_suit_type_count = 3;
+/// \brief Transitional: the suit enum now lives in //unbound/common:suit.
+using suit::SuitType;
 
 /// \brief Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3 thrust bonus).
 /// \detail Applied uniformly below since the CSV gives thruster *count*, not force.
@@ -169,114 +156,64 @@ class SuitEntity : public PhysicsEntity<Derived> {
 template <typename T>
 concept SuitEntityType = PhysicsEntityType<T> && std::derived_from<T, SuitEntity<T>>;
 
-/// \brief The Light armor class -- numbers from "csvs/unbound - numbers - armors.csv" (see
-///   SuitType); see the per-constant comments below for anything not sourced directly from it.
+/// \brief The Light armor class -- its numbers are `suit::describe(SuitType::k_light)`.
 class LightSuit : public SuitEntity<LightSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_light; }
-    static constexpr std::string_view name() { return "Light"; }
-    static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
-    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
-    static constexpr int thrusterCount() { return k_thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return k_energy_max; }
-    static constexpr std::int32_t energyRegenPerSecond() { return k_energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return k_armor_max; }
-    // Per "csvs/unbound - loadout.csv": Light carries no additional slot
-    // beyond the 3 every armor has.
-    static constexpr std::array<weapon::WeaponCategoryType, 3> slots() {
-        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
-                weapon::WeaponCategoryType::k_small};
-    }
-    // CSV "#grenades": Light carries 3.
-    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
+    static constexpr std::string_view name() { return row().display_name; }
+    static constexpr KilogramF64 mass() { return row().mass; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
+    static constexpr MilliMeterF64 heightMm() { return row().height; }
+    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
+    static constexpr int thrusterCount() { return row().thruster_count; }
+    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
+    static constexpr std::int32_t energyMax() { return row().energy; }
+    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
+    static constexpr std::int32_t armorMax() { return row().armor; }
+    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
 
    private:
-    static constexpr KilogramF64 k_mass = 100.0 * kg;
-    static constexpr MilliMeterF64 k_height_mm = 1800.0 * mm;
-    static constexpr MilliMeterF64 k_radius_mm = 300.0 * mm;
-    static constexpr PerMilliMeterF64 k_air_drag_coeff = 2e-6 / mm;  // CSV relative air drag: 1x
-    static constexpr int k_thruster_count = 2;
-    static constexpr std::int32_t k_dash_energy_cost = 300;         // CSV energy/dash
-    static constexpr std::int32_t k_energy_max = 1000;              // CSV energy
-    static constexpr std::int32_t k_energy_regen_per_second = 500;  // CSV energy-regen
-    static constexpr std::int32_t k_armor_max = 500;                // CSV armor [hitpoints]
-    static constexpr std::uint8_t k_grenade_count = 3;              // CSV #grenades
+    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
 };
 
 /// \brief The Medium armor class -- see LightSuit's class comment.
 class MediumSuit : public SuitEntity<MediumSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_medium; }
-    static constexpr std::string_view name() { return "Medium"; }
-    static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
-    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
-    static constexpr int thrusterCount() { return k_thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return k_energy_max; }
-    static constexpr std::int32_t energyRegenPerSecond() { return k_energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return k_armor_max; }
-    // Medium adds the medium slot on top of Light's 3.
-    static constexpr std::array<weapon::WeaponCategoryType, 4> slots() {
-        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
-                weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium};
-    }
-    // CSV "#grenades": Medium carries 4.
-    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
+    static constexpr std::string_view name() { return row().display_name; }
+    static constexpr KilogramF64 mass() { return row().mass; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
+    static constexpr MilliMeterF64 heightMm() { return row().height; }
+    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
+    static constexpr int thrusterCount() { return row().thruster_count; }
+    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
+    static constexpr std::int32_t energyMax() { return row().energy; }
+    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
+    static constexpr std::int32_t armorMax() { return row().armor; }
+    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
 
    private:
-    static constexpr KilogramF64 k_mass = 300.0 * kg;
-    static constexpr MilliMeterF64 k_height_mm = 2000.0 * mm;
-    // Radius isn't in the CSV -- assumed proportional to height at
-    // Light's ratio (300/1800), rounded to a clean 10mm.
-    static constexpr MilliMeterF64 k_radius_mm = 500.0 * mm;
-    static constexpr PerMilliMeterF64 k_air_drag_coeff = 4e-6 / mm;  // CSV relative air drag: 2x
-    static constexpr int k_thruster_count = 4;
-    static constexpr std::int32_t k_dash_energy_cost = 800;         // CSV energy/dash
-    static constexpr std::int32_t k_energy_max = 2000;              // CSV energy
-    static constexpr std::int32_t k_energy_regen_per_second = 750;  // CSV energy-regen
-    static constexpr std::int32_t k_armor_max = 1500;               // CSV armor [hitpoints]
-    static constexpr std::uint8_t k_grenade_count = 4;              // CSV #grenades
+    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
 };
 
 /// \brief The Heavy armor class -- see LightSuit's class comment.
 class HeavySuit : public SuitEntity<HeavySuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_heavy; }
-    static constexpr std::string_view name() { return "Heavy"; }
-    static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
-    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
-    static constexpr int thrusterCount() { return k_thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return k_energy_max; }
-    static constexpr std::int32_t energyRegenPerSecond() { return k_energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return k_armor_max; }
-    // Heavy adds the large slot on top of Medium's 4.
-    static constexpr std::array<weapon::WeaponCategoryType, 5> slots() {
-        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
-                weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
-                weapon::WeaponCategoryType::k_large};
-    }
-    // CSV "#grenades": Heavy carries 5.
-    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
+    static constexpr std::string_view name() { return row().display_name; }
+    static constexpr KilogramF64 mass() { return row().mass; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
+    static constexpr MilliMeterF64 heightMm() { return row().height; }
+    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
+    static constexpr int thrusterCount() { return row().thruster_count; }
+    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
+    static constexpr std::int32_t energyMax() { return row().energy; }
+    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
+    static constexpr std::int32_t armorMax() { return row().armor; }
+    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
 
    private:
-    static constexpr KilogramF64 k_mass = 700.0 * kg;
-    static constexpr MilliMeterF64 k_height_mm = 2200.0 * mm;
-    static constexpr MilliMeterF64 k_radius_mm = 700.0 * mm;         // see MediumSuit's comment
-    static constexpr PerMilliMeterF64 k_air_drag_coeff = 8e-6 / mm;  // CSV relative air drag: 4x
-    static constexpr int k_thruster_count = 8;
-    static constexpr std::int32_t k_dash_energy_cost = 3200;         // CSV energy/dash
-    static constexpr std::int32_t k_energy_max = 4000;               // CSV energy
-    static constexpr std::int32_t k_energy_regen_per_second = 1000;  // CSV energy-regen
-    static constexpr std::int32_t k_armor_max = 3500;                // CSV armor [hitpoints]
-    static constexpr std::uint8_t k_grenade_count = 5;               // CSV #grenades
+    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
 };
 
 /// \brief The display name of `suit`, read from the concrete suit class's own `name()` -- the one
@@ -366,21 +303,5 @@ inline constexpr MilliMeterF64 k_first_eye_offset_mm = 150.0 * mm;
 [[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(SuitType suit) {
     return suitHeightMm(suit) - k_first_eye_offset_mm;
 }
-
-template <typename Old>
-constexpr bool matchesSuitTableRow(suit::SuitType t) {
-    suit::SuitDescription const& d = suit::describe(t);
-    return Old::mass() == d.mass && Old::heightMm() == d.height && Old::radiusMm() == d.radius &&
-           Old::armorMax() == d.armor && Old::energyMax() == d.energy &&
-           Old::energyRegenPerSecond() == d.energy_regen_per_second &&
-           Old::dashEnergyCost() == d.dash_energy_cost &&
-           Old::thrusterCount() == d.thruster_count && Old::airDragCoeff() == d.air_drag &&
-           Old::grenadeCount() == d.grenades && Old::name() == d.display_name &&
-           suitDisplayName(Old::suitType()) == d.display_name &&
-           static_cast<int>(Old::suitType()) == static_cast<int>(toUnderlying(t));
-}
-static_assert(matchesSuitTableRow<LightSuit>(suit::SuitType::k_light));
-static_assert(matchesSuitTableRow<MediumSuit>(suit::SuitType::k_medium));
-static_assert(matchesSuitTableRow<HeavySuit>(suit::SuitType::k_heavy));
 
 }  // namespace unbound

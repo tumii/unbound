@@ -112,7 +112,8 @@ std::uint32_t checkedCount(Reader& r) {
 // tables), so an out-of-range value is UB downstream -- reject it here.
 SuitType checkedSuit(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_suit_type_count) throw std::runtime_error("deserialize: bad SuitType");
+    if (raw >= toUnderlying(suit::SuitType::k_count))
+        throw std::runtime_error("deserialize: bad SuitType");
     return static_cast<SuitType>(raw);
 }
 weapon::WeaponType checkedWeapon(Reader& r) {

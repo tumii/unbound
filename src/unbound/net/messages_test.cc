@@ -1024,16 +1024,17 @@ TEST(MessagesTest, OverviewDecodeRejectsAnAgentCountByteAboveTheCap) {
 
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeSuitByte) {
     std::vector<std::byte> bad_suit = overviewHeader(1);
-    appendU64LE(bad_suit, 1);                                       // agent_id
-    appendI32LE(bad_suit, 0);                                       // x_mm
-    appendI32LE(bad_suit, 0);                                       // y_mm
-    appendI16LE(bad_suit, 0);                                       // heading_milli_x
-    appendI16LE(bad_suit, 0);                                       // heading_milli_y
-    bad_suit.push_back(std::byte{0});                               // team_id
-    bad_suit.push_back(static_cast<std::byte>(k_suit_type_count));  // suit: out of range
-    bad_suit.push_back(std::byte{0});                               // is_viewer
-    bad_suit.push_back(std::byte{0});                               // shot_count
-    bad_suit.push_back(std::byte{0});                               // blast_count
+    appendU64LE(bad_suit, 1);          // agent_id
+    appendI32LE(bad_suit, 0);          // x_mm
+    appendI32LE(bad_suit, 0);          // y_mm
+    appendI16LE(bad_suit, 0);          // heading_milli_x
+    appendI16LE(bad_suit, 0);          // heading_milli_y
+    bad_suit.push_back(std::byte{0});  // team_id
+    bad_suit.push_back(
+        static_cast<std::byte>(toUnderlying(suit::SuitType::k_count)));  // suit: out of range
+    bad_suit.push_back(std::byte{0});                                    // is_viewer
+    bad_suit.push_back(std::byte{0});                                    // shot_count
+    bad_suit.push_back(std::byte{0});                                    // blast_count
     EXPECT_THROW(decodeOverview(bad_suit), std::runtime_error);
 }
 
