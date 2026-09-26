@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D15, O6
+Next: D16, O8
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -21,6 +21,7 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - D12: arm-item-extensions: accepted three new allowed edges `render:backend_3d`, `server`, `sync` -> `common` (the plan said "no new edge"; each makes an existing indirect-through-physics dependency direct, which is this series' goal).
 - D13: arm-item-extensions merged after its one fix round without a second reviewer pass: the only must-fix was a stale docstring, the rest includes and comments; suite and depgraph check run on main after the merge.
 - D14: client-actions brief: the verified addendum (`.handover/client-actions-addendum.md`, re-checked against landed code) is binding where it contradicts the plan; it keeps `arm_weapon` in `AgentArm` riding every snapshot (loadout message carries only the weapons), reversing my pre-series recommendation, because the decoder and flag release need the pair together.
+- D15: client-actions: after two fix rounds the only red test was a new lossy map-change case (the map-change Welcome is sent once, unreliably, also on main); you approved a third round (reliable map-change Welcome) on 2026-09-26.
 
 ## Open points (O)
 
@@ -29,6 +30,8 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - O3: my write-back commit `2d3f866` staged `docs/` wholesale and so also committed your four untracked backlog drafts `docs/backlog/NEXT--1..4` (content unchanged). Untracking them again (`git rm --cached docs/backlog/NEXT--*.md` + commit) was refused by the auto-mode classifier; your call. I stage explicit paths from now on.
 - O4: weapon-behavior-everywhere, art critic should-fix items outside the plan's scope (filed in ISSUES, not fixed): (a) an attached bolt turns with its carrier's walking direction and draws a flight trail, because its pose and trail follow velocity; (b) a sticky grenade on a player is mostly buried in the capsule, red on a red-team suit, with no countdown cue. Pictures: `/tmp/unbound_sv/wbe/`, `/tmp/unbound_sv/wbe_critic/` (`a_top/2800.png`, `c_yaw90/front/3000.png`). The critic calls (a) a blocker if you do not accept a spinning, trailing bolt on a moving player.
 - O5: flag-as-projectile departed from the plan in four places, all judged justified by reviewer_high (three required for the plan's own ACs): unearth measured at the flag's centre of mass (the plan's point made floor blasts unable to unearth); forced drops run after the blasts, so a carrier killed by a conc hit now conc-drops the flag with its post-blast velocity; a flying flag without its projectile (joined client's lean snapshot) is held, not planted; the grapple can pull flags again. Overrule any of them after the run if you disagree.
+- O6: two netcode behaviours need a real two-machine playtest before anything builds on them (PLAYTEST §DT 645-654): late actions within 20 ticks and the reliable map-change Welcome were only exercised in process over `LoopbackLink`.
+- O7: `/map` to the map already loaded leaves a joiner on the old world and, since client-actions, silent on events until reconnect (ISSUES "Client-actions leftovers" (a)); the fix is small and named there. Worth doing before the next playtest session that uses `/map`.
 
 ## Plans
 
@@ -130,6 +133,48 @@ MERGED `b39900b`, 202/202 tests. No fix round; one contract-gap round (precondit
 - worktree and branch: worktree `agent-a8b1ce59c313e8d65` left, branch kept.
 - journals: unchanged: coder_high's `.handover/PLAN-suit-common-table.md` in its worktree; folded here.
 
+### PLAN-client-actions (high pair)
+
+Clients author their discrete actions with tick and launch basis; the server applies them at that tick, late within 20 ticks with back-dating, rejects the rest, and replies only to the author. `PlayerState` is regrouped into role sub-structs, loadouts left the snapshot, and one reliable stream per joiner now carries actions, verdicts, loadouts and game events. The pre-dispatch addendum (D14) closed ten gaps the parallel-written plan had against the six earlier plans; the tester's lossy smoke test then found in-flight late actions forgotten by the client, fixed in round 1 with a received-seq marker in snapshots.
+
+MERGED `845d09c`, 207/207 tests, wire format 47. Two fix rounds plus a third you approved (D15, the map-change Welcome now survives loss); reviewer_high "mergeable", one pre-existing should-fix filed. No art critic: no visible change beyond timing.
+- STATUS: touched: new "Client-authored actions" bullet under Netcode.
+- ISSUES: touched: new "Client-actions leftovers"; closes "`GameServer` retains an unread `StateHistory`" and "Netcode simplification pass".
+- PLAYTEST: touched: §DT 645-654.
+- KEYS: unchanged: no binding changes (slot keys now emit an edge on the press tick; their bindings are the same).
+- MAP: touched: physics (`agent_input`, `agent_action`, `player_debug`, `action_gate`), net (`game_events`, message list, `reliable_events` gone). Name-status: those four physics headers and `net/game_events.hpp` added, `net/reliable_events.hpp` deleted.
+- plan file: deleted.
+- worktree and branch: see points of attention.
+- journals: coder_high's `.handover/client-actions.md` lives in its worktree; `.handover/client-actions-addendum.md` and the three `*-rewritten-tests.md` lists are mine, deleted after this log.
+
 ## Dependency audit
+
+Measured on `0639c7a` (before) and `845d09c` (after) with `bazel query` and include greps; `scripts/dependency-graph.sh` now sees `//unbound` (first task of this series).
+
+| | before | after |
+|---|---|---|
+| cc_library targets depending directly on a physics target | 58 | 56 |
+| source files outside physics including a physics header | 84 | 80 |
+| of those in render / app / ui | 33 / 22 / 7 | 31 / 21 / 6 |
+| targets depending directly on `//unbound/common` | 3 | 118 |
+| headers in `//unbound/common` / in `src/unbound/physics` | 26 / 48 | 31 / 51 |
+| `dependency-graph.sh --check` violations | 11 (render) | the same 11 |
+
+What the series achieved: every weapon, projectile, payload, behavior, fuse, grapple, protector and suit definition now lives in `//unbound/common`, which depends on nothing in `src` (checked structurally); physics lost its suit CRTP, `projectile_kind.hpp`, `grenade.hpp`, the suit/weapon wrappers and every colour; the edges that used to arrive at these definitions through `physics:types` are now explicit `X -> common` edges. What it did not achieve: fewer dependents of physics. Only `render:minimap_layout` and `ui:join_flow` (plus two render tests) dropped physics entirely; consumers still depend on `physics:types` for `PlayerState` and for about fifteen headers that are not physics.
+
+What still does not belong in physics (read-only audit at `a1223f7`, before client-actions, which did not change these): no colour data remains, but `:types` still holds game rules (`flag.hpp`, `deployable.hpp`, `loadout.hpp`, `weapon.hpp`'s arm-item functions, `match_phase.hpp`, `bot_name.hpp`, `shock.hpp`, shield constants in `sim_constants.hpp`, arm/deploy/reload lines in `constants.hpp`), pure definitions (`arm_item.hpp`, `slot.hpp`, `weapon_table.hpp`, `melee_table.hpp`, `projectile_properties.hpp`, `weapon_rating.hpp`) and about 2,000 lines of presentation (`arm_pose.hpp` + `:arm_chain`, `flag_pose.hpp`, `grapple_pose.hpp`, `thruster_layout.hpp`, most of `weapon_pose.hpp`/`weapon_shape.hpp`), plus the UI view model `loadout_stats`. `world` still holds the presentation palettes `projectile_palette.hpp` and `team_palette.hpp`, and `physics:types` keeps a stale dep on `world:projectile_palette`.
+
+Highest-value next moves, in order (each frees named consumers; effort in brackets): (1) drop the stale `physics:types -> world:projectile_palette` dep and `loadout.hpp`'s unused `constants.hpp` include [trivial]; (2) `bot_name.hpp` to common/suit or ui [trivial]; (3) `match_phase.hpp` to common or world [trivial]; (4) `slot`, `weapon_table`, `melee_table`, `projectile_properties`, `weapon_rating` to `common/weapon`: frees render hud_layout/visuals/weapon_pips/melee_trail, audio, app loadout, serve [small]; (5) `arm_item.hpp` plus the arm-item functions and their reload constants as an ArmItem table in common: frees `render/hud.cpp`, `input/keymap.hpp`, serve, app [small/medium]; (6) shield and shock rule constants into common tables [small]; (7) `loadout.hpp` to a common (or new `//unbound/game`) package after 4 and 5: app, serve and scene_viewer then need no physics [medium]; (8) `loadout_stats` to app/ui [small]; (9) presentation poses out to render, splitting `weapon_pose`/`weapon_shape` at the muzzle/throw geometry the sim reads [medium/large]; (10) flag and deployable definitions to common, keeping `FlagState`/`DeployableState` with the world state [medium, now unblocked by client-actions' state split]. Also consider moving the two palettes from `world` next to `common/color.hpp`. What should stay in physics: the kernel (collision, volumes, movement, contacts, grapple and tether, explosion, projectile motion and contact rule, impact damage, the step functions), physical tuning, suit body and motion derivations, and the muzzle/throw geometry the sim reads. Whether game rules belong in common or in a new `//unbound/game` package is a design call for you; the backlog draft `NEXT--1--investigate-architectural-debt` is the natural home.
+
+## Points of attention
+
+- **Stalls.** The run lost about five hours overnight: a coder's report never arrived as a message and I waited on its completion notice (D6). Three more reports went missing later; each time the branch already held the work. A watchdog on worktree file activity plus "a completion notice without a report means read `git log`" kept that to minutes; both belong in ORCHESTRATION.md.
+- **Parallel-written plans.** The net plan written alongside the refactor had ten real gaps against the six plans before it (flag as projectile, attach events, the arm-throw timer, spawn ticks, wire layout). A read-only cross-check against landed code right before dispatch, handed to the coder as a binding addendum, is cheap and should be a loop step whenever plans are written in parallel. Planner nits collected on the way: acceptance greps that match unrelated names (`k_protector_tower`, "light/medium/heavy"), "no new package edge" claims that were false for common (three plans), a test contract that forbade byte offsets the header documents, and `hard_fuse_due`/AC6 contradicting each other.
+- **Tester reach.** The best defects of the series came from testers driving `stepWorld` or a lossy `LoopbackLink` end to end (sticky pass-through, frozen loose rounds, forgotten late actions, lost map-change Welcome); unit tests alone passed each time. Keep asking for one real-path smoke per plan. Testers could not edit `*.test.cpp` files (guard), so common tests landed in parallel `*_test.cc` targets; worth aligning the guard or the naming.
+- **Scene viewer.** My first art-critic scene put a bot on the flat fixture's invisible edge wall, and a flag throw's wind-up shifted every intended frame by 0.4 s; `scene_trace` first and pictures second caught one, the critic caught the other. The fixture's walls and throw wind-ups deserve a line in STATUS "Scene viewer".
+- **Worktrees.** Seven finished worktrees under `.claude/worktrees/agent-*` could not be removed (the first two: "Device or resource busy" in the sandbox; the later ones locked by their agent's pid), so their branches stay too. Root cause pending, as you said.
+- **Tooling.** `dependency-graph.sh --check` has been red on the same 11 render edges for the whole series, so `check_structural_deps.sh` (including the new "common reaches nothing in src" assertion) never runs through the wrapper, and `depgraph_test.py` is not a Bazel target. `collision_performance_test` failed three times under full-suite load. The pre-commit clang-tidy step cannot find `mp-units/compat_macros.h` for `quantity_matchers.hpp` (non-fatal).
+- **Kernel identity.** The suit refactor's bit-identity with the old kernel rests on an uncommitted replay-hash patch; a committed golden hash would make the next refactor of this kind checkable by anyone.
+- **My own slips.** I staged `docs/` wholesale once and committed your backlog drafts (O3); since then only explicit paths.
 
 ## Points of attention
