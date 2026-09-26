@@ -298,3 +298,7 @@ Settings: `./play --host`, a second client joins with `--connect 127.0.0.1`; pra
 637. Grapple a dropped enemy-held flag and drag it along the ground while a defender runs onto it. Correct: the flag jerks along (moves every other tick) and the defender returns it on touch. Wrong: the defender cannot return it while the rope is taut, or it hangs in the air.
 638. Throw the flag onto your own team's mine and an enemy protector. Correct: the mine does not explode, the protector neither takes damage nor shoots at the flying flag. Wrong: a mine detonates, or the protector fires at the flag.
 Correct overall: the flag behaves like a heavy, dead-bouncing object in the world. Over-corrected: it behaves like a grenade (bounces off floors, explodes, damages players).
+
+## DR. Grapple and protector numbers moved (PLAN-arm-item-extensions, merged 2026-09-26 `fdace24`; values bit-identical, no feel change intended; relations tested)
+
+639. `./play`, practice map. Grapple (any suit): hook a wall 20 m away, swing, release; hook a dropped flag; miss into the sky and watch the cord fly off. Heavy suit with protector: place it, let a bot fire discs at you nearby. Correct: range, pull, turn rate, the turret's shots and every refill time feel exactly as before. Wrong: anything different.
