@@ -49,6 +49,7 @@
 #include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -104,17 +105,19 @@ using render3d::Vec3;
 // radius and half the tower height (the dome sits above it, centred on `center`) are the same
 // physics numbers deployable.hpp's own DeployableState uses (derived here, not duplicated, per
 // the mine disc's own toMillimetersF64(k_mine_radius_mm) call below). The barrel's own radius/
-// span are presentation-only, not tied to the muzzle spawn point k_protector_muzzle_mm
-// (deployable.hpp) uses for the actual round.
-constexpr double k_protector_dome_radius_mm = toMillimetersF64(k_protector_radius_mm);
+// span are presentation-only, not tied to the muzzle spawn point Protector::muzzle
+// (unbound/common/weapon/protector.hpp) uses for the actual round.
+constexpr double k_protector_dome_radius_mm =
+    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
 // The protector's own shield shell (below) reuses the medium suit's capsule mesh outright rather
 // than deriving its own -- only exact because the two radii happen to agree; catches either one
 // being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
 static_assert(
-    k_protector_radius_mm == MediumSuit::radiusMm(),
+    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius == MediumSuit::radiusMm(),
     "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
 constexpr double k_protector_tower_half_height_mm =
-    toMillimetersF64(k_protector_tower_height_mm) * 0.5;
+    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
+    0.5;
 // Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
 // mount and protrudes about one dome radius past the dome's own silhouette (art-critic fix
 // round 1: the previous 60mm/300mm-half-length rod cleared the dome by only 300mm and read as a

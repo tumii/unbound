@@ -12,6 +12,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {
@@ -370,9 +371,10 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
         placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 9);
 
     EXPECT_EQ(d.kind, DeployableKind::k_protector_turret);
-    EXPECT_EQ(d.hitpoints, k_protector_hitpoints);
-    EXPECT_EQ(d.shield, k_protector_shield);
-    EXPECT_EQ(d.shield_max, k_protector_shield);
+    EXPECT_EQ(d.hitpoints,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints);
+    EXPECT_EQ(d.shield, extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
+    EXPECT_EQ(d.shield_max, extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield);
 }
 
 TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
@@ -1046,8 +1048,8 @@ DeployableState makeTurret() {
     turret.team_id = 1;
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     return turret;
 }
 
@@ -1079,7 +1081,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     EXPECT_EQ(tick.round->id, deployableProjectileId(turret.id, 0));
     EXPECT_EQ(tick.next.rounds_fired, 1u);
     EXPECT_GT(tick.next.fire_cooldown_remaining_ns, 0 * ns);
-    // Muzzle sits k_protector_muzzle_mm from the centre, further out than the target's own
+    // Muzzle sits Protector::muzzle from the centre, further out than the target's own
     // 4000mm remaining approach distance is close -- just check it moved off the exact centre
     // in the target's direction (+x).
     EXPECT_GT(toMillimeters(tick.round->position.x), 0);
@@ -1171,7 +1173,7 @@ TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
     EXPECT_FALSE(tick.round.has_value());
 }
 
-// The fired round's own geometry/kinematics: muzzle offset exactly k_protector_muzzle_mm from the
+// The fired round's own geometry/kinematics: muzzle offset exactly Protector::muzzle from the
 // centre along the aim, |velocity| the chaingun-S muzzle speed, and the cooldown gate withholding
 // a second round on the very next tick even though the same target is still there.
 TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTick) {
@@ -1186,7 +1188,8 @@ TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTic
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
 
-    EXPECT_QUANTITY_NEAR(k_protector_muzzle_mm, tick.round->position.x - turret.center.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle,
+                         tick.round->position.x - turret.center.x, 1.0 * mm);
     EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.y - turret.center.y, 1.0 * mm);
     EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.z - turret.center.z, 1.0 * mm);
 
@@ -1343,16 +1346,16 @@ TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinI
 
 // The same cadence, but two hostile discs 120 degrees apart, alternating which one is present:
 // the turn-rate/turn-acceleration-limited gun cannot complete a full 120-degree reversal inside
-// one shot-launcher cooldown window (k_protector_turn_rate_max's own doc works the number out),
-// so it "starts to struggle" -- at least one alternation is missed entirely.
-// "such that it still hits all projectiles fired from the same side by one player but starts to
-// struggle when besieged from multiple directions" (2026-09-07 developer playtest) -- run the same
-// tick budget two ways: a target sitting on one bearing the whole time (so the turret only has to
-// acquire it once and then keeps re-firing every cooldown), versus a target that swaps between two
-// bearings 180 degrees apart on every single physics tick (so the ramp-limited yaw is asked to
-// reverse before it has ever had a chance to settle on the previous lead solution). By relation,
-// not a pinned count either side: continuous fire from one side lands strictly more shots than the
-// same budget split between two opposite sides.
+// one shot-launcher cooldown window (Protector::turn_rate_max_rad_per_s's own doc works the number
+// out), so it "starts to struggle" -- at least one alternation is missed entirely. "such that it
+// still hits all projectiles fired from the same side by one player but starts to struggle when
+// besieged from multiple directions" (2026-09-07 developer playtest) -- run the same tick budget
+// two ways: a target sitting on one bearing the whole time (so the turret only has to acquire it
+// once and then keeps re-firing every cooldown), versus a target that swaps between two bearings
+// 180 degrees apart on every single physics tick (so the ramp-limited yaw is asked to reverse
+// before it has ever had a chance to settle on the previous lead solution). By relation, not a
+// pinned count either side: continuous fire from one side lands strictly more shots than the same
+// budget split between two opposite sides.
 TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide) {
     int const total_ticks = 600;
     double const k_deg_to_rad = std::numbers::pi_v<double> / 180.0;
@@ -1422,9 +1425,9 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
 }
 
 // deployable.hpp's own DeployableState::aim_yaw_rate doc: "magnitude never exceeds
-// angleUnitsPerSecondFromRadians(k_protector_turn_rate_max)". Driven hard by a target requiring
-// close to a full reversal, so the trapezoidal profile spends most of the run cruising at (or
-// ramping toward) the cap.
+// angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)". Driven hard by a target
+// requiring close to a full reversal, so the trapezoidal profile spends most of the run cruising at
+// (or ramping toward) the cap.
 TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
     DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
     std::vector<ProjectileState> projectiles(1);
@@ -1437,7 +1440,8 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
-    double const rate_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+    double const rate_cap_units = angleUnitsPerSecondFromRadians(
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
     double const k_quantization_tolerance_units = 2.0;
 
     for (int i = 0; i < 200; ++i) {
@@ -1449,9 +1453,10 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
     }
 }
 
-// stepProtector's own \detail: "accelerates at up to k_protector_turn_accel_max toward
-// +/- k_protector_turn_rate_max ... else decelerates toward zero" -- aim_yaw_rate's own tick-to-
-// tick change never exceeds the accel cap integrated over one physics tick, same drive as above.
+// stepProtector's own \detail: "accelerates at up to Protector::turn_accel_max_rad_per_s2 toward
+// +/- Protector::turn_rate_max_rad_per_s ... else decelerates toward zero" -- aim_yaw_rate's own
+// tick-to- tick change never exceeds the accel cap integrated over one physics tick, same drive as
+// above.
 TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
@@ -1464,7 +1469,8 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAcc
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
-    double const accel_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_accel_max);
+    double const accel_cap_units = angleUnitsPerSecondFromRadians(
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_accel_max_rad_per_s2);
     double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
     double const max_rate_delta_per_tick = accel_cap_units * dt_s;
     double const k_quantization_tolerance_units = 2.0;
@@ -1497,7 +1503,8 @@ TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
-    double const rate_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+    double const rate_cap_units = angleUnitsPerSecondFromRadians(
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
     double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
     double const max_yaw_delta_per_tick = rate_cap_units * dt_s;
     double const k_quantization_tolerance_units = 2.0;
@@ -1563,7 +1570,7 @@ TEST(StepProtectorTurnRateTest,
 
 // A live target directly ahead fires immediately (bearing 0 is already inside the fire cone),
 // keeping burst_remaining topped up; once the target disappears entirely, the turret keeps firing
-// at the frozen last-known aim -- exactly `k_protector_burst_shots_after_target_lost` more rounds,
+// at the frozen last-known aim -- exactly `Protector::burst_shots_after_target_lost` more rounds,
 // with the aim itself never moving -- and then goes fully idle.
 TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurstCountThenStops) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
@@ -1585,14 +1592,19 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
         if (tick.round.has_value()) ++live_fires;
     }
     ASSERT_GT(live_fires, 0);
-    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
+    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                          ->burst_shots_after_target_lost);
 
     std::uint16_t const frozen_yaw = turret.aim_yaw;
     std::int16_t const frozen_pitch = turret.aim_pitch;
     std::int32_t const frozen_rate = turret.aim_yaw_rate;
 
     int burst_fires = 0;
-    for (int i = 0; i < ticks_per_shot * (k_protector_burst_shots_after_target_lost + 2); ++i) {
+    for (int i = 0;
+         i < ticks_per_shot * (extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                   ->burst_shots_after_target_lost +
+                               2);
+         ++i) {
         ProtectorTick const tick =
             stepProtector(turret, {}, tickFromNanos(now_ns), k_physics_tick_ns * ns);
         turret = tick.next;
@@ -1602,7 +1614,9 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
         EXPECT_EQ(turret.aim_pitch, frozen_pitch);
         EXPECT_EQ(turret.aim_yaw_rate, frozen_rate);
     }
-    EXPECT_EQ(burst_fires, static_cast<int>(k_protector_burst_shots_after_target_lost));
+    EXPECT_EQ(burst_fires,
+              static_cast<int>(extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                   ->burst_shots_after_target_lost));
     EXPECT_EQ(turret.burst_remaining, 0);
 }
 
@@ -1621,7 +1635,8 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(first.round.has_value());
     turret = first.next;
-    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
+    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                          ->burst_shots_after_target_lost);
 
     int const ticks_per_shot = static_cast<int>(
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
@@ -1635,7 +1650,9 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
         burst_fired = tick.round.has_value();
     }
     ASSERT_TRUE(burst_fired);
-    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost - 1);
+    ASSERT_EQ(turret.burst_remaining, extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                              ->burst_shots_after_target_lost -
+                                          1);
 
     std::vector<ProjectileState> new_target(1);
     new_target[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
@@ -1645,7 +1662,9 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
 
     ProtectorTick const reacquired =
         stepProtector(turret, new_target, tickFromNanos(now_ns), k_physics_tick_ns * ns);
-    EXPECT_EQ(reacquired.next.burst_remaining, k_protector_burst_shots_after_target_lost);
+    EXPECT_EQ(reacquired.next.burst_remaining,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                  ->burst_shots_after_target_lost);
     EXPECT_NE(reacquired.next.aim_yaw_rate, 0)
         << "resumes turning toward the new target instead of staying frozen";
 }

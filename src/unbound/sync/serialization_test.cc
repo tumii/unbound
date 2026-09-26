@@ -27,6 +27,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
@@ -1480,7 +1481,9 @@ TEST(SerializationTest, DeployableBurstRemainingAboveTheDocumentedCapThrows) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
     d.kind = DeployableKind::k_protector_turret;
-    d.burst_remaining = k_protector_burst_shots_after_target_lost + 1;
+    d.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                            ->burst_shots_after_target_lost +
+                        1;
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
@@ -1492,11 +1495,14 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
     d.kind = DeployableKind::k_protector_turret;
-    d.burst_remaining = k_protector_burst_shots_after_target_lost;
+    d.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                            ->burst_shots_after_target_lost;
     world.deployables = {d};
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_EQ(restored.deployables.size(), 1u);
-    EXPECT_EQ(restored.deployables[0].burst_remaining, k_protector_burst_shots_after_target_lost);
+    EXPECT_EQ(restored.deployables[0].burst_remaining,
+              extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                  ->burst_shots_after_target_lost);
 }
 
 // ---------------------------------------------------------------------------

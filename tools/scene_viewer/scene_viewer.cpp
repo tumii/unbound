@@ -49,6 +49,7 @@
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
@@ -326,10 +327,18 @@ int main(int argc, char** argv) {
             initial_state.position.x + unbound::exactLengthFromMm(3000),
             initial_state.position.y + unbound::exactLengthFromMm(-1500),
             ground_z + protector.half_extents.z};
-        protector.hitpoints = unbound::k_protector_hitpoints;
-        protector.hitpoints_max = unbound::k_protector_hitpoints;
-        protector.shield = unbound::k_protector_shield;
-        protector.shield_max = unbound::k_protector_shield;
+        protector.hitpoints =
+            unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
+                ->hitpoints;
+        protector.hitpoints_max =
+            unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
+                ->hitpoints;
+        protector.shield =
+            unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
+                ->shield;
+        protector.shield_max =
+            unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
+                ->shield;
         protector.aim_yaw = unbound::yawToQuantum(30.0 * std::numbers::pi / 180.0);
         protector.aim_pitch = unbound::pitchToQuantum(20.0 * std::numbers::pi / 180.0);
         scene_deployables.push_back(protector);

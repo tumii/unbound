@@ -11,6 +11,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 
@@ -107,12 +108,13 @@ YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_
 ///   direction `dir`.
 /// \detail Shared by `stepProtector`'s live-target branch and its burst-fire-at-the-last-
 ///   hittable-point branch, which build the identical round from two different `dir`/
-///   `turret.rounds_fired` sources; `spec` is the chaingun-S catalogue row the round's own
-///   launch speed/damage read from. Pure.
+///   `turret.rounds_fired` sources; `spec` is the `weapon::Protector::gun` catalogue row the
+///   round's own launch speed/damage read from. Pure.
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
                                Vec3<double> const& dir, weapon::WeaponDescription const& spec,
                                TickPoint now) {
-    double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
+    double const muzzle_mm =
+        toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle);
     ProjectileState fired;
     fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
     fired.owner = turret.owner;
@@ -259,10 +261,11 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             break;
         }
         case DeployableKind::k_protector_turret: {
-            d.hitpoints = k_protector_hitpoints;
-            d.hitpoints_max = k_protector_hitpoints;
-            d.shield = k_protector_shield;
-            d.shield_max = k_protector_shield;
+            d.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+            d.hitpoints_max =
+                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+            d.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+            d.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
             break;
         }
         case DeployableKind::k_box:
@@ -408,7 +411,8 @@ ProtectorTick stepProtector(DeployableState const& turret,
     Vec3<double> const center{static_cast<double>(toMillimeters(turret.center.x)),
                               static_cast<double>(toMillimeters(turret.center.y)),
                               static_cast<double>(toMillimeters(turret.center.z))};
-    double const track_radius_mm = toMillimetersF64(k_protector_track_radius_mm);
+    double const track_radius_mm = toMillimetersF64(
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->track_radius);
     double const track_radius_sq = track_radius_mm * track_radius_mm;
 
     std::size_t best_index = projectiles.size();
@@ -435,7 +439,8 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     std::optional<ProjectileState> round;
-    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_chaingun_s);
+    weapon::WeaponDescription const& spec =
+        weapon::describe(extension<weapon::Protector>(weapon::WeaponType::k_protector)->gun);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
         Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),
@@ -452,15 +457,20 @@ ProtectorTick stepProtector(DeployableState const& turret,
         double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
         YawTurn const turn = stepYawTowardTarget(
             yawFromQuantum(turret.aim_yaw), radiansFromAngleUnitsPerSecond(turret.aim_yaw_rate),
-            desired_yaw, dt_s, k_protector_turn_rate_max, k_protector_turn_accel_max);
+            desired_yaw, dt_s,
+            extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s,
+            extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                ->turn_accel_max_rad_per_s2);
         next.aim_yaw = yawToQuantum(turn.yaw_rad);
         next.aim_yaw_rate = static_cast<std::int32_t>(
             std::llround(angleUnitsPerSecondFromRadians(turn.rate_rad_per_s)));
         next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
-        next.burst_remaining = k_protector_burst_shots_after_target_lost;
+        next.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                   ->burst_shots_after_target_lost;
 
         bool const aimed_at_target =
-            std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <= k_protector_fire_cone_rad;
+            std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <=
+            extension<weapon::Protector>(weapon::WeaponType::k_protector)->fire_cone_rad;
         if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
             round = protectorRound(turret, center, dir, spec, now);
             next.rounds_fired = turret.rounds_fired + 1;

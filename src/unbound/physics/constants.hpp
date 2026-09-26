@@ -240,15 +240,6 @@ inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 ///   (PLAN-weapons-balance).
 inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
 
-/// \brief Minimum grenade slots the protector turret needs to be selectable -- CSV "needs at
-///   least 5 gren slots" -- so only a heavy suit (5 slots) may equip it (see `validateLoadout`).
-inline constexpr std::uint8_t k_protector_min_grenade_slots = 5;
-
-/// \brief The protector's own refill time, one round trip of the whole pouch: 5x the ordinary
-///   grenade reload -- CSV "alternative to grenades ... takes up all grenade slots", read as one
-///   refill per slot it occupies.
-inline constexpr NanosecondI64 k_protector_reload_ns = 5 * k_grenade_reload_ns;  // 50s
-
 /// \brief The arm's maximum placement reach (draft): a placed deployable's centre is never
 ///   farther than this from the placer's capsule centre.
 inline constexpr MilliMeterF64 k_deploy_reach_max_mm = 2000.0 * mm;  // 2m
