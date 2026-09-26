@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
+#include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -15,6 +16,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -45,6 +47,10 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// Every round that ended within `k_trail_history_retention_ns` of the latest stepped world,
+    /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
+    std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
+        std::make_shared<std::vector<EndedRound> const>();
     /// The force breakdown of every agent the publishing thread stepped this tick (the local
     /// server's, the host's or the predicting client's own world), by agent id.
     std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
@@ -112,14 +118,24 @@ class SessionViewBuilder {
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.
     void setConnectProgress(ConnectProgress progress);
+    /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
+    ///   every stepped world, not only the published one. `setWorld` does not observe.
+    /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
+    ///   the last `resetRounds`.
+    void observeRounds(WorldState const& world);
+    /// \brief `RoundLedger::reset` on the builder's ledger (map change, world reset, reconnect).
+    ///   The next `publish` then carries an empty `ended_rounds`.
+    void resetRounds();
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
-    /// \brief Publishes a fresh shared_ptr copy of `current()` to `out`.
+    /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds`, then
+    ///   publishes a fresh shared_ptr copy of `current()` to `out`.
     /// \pre `out != nullptr`.
     void publish(SnapshotBuffer<SessionView>* out);
 
    private:
     SessionView m_view;
+    RoundLedger m_round_ledger;
 };
 
 }  // namespace unbound

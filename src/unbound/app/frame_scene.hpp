@@ -75,6 +75,9 @@ struct FrameSceneInput {
     std::vector<PlayerTag> roster;
 
     std::vector<ProjectileState> projectiles;
+    /// Every recently ended round (`SessionView::ended_rounds`), copied straight through (see
+    /// `FrameScene::ended_rounds`).
+    std::vector<EndedRound> ended_rounds;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
     /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.

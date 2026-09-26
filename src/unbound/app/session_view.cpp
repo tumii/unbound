@@ -85,6 +85,13 @@ void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
 
 void SessionViewBuilder::setConnectProgress(ConnectProgress progress) { m_view.connect = progress; }
 
-void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) { out->publish(m_view); }
+void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger.observe(world); }
+
+void SessionViewBuilder::resetRounds() { m_round_ledger.reset(); }
+
+void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) {
+    m_view.ended_rounds = std::make_shared<std::vector<EndedRound> const>(m_round_ledger.ended());
+    out->publish(m_view);
+}
 
 }  // namespace unbound
