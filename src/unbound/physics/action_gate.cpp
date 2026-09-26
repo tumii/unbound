@@ -1,5 +1,6 @@
 #include "src/unbound/physics/action_gate.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "src/unbound/core/angle.hpp"
@@ -36,7 +37,134 @@ LaunchBasis viewBasis(PlayerState const& author, Vec3<Length> const& origin,
     return basis;
 }
 
+/// \brief The Euclidean norm of an integer vector, exact for an axis-aligned one.
+double integerNorm(std::int64_t x, std::int64_t y, std::int64_t z) {
+    double const dx = static_cast<double>(x);
+    double const dy = static_cast<double>(y);
+    double const dz = static_cast<double>(z);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/// \brief Whether `kind` spawns something the server judges for plausibility.
+bool spawns(ActionKind kind) {
+    return kind == ActionKind::k_fire || kind == ActionKind::k_arm_throw ||
+           kind == ActionKind::k_grapple_cast;
+}
+
+/// \brief The server's judgement of the in-time spawning `action` against the stepped `author`
+///   (see stepAuthored); nullopt = plausible.
+std::optional<ActionRejectReason> judgeSpawn(PlayerState const& author, AgentAction const& action,
+                                             std::uint64_t spawned_before, GameMap const& map,
+                                             MovementConstraint const& constraint) {
+    PlayerState viewer = author;
+    viewer.look.view_yaw = action.basis.yaw;
+    viewer.look.view_pitch = action.basis.pitch;
+    Vec3Point<ExactLength> const aim = action.basis.aim_target;
+    LaunchBasis server;
+    if (action.kind == ActionKind::k_fire) {
+        server = fireLaunchBasis(viewer, aim, constraint);
+    } else if (action.kind == ActionKind::k_grapple_cast) {
+        server = grappleLaunchBasis(viewer, aim);
+    } else if (author.arm.item == ArmItem::k_flag) {
+        server = flagThrowLaunchBasis(viewer, aim);
+    } else if (armPlaces(author.arm.item, author.arm.weapon)) {
+        DeployableKind const kind = author.arm.item == ArmItem::k_protector_turret
+                                        ? DeployableKind::k_protector_turret
+                                        : DeployableKind::k_mine;
+        server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
+    } else {
+        server = throwLaunchBasis(viewer, aim, constraint);
+    }
+    double const origin_offset_mm =
+        integerNorm(toMillimeters(action.basis.origin.x) - toMillimeters(server.origin.x),
+                    toMillimeters(action.basis.origin.y) - toMillimeters(server.origin.y),
+                    toMillimeters(action.basis.origin.z) - toMillimeters(server.origin.z));
+    if (origin_offset_mm > static_cast<double>(toMillimeters(k_action_origin_tolerance_mm))) {
+        return ActionRejectReason::k_implausible_origin;
+    }
+    Vec3<ExactSpeed> const velocity_offset = action.basis.shooter_velocity - author.body.velocity;
+    double const velocity_offset_mm_s = integerNorm(velocity_offset.x.numerical_value_in(mm / s),
+                                                    velocity_offset.y.numerical_value_in(mm / s),
+                                                    velocity_offset.z.numerical_value_in(mm / s));
+    if (velocity_offset_mm_s >
+        static_cast<double>(k_action_shooter_velocity_tolerance.numerical_value_in(mm / s))) {
+        return ActionRejectReason::k_implausible_velocity;
+    }
+    if (roundsSpawnedBy(author, action) > 0) {
+        std::uint64_t const low = action.first_projectile_id & 0xFFFF'FFFFULL;
+        if ((action.first_projectile_id >> 32) != author.agent_id || low < spawned_before) {
+            return ActionRejectReason::k_bad_projectile_id;
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
+
+std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action) {
+    if (action.kind == ActionKind::k_fire) {
+        return weapon::describe(author.loadout.weapons[action.slot]).firing.pellets;
+    }
+    if (action.kind == ActionKind::k_arm_throw && author.arm.item != ArmItem::k_flag &&
+        !armPlaces(author.arm.item, author.arm.weapon)) {
+        return 1;
+    }
+    return 0;
+}
+
+AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
+                       std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
+                       MovementConstraint const& constraint,
+                       std::span<StructurePrimitive const> solids,
+                       std::uint8_t live_owned_mines_count) {
+    std::vector<RejectedAction> implausible;
+    while (true) {
+        AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
+                                live_owned_mines_count);
+        std::uint64_t running = prev.projectiles_spawned;
+        std::optional<RejectedAction> refused;
+        for (AgentAction const& action : result.output.actions) {
+            if (!spawns(action.kind)) continue;
+            if (action.tick == now) {
+                std::optional<ActionRejectReason> const reason =
+                    judgeSpawn(result.state, action, running, map, constraint);
+                if (reason.has_value()) {
+                    refused = RejectedAction{prev.agent_id, action.seq, *reason};
+                    break;
+                }
+            }
+            std::size_t const rounds = roundsSpawnedBy(result.state, action);
+            if (rounds > 0) {
+                running = std::max<std::uint64_t>(
+                    running, (action.first_projectile_id & 0xFFFF'FFFFULL) + rounds);
+            }
+        }
+        if (!refused.has_value()) {
+            result.output.rejected.insert(result.output.rejected.end(), implausible.begin(),
+                                          implausible.end());
+            return result;
+        }
+        implausible.push_back(*refused);
+        std::erase_if(actions, [&](AgentAction const& action) {
+            return spawns(action.kind) && action.seq == refused->seq;
+        });
+    }
+}
+
+std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
+    PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
+    GameMap const& map, MovementConstraint const& constraint) {
+    AgentStep const result =
+        stepAuthored(before, controls, std::vector<AgentAction>(actions.begin(), actions.end()),
+                     actions.front().tick, map, constraint, map.structures, 0);
+    std::vector<std::optional<ActionRejectReason>> verdicts(actions.size());
+    for (RejectedAction const& rejected : result.output.rejected) {
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            if (actions[i].seq == rejected.seq) verdicts[i] = rejected.reason;
+        }
+    }
+    return verdicts;
+}
 
 bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust) {
     bool const direction = thrust[0] != 0 || thrust[1] != 0 || thrust[2] != 0;

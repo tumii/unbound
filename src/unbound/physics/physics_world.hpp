@@ -40,7 +40,10 @@ namespace unbound {
 ///   `k_reload` is only a manual reload (the reload key started it); `k_grapple_cut` only a cut the
 ///   throw key made (an overcharge cut is no action); `k_arm_commit` the tick the arm's charge
 ///   starts; `k_arm_release` a throw item's launch (`k_grapple_cast` the grapple's);
-///   `k_arm_throw` the tick `throw_released` is set.
+///   `k_arm_throw` the tick `throw_released` is set. In apply mode `actions` holds the performed
+///   authored actions themselves (their seqs, ticks, bases and ids unchanged), in the same
+///   evaluation order, and `rejected` every refused one (`k_gate_closed`); `rejected` is empty in
+///   decide mode.
 struct AgentStepOutput {
     bool fire_requested = false;
     weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
@@ -50,6 +53,7 @@ struct AgentStepOutput {
     std::int32_t impact_hitpoints = 0;
     bool attach_refused = false;
     std::vector<AgentAction> actions;
+    std::vector<RejectedAction> rejected;
 };
 
 /// \brief step()'s result: the agent's next state, this tick's outputs and the step's force
@@ -67,7 +71,31 @@ struct AgentStep {
 /// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` is the tick this step produces
 ///   (the previous world tick plus one tick).
 /// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything
-///   below); `input` holding an action list is stepped with its controls and no intents.
+///   below). `input` holding an action list APPLIES exactly those actions instead, stepped with
+///   its controls and no intents: each kind takes the list's first action of that kind, in
+///   step()'s evaluation order (dash, jump, slot switch, melee swing, reload, fire, grapple cut,
+///   arm commit, arm release or grapple cast, arm throw); a second action of a kind, or a release
+///   of the kind the arm item does not launch (`k_arm_release` for the grapple, `k_grapple_cast`
+///   for any other item), is refused. A spawn-held body refuses every kind but the slot switch; the
+///   arm throw keeps its own crossing rule. An IN-TIME action (`tick == now`) passes exactly
+///   the gate the decide path uses and then acts as the decided one would, taking its values from
+///   the action: the dash/jump direction from `thrust` (move_x and move_f through the same
+///   heading/slice rule as the controls, thrust_z as the vertical), the switched slot, the melee
+///   swing's yaw/pitch from `basis`, a reload or fire only on `action.slot` == the equipped slot,
+///   the arm's throw key as held on a commit tick
+///   (charge 0) and as held until the release/cast tick (charge running). A LATE action (`tick <
+///   now`) skips the situational gate and re-checks only its resource at `now`: energy for a dash
+///   (and a direction) or a melee cost, an occupied slot for a switch, a startable reload, rounds
+///   and railgun ammo for a fire, an attached cord for a cut, an idle arm with a pouch item for a
+///   commit (not overcharged, the item on the throw key), a charge at or past spin-up for a
+///   release, a non-grapple item and no overcharge for a throw; timers are back-dated by `lag =
+///   now - action.tick`: every cooldown/timer it sets is `max(0, full - lag)` (slot fire
+///   cooldown, magazine reload -- a reload that back-dates to 0 completes, refilling the
+///   magazine --, melee swing and cooldown, arm cooldown, jump cooldown, the dash's overcharge,
+///   a cut's arm cooldown floor), a late commit's charge is `one tick + lag` (what the in-time
+///   commit's charge would be at `now`), the stamps (`switched_at`, `last_dash_at`) are
+///   `action.tick`; impulses are applied at `now`. Every refused action lands in
+///   `AgentStepOutput::rejected` with `k_gate_closed` and has no effect.
 ///   Pure function: the same (prev, input, now, map, constraint) always produces the
 ///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
 ///   `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged agent, against tick

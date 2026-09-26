@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <variant>
 
@@ -67,6 +68,30 @@ AgentAction* findAction(std::vector<AgentAction>& actions, ActionKind kind) {
         if (action.kind == kind) return &action;
     }
     return nullptr;
+}
+
+/// \brief Whether `p` is a hover mine that has settled (its conversion into a mine deployable is
+///   due this tick).
+bool settledMine(ProjectileState const& p) {
+    return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
+           p.motion == ProjectileMotion::k_hover;
+}
+
+/// \brief Advances `round`, spawned late at its authored tick `from`, through every tick from
+///   `from` up to but not including `to` (each step with that tick as its clock, against `solids`,
+///   no agent judged), so it enters `to` where an in-time spawn would; nullopt when it expires on
+///   the way. Stops early once it despawns or a hover mine settles: the round enters `to` in that
+///   state, and its despawn, blast or conversion happens at `to`.
+std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint from, TickPoint to,
+                                                GameMap const& map,
+                                                MovementConstraint const& constraint,
+                                                std::span<StructurePrimitive const> solids) {
+    for (TickPoint tick = from; tick < to; tick += k_physics_tick_ns * ns) {
+        round = stepProjectile(round, map, tick, constraint, solids);
+        if (isProjectileExpired(round, tick)) return std::nullopt;
+        if (round.should_despawn || settledMine(round)) break;
+    }
+    return round;
 }
 
 /// \brief The intents agent `i` decides from, or nullptr when its input is an action list.
@@ -140,8 +165,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         std::uint8_t const live_owned_mines_count =
             liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
+        std::vector<AgentAction> const* const authored_list =
+            std::get_if<std::vector<AgentAction>>(&in.decisions);
         AgentStep step_result =
-            step(prev.agents[i], in, next.tick, map, constraint, solids, live_owned_mines_count);
+            authored_list != nullptr
+                ? stepAuthored(prev.agents[i], in.controls, *authored_list, next.tick, map,
+                               constraint, solids, live_owned_mines_count)
+                : step(prev.agents[i], in, next.tick, map, constraint, solids,
+                       live_owned_mines_count);
         PlayerState stepped = std::move(step_result.state);
         AgentStepOutput& output = step_result.output;
         if (output.impact_hitpoints > 0) {
@@ -160,6 +191,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         if (events_out != nullptr && output.attach_refused) {
             events_out->attach_refused.push_back(stepped.agent_id);
+        }
+        if (events_out != nullptr) {
+            events_out->rejected_actions.insert(events_out->rejected_actions.end(),
+                                                output.rejected.begin(), output.rejected.end());
         }
         if (debug_out != nullptr) {
             debug_samples.push_back(AgentDebugSample{stepped.agent_id, step_result.debug});
@@ -216,9 +251,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                       fired.weapon, fired.position,
                                                       fired.velocity});
             }
-            next.projectiles.push_back(fired);
+            std::optional<ProjectileState> const caught_up =
+                catchUpLateRound(fired, fire->tick, next.tick, map, constraint, solids);
+            if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
         }
-        agent.projectiles_spawned = (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets;
+        agent.projectiles_spawned = std::max<std::uint64_t>(
+            agent.projectiles_spawned, (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets);
     }
     // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
@@ -273,12 +311,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             thrown_action->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
         }
         ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0, constraint);
-        agent.projectiles_spawned = (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1;
+        agent.projectiles_spawned = std::max<std::uint64_t>(
+            agent.projectiles_spawned, (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1);
         if (events_out != nullptr) {
             events_out->fires.push_back(FireEvent{thrown_action->tick, thrown.owner, thrown.id,
                                                   thrown.weapon, thrown.position, thrown.velocity});
         }
-        next.projectiles.push_back(thrown);
+        std::optional<ProjectileState> const caught_up =
+            catchUpLateRound(thrown, thrown_action->tick, next.tick, map, constraint, solids);
+        if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
     }
 
     // The grapple's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a hit
@@ -371,6 +412,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
 
     for (ProjectileState& projectile : next.projectiles) {
+        if (projectile.should_despawn || settledMine(projectile)) continue;
         Vec3<ExactSpeed> const v0 = projectile.velocity;
         projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
         // A structure impact this tick that lands on a deployable (index past the map's own
@@ -404,12 +446,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // k_hover this tick) becomes a mine deployable instead of ever surviving as a projectile --
     // no k_hover projectile is left standing past this point. Vector order, so minted ids ascend
     // in that same order.
-    auto const settled_mine = [](ProjectileState const& p) {
-        return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
-               p.motion == ProjectileMotion::k_hover;
-    };
     for (ProjectileState const& p : next.projectiles) {
-        if (!settled_mine(p)) continue;
+        if (!settledMine(p)) continue;
         if (events_out != nullptr) {
             events_out->despawns.push_back(
                 DespawnEvent{next.tick, p.owner, p.id, p.weapon, p.position});
@@ -417,7 +455,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
         ++next.next_deployable_id;
     }
-    std::erase_if(next.projectiles, settled_mine);
+    std::erase_if(next.projectiles, settledMine);
 
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a

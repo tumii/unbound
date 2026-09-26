@@ -221,6 +221,9 @@ struct WorldStepEvents {
     ///   action carries the `LaunchBasis` and first projectile id it spawned from; a decided action
     ///   has `seq` 0.
     std::vector<AgentActionRecord> actions;
+    /// \brief Every authored action stepWorld refused this tick (the gate, a late resource, the
+    ///   plausibility or projectile-id checks), per agent in agent order.
+    std::vector<RejectedAction> rejected_actions;
 };
 
 }  // namespace unbound

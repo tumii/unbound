@@ -189,8 +189,30 @@ struct WorldStepTiming {
 ///   `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes `grappleLaunchBasis` and casts
 ///   from `basis.origin` along `basisViewAimDirection`. After a spawn `projectiles_spawned =
 ///   low32(first_projectile_id) + rounds spawned`. `events_out->actions` receives every performed
-///   action (bases and ids filled), per agent in agent order. An agent whose `AgentInput` holds
-///   an action list is stepped with its controls only and performs no action.
+///   action (bases and ids filled), per agent in agent order.
+/// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
+///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions, in time
+///   (tick == the produced tick) gated as the decide path gates them and every in-time spawn
+///   judged for plausibility and projectile id, late (tick < the produced tick) with only its
+///   resource re-checked and its timers back-dated (see step()). Every refused action is in
+///   `events_out->rejected_actions`; the performed ones are in `events_out->actions` with their
+///   seqs. Spawns use the action's own basis and ids: `spawnFromBasis` for fire and thrown
+///   rounds, `launchFlag` for a flag, `placedDeployable` at `basis.origin` with yaw `basis.yaw`,
+///   the grapple cast from `basis.origin`; `projectiles_spawned` becomes the larger of its value
+///   and `low32(first_projectile_id) + rounds`. A late fire or thrown round is created as at
+///   `action.tick` (`spawn_timestamp` = `action.tick`, its FireEvent stamped `action.tick` with the
+///   spawn position and velocity) and then advanced one `stepProjectile` per tick from
+///   `action.tick` up to but not including the produced tick, each with its own tick as clock and
+///   against this tick's solids, before the protector pass; no agent is judged in the catch-up. A
+///   round that expires on the way is dropped; one that despawns (or a hover mine that settles)
+///   stops there and enters the produced tick in that state -- the projectile step skips it, its
+///   despawn, blast or mine conversion happens at the produced tick. Placements, flag throws,
+///   grapple casts and melee swings of a late action happen at the produced tick. Equivalence:
+///   for any prev and intents, running the decide path, then the apply path from the same prev
+///   with the recorded actions (seqs set) and the same controls, yields the identical WorldState
+///   and FireEvents.
+/// \pre Every authored action has `tick <= the produced tick` and `tick >= the produced tick -
+///   k_action_late_window_ticks ticks`; every authored action has `seq != 0`.
 /// \detail `debug_out` (optional): when non-null it receives one `AgentDebugSample` per agent of
 ///   the returned world (every agent that survived this tick's death prune), in agent order, each
 ///   the force breakdown of that agent's own step() this tick; its previous contents are
