@@ -702,7 +702,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 }
 
 // Before world_tick existed, a spectator's render clock was sourced from
-// state.timestamp -- default-constructed at tick 0 forever, since
+// the agent state's own timestamp (since removed) -- default-constructed at tick 0 forever, since
 // setWorld never gives a bodiless view an agent to read a timestamp
 // from. That froze projectile trails (updateTrails gates on the tick
 // changing) and skipped every explosion (age_ns went negative). world_tick
@@ -1437,7 +1437,7 @@ PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_m
 // like a full explanation (a spectator has no own-shot predictions, so 100%
 // of its view came through that path) -- but that reasoning was incomplete:
 // this gate starved it independently. Fixed in GameHost::tick() by feeding
-// every joiner's event_sender regardless of body.
+// every joiner's event backlog (now sent as k_game_events) regardless of body.
 TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // two pure joiners: a shooter and a spectator
@@ -1531,22 +1531,21 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
 }
 
 // Playtest 2026-08-10, "remote shots ... read as being re-inserted over and
-// over" (found on the retired k_events receiver, kept for the reliable stream that now carries
-// the game events): app/session.cpp used to rebuild ReliableEventReceiver (and
+// over" (found on the retired k_events channel, kept for the reliable stream that now carries
+// the game events): app/session.cpp used to rebuild the event receiver (and
 // RemoteProjectileReconstructor) on EVERY adopted Welcome, not just a
 // reconnect -- but an ordinary respawn also sends a fresh Welcome (same agent
-// id, server/game_host.cpp's k_spawn_request case), and the host's
-// ReliableEventSender for that joiner is keyed by a seq counter that only
-// resets on Hello (GameHost::onHello), never on respawn. Resetting the
-// client's delivered-seq to 0 on every such Welcome desynced it from the
-// server's still-advancing (and ack-pruned) counter and permanently stalled
-// the event stream for the rest of the session -- reconstructed projectiles
-// would freeze, then flash back in whenever a later Welcome reset it again,
-// reading as remote shots being re-inserted over and over. Demonstrated here
-// against a REAL GameHost: a receiver reset at the moment of an ordinary
-// respawn (the old, buggy behavior) never delivers another event again, even
-// though the server keeps sending non-empty batches; a receiver kept across
-// the respawn (the fix) keeps receiving normally.
+// id, server/game_host.cpp's k_spawn_request case), and the host's reliable
+// stream for that joiner is keyed by a seq counter that only resets on Hello
+// (GameHost::onHello), never on respawn. Resetting the client's delivered seq
+// on every such Welcome desyncs it from the host's still-advancing (and
+// ack-retired) counter and permanently stalls the stream for the rest of the
+// session -- reconstructed projectiles would freeze, then flash back in
+// whenever a later Welcome reset it again, reading as remote shots being
+// re-inserted over and over. Demonstrated here against a REAL GameHost: a
+// stream reset at the moment of an ordinary respawn (the old, buggy behavior)
+// never delivers another game event again, even though the host keeps sending;
+// a stream kept across the respawn (the fix) keeps receiving normally.
 TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // two pure joiners: a shooter and a watcher

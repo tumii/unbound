@@ -493,7 +493,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
 }
 
 // PLAN-arm-alternatives smoke: two joiners over a real host/client/link session. The first spawns
-// with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (desired_slot 5) and fires --
+// with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (select_slot 5) and fires --
 // the resulting k_rail_slug must show up both on the host's own authoritative world and on that
 // same client's received snapshot (the wire round trip, not just local prediction). The second
 // spawns with {arm_item: grapple}; a throw-then-release cast's grapple.remaining_ns must reach the

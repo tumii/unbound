@@ -18,9 +18,10 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// The gates step() judges each action kind by, the LaunchBasis derivations every spawn goes
-// through, and the spawn from a basis -- one set of rules both the deciding path (intents) and
-// the applying path (authored actions) call, so the two cannot drift.
+/// \file
+/// \brief The gates step() judges each action kind by, the LaunchBasis derivations every spawn
+///   goes through, and the spawn from a basis -- one set of rules both the deciding path
+///   (intents) and the applying path (authored actions) call, so the two cannot drift.
 namespace unbound {
 
 /// \brief How far an authored spawn's `basis.origin` may lie from the origin the server derives

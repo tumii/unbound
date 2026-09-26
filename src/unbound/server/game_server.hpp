@@ -491,13 +491,15 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
     std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
     std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
-    // Forgets every buffered control and action of `agent_id` (not the authored mark).
+    /// \brief Forgets every buffered control and action of `agent_id` (not the authored mark nor
+    ///   the highest seq), rejecting each dropped queued or accepted-late action `k_no_body`.
     void dropAuthoredQueues(std::uint64_t agent_id);
-    // The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged for that
-    // tick (else the last applied ones) and its actions queued for that tick, then its accepted
-    // late actions; consumes both and rejects k_too_late every queued action of an earlier tick.
+    /// \brief The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged
+    ///   for that tick (else the last applied ones) and its actions queued for that tick, then its
+    ///   accepted late actions; consumes both and rejects `k_too_late` every queued action of an
+    ///   earlier tick.
     AgentInput authoredInput(std::uint64_t agent_id, std::int64_t produced_ns);
-    // Queues a k_rejected verdict with `reason` for every action in `actions`.
+    /// \brief Queues a `k_rejected` verdict with `reason` for every action in `actions`.
     void rejectAll(std::uint64_t agent_id, std::vector<AgentAction> const& actions,
                    ActionRejectReason reason);
 

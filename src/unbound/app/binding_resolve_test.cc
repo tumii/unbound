@@ -83,7 +83,7 @@ TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
 // bind_weapon_next to the wheel (PLAN-add-fov: next/prev default unbound so
 // the wheel steps FOV in first person instead, but a config MAY re-bind them
 // -- see PLAYTEST F3) resolves to a wheel-bound Action, a down notch turns
-// into a one-frame action level, and KeyMapper advances desired_slot to the
+// into a one-frame action level, and KeyMapper advances select_slot to the
 // next occupied slot exactly as a real wheel-down would in play.
 TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNextOccupiedSlot) {
     GameConfig config;
