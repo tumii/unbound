@@ -28,6 +28,15 @@
 namespace unbound {
 namespace {
 
+// The tick every pose below is evaluated at.
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
+// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+    return k_now -
+           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+}
+
 using namespace mp_units::si::unit_symbols;
 
 TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldStateRoundTrip) {
@@ -39,9 +48,10 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
         weapon::WeaponType::k_pistol;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slot_switch_ticks = 5;  // mid-swap: previous_slot and current_slot both live
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.switched_at =
+        switchStampWithTicksLeft(5);  // mid-swap: previous_slot and current_slot both live
     state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
@@ -52,14 +62,14 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     ASSERT_EQ(round_tripped.agents.size(), 1u);
     PlayerState const& decoded = round_tripped.agents.front();
 
-    EXPECT_EQ(decoded.current_slot, state.current_slot);
-    EXPECT_EQ(decoded.previous_slot, state.previous_slot);
-    EXPECT_EQ(decoded.slot_switch_ticks, state.slot_switch_ticks);
+    EXPECT_EQ(decoded.slots.current, state.slots.current);
+    EXPECT_EQ(decoded.slots.previous, state.slots.previous);
+    EXPECT_EQ(decoded.slots.switched_at, state.slots.switched_at);
     EXPECT_EQ(decoded.melee.cooldown_remaining, state.melee.cooldown_remaining);
 
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    auto const original_poses = weaponBoxPoses(state, aim_dir);
-    auto const decoded_poses = weaponBoxPoses(decoded, aim_dir);
+    auto const original_poses = weaponBoxPoses(state, aim_dir, k_now);
+    auto const decoded_poses = weaponBoxPoses(decoded, aim_dir, k_now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         ASSERT_EQ(original_poses[i].has_value(), decoded_poses[i].has_value());
         if (!original_poses[i].has_value()) continue;
@@ -88,8 +98,8 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     state.weapons = defaultLoadout(suit::SuitType::k_heavy).weapons;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_chaingun_l;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::describe(weapon::WeaponType::k_chaingun_l).cooldown / 2;
     state.look.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
     state.arm.cooldown_remaining =
@@ -107,11 +117,11 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_NEAR(original_aim.y, decoded_aim.y, 1e-12);
     EXPECT_NEAR(original_aim.z, decoded_aim.z, 1e-12);
 
-    auto const current_slot = static_cast<InventorySlot>(state.current_slot);
+    auto const current_slot = static_cast<InventorySlot>(state.slots.current);
     WeaponBoxPose const original_box =
-        *weaponBoxPoses(state, original_aim)[static_cast<std::size_t>(current_slot)];
+        *weaponBoxPoses(state, original_aim, k_now)[static_cast<std::size_t>(current_slot)];
     WeaponBoxPose const decoded_box =
-        *weaponBoxPoses(decoded, decoded_aim)[static_cast<std::size_t>(current_slot)];
+        *weaponBoxPoses(decoded, decoded_aim, k_now)[static_cast<std::size_t>(current_slot)];
     EXPECT_NEAR(original_box.forward.x, 0.0, 1e-9);
     EXPECT_NEAR(original_box.forward.y, 1.0, 1e-9);
     EXPECT_NEAR(original_box.forward.z, 0.0, 1e-9);
@@ -132,8 +142,8 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
         EXPECT_EQ(original_parts.parts[i].pose.center.z, decoded_parts.parts[i].pose.center.z);
     }
 
-    ArmPose const original_arm = armPose(state, original_aim);
-    ArmPose const decoded_arm = armPose(decoded, decoded_aim);
+    ArmPose const original_arm = armPose(state, original_aim, k_now);
+    ArmPose const decoded_arm = armPose(decoded, decoded_aim, k_now);
     EXPECT_EQ(original_arm.root.x, decoded_arm.root.x);
     EXPECT_EQ(original_arm.root.y, decoded_arm.root.y);
     EXPECT_EQ(original_arm.root.z, decoded_arm.root.z);

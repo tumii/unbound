@@ -112,13 +112,13 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.weapons[slot];
     if (hasMagazine(weapon)) {
         std::int64_t const reload = toNanos(magazineReload(weapon));
-        std::int64_t const remaining = toNanos(snap.magazine_reload_remaining[slot]);
+        std::int64_t const remaining = toNanos(snap.slots.magazine_reload_remaining[slot]);
         if (reload <= 0 || remaining <= 0) return 1.0f;
         return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(reload), 0.0f,
                           1.0f);
     }
     std::int64_t const cooldown = toNanos(weapon::describe(weapon).cooldown);
-    std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[slot]);
+    std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[slot]);
     if (cooldown <= 0) return 1.0f;
     return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown), 0.0f,
                       1.0f);
@@ -128,7 +128,8 @@ std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.weapons[slot];
     if (!hasMagazine(weapon)) return "";
     char text[16];
-    std::snprintf(text, sizeof(text), "%d/%d", snap.magazine_rounds[slot], magazineRounds(weapon));
+    std::snprintf(text, sizeof(text), "%d/%d", snap.slots.magazine_rounds[slot],
+                  magazineRounds(weapon));
     return text;
 }
 

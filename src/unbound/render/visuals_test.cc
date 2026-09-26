@@ -369,7 +369,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     agent.suit_type = suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     agent.arm.item = ArmItem::k_weapon;
 
     Length const eye_height = eyePoint(agent).z;
@@ -388,7 +388,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.current_slot;
+    in.desired_slot = agent.slots.current;
     in.aim_target = Vec3Point<ExactLength>{40'000 * mm, 0 * mm,
                                            exactLengthFromMm(static_cast<std::int64_t>(
                                                std::llround(eye_height.numerical_value_in(mm))))};

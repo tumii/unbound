@@ -755,9 +755,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         weapon::WeaponType const arm_weapon = snap.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
         if (snap.arm.item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
-            bool const is_active = arm_index == snap.current_slot;
+            bool const is_active = arm_index == snap.slots.current;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
-            std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
+            std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
             float const reload_fraction =
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
@@ -820,14 +820,14 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (snap.arm.item == ArmItem::k_weapon) {
             std::int64_t const cooldown =
                 toNanos(weapon::describe(weapon::WeaponType::k_railgun).cooldown);
-            std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
+            std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
-            if (arm_index == snap.current_slot) {
+            if (arm_index == snap.slots.current) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
                                    imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
@@ -864,7 +864,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
         weapon::WeaponType const weapon_type = snap.weapons[slot];
-        bool const is_active = slot == snap.current_slot;
+        bool const is_active = slot == snap.slots.current;
         float const reload_fraction = render::weaponRowFill(snap, slot);
         std::string_view key_label;
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {

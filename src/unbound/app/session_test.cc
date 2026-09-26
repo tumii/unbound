@@ -130,10 +130,10 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
 TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {
     std::vector<PlayerState> agents(3);
     agents[0].agent_id = 5;
-    agents[0].current_slot = 2;
+    agents[0].slots.current = 2;
     agents[1].agent_id = 0;  // the ego, deliberately not at index 0
     agents[2].agent_id = 9;
-    agents[2].current_slot = 4;
+    agents[2].slots.current = 4;
 
     PlayerInputState ego_input;
     ego_input.fire_held = true;
@@ -227,8 +227,8 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
     EXPECT_EQ(spawn.weapons, loadout.weapons);
-    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
-    for (NanosecondI64 const& cooldown : spawn.slot_cooldown_remaining) {
+    EXPECT_EQ(spawn.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
+    for (NanosecondI64 const& cooldown : spawn.slots.cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
     }
 }
@@ -288,10 +288,11 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_EQ(spawn.magazine_rounds[i], magazineRounds(loadout.weapons[i])) << "slot " << i;
-        EXPECT_EQ(spawn.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
+        EXPECT_EQ(spawn.slots.magazine_rounds[i], magazineRounds(loadout.weapons[i]))
+            << "slot " << i;
+        EXPECT_EQ(spawn.slots.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
-    EXPECT_GT(spawn.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0)
+    EXPECT_GT(spawn.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0)
         << "test setup: the impaler row must actually carry a magazine";
 }
 
@@ -366,7 +367,7 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     EXPECT_EQ(via_map.position.z, via_surface.position.z);
     EXPECT_EQ(via_map.suit_type, via_surface.suit_type);
     EXPECT_EQ(via_map.weapons, via_surface.weapons);
-    EXPECT_EQ(via_map.current_slot, via_surface.current_slot);
+    EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
 }
 
 // PLAN-spawn-funnel: spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
@@ -587,7 +588,7 @@ TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) 
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(spawn.current_slot, defaultSpawnSlot(loadout.weapons));
+    EXPECT_EQ(spawn.slots.current, defaultSpawnSlot(loadout.weapons));
 }
 
 // GameConfig::bot_team resolved against ModeRules::team_count (runPhysicsThread/
@@ -913,7 +914,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    ASSERT_NE(initial_state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_melee))
+    ASSERT_NE(initial_state.slots.current, static_cast<std::uint8_t>(InventorySlot::k_melee))
         << "test setup: the default loadout must not itself default to melee";
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
@@ -949,7 +950,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on spawn";
 }
 
@@ -991,7 +992,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on the host's own spawn";
 }
 
@@ -1039,7 +1040,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
 
         LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
-        EXPECT_EQ(first.state.current_slot, defaultSpawnSlot(loadout_a.weapons));
+        EXPECT_EQ(first.state.slots.current, defaultSpawnSlot(loadout_a.weapons));
 
         // A second respawn (e.g. died and re-picked) -- a distinct request_id, still no
         // input_buffer publish at all.
@@ -1051,7 +1052,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
 
     LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
-    EXPECT_EQ(second.state.current_slot, defaultSpawnSlot(loadout_b.weapons))
+    EXPECT_EQ(second.state.slots.current, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot, not the first "
            "spawn's slot nor melee";
 }
@@ -1098,7 +1099,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
 
         LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
-        EXPECT_EQ(first.state.current_slot, defaultSpawnSlot(loadout_a.weapons));
+        EXPECT_EQ(first.state.slots.current, defaultSpawnSlot(loadout_a.weapons));
 
         respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b, slice,
                                               Vec3d{1.0, 0.0, 0.0},
@@ -1108,7 +1109,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
 
     LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
-    EXPECT_EQ(second.state.current_slot, defaultSpawnSlot(loadout_b.weapons))
+    EXPECT_EQ(second.state.slots.current, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot on the host's own "
            "ego, not the first spawn's slot nor melee";
 }
@@ -1174,7 +1175,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
 
     LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body) << "the joiner never spawned";
-    EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
+    EXPECT_EQ(view.state.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
 }
 

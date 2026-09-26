@@ -35,7 +35,7 @@ TEST(RemoteProjectileReconstructorSmoke,
     // fixture uses (render/visuals_test.cc's BeamSegmentTest), no loadout-switch tick needed.
     PlayerState shooter = makeAgent(0.0, 5000.0);
     shooter.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
-    shooter.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     shooter.arm.item = ArmItem::k_weapon;
     std::uint64_t const shooter_id = server.addAgent(shooter);
 

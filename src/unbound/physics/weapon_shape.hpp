@@ -204,7 +204,8 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
     return idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
 }
 
-/// \brief Ticks `PlayerState::slot_switch_ticks` starts at on a slot change (15 = 150 ms) -- CSV
+/// \brief Ticks the weapon-swap animation lasts after `PlayerState::slots.switched_at` (15 = 150
+/// ms) -- CSV
 ///   "Weapon switching will be almost instantaneously".
 inline constexpr std::uint8_t k_slot_switch_ticks = 15;
 

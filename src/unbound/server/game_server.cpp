@@ -486,12 +486,12 @@ bool GameServer::setAgentWeapons(
         if (weapons[current_slot] == weapon::WeaponType::k_none) return false;
         if (!validateLoadout(Loadout{agent.suit_type, weapons})) return false;
         agent.weapons = weapons;
-        agent.current_slot = current_slot;
-        agent.slot_cooldown_remaining.fill(0 * ns);
+        agent.slots.current = current_slot;
+        agent.slots.cooldown_remaining.fill(0 * ns);
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            agent.magazine_rounds[i] = magazineRounds(weapons[i]);
+            agent.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
         }
-        agent.magazine_reload_remaining.fill(0 * ns);
+        agent.slots.magazine_reload_remaining.fill(0 * ns);
         m_pending_slot_grant[agent_id] = current_slot;
         return true;
     }
@@ -557,13 +557,13 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         // resetAgent -- which deliberately erases the old life's input so a stale held-fire can't
         // drive the fresh spawn) falls back to an otherwise-neutral PlayerInputState, EXCEPT its
         // desired_slot: left at the struct's own default 0, that would read as "switch to slot 0"
-        // the moment `agent.current_slot` is anything else, forcibly re-equipping melee on the very
-        // tick after a spawn picked the loadout's heaviest weapon (physics/loadout.hpp's
+        // the moment `agent.slots.current` is anything else, forcibly re-equipping melee on the
+        // very tick after a spawn picked the loadout's heaviest weapon (physics/loadout.hpp's
         // defaultSpawnSlot) -- and, since the client's own next real input just mirrors whatever
         // slot it last observed equipped, that melee switch then never undoes itself. Seeding it to
         // the agent's own current slot keeps the fallback a true no-op instead.
         PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.current_slot;
+        fallback_input.desired_slot = agent.slots.current;
         PlayerInputState agent_input = it != m_inputs.end() ? it->second : fallback_input;
         // A grant this very tick's beforeTick made (setAgentWeapons) predates whatever input is on
         // record for this tick -- the caller could not have known about it yet -- so it overrides

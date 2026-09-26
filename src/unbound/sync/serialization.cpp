@@ -122,7 +122,7 @@ weapon::WeaponType checkedWeapon(Reader& r) {
         throw std::runtime_error("deserialize: bad weapon::WeaponType");
     return static_cast<weapon::WeaponType>(raw);
 }
-// An inventory-slot index off the wire (PlayerState::current_slot, PlayerInputState::
+// An inventory-slot index off the wire (PlayerState::slots.current, PlayerInputState::
 // desired_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
 // anything at or past it, the same as every other index byte this module decodes.
 std::uint8_t checkedInventorySlot(Reader& r) {
@@ -440,6 +440,25 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putSlots(Bytes& b, AgentSlots const& slots) {
+    putU8(b, slots.current);
+    putU8(b, slots.previous);
+    putOptTick(b, slots.switched_at);
+    for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
+    for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
+    for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
+}
+AgentSlots getSlots(Reader& r) {
+    AgentSlots slots;
+    slots.current = checkedInventorySlot(r);
+    slots.previous = checkedInventorySlot(r);
+    slots.switched_at = getOptTick(r);
+    for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
+    for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
+    for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
+    return slots;
+}
+
 void putArm(Bytes& b, AgentArm const& arm) {
     putNanos(b, arm.charge_ns);
     putNanos(b, arm.cooldown_remaining);
@@ -535,15 +554,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, p.dash_flash_ticks);
     putNanos(b, p.jump_cooldown_remaining);
     for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
-    putU8(b, p.current_slot);
-    putU8(b, p.previous_slot);
-    putU8(b, p.slot_switch_ticks);
-    for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
-    for (std::uint8_t const& rounds : p.magazine_rounds) putU8(b, rounds);
-    for (NanosecondI64 const& reload : p.magazine_reload_remaining) putNanos(b, reload);
 
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
+    putSlots(b, p.slots);
     putArm(b, p.arm);
     putGrapple(b, p.grapple);
     putMelee(b, p.melee);
@@ -575,15 +589,10 @@ PlayerState getPlayer(Reader& r) {
     p.dash_flash_ticks = r.u8();
     p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
-    p.current_slot = checkedInventorySlot(r);
-    p.previous_slot = checkedInventorySlot(r);
-    p.slot_switch_ticks = r.u8();
-    for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
-    for (std::uint8_t& rounds : p.magazine_rounds) rounds = r.u8();
-    for (NanosecondI64& reload : p.magazine_reload_remaining) reload = getNanos(r);
 
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.slots = getSlots(r);
     p.arm = getArm(r);
     p.grapple = getGrapple(r);
     p.melee = getMelee(r);

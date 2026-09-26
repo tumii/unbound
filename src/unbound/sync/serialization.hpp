@@ -41,7 +41,7 @@ namespace unbound {
 ///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
 ///   `toUnderlying(weapon::WeaponType::k_count)` 18 -> 21), so an old build's decoder would reject
 ///   a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
-///   `PlayerState::magazine_rounds`/`magazine_reload_remaining` (landing right after
+///   `PlayerState::slots.magazine_rounds`/`magazine_reload_remaining` (landing right after
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
 ///   range checks (`toUnderlying(weapon::ProjectileType::k_count)` 7 -> 9,

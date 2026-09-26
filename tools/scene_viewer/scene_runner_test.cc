@@ -233,7 +233,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     agent.armor = 400;
     agent.shield = 500;
     agent.energy = 900;
-    agent.current_slot = 2;
+    agent.slots.current = 2;
     agent.weapons[2] = WeaponType::k_chaingun_s;
     agent.arm.items_ready = 3;
     agent.arm.item = ArmItem::k_grenade;

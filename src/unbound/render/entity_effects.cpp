@@ -220,7 +220,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
-        unbound::weaponBoxPoses(state, aim_dir);
+        unbound::weaponBoxPoses(state, aim_dir, now);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         unbound::weapon::WeaponType const weapon = state.weapons[i];
@@ -237,8 +237,9 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color) {
-    unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
+            unbound::Vec3<double> const& aim_dir, unbound::TickPoint now, SDL_FColor body_color,
+            SDL_FColor effect_color) {
+    unbound::ArmPose const pose = unbound::armPose(state, aim_dir, now);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm =
@@ -273,9 +274,10 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     if (state.arm.item == unbound::ArmItem::k_grapple) {
-        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
+        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir, now);
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
                       k_grapple_line_color);
@@ -285,7 +287,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::weapon::WeaponType const weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
     if (weapon == unbound::weapon::WeaponType::k_none) return;
-    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
+    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir, now);
     unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = color_for_weapon(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {

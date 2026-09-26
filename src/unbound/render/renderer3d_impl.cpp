@@ -483,7 +483,8 @@ class Renderer3d final : public Renderer {
                 } else if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder),
+                                        tickFromNanos(s.snapshot_ns));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1096,7 +1097,7 @@ class Renderer3d final : public Renderer {
                 if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), frame_tick);
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1177,8 +1178,9 @@ class Renderer3d final : public Renderer {
                                      color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
-                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
-                render::addArm(*m_entity, agent.state, remote_aim, color, effect);
+                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
+                                        weaponColor);
+                render::addArm(*m_entity, agent.state, remote_aim, frame_tick, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
@@ -1235,8 +1237,9 @@ class Renderer3d final : public Renderer {
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
-                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
-                render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
+                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
+                render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
+                               player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as

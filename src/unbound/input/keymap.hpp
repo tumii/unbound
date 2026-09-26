@@ -89,7 +89,7 @@ struct EgoContext {
     bool jetting = false;
     /// The ego's own inventory (PlayerState::weapons) -- k_none marks an empty slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
-    /// The ego's own equipped slot (PlayerState::current_slot).
+    /// The ego's own equipped slot (PlayerState::slots.current).
     std::uint8_t current_slot = 0;
     /// The ego's own arm item (PlayerState::arm.item) -- PLAN-arm-alternatives: when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.

@@ -86,11 +86,13 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
 ///   nothing for any other `arm_item`.
 /// \pre `aim_dir` is a unit vector.
+///   `now` is the published world tick the swap animation reads.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): three segment
+/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir, now)`): three segment
 ///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
 ///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
 ///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
@@ -108,7 +110,8 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   alone, so a joined client draws a remote throw identically.
 /// \pre `aim_dir` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
+            unbound::Vec3<double> const& aim_dir, unbound::TickPoint now, SDL_FColor body_color,
+            SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws

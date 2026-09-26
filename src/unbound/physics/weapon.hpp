@@ -108,7 +108,7 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 ///   for a grenade or the protector, `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown`
 ///   for the flag, `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s, draft "as
 ///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
-///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
+///   `PlayerState::slots.cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armFireCooldownNs(ArmItem item) {
     switch (item) {

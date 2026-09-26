@@ -146,10 +146,11 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
 ///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
+///   `now` is the published world tick a carried flag's hand pose reads.
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents);
+                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
@@ -181,9 +182,10 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   including the hand, in `body_color` darkened by `render::k_arm_darken_scale` (`effect_color`
 ///   is unused, kept for the same signature every other `draw*` function in this file shares).
 /// \pre `aim_dir` is a unit vector.
+///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color);
+             PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+             SDL_FColor const& body_color, SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s capsule on the slice.
 /// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which

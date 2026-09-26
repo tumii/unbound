@@ -1499,21 +1499,19 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // (a slot holding k_none can't be switched to); the inventory's contents were already
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
-    std::uint8_t new_current_slot = prev.current_slot;
-    if (input.desired_slot != prev.current_slot && input.desired_slot < k_inventory_slot_count &&
+    std::uint8_t new_current_slot = prev.slots.current;
+    if (input.desired_slot != prev.slots.current && input.desired_slot < k_inventory_slot_count &&
         prev.weapons[input.desired_slot] != weapon::WeaponType::k_none) {
         new_current_slot = input.desired_slot;
     }
     // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
-    // records the slot just left and restarts the tick countdown; otherwise the previous slot
-    // carries and the countdown decays toward 0.
-    bool const slot_switch_triggered = new_current_slot != prev.current_slot;
+    // records the slot just left and stamps this tick as the animation's start; otherwise both
+    // carry.
+    bool const slot_switch_triggered = new_current_slot != prev.slots.current;
     std::uint8_t const new_previous_slot =
-        slot_switch_triggered ? prev.current_slot : prev.previous_slot;
-    std::uint8_t const new_slot_switch_ticks =
-        slot_switch_triggered ? k_slot_switch_ticks
-                              : static_cast<std::uint8_t>(
-                                    prev.slot_switch_ticks > 0 ? prev.slot_switch_ticks - 1 : 0);
+        slot_switch_triggered ? prev.slots.current : prev.slots.previous;
+    std::optional<TickPoint> const new_switched_at =
+        slot_switch_triggered ? std::optional<TickPoint>(now) : prev.slots.switched_at;
 
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
 
@@ -1556,7 +1554,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
     // not wall-clock), so recovery is identical at any render frame rate; harmless to keep
     // decaying an empty slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns = prev.slot_cooldown_remaining;
+    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns = prev.slots.cooldown_remaining;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         double const reload_rate = i == new_current_slot ? 1.0 : 0.5;
         NanosecondI64 const recovered =
@@ -1573,10 +1571,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // 0, true}`, so it never touches the fire gate.
     std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        magazine_ticks[i] = stepMagazine(weapon::describe(prev.weapons[i]), prev.magazine_rounds[i],
-                                         prev.magazine_reload_remaining[i], i == new_current_slot,
-                                         i == new_current_slot && i != prev.current_slot,
-                                         input.reload_pressed, tick_dt);
+        magazine_ticks[i] = stepMagazine(
+            weapon::describe(prev.weapons[i]), prev.slots.magazine_rounds[i],
+            prev.slots.magazine_reload_remaining[i], i == new_current_slot,
+            i == new_current_slot && i != prev.slots.current, input.reload_pressed, tick_dt);
     }
 
     // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
@@ -1763,12 +1761,12 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
             : static_cast<std::uint8_t>(prev.dash_flash_ticks > 0 ? prev.dash_flash_ticks - 1 : 0);
     out.jump_cooldown_remaining = new_jump_cooldown;
     out.weapons = prev.weapons;
-    out.current_slot = new_current_slot;
-    out.previous_slot = new_previous_slot;
-    out.slot_switch_ticks = new_slot_switch_ticks;
-    out.slot_cooldown_remaining = new_cooldowns;
-    out.magazine_rounds = new_magazine_rounds;
-    out.magazine_reload_remaining = new_magazine_reload_remaining;
+    out.slots.current = new_current_slot;
+    out.slots.previous = new_previous_slot;
+    out.slots.switched_at = new_switched_at;
+    out.slots.cooldown_remaining = new_cooldowns;
+    out.slots.magazine_rounds = new_magazine_rounds;
+    out.slots.magazine_reload_remaining = new_magazine_reload_remaining;
     out.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.arm.cooldown_remaining =
         grapple_cut
