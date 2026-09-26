@@ -448,7 +448,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     GameServer server(map, Slice{}, 512);
     PlayerState spawn_state = makeAgent(0.0, 5000.0);
     spawn_state.suit_type = loadout.suit;
-    spawn_state.weapons = loadout.weapons;
+    spawn_state.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(spawn_state);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink link;  // lossless, zero latency -- the config->spawn path is the point
@@ -479,7 +479,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
         if (a.agent_id != joiner) continue;
         found = true;
         EXPECT_EQ(a.suit_type, suit::SuitType::k_heavy);
-        EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+        EXPECT_EQ(a.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
                   weapon::WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
@@ -499,7 +499,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     railgunner.suit_type = suit::SuitType::k_light;
     railgunner.arm.item = ArmItem::k_weapon;
     railgunner.arm.weapon = weapon::WeaponType::k_railgun;
-    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    railgunner.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
     railgunner.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
     std::uint64_t const joiner_railgun = server.addAgent(railgunner);

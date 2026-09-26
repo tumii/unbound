@@ -440,6 +440,16 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putLoadout(Bytes& b, AgentLoadout const& loadout) {
+    for (weapon::WeaponType const& weapon : loadout.weapons)
+        putU8(b, static_cast<std::uint8_t>(weapon));
+}
+AgentLoadout getLoadout(Reader& r) {
+    AgentLoadout loadout;
+    for (weapon::WeaponType& weapon : loadout.weapons) weapon = checkedWeapon(r);
+    return loadout;
+}
+
 void putBody(Bytes& b, AgentBody const& body) {
     putPoint(b, body.position);
     putPoint(b, body.prev_position);
@@ -590,8 +600,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU64(b, p.projectiles_spawned);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
-    for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
-
+    putLoadout(b, p.loadout);
     putBody(b, p.body);
     putVitals(b, p.vitals);
     putSlots(b, p.slots);
@@ -606,8 +615,7 @@ PlayerState getPlayer(Reader& r) {
     p.projectiles_spawned = r.u64();
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
-    for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
-
+    p.loadout = getLoadout(r);
     p.body = getBody(r);
     p.vitals = getVitals(r);
     p.slots = getSlots(r);

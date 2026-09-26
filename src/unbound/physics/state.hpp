@@ -261,41 +261,35 @@ struct AgentMelee {
     std::int16_t swing_pitch = 0;
 };
 
-/// \brief Everything the sim tracks for one agent (player or bot) across ticks -- the state
-///   WorldState::agents stores and stepWorld() advances for each agent every 100 Hz tick.
-/// \detail Position/velocity/energy/shield/armor are the core physics numbers; the remaining fields
-///   carry attachment/ski/weapon/arm/melee state needed to keep step() deterministic from the state
-///   alone, plus fields recomputed fresh every tick (documented per field below). Which fields ride
-///   the network wire is documented per field; see also serialization.cpp.
-struct PlayerState {
-    // Stable identity of this agent within the world (ego = 0; bots and,
-    // later, networked players get their own). Unlike a position in the
-    // agents vector, this survives add/remove -- so ProjectileState::owner
-    // references it, not a vector index. Carried through step() unchanged.
-    std::uint64_t agent_id = 0;
-    // Count of projectiles this agent has ever spawned -- the low half of each
-    // fired projectile's deterministic id ((agent_id << 32) |
-    // projectiles_spawned), so ids never collide across owners and replay
-    // identically from the input stream. stepWorld bumps it on fire; step()
-    // carries it through.
-    std::uint64_t projectiles_spawned = 0;
-    // Which suit's tunables/dimensions this state belongs to -- the one
-    // piece of "which entity is this" carried in the state itself: step()
-    // reads its tunables from this field (suit::describe), and rendering and
-    // collision read this player's capsule size from it (suitCapsule).
-    suit::SuitType suit_type = suit::SuitType::k_light;
-    // Which team this agent plays for: 0 = no team (FFA, and every mode with
-    // team_count == 0), otherwise a numbered team in [1, k_max_teams], or the
-    // k_spectator_team sentinel (world/game_mode.hpp). The server owns it and
-    // it rides the snapshot, because the damage path consults it -- a client
-    // that dropped it would mispredict a friendly shot.
-    std::uint8_t team_id = 0;
-    // This player's inventory: `suit_type` above plus `weapons` together ARE the player's
-    // loadout (see loadout.hpp's Loadout) -- k_none marks an empty slot. Set once at spawn
-    // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
-    // step() itself.
+/// \brief The per-life inventory the loadout screen chose: the weapon in each inventory slot.
+/// \detail `suit_type` plus `weapons` together ARE the player's loadout (see loadout.hpp's
+///   Loadout); `k_none` marks an empty slot. Fixed for a life except for a server grant
+///   (`GameServer::setAgentWeapons`); never mutated by step(). The arm's own weapon lives in
+///   `AgentArm::weapon` (it rides every snapshot, addendum G4).
+struct AgentLoadout {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+};
 
+/// \brief Everything the sim tracks for one agent (player or bot) across ticks, grouped by role --
+///   the state WorldState::agents stores and stepWorld() advances for each agent every 100 Hz
+///   tick.
+/// \detail Every member rides the wire (serialization.cpp): the per-tick outputs of step() are not
+///   state (`AgentStepOutput`), and neither is its debug breakdown (`PlayerDebugInfo`).
+///   `agent_id` is the stable identity of this agent within the world (ego = 0); unlike a
+///   position in the agents vector it survives add/remove, so ProjectileState::owner references
+///   it. `projectiles_spawned` counts every projectile this agent ever spawned -- the low half of
+///   each spawned round's deterministic id `(agent_id << 32) | projectiles_spawned`, bumped by
+///   stepWorld on a spawn. `suit_type` picks the suit's tunables (suit::describe) and capsule
+///   (suitCapsule). `team_id`: 0 = no team (FFA, and every mode with team_count == 0), a
+///   numbered team in [1, k_max_teams], or the k_spectator_team sentinel (world/game_mode.hpp);
+///   server-owned, and the damage path consults it.
+struct PlayerState {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+    suit::SuitType suit_type = suit::SuitType::k_light;
+    std::uint64_t projectiles_spawned = 0;
+
+    AgentLoadout loadout;
     AgentBody body;
     AgentVitals vitals;
     AgentSlots slots;
@@ -308,7 +302,7 @@ struct PlayerState {
 /// \brief The weapon currently equipped by `s`: `s.weapons[s.slots.current]`.
 /// \pre `s.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline weapon::WeaponType currentWeapon(PlayerState const& s) {
-    return s.weapons[s.slots.current];
+    return s.loadout.weapons[s.slots.current];
 }
 
 /// \brief Whether either renderer draws `s`'s grapple cord this tick: attached

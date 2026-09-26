@@ -44,9 +44,9 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -95,8 +95,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.weapons = defaultLoadout(suit::SuitType::k_heavy).weapons;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+    state.loadout.weapons = defaultLoadout(suit::SuitType::k_heavy).weapons;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_chaingun_l;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =

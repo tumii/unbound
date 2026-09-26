@@ -7,7 +7,7 @@ namespace unbound::render {
 
 std::vector<float> weaponRowPipFills(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    weapon::WeaponType const weapon = state.weapons[i];
+    weapon::WeaponType const weapon = state.loadout.weapons[i];
 
     if (weapon == weapon::WeaponType::k_shotgun) {
         weapon::WeaponDescription const& spec = weapon::describe(weapon);
@@ -33,7 +33,7 @@ std::vector<float> weaponRowPipFills(PlayerState const& state, InventorySlot slo
 
 std::optional<float> weaponRowReloadOverlay(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    weapon::WeaponType const weapon = state.weapons[i];
+    weapon::WeaponType const weapon = state.loadout.weapons[i];
     if (!hasMagazine(weapon)) return std::nullopt;
     weapon::WeaponDescription const& spec = weapon::describe(weapon);
     if (magazineRounds(spec.type) > k_weapon_row_max_pips) return std::nullopt;

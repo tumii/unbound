@@ -335,7 +335,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     GameServer server(map, Slice{}, 512);
 
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     std::uint64_t const ego = server.addAgent(shooter);
     GameClient client(map, ego, server.state(), 512);
@@ -633,7 +633,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     PlayerState heavy = makeAgent(0.0, 5000.0);
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     heavy.suit_type = loadout.suit;
-    heavy.weapons = loadout.weapons;
+    heavy.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(heavy);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink

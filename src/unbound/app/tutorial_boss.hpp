@@ -124,7 +124,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     } else {
         input.fire_pressed = true;
         input.fire_held = true;
-        weapon::WeaponType const weapon = boss.weapons[input.desired_slot];
+        weapon::WeaponType const weapon = boss.loadout.weapons[input.desired_slot];
         action_cooldown = weapon::describe(weapon).cooldown;
     }
     auto const cooldown_ticks =

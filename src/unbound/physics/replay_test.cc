@@ -72,7 +72,7 @@ WorldState makeInitialWorld() {
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    ego.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     w.agents.push_back(ego);  // ego (id 0)
     w.agents.push_back(
@@ -230,7 +230,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     railgunner.arm.item = ArmItem::k_weapon;
-    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    railgunner.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
@@ -313,7 +313,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    ego.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     ego.vitals.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
     initial.agents.push_back(ego);
@@ -1096,7 +1096,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     initial.agents.push_back(agent);

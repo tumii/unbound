@@ -42,7 +42,7 @@ std::int32_t armSpinupTicks() {
 PlayerState makeBoss() {
     PlayerState boss = freshAgent();
     boss.suit_type = suit::SuitType::k_heavy;
-    boss.weapons = tutorial::bossLoadout().weapons;
+    boss.loadout.weapons = tutorial::bossLoadout().weapons;
     boss.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     boss.body.prev_position = boss.body.position;
     boss.body.grounded = false;
@@ -121,9 +121,10 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
     for (std::size_t shot_index = 0; shot_index < k_boss_volley_slots.size(); ++shot_index) {
         std::uint8_t const expected_slot = k_boss_volley_slots[shot_index];
         std::int32_t const expected_wait_ticks =
-            shot_index == 0 ? k_boss_settle_ticks
-                            : cooldownTicks(boss.weapons[k_boss_volley_slots[shot_index - 1]]) +
-                                  k_boss_volley_gap_ticks;
+            shot_index == 0
+                ? k_boss_settle_ticks
+                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                      k_boss_volley_gap_ticks;
         // expected_wait_ticks non-firing ticks, then the (expected_wait_ticks + 1)-th fires.
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
@@ -280,9 +281,10 @@ TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
     for (std::size_t shot_index = 0; shot_index < k_boss_volley_slots.size(); ++shot_index) {
         std::uint8_t const expected_slot = k_boss_volley_slots[shot_index];
         std::int32_t const expected_wait_ticks =
-            shot_index == 0 ? k_boss_settle_ticks
-                            : cooldownTicks(boss.weapons[k_boss_volley_slots[shot_index - 1]]) +
-                                  k_boss_volley_gap_ticks;
+            shot_index == 0
+                ? k_boss_settle_ticks
+                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                      k_boss_volley_gap_ticks;
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
             EXPECT_FALSE(in.throw_held) << "shot " << shot_index << " tick " << t;
@@ -347,7 +349,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     // The target steps behind before shot 1's wait elapses.
     target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};
     std::int32_t const wait1 =
-        cooldownTicks(boss.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait1; ++t) {
         PlayerInputState const in = drive_one_tick();
         EXPECT_EQ(in.desired_slot, k_boss_sidearm_slot)
@@ -367,7 +369,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     // Shot 2 (even parity), target still behind: throws, continuing the behind alternation. The
     // wait before it follows shot 1's OWN cooldown (a shotgun fire), not the arm's spinup.
     std::int32_t const wait2 =
-        cooldownTicks(boss.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.loadout.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait2; ++t) {
         PlayerInputState const in = drive_one_tick();
         EXPECT_FALSE(in.throw_held) << t;

@@ -448,7 +448,7 @@ TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQu
 TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
-    state.weapons[slot] = weapon::WeaponType::k_impaler_m;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.slots.magazine_reload_remaining[slot] =
         magazineReload(weapon::WeaponType::k_impaler_m) / 2;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
@@ -457,7 +457,7 @@ TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
 TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
-    state.weapons[slot] = weapon::WeaponType::k_impaler_m;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.slots.magazine_reload_remaining[slot] = 0 * ns;
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
@@ -467,7 +467,7 @@ TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
 TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
-    state.weapons[slot] = weapon::WeaponType::k_impaler_m;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_impaler_m).cooldown / 2;
     state.slots.magazine_reload_remaining[slot] = 0 * ns;
@@ -479,7 +479,7 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
 TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = weapon::WeaponType::k_chaingun_s;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
@@ -488,7 +488,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
 TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = weapon::WeaponType::k_chaingun_s;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     state.slots.cooldown_remaining[slot] = 0 * ns;
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
@@ -496,7 +496,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
 TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
-    state.weapons[slot] = weapon::WeaponType::k_impaler_m;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_impaler_m;
     state.slots.magazine_rounds[slot] = 2;
     EXPECT_EQ(weaponRowMagazineText(state, slot),
               "2/" + std::to_string(magazineRounds(weapon::WeaponType::k_impaler_m)));
@@ -507,7 +507,7 @@ TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
 TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = weapon::WeaponType::k_chaingun_s;
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
     EXPECT_EQ(weaponRowMagazineText(state, slot), "");
 }
 

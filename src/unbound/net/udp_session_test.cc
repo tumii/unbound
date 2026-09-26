@@ -48,7 +48,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -147,7 +147,7 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -580,7 +580,7 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.weapons = loadout.weapons;
+            p.loadout.weapons = loadout.weapons;
             return p;
         },
         512, 5);

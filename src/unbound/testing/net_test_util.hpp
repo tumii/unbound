@@ -55,7 +55,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     p.vitals.energy = suit::describe(suit).energy;
     p.vitals.armor = suit::describe(suit).armor;
     p.arm.items_ready = armCapacity(suit, p.arm.item);
-    p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     return p;
 }

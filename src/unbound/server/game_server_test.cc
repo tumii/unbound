@@ -2030,7 +2030,7 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
         if (a.agent_id == id) agent = &a;
     }
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->weapons, k_valid_light_loadout);
+    EXPECT_EQ(agent->loadout.weapons, k_valid_light_loadout);
     EXPECT_EQ(agent->slots.current, 1);
     for (NanosecondI64 const remaining : agent->slots.cooldown_remaining) {
         EXPECT_EQ(remaining, 0 * ns);
@@ -2084,7 +2084,7 @@ TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothin
         if (a.agent_id == id) agent = &a;
     }
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->weapons, initial.weapons);
+    EXPECT_EQ(agent->loadout.weapons, initial.loadout.weapons);
     EXPECT_EQ(agent->slots.current, initial.slots.current);
 }
 
@@ -2105,7 +2105,7 @@ TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNo
         if (a.agent_id == id) agent = &a;
     }
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->weapons, initial.weapons);
+    EXPECT_EQ(agent->loadout.weapons, initial.loadout.weapons);
 }
 
 TEST(SetAgentWeaponsTest, NoBodyReturnsFalse) {
@@ -2128,7 +2128,7 @@ TEST(SetAgentWeaponsTest, SpectatorHasNoBodySoItReturnsFalse) {
 TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExplicitSwitchWin) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
-    initial.weapons = k_valid_light_loadout;  // melee(0) / ball_launcher(1) / chaingun_s(2)
+    initial.loadout.weapons = k_valid_light_loadout;  // melee(0) / ball_launcher(1) / chaingun_s(2)
     initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
@@ -2159,7 +2159,7 @@ TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExp
 TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTheRespawn) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
-    initial.weapons = k_valid_light_loadout;
+    initial.loadout.weapons = k_valid_light_loadout;
     initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
@@ -2167,7 +2167,7 @@ TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTh
     // No tick() here: the grant is armed but never consumed before the respawn below.
 
     PlayerState respawned = makeAgent(0.0, 0.0, id);
-    respawned.weapons = k_valid_light_loadout;
+    respawned.loadout.weapons = k_valid_light_loadout;
     respawned.slots.current = 0;  // the fresh spawn's own slot, not the stale grant's target
     server.resetAgent(id, respawned);
 
@@ -2184,7 +2184,7 @@ TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTh
 TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDeath) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
-    initial.weapons = k_valid_light_loadout;
+    initial.loadout.weapons = k_valid_light_loadout;
     initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
@@ -2194,7 +2194,7 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
     ASSERT_FALSE(hasAgent(server.state(), id)) << "test setup: the agent must actually be dead";
 
     PlayerState respawned = makeAgent(0.0, 0.0, id);
-    respawned.weapons = k_valid_light_loadout;
+    respawned.loadout.weapons = k_valid_light_loadout;
     respawned.slots.current = 0;
     server.resetAgent(id, respawned);
 

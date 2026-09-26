@@ -305,7 +305,7 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     // requested column and rebuild the state when the map moved it.
     double const x_mm = static_cast<double>(toMillimeters(spawn.body.position.x));
     double const y_mm = static_cast<double>(toMillimeters(spawn.body.position.y));
-    Loadout const loadout{spawn.suit_type, spawn.weapons};
+    Loadout const loadout{spawn.suit_type, spawn.loadout.weapons};
     std::int32_t const dir_x_milli = dirMilli(direction.x);
     std::int32_t const dir_y_milli = dirMilli(direction.y);
     // Remembered regardless of whether this request lands right now (see
