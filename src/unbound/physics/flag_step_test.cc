@@ -11,6 +11,8 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -2272,6 +2274,90 @@ TEST(StepWorldFlagIntegrationTest, ADiscExplodingBesideAPlantedFlagUnearthsIt) {
     }
     ASSERT_TRUE(flying) << "the blast beside the planted flag never unearthed it";
     EXPECT_EQ(flagProjectileCount(world), 1u);
+}
+
+// --- PLAN-flag-as-projectile review round 1 ---
+
+// world_state.hpp stepWorld: a k_landing round (the flag) hitting a deployable deals it no
+// direct-hit damage. A flag dropped onto a mine or a protector lands without hurting it.
+TEST(StepWorldFlagIntegrationTest, AFlagDroppedOntoAMineOrAProtectorLeavesItUnhurt) {
+    for (DeployableKind const kind : {DeployableKind::k_mine, DeployableKind::k_protector_turret}) {
+        GameMap const map = flatFloor();
+        PlayerState const placer = agentAt(3, -6000.0, 0.0, 0.0);
+        DeployableState const solid =
+            placedDeployable(kind, placer, PlayerInputState{}, pointAt(0.0, 0.0, 300.0), 1);
+        WorldState world =
+            flyingFlagWorld(pointAt(0.0, 0.0, 3000.0),
+                            Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -8000 * (mm / s)});
+        world.deployables = {solid};
+
+        bool planted = false;
+        for (int t = 0; t < 500 && !planted; ++t) {
+            WorldStepEvents events;
+            world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+            EXPECT_TRUE(events.deployable_damage.empty()) << "kind " << int(kind) << " tick " << t;
+            ASSERT_EQ(world.deployables.size(), 1u) << "kind " << int(kind) << " tick " << t;
+            EXPECT_EQ(world.deployables[0].hitpoints, solid.hitpoints) << "kind " << int(kind);
+            EXPECT_EQ(world.deployables[0].shield, solid.shield) << "kind " << int(kind);
+            planted = world.flags[0].phase == FlagPhase::k_dropped;
+        }
+        EXPECT_TRUE(planted) << "kind " << int(kind) << ": the flag never planted";
+        EXPECT_GT(toMillimeters(world.flags[0].position.z), 0)
+            << "kind " << int(kind) << ": setup, the flag landed on the deployable, not the floor";
+    }
+}
+
+// applyForcedFlagDrops through stepWorld: a thrown kinetic grenade's direct hit on a carrier
+// gives the flag the conc speed along the hit plus the carrier's post-blast velocity -- not the
+// grenade's own blast push on the flag.
+TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDocumentedVelocity) {
+    GameMap const map = flatFloor();
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    WorldState prev;
+    prev.flag_return_ns = 20'000'000'000 * ns;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    prev.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    prev.flags = {flag};
+
+    ProjectileState round;
+    round.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse);
+    round.owner = 9;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.position =
+        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
+                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    prev.projectiles = {round};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(prev, WorldInput{}, map, nullptr, &events);
+
+    DamageEvent const* hit = nullptr;
+    for (DamageEvent const& e : events.damage) {
+        if (e.target_agent == 5u && e.flag_drop == FlagDropKind::k_conc) hit = &e;
+    }
+    ASSERT_NE(hit, nullptr) << "setup: the thrown kinetic grenade must hit the carrier";
+    ASSERT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    ASSERT_EQ(next.agents.size(), 1u);
+    Vec3<Speed> const hit_velocity{hit->velocity};
+    Vec3<Speed> const dir =
+        hit_velocity * (1.0 / magnitude(hit_velocity).numerical_value_in(mm / s));
+    Vec3<Speed> const expected =
+        Vec3<Speed>{dir.x.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s),
+                    dir.y.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s),
+                    dir.z.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s)} +
+        Vec3<Speed>{next.agents[0].velocity};
+    Vec3<Speed> const got{next.flags[0].velocity};
+    EXPECT_QUANTITY_NEAR(expected.x, got.x, 2.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(expected.y, got.y, 2.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(expected.z, got.z, 2.0 * (mm / s));
 }
 
 // --- PLAN-flag-as-projectile smoke: throw at a wall on a ctf map ---

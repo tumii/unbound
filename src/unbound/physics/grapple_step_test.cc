@@ -14,6 +14,7 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -707,6 +708,90 @@ TEST(ApplyGrappleTethersTest, HookedFlagSlackStaysDropped) {
 
     ASSERT_EQ(world.flags.size(), 1u);
     EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+}
+
+// PLAN-flag-as-projectile: a pull on a flag goes through its flag projectile.
+
+WorldState stretchedFlagWorld(FlagPhase phase) {
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    PlayerState owner = agentAt(1, 0.0, 0.0, 0.0);
+    owner.grapple_target = GrappleTargetKind::k_flag;
+    owner.grapple_target_id = 0;
+    owner.grapple_rest_length_mm = 5000;
+    FlagState flag;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(6000.0, 0.0, 0.0);
+    flag.launches = 4;
+    flag.return_remaining_ns = 7'000'000'000 * ns;
+    world.agents = {owner};
+    world.flags = {flag};
+    if (phase == FlagPhase::k_flying) {
+        launchFlagProjectile(&world, 0, flag.position,
+                             Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, 9,
+                             true);
+    }
+    return world;
+}
+
+ProjectileState const* flagRoundOf(WorldState const& world, std::size_t index) {
+    for (ProjectileState const& p : world.projectiles) {
+        if (p.id == flagProjectileId(index, world.flags[index].launches)) return &p;
+    }
+    return nullptr;
+}
+
+TEST(ApplyGrappleTethersTest, PullingAPlantedFlagLaunchesItsFlagProjectileKeepingTheTimer) {
+    WorldState world = stretchedFlagWorld(FlagPhase::k_dropped);
+    NanosecondI64 const running = world.flags[0].return_remaining_ns;
+
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
+
+    FlagState const& flag = world.flags[0];
+    ASSERT_EQ(flag.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flag.launches, 5u);
+    EXPECT_EQ(flag.return_remaining_ns, running);
+    ProjectileState const* round = flagRoundOf(world, 0);
+    ASSERT_NE(round, nullptr);
+    EXPECT_EQ(round->owner, 1u) << "owner is the grappler";
+    EXPECT_EQ(round->weapon, weapon::WeaponType::k_flag_throw);
+    EXPECT_LT(round->velocity.x, 0 * mm / s) << "pulled toward the grappler";
+    EXPECT_QUANTITY_EQ(flag.velocity.x, round->velocity.x);
+}
+
+TEST(ApplyGrappleTethersTest, PullingAFlyingFlagReAimsItsFlagProjectile) {
+    WorldState world = stretchedFlagWorld(FlagPhase::k_flying);
+    ASSERT_NE(flagRoundOf(world, 0), nullptr);
+    Vec3<ExactSpeed> const before = flagRoundOf(world, 0)->velocity;
+
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(world.projectiles.size(), 1u) << "no second flag round";
+    ProjectileState const* round = flagRoundOf(world, 0);
+    ASSERT_NE(round, nullptr);
+    EXPECT_LT(round->velocity.x, before.x) << "the pull slows its flight away from the grappler";
+    EXPECT_QUANTITY_EQ(world.flags[0].velocity.x, round->velocity.x);
+    EXPECT_QUANTITY_EQ(world.flags[0].velocity.z, round->velocity.z);
+}
+
+TEST(ApplyGrappleTethersTest, AFlagRoundThatCameToRestThisTickIsDraggedOnNotPlanted) {
+    WorldState world = stretchedFlagWorld(FlagPhase::k_flying);
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    world.projectiles[0].motion = ProjectileMotion::k_stuck;  // landed this tick
+    world.projectiles[0].velocity = Vec3<ExactSpeed>{};
+    world.flags[0].velocity = Vec3<ExactSpeed>{};
+
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
+
+    ProjectileState const* round = flagRoundOf(world, 0);
+    ASSERT_NE(round, nullptr);
+    EXPECT_EQ(round->motion, ProjectileMotion::k_free);
+    EXPECT_LT(round->velocity.x, 0 * mm / s);
+    EXPECT_QUANTITY_EQ(world.flags[0].velocity.x, round->velocity.x);
+
+    advanceFlags(&world, GameMap{}, 10'000'000 * ns, nullptr);
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying) << "advanceFlags must not plant it";
 }
 
 TEST(ApplyGrappleTethersTest, HookedFlagIndexOutOfRangeDetachesTheOwner) {
