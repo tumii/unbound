@@ -6324,8 +6324,8 @@ TEST(StepViewAnglesTest, OutputStateCarriesTheInputsViewYawAndPitchVerbatim) {
         input.view_pitch = c.pitch;
 
         PlayerState const stepped = step(state, input, k_step_now, map).state;
-        EXPECT_EQ(stepped.view_yaw, c.yaw);
-        EXPECT_EQ(stepped.view_pitch, c.pitch);
+        EXPECT_EQ(stepped.look.view_yaw, c.yaw);
+        EXPECT_EQ(stepped.look.view_pitch, c.pitch);
     }
 }
 
@@ -6338,8 +6338,8 @@ TEST(StepViewAnglesTest, AHeldBodyStillCarriesTheInputsViewAngles) {
     input.view_pitch = -8000;
 
     PlayerState const stepped = step(state, input, k_step_now, map).state;
-    EXPECT_EQ(stepped.view_yaw, 20000);
-    EXPECT_EQ(stepped.view_pitch, -8000);
+    EXPECT_EQ(stepped.look.view_yaw, 20000);
+    EXPECT_EQ(stepped.look.view_pitch, -8000);
 }
 
 TEST(StepViewAnglesTest, ConsecutiveTicksWithDifferentInputsUpdateTheStoredAngles) {
@@ -6349,15 +6349,15 @@ TEST(StepViewAnglesTest, ConsecutiveTicksWithDifferentInputsUpdateTheStoredAngle
     first.view_yaw = 1000;
     first.view_pitch = 500;
     state = step(state, first, k_step_now, map).state;
-    EXPECT_EQ(state.view_yaw, 1000);
-    EXPECT_EQ(state.view_pitch, 500);
+    EXPECT_EQ(state.look.view_yaw, 1000);
+    EXPECT_EQ(state.look.view_pitch, 500);
 
     PlayerInputState second;
     second.view_yaw = 60000;
     second.view_pitch = -12000;
     state = step(state, second, k_step_now, map).state;
-    EXPECT_EQ(state.view_yaw, 60000);
-    EXPECT_EQ(state.view_pitch, -12000);
+    EXPECT_EQ(state.look.view_yaw, 60000);
+    EXPECT_EQ(state.look.view_pitch, -12000);
 }
 
 // The default (CLAMPED) constraint never reads view_pitch (that is the UNCLAMPED free-heading
@@ -6390,7 +6390,8 @@ TEST(StepViewAnglesTest, ViewPitchAloneDoesNotAffectAnythingElseUnderClampedMove
     EXPECT_EQ(low.velocity.z, high.velocity.z);
     EXPECT_EQ(low.energy, high.energy);
     EXPECT_EQ(low.jetting, high.jetting);
-    ASSERT_NE(low.view_pitch, high.view_pitch);  // sanity: the varied field really did differ
+    ASSERT_NE(low.look.view_pitch,
+              high.look.view_pitch);  // sanity: the varied field really did differ
 }
 
 // ---------------------------------------------------------------------------

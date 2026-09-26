@@ -19,6 +19,16 @@
 
 namespace unbound {
 
+/// \brief Where an agent looks: the input's view angles at this tick
+///   (`PlayerInputState::view_yaw`/`view_pitch`, same units), copied verbatim by step() --
+///   including for a held body, via heldInput -- so every client draws a remote agent's weapon,
+///   thrusters and arm facing where it looks (the renderers' `aimDirFromViewAngles`). Never read
+///   by the sim's own rules.
+struct AgentLook {
+    std::uint16_t view_yaw = 0;
+    std::int16_t view_pitch = 0;
+};
+
 /// \brief Everything the sim tracks for one agent (player or bot) across ticks -- the state
 ///   WorldState::agents stores and stepWorld() advances for each agent every 100 Hz tick.
 /// \detail Position/velocity/energy/shield/armor are the core physics numbers; the remaining fields
@@ -296,13 +306,6 @@ struct PlayerState {
     /// tilted wedge. Authoritative, rides the wire.
     std::int16_t melee_swing_pitch = 0;
 
-    /// The input's view angles at this tick (`PlayerInputState::view_yaw`/`view_pitch`, same
-    /// units), copied verbatim by step() -- including for a held body, via heldInput -- so every
-    /// client draws a remote agent's weapon, thrusters and arm facing where it looks (the
-    /// renderers' `aimDirFromViewAngles`). Authoritative, rides the wire, never read by the sim.
-    std::uint16_t view_yaw = 0;
-    std::int16_t view_pitch = 0;
-
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
@@ -320,6 +323,8 @@ struct PlayerState {
     /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
+
+    AgentLook look;
 };
 
 /// \brief The weapon currently equipped by `s`: `s.weapons[s.current_slot]`.

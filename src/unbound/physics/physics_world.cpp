@@ -1809,8 +1809,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.melee_cooldown_remaining = new_melee_cooldown;
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_swing_pitch = new_melee_swing_pitch;
-    out.view_yaw = input.view_yaw;
-    out.view_pitch = input.view_pitch;
+    out.look.view_yaw = input.view_yaw;
+    out.look.view_pitch = input.view_pitch;
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);

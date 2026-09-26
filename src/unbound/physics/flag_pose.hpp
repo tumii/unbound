@@ -68,7 +68,7 @@ struct FlagPose {
 ///   `arm_charge_ns == 0` and `arm_cooldown_remaining == 0` the foot is the idle hand exactly.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir) {
     Vec3<Length> const hand = armPose(holder, aim_dir).hand;
-    Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.view_yaw), 0.0);
+    Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.look.view_yaw), 0.0);
     detail::AimBasis const basis = detail::aimBasis(yaw_forward);
     ArmMotion const motion = armMotion(holder);
     double const pullback = motion.phase == ArmPhase::k_windup ? motion.progress : 0.0;

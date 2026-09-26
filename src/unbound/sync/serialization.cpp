@@ -282,7 +282,7 @@ GrappleMissKind checkedGrappleMissKind(Reader& r) {
     return static_cast<GrappleMissKind>(raw);
 }
 
-// Shared by PlayerState::view_pitch and PlayerState::melee_swing_pitch, both of which mirror
+// Shared by PlayerState::look.view_pitch and PlayerState::melee_swing_pitch, both of which mirror
 // PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
 // outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
 // `field_name` names the offending field in the thrown message so a decode failure points at the
@@ -440,6 +440,17 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putLook(Bytes& b, AgentLook const& look) {
+    putU16(b, look.view_yaw);
+    putI16(b, look.view_pitch);
+}
+AgentLook getLook(Reader& r) {
+    AgentLook look;
+    look.view_yaw = r.u16();
+    look.view_pitch = checkedViewPitch(r, "view_pitch");
+    return look;
+}
+
 void putPlayer(Bytes& b, PlayerState const& p) {
     putU64(b, p.agent_id);
     putU64(b, p.projectiles_spawned);
@@ -490,10 +501,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
     putI16(b, p.melee_swing_pitch);
-    putU16(b, p.view_yaw);
-    putI16(b, p.view_pitch);
+
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
+    putLook(b, p.look);
 }
 PlayerState getPlayer(Reader& r) {
     PlayerState p;
@@ -546,10 +557,10 @@ PlayerState getPlayer(Reader& r) {
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
     p.melee_swing_pitch = checkedViewPitch(r, "melee_swing_pitch");
-    p.view_yaw = r.u16();
-    p.view_pitch = checkedViewPitch(r, "view_pitch");
+
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.look = getLook(r);
     return p;
 }
 

@@ -155,7 +155,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` or
+/// `ProjectileState::owner_team`), a decoded `PlayerState::look.view_pitch` or
 /// `PlayerState::melee_swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a

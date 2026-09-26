@@ -214,8 +214,9 @@ class Renderer2d final : public Renderer {
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
             // read for them, so their held weapon aims along their own authoritative view angles
-            // (PlayerState::view_yaw/view_pitch, physics/weapon_pose.hpp's aimDirFromViewAngles) --
-            // the same source the 3D backend uses for a remote's weapon boxes.
+            // (PlayerState::look.view_yaw/view_pitch, physics/weapon_pose.hpp's
+            // aimDirFromViewAngles) -- the same source the 3D backend uses for a remote's weapon
+            // boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, agent.state,
                            aimDirFromViewAngles(agent.state), tickFromNanos(s.snapshot_ns),

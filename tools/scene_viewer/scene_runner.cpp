@@ -164,7 +164,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
             makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout, spawnHoldFromDelay(0.0));
         state.agent_id = static_cast<std::uint64_t>(i);
         state.team_id = static_cast<std::uint8_t>(spec.team);
-        state.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);
+        state.look.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);
         bool const skip_ground_clamp = i == 0 && script.spawn == SceneSpawn::k_air;
         if (spec.z_mm.has_value()) {
             state.position.z = exactLengthFromMm(std::llround(*spec.z_mm));
