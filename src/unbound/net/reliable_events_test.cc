@@ -11,6 +11,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
@@ -85,6 +86,85 @@ TEST(ReliableEventsTest, EncodeDecodeRoundTripAllKinds) {
     EXPECT_EQ(decoded[2].second.kind, NetEventKind::k_despawn);
     EXPECT_EQ(weapon::projectile(decoded[2].second.weapon), weapon::ProjectileType::k_bullet_light);
     EXPECT_EQ(toMillimeters(decoded[2].second.position.x), 700);
+}
+
+// PLAN-weapon-behavior-everywhere: attached_agent/attach_offset are encoded for every kind and
+// decoded as sent.
+TEST(ReliableEventsTest, AttachFieldsRoundTripForEveryKind) {
+    std::vector<std::pair<std::uint64_t, NetGameEvent>> batch;
+    std::uint64_t seq = 1;
+    for (NetEventKind kind : {NetEventKind::k_fire, NetEventKind::k_explosion,
+                              NetEventKind::k_despawn, NetEventKind::k_attach}) {
+        NetGameEvent e;
+        e.kind = kind;
+        e.tick = tickFromNanos(static_cast<std::int64_t>(seq) * 10'000'000);
+        e.owner = 3;
+        e.projectile_id = 100 + seq;
+        e.weapon = kind == NetEventKind::k_attach ? weapon::WeaponType::k_none
+                                                  : weapon::WeaponType::k_impaler_ex_s;
+        e.attached_agent = 40 + seq;
+        e.attach_offset =
+            Vec3<ExactLength>{static_cast<std::int64_t>(seq) * 11 * mm, -250 * mm, 900 * mm};
+        batch.emplace_back(seq++, e);
+    }
+
+    auto const decoded = decodeEvents(encodeEvents(batch));
+    ASSERT_EQ(decoded.size(), batch.size());
+    for (std::size_t i = 0; i < batch.size(); ++i) {
+        NetGameEvent const& sent = batch[i].second;
+        NetGameEvent const& got = decoded[i].second;
+        EXPECT_EQ(got.kind, sent.kind) << i;
+        EXPECT_EQ(got.projectile_id, sent.projectile_id) << i;
+        EXPECT_EQ(got.weapon, sent.weapon) << i;
+        EXPECT_EQ(got.attached_agent, sent.attached_agent) << i;
+        EXPECT_EQ(toMillimeters(got.attach_offset.x), toMillimeters(sent.attach_offset.x)) << i;
+        EXPECT_EQ(toMillimeters(got.attach_offset.y), toMillimeters(sent.attach_offset.y)) << i;
+        EXPECT_EQ(toMillimeters(got.attach_offset.z), toMillimeters(sent.attach_offset.z)) << i;
+    }
+}
+
+TEST(ReliableEventsTest, AttachOffsetBeyondTheWireBoundIsRejected) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_attach;
+    e.attach_offset = Vec3<ExactLength>{k_max_wire_attach_offset_mm * mm, 0 * mm, 0 * mm};
+    EXPECT_EQ(decodeEvents(encodeEvents({{1, e}})).size(), 1u) << "the bound itself is legal";
+
+    for (int axis = 0; axis < 3; ++axis) {
+        NetGameEvent bad = e;
+        bad.attach_offset = Vec3<ExactLength>{};
+        ExactLength const over = (k_max_wire_attach_offset_mm + 1) * mm;
+        (axis == 0   ? bad.attach_offset.x
+         : axis == 1 ? bad.attach_offset.y
+                     : bad.attach_offset.z) = axis == 1 ? -over : over;
+        EXPECT_TRUE(decodeEvents(encodeEvents({{1, bad}})).empty()) << "axis " << axis;
+    }
+}
+
+TEST(ReliableEventsTest, DecodeRejectsAKindBytePastAttach) {
+    NetGameEvent e;
+    e.kind = static_cast<NetEventKind>(static_cast<std::uint8_t>(NetEventKind::k_attach) + 1);
+    EXPECT_TRUE(decodeEvents(encodeEvents({{1, e}})).empty());
+}
+
+TEST(ReliableEventsTest, ToNetEventsCarriesAnAttachEvent) {
+    WorldStepEvents events;
+    AttachEvent a;
+    a.tick = tickFromNanos(50'000'000);
+    a.owner = 3;
+    a.projectile_id = 12;
+    a.agent_id = 8;
+    a.offset = Vec3<ExactLength>{10 * mm, 20 * mm, 900 * mm};
+    events.attaches.push_back(a);
+
+    std::vector<NetGameEvent> const net = toNetEvents(events);
+    ASSERT_EQ(net.size(), 1u);
+    EXPECT_EQ(net[0].kind, NetEventKind::k_attach);
+    EXPECT_EQ(toNanos(net[0].tick), 50'000'000);
+    EXPECT_EQ(net[0].owner, 3u);
+    EXPECT_EQ(net[0].projectile_id, 12u);
+    EXPECT_EQ(net[0].attached_agent, 8u);
+    EXPECT_EQ(net[0].weapon, weapon::WeaponType::k_none);
+    EXPECT_EQ(toMillimeters(net[0].attach_offset.z), 900);
 }
 
 TEST(ReliableEventsTest, DecodeEmptyPayload) {

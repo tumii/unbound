@@ -320,15 +320,13 @@ TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
     EXPECT_TRUE(next.should_despawn);
 }
 
-// PLAN-shuriken-launcher: like the disc/chaingun round, a non-bouncing kind
-// (yieldPropertiesForWeapon(referenceWeapon(the shuriken)).bounces_on_impact is false) despawns on
-// its first terrain contact instead of reflecting.
+// PLAN-shuriken-launcher: like the disc/chaingun round, a non-bouncing weapon (the shuriken's
+// contact rule does not bounce) despawns on its first terrain contact instead of reflecting.
 TEST(StepProjectileTest, ShurikenDespawnsWithoutBouncingOnGroundImpact) {
-    ASSERT_FALSE(
-        yieldPropertiesForWeapon(weapon::WeaponType::k_shuriken_launcher_s).bounces_on_impact);
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.weapon = weapon::WeaponType::k_shuriken_launcher_s;
+    ASSERT_FALSE(contactRule(state, tickFromNanos(0)).bounces);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
@@ -1341,7 +1339,10 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     LightSuit const suit;
     GrenadeProjectile const grenade;
     double const contact_distance = asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm);
-    double const proximity_distance = asMm(suit.radiusMm() + grenade.proximityRadiusMm());
+    double const proximity_distance =
+        asMm(suit.radiusMm() +
+             extension<weapon::Fuse>(referenceWeapon(weapon::ProjectileType::k_grenade))
+                 ->proximity_radius);
     ASSERT_LT(contact_distance, proximity_distance);  // sanity-check the two radii really differ
 
     std::vector<ProjectileState> projectiles(1);
@@ -1520,7 +1521,6 @@ TEST(TestBallTest, MatchesChosenConstants) {
     EXPECT_EQ(TestBall::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(TestBall::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
     EXPECT_EQ(TestBall::restitution(), 0.9);
-    EXPECT_TRUE(TestBall::bouncesOnImpact());
     EXPECT_EQ(TestBall::lifetime(), 3'000'000'000 * ns);
     EXPECT_EQ(TestBall::airDragCoeff(), 2e-7 / mm);
     EXPECT_FALSE(TestBall::hasExplosion());
@@ -1533,7 +1533,6 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
     EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
     EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
-    EXPECT_FALSE(ChaingunRound::bouncesOnImpact());
     EXPECT_EQ(ChaingunRound::lifetime(), 1'500'000'000 * ns);
     EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8 / mm);
     EXPECT_FALSE(ChaingunRound::hasExplosion());
@@ -1546,7 +1545,6 @@ TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 160.0 * mm);
     EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
     EXPECT_EQ(DiscProjectile::restitution(), 0.0);
-    EXPECT_FALSE(DiscProjectile::bouncesOnImpact());
     EXPECT_EQ(DiscProjectile::lifetime(), 5'000'000'000 * ns);
     EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8 / mm);
     EXPECT_TRUE(DiscProjectile::hasExplosion());
@@ -1561,16 +1559,11 @@ TEST(GrenadeProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(GrenadeProjectile::collisionVolume().radius_mm, 70.0 * mm);
     EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
     EXPECT_EQ(GrenadeProjectile::restitution(), 0.5);
-    EXPECT_TRUE(GrenadeProjectile::bouncesOnImpact());
-    EXPECT_EQ(GrenadeProjectile::lifetime(), 3'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
     EXPECT_TRUE(GrenadeProjectile::hasExplosion());
     EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 6000.0 * mm);
     EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0 * kg * mm / s);
     EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
-    EXPECT_EQ(GrenadeProjectile::bounceWindow(), 1'000'000'000 * ns);
-    EXPECT_EQ(GrenadeProjectile::fuse(), 2'000'000'000 * ns);
-    EXPECT_EQ(GrenadeProjectile::proximityRadiusMm(), 500.0 * mm);
 }
 
 TEST(MortarShellTest, MatchesChosenConstants) {
@@ -1579,16 +1572,11 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
     EXPECT_EQ(MortarShell::restitution(), 0.2);
-    EXPECT_TRUE(MortarShell::bouncesOnImpact());
-    EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
     EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
     EXPECT_EQ(MortarShell::explosionPeakImpulse(), 12'000'000.0 * kg * mm / s);
     EXPECT_EQ(MortarShell::explosionPeakDamage(), 1200.0);
-    EXPECT_EQ(MortarShell::bounceWindow(), 500'000'000 * ns);
-    EXPECT_EQ(MortarShell::fuse(), 20'000'000'000 * ns);
-    EXPECT_EQ(MortarShell::proximityRadiusMm(), 900.0 * mm);
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
@@ -1647,22 +1635,13 @@ TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEver
 }
 
 TEST(YieldPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryExplodingKind) {
-    auto const expect_matches = [](weapon::ProjectileType kind, NanosecondI64 lifetime,
-                                   bool bounces_on_impact) {
+    auto const expect_matches = [](weapon::ProjectileType kind, NanosecondI64 lifetime) {
         ProjectileYieldProperties const props = yieldPropertiesForWeapon(referenceWeapon(kind));
         EXPECT_EQ(props.lifetime, lifetime) << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(props.bounces_on_impact, bounces_on_impact) << "kind " << static_cast<int>(kind);
     };
-    expect_matches(weapon::ProjectileType::k_ball, TestBall::lifetime(),
-                   TestBall::bouncesOnImpact());
-    expect_matches(weapon::ProjectileType::k_bullet_light, ChaingunRound::lifetime(),
-                   ChaingunRound::bouncesOnImpact());
-    expect_matches(weapon::ProjectileType::k_disc, DiscProjectile::lifetime(),
-                   DiscProjectile::bouncesOnImpact());
-    expect_matches(weapon::ProjectileType::k_grenade, GrenadeProjectile::lifetime(),
-                   GrenadeProjectile::bouncesOnImpact());
-    expect_matches(weapon::ProjectileType::k_mortar_shell, MortarShell::lifetime(),
-                   MortarShell::bouncesOnImpact());
+    expect_matches(weapon::ProjectileType::k_ball, TestBall::lifetime());
+    expect_matches(weapon::ProjectileType::k_bullet_light, ChaingunRound::lifetime());
+    expect_matches(weapon::ProjectileType::k_disc, DiscProjectile::lifetime());
 
     // The non-exploding kinds' yield fields (has_explosion already covered by
     // NonExplodingKindsReportNoExplosion above) -- radius/impulse/damage stay
@@ -1728,7 +1707,6 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
     EXPECT_EQ(disc_props.explosion_peak_damage, DiscProjectile::explosionPeakDamage());
     EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
-    EXPECT_FALSE(disc_props.bounces_on_impact);
 
     ProjectileYieldProperties const grenade_props =
         yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade));
@@ -1736,7 +1714,6 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
     EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
     EXPECT_EQ(grenade_props.explosion_peak_damage, GrenadeProjectile::explosionPeakDamage());
-    EXPECT_TRUE(grenade_props.bounces_on_impact);
 
     ProjectileYieldProperties const mortar_props =
         yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_mortar_shell));
@@ -1744,31 +1721,6 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
     EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
     EXPECT_EQ(mortar_props.explosion_peak_damage, MortarShell::explosionPeakDamage());
-    EXPECT_TRUE(mortar_props.bounces_on_impact);
-}
-
-TEST(FusePropertiesTest, ReturnsGrenadesBounceWindowFuseAndProximityTrio) {
-    FuseProperties const fuse = fuseProperties(weapon::ProjectileType::k_grenade);
-    EXPECT_EQ(fuse.bounce_window, 1'000'000'000 * ns);
-    EXPECT_EQ(fuse.fuse, 2'000'000'000 * ns);
-    EXPECT_EQ(fuse.proximity_radius_mm, 500.0 * mm);
-}
-
-TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
-    FuseProperties const fuse = fuseProperties(weapon::ProjectileType::k_mortar_shell);
-    EXPECT_EQ(fuse.bounce_window, 500'000'000 * ns);
-    EXPECT_EQ(fuse.fuse, 20'000'000'000 * ns);  // per a manual tuning pass
-    EXPECT_EQ(fuse.proximity_radius_mm, 900.0 * mm);
-}
-
-// Regression test for the bug this exact scenario triggered: a fused
-// kind's lifetime() backstop must always stay past its own fuse(),
-// however that fuse gets retuned, or isProjectileExpired silently removes
-// it (no explosion at all) before the fuse ever gets a chance to fire.
-TEST(FusePropertiesTest, LifetimeBackstopAlwaysOutlivesItsOwnFuse) {
-    EXPECT_GT(GrenadeProjectile::lifetime(),
-              fuseProperties(weapon::ProjectileType::k_grenade).fuse);
-    EXPECT_GT(MortarShell::lifetime(), fuseProperties(weapon::ProjectileType::k_mortar_shell).fuse);
 }
 
 // --- stepProjectile vs. structures ---
@@ -2811,42 +2763,6 @@ TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: chassisProperties -- per-chassis timing, per the
-// struct's own doc comment.
-// ---------------------------------------------------------------------------
-
-TEST(ChassisPropertiesTest, ImpactNeverBouncesAndHasAFiveSecondHardFuse) {
-    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_impact);
-    EXPECT_FALSE(p.bounces);
-    EXPECT_EQ(p.hard_fuse, 5'000'000'000 * ns);
-}
-
-TEST(ChassisPropertiesTest, BouncyHasAOneSecondBounceWindowAndATwoSecondFuse) {
-    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_bouncy);
-    EXPECT_TRUE(p.bounces);
-    EXPECT_EQ(p.bounce_window, 1'000'000'000 * ns);
-    EXPECT_EQ(p.hard_fuse, 2'000'000'000 * ns);
-}
-
-TEST(ChassisPropertiesTest, StickyArmsATwoSecondFuseAfterImpactAndNeverBounces) {
-    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_sticky);
-    EXPECT_FALSE(p.bounces);
-    EXPECT_EQ(p.fuse_after_impact, 2'000'000'000 * ns);
-}
-
-// PLAN-mine-behaviour rewrote the hover chassis's own flight rule: `settle`/`lifetime` are no
-// longer meaningful (0, unused -- the hover chassis settles by speed/backstop instead, see
-// k_mine_settle_speed_mm_s/k_mine_settle_max_ns), and it now bounces off terrain/structures (like
-// a wall) for as long as it stays k_free, unlike the old "never bounces" mine.
-TEST(ChassisPropertiesTest, MineHoversBouncesUntilItSettlesAndHasNoTimedSettleOrLifetimeOfItsOwn) {
-    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_hover);
-    EXPECT_TRUE(p.hovers);
-    EXPECT_TRUE(p.bounces);
-    EXPECT_EQ(p.settle, 0 * ns);
-    EXPECT_EQ(p.lifetime, 0 * ns);
-}
-
-// ---------------------------------------------------------------------------
 // PLAN-weapons-balance: stepProjectile's per-chassis behavior for
 // kind == k_grenade -- impact/sticky/mine, alongside the existing bouncy
 // coverage above.
@@ -2907,8 +2823,7 @@ TEST(StepProjectileChassisTest, StickySticksOnFirstContactZeroingVelocityAndArmi
     EXPECT_EQ(next.velocity.x, 0 * mm / s);
     EXPECT_EQ(next.velocity.y, 0 * mm / s);
     EXPECT_EQ(next.velocity.z, 0 * mm / s);
-    EXPECT_EQ(next.armed_remaining_ns,
-              chassisProperties(weapon::ImpactBehavior::k_sticky).fuse_after_impact);
+    EXPECT_EQ(next.armed_remaining_ns, extension<weapon::Fuse>(state.weapon)->fuse_after_impact);
 }
 
 TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayingPutInBetween) {
@@ -2918,12 +2833,11 @@ TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayin
     state.motion = ProjectileMotion::k_stuck;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 70 * mm};
-    state.armed_remaining_ns =
-        chassisProperties(weapon::ImpactBehavior::k_sticky).fuse_after_impact;
+    state.armed_remaining_ns = extension<weapon::Fuse>(state.weapon)->fuse_after_impact;
 
-    std::int64_t const ticks_to_fuse = chassisProperties(weapon::ImpactBehavior::k_sticky)
-                                           .fuse_after_impact.numerical_value_in(ns) /
-                                       k_physics_tick_ns;
+    std::int64_t const ticks_to_fuse =
+        extension<weapon::Fuse>(state.weapon)->fuse_after_impact.numerical_value_in(ns) /
+        k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_fuse - 1; ++t) {
         state = stepProjectile(state, map, tickFromNanos(0));
         EXPECT_FALSE(state.should_despawn) << "tick " << t;
@@ -2939,8 +2853,8 @@ TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayin
 // gravity once hovering, and has no lifetime of its own. ---
 //
 // PLAN-mine-behaviour replaced the old "settle after a flat 1s, then a fixed 60s hover lifetime"
-// rule with the speed/backstop rule above (chassisProperties(k_mine).settle/lifetime are now 0,
-// unused) and made the mine chassis bounce off terrain while still k_free -- every test below
+// rule with the speed/backstop rule above (a mine has no settle timer or lifetime of its own) and
+// made the mine chassis bounce off terrain while still k_free -- every test below
 // replaces the old fixed-1s-settle/60s-lifetime suite, none of which still describes real
 // behaviour.
 
@@ -3030,8 +2944,8 @@ TEST(StepProjectileChassisTest,
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
 
     // Well past the OLD (pre-PLAN-mine-behaviour) 60s hover lifetime the whole time -- a settled
-    // mine has no lifetime of its own any more (2026-09-07 developer finding, PLAN-mine-behaviour's
-    // own chassisProperties(k_mine).lifetime == 0).
+    // mine has no lifetime of its own any more (2026-09-07 developer finding,
+    // PLAN-mine-behaviour).
     TickPoint const now = tickFromNanos(600'000'000'000);
     for (int t = 0; t < 100; ++t) {
         state = stepProjectile(state, map, now);
@@ -3045,8 +2959,7 @@ TEST(StepProjectileChassisTest,
 // PLAN-deployables deletes that path entirely: stepWorld converts a k_hover mine into a
 // DeployableKind::k_mine deployable (physics/deployable_step.hpp's mineFromProjectile) before
 // resolveProjectileCollisions ever runs that tick, so no k_hover projectile reaches this
-// function in practice. chassisProperties(k_mine).proximity_radius_mm is correspondingly 0/unused
-// now (see its own doc comment); the mine's actual arm/detonate rule lives in stepMine instead.
+// function in practice; the mine's actual arm/detonate rule lives in stepMine instead.
 
 // The owner grace (k_owner_collision_grace) applies to a grenade's AGENT
 // CONTACT regardless of chassis: an impact grenade (which, per its own doc

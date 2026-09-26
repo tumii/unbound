@@ -91,7 +91,9 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
 ///   target (a flag in someone's hand or sitting on its own stand cannot be shot off it). Each
 ///   projectile is consumed by at most the flag its path touches earliest (ties toward the lower
 ///   `flags` index); a flag can be hit by more than one projectile in the same tick (every such
-///   `DamageEvent` contributes -- `applyFlagHits`'s own accumulation rule).
+///   `DamageEvent` contributes -- `applyFlagHits`'s own accumulation rule). A projectile whose
+///   `motion` is not `k_free` (a sticky round stuck to a surface or attached to an agent) is never
+///   consumed: it ends by its countdown only.
 /// \detail `source_owner == target_agent == ` the projectile's own `owner` and `amount == 0`: no
 ///   agent is actually hit, and every other consumer of `WorldStepEvents::damage`
 ///   (`GameServer`'s stats, the local/host hit-confirm ding, `stepWorld`'s own death-attribution

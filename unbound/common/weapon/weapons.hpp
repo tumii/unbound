@@ -100,7 +100,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
-         .lifetime = 3'000'000'000 * ns,
+         .lifetime = 6'000'000'000 * ns,
          .firing = {.damage = 75 * percent, .profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_ball_launcher,
@@ -243,14 +243,13 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 5'000'000'000 * ns,
          .firing = {.flat_hit_damage = 746.9, .profile = DamageProfile::k_direct_impact}},
         {//
-         // sticky is new (was a despawning impact); stays stuck until its lifetime runs out
          .type = WeaponType::k_impaler_s,
          .name = "impaler_s",
          .display_name = "Impaler S",
          .family = "impaler",
          .category = WeaponCategoryType::k_small,
          .projectile = ProjectileType::k_bolt,
-         .behavior = ImpactBehavior::k_sticky,
+         .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
          .cooldown = 150'000'000 * ns,
          .launch_speed = 104'167 * mm / s,
@@ -265,7 +264,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .family = "impaler",
          .category = WeaponCategoryType::k_medium,
          .projectile = ProjectileType::k_bolt,
-         .behavior = ImpactBehavior::k_sticky,
+         .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
          .cooldown = 150'000'000 * ns,
          .launch_speed = 104'167 * mm / s,
@@ -280,7 +279,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .family = "impaler",
          .category = WeaponCategoryType::k_large,
          .projectile = ProjectileType::k_bolt,
-         .behavior = ImpactBehavior::k_sticky,
+         .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
          .cooldown = 150'000'000 * ns,
          .launch_speed = 104'167 * mm / s,
@@ -289,7 +288,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
                     .flat_hit_damage = 810.4,
                     .profile = DamageProfile::k_direct_impact}},
         {//
-         // TODO(review): no Fuse, so it explodes the moment it sticks (= today's behavior)
          .type = WeaponType::k_impaler_ex_s,
          .name = "impaler_ex_s",
          .display_name = "Ex-Tip Impaler S",
@@ -377,7 +375,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 3'000'000'000 * ns,
          .firing = {.damage = 75 * percent, .profile = DamageProfile::k_explosive}},
         {//
-         // TODO(review): src's mortar bounces without a grenade bounce window, so it has no Fuse
          .type = WeaponType::k_mortar,
          .name = "mortar",
          .display_name = "Mortar",
@@ -442,7 +439,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_explosive,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns},
+         .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_impact_impulse,
          .name = "grenade_impact_impulse",
@@ -454,7 +451,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_impulse,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns,
+         .lifetime = 6'000'000'000 * ns,
          .firing = {.damage = 50 * percent}},
         {//
          .type = WeaponType::k_grenade_impact_shock,
@@ -467,7 +464,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_shock,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns},
+         .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_bouncy_explosive,
          .name = "grenade_bouncy_explosive",
@@ -516,7 +513,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_explosive,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns},
+         .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_grenade_sticky_impulse,
          .name = "grenade_sticky_impulse",
@@ -528,7 +525,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_impulse,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns,
+         .lifetime = 6'000'000'000 * ns,
          .firing = {.damage = 50 * percent}},
         {//
          .type = WeaponType::k_grenade_sticky_shock,
@@ -541,7 +538,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_shock,
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
-         .lifetime = 3'000'000'000 * ns},
+         .lifetime = 6'000'000'000 * ns},
         {//
          .type = WeaponType::k_mine_explosive,
          .name = "mine_explosive",

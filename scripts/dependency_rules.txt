@@ -345,6 +345,9 @@ overview -> common
 render:hud -> common
 render:visuals -> common
 tools/scene_viewer -> common
+# PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
+# weapon's weapon::Fuse (fuse_after_impact) when a k_attach event arrives
+client -> common
 
 testing -> core
 testing -> physics

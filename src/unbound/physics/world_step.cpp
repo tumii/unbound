@@ -402,6 +402,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
         }
     }
+    carryAttachedProjectiles(next.agents, &next.projectiles);
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
     // Mine conversion: a thrown hover mine that just settled (stepProjectile set motion to
@@ -430,7 +431,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,
-                                next.friendly_fire);
+                                next.friendly_fire,
+                                events_out != nullptr ? &events_out->attaches : nullptr);
     // A kinetic/shock grenade's direct hit on a flag carrier forces the drop right away (PLAN-
     // shock-payload-flag-drop) -- before resolveProjectileFlagHits/advanceFlags, so the newly
     // k_flying flag is stepped by this same tick's advanceFlags rather than a tick late.
