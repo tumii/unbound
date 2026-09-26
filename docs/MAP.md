@@ -118,8 +118,8 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 pure checks) under `weapon.hpp` (table reads), `unbound/common/weapon/projectile_type.hpp` (`weapon::ProjectileType`, the enum; `projectiles.hpp` its table), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 (algorithms, `:sim`; a projectile's only identity is its `weapon`: `projectileBody`,
-`projectileBehavior`, `projectilePayload`, `isGrenadeBody`), `projectile_motion.hpp`
-(`ProjectileMotion`, data leaf; was `grenade.hpp`),
+`projectileBehavior`, `projectilePayload`, `contactRule`, `carryAttachedProjectiles`), `projectile_motion.hpp`
+(`ProjectileMotion` incl. `k_attached`, data leaf; was `grenade.hpp`),
 `explosion.hpp` (`Explosion` = position, `source_weapon`, time, damage; `explosionRadius`,
 `explosionPushPercent`, `explosionPayload` read the table), `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `suit.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),

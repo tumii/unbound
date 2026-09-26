@@ -1452,6 +1452,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   `WeaponType`); a flag release restores `armItemForWeapon(arm_weapon)`. The wire rejects an
   `arm_weapon` outside the arm slot or with a mismatched `arm_item`, a projectile weapon
   with no body and a blast source with no `weapon::Explosion`. Snapshot format 42.
+- **Impact behaviors everywhere** (PLAN-weapon-behavior-everywhere, merged 2026-09-26
+  `1552ca3`; design and contact-rule table in git history of the plan). One
+  `contactRule(p, now)` decides bounce, stick, hover, proximity and hard fuse from the
+  weapon's behavior and `Fuse` row: impact rounds end on first contact; bouncy rounds bounce
+  inside their window (mortar 2 s), then explode on the next contact or in proximity; sticky
+  rounds (sticky grenade, ex-tip impaler) stick to surfaces or attach to a player
+  (`k_attached`, carried by `carryAttachedProjectiles`) and end by their countdown only;
+  thumper and impact/sticky grenades have a 5 s hard fuse (lifetimes 6 s). Stuck, attached
+  and loose rounds (free with a running countdown) skip the agent, pair, blast-push and flag
+  passes; a round that sticks this tick still gets the direct hit on its segment. Joined
+  clients get `k_attach` events (`NetGameEvent` 114 bytes). Snapshot format 43.
 - **Inventory: slots, weapon variants, loadouts as data** (landed 2026-09-03,
   unplaytested; design in git history of `docs/plans/PLAN-inventory-system.md`).
   `physics/weapon_table.hpp` is the one `constexpr` catalogue (`WeaponType`
