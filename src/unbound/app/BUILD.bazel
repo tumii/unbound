@@ -39,6 +39,7 @@ cc_library(
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/render:ended_round",
         "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",

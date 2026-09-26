@@ -576,6 +576,11 @@ class Renderer3d final : public Renderer {
     };
 
     void updateTrails(FrameScene const& s) {
+        if (s.round_epoch != m_round_epoch) {
+            m_projectile_trails.clear();
+            m_beam_trails.clear();
+            m_round_epoch = s.round_epoch;
+        }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
@@ -1354,9 +1359,9 @@ class Renderer3d final : public Renderer {
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
                     double viewport_px_per_radian) {
         auto const floored = [&](Vec3 const& at, double r) {
-            double const floor_mm = (k_projectile_trail_min_px / 2.0) *
-                                    render3d::length(at - camera_pos_mm) / viewport_px_per_radian;
-            return std::max(r, floor_mm);
+            return std::max(r, projectileTrailFloorRadiusMm(render3d::length(at - camera_pos_mm),
+                                                            viewport_px_per_radian)
+                                   .numerical_value_in(mm));
         };
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
@@ -1386,8 +1391,10 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
-    ///   and every beam trail. A sphere head (not a disc, bolt or hover mine) is drawn at
-    ///   `projectileTrailRadiusMm(kind, distance to camera_pos_mm, viewport_px_per_radian)`.
+    ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
+    ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
+    ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
+    ///   the settled mine's size.
     void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
                          double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
@@ -1434,6 +1441,10 @@ class Renderer3d final : public Renderer {
             drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade, camera_pos_mm,
                        viewport_px_per_radian);
             color.a *= fade;
+            double const head_floor_mm =
+                projectileTrailFloorRadiusMm(render3d::length(head - camera_pos_mm),
+                                             viewport_px_per_radian)
+                    .numerical_value_in(mm);
             auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
                                           double half_length, SDL_FColor const& c) {
                 if (faded) {
@@ -1445,11 +1456,13 @@ class Renderer3d final : public Renderer {
             if (is_disc) {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
-                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, color);
+                add_cylinder(head, axis, std::max(disc.radius_mm, head_floor_mm),
+                             disc.half_thickness_mm, color);
             } else if (render::isBoltProjectile(projectileBody(p))) {
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
-                add_cylinder(head, axis, bolt.radius_mm, bolt.half_length_mm, color);
+                add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
+                             bolt.half_length_mm, color);
             } else if (is_hover_mine) {
                 // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
                 // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
@@ -1560,6 +1573,7 @@ class Renderer3d final : public Renderer {
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
     std::map<std::uint64_t, BeamCache> m_beam_trails;
+    std::uint64_t m_round_epoch = 0;
 };
 
 }  // namespace

@@ -78,6 +78,8 @@ struct FrameSceneInput {
     /// Every recently ended round (`SessionView::ended_rounds`), copied straight through (see
     /// `FrameScene::ended_rounds`).
     std::vector<EndedRound> ended_rounds;
+    /// `SessionView::round_epoch`, copied straight through (see `FrameScene::round_epoch`).
+    std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
     /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.

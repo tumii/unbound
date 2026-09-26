@@ -2970,6 +2970,7 @@ int main(int argc, char** argv) {
         scene_input.flags = flags;
         scene_input.agent_debug = *view->agent_debug;
         scene_input.ended_rounds = *view->ended_rounds;
+        scene_input.round_epoch = view->round_epoch;
         scene_input.flag_stands = flag_stands;
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
