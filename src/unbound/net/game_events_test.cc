@@ -62,6 +62,18 @@ void expectSameEvent(NetGameEvent const& a, NetGameEvent const& b) {
 constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire, NetEventKind::k_explosion,
                                     NetEventKind::k_despawn, NetEventKind::k_attach};
 
+TEST(GameEventsCodecTest, TheMapGenerationRoundTrips) {
+    for (std::uint32_t const generation : {0U, 1U, 0xFFFF'FFFFU}) {
+        std::vector<std::byte> const dg =
+            encodeGameEvents({eventOf(NetEventKind::k_fire, 1)}, generation);
+        EXPECT_EQ(decodeGameEventsMapGeneration(dg), generation);
+        EXPECT_EQ(decodeGameEvents(dg).size(), 1U);
+    }
+    std::vector<std::byte> cut = encodeGameEvents({}, 7);
+    cut.resize(3);
+    EXPECT_THROW((void)decodeGameEventsMapGeneration(cut), std::runtime_error);
+}
+
 TEST(GameEventsCodecTest, EmptyBatchRoundTrips) {
     std::vector<std::byte> const dg = encodeGameEvents({});
     EXPECT_EQ(messageType(dg), MessageType::k_game_events);
