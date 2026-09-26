@@ -1100,6 +1100,63 @@ TEST(LateApplyTest, ALateSpawnWithASpentIdIsRejectedWithoutAFireEvent) {
     EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 0U);
 }
 
+TEST(LateApplyTest, ALateFireWhoseSlotNoLongerHoldsAProjectileWeaponIsRefused) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = loneAuthor();
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    Decided const d = decide(w0, fire, map);
+    std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+    ASSERT_TRUE(shot.has_value());
+    WorldState before = idle(w0, map, 3);
+    before.agents[0].loadout.weapons[shot->slot] = WeaponType::k_melee;
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {*shot}, map, &events);
+    ASSERT_EQ(events.rejected_actions.size(), 1U);
+    EXPECT_EQ(events.rejected_actions[0].seq, shot->seq);
+    EXPECT_EQ(events.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_TRUE(events.fires.empty());
+    EXPECT_EQ(findRound(next, shot->first_projectile_id), nullptr);
+}
+
+TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
+    GameMap const map = flatFloor();
+    WorldState w0 = loneAuthor();
+    giveArm(w0.agents[0], WeaponType::k_grapple);
+    w0.agents.push_back(agentAt(k_bystander, suit::SuitType::k_heavy, 3000));
+    PlayerInputState hold;
+    hold.intents.throw_held = true;
+    hold.intents.aim_target = pointAt(3000, 0, 900);
+    PlayerInputState release;
+    release.intents.aim_target = hold.intents.aim_target;
+
+    // The decide path: commit on the press, cast on the next tick's release.
+    Decided const first = decide(w0, hold, map);
+    std::optional<AgentAction> const commit = onlyOfKind(first.actions, ActionKind::k_arm_commit);
+    ASSERT_TRUE(commit.has_value());
+    Decided const second = decide(first.world, release, map, 100);
+    std::optional<AgentAction> const cast = onlyOfKind(second.actions, ActionKind::k_grapple_cast);
+    ASSERT_TRUE(cast.has_value()) << "test setup: the grapple does not cast on the next release";
+    ASSERT_EQ(cast->tick, nextTick(commit->tick));
+
+    // The commit arrives just before the cast's tick (lateness 0 on the server): both land on
+    // the cast's tick, the commit late and the cast in time.
+    WorldState before = w0;
+    while (nextTick(before.tick) < cast->tick) before = idle(before, map, 1);
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {*commit, *cast}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    bool commit_applied = false;
+    bool cast_applied = false;
+    for (AgentActionRecord const& r : events.actions) {
+        commit_applied = commit_applied || r.action.seq == commit->seq;
+        cast_applied = cast_applied || r.action.seq == cast->seq;
+    }
+    EXPECT_TRUE(commit_applied);
+    EXPECT_TRUE(cast_applied);
+    EXPECT_NE(author(next).grapple.target, GrappleTargetKind::k_none);
+}
+
 // --- stepWorld's debug_out ---
 
 TEST(StepWorldDebugOutTest, CollectingDebugSamplesNeverChangesTheWorld) {
