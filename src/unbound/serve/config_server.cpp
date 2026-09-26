@@ -315,7 +315,7 @@ function hudContentRect(ctx, tokens) {
   }
   const fontPx = Number(tokens.font) || 16;
   const sample = tokens.type === 'fps' ? '999 fps' : tokens.type === 'ping' ? '999 ms' :
-                 tokens.type === 'announce' ? 'enemy flag was taken by player' :
+                 tokens.type === 'announce' ? 'the flag was taken by player' :
                  (tokens.text || '');
   ctx.font = fontPx + 'px monospace';
   const w = ctx.measureText(sample).width;

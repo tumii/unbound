@@ -212,12 +212,10 @@ std::vector<HudAnnouncement> announcementsFrom(
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
-        char const* const flag_team_name =
-            tag.event.winner_team <= k_max_teams ? k_team_names[tag.event.winner_team] : "";
         std::string const subject_name =
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
         std::optional<FlagAnnouncement> const line =
-            flagAnnouncementFor(tag.event, viewer_team, subject_name, flag_team_name);
+            flagAnnouncementFor(tag.event, viewer_team, subject_name);
         if (!line) continue;
         double const alpha = announcementAlpha(age_s);
         if (alpha <= 0.0) continue;
