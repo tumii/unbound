@@ -85,18 +85,18 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
 ///   `k_dropped` flag of another team (team 0 is another team to every flag) carries it:
 ///   `k_carried`, `holder`, the arm becomes `k_flag` (`arm_weapon` is untouched and still names
-///   the loadout's arm), `grenades_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3)
+///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3)
 ///   RETURN -- an agent with `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own
 ///   team returns it
 ///   (`k_returned` with `agent` set). A `k_flying` flag is never touched; a carried flag only
 ///   changes hands through its holder's throw or death.
-/// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); grenades_ready = 0;
-///   grenade_reload_remaining_ns = 0` (CSV "on flag pickup, grenades are lost"). `events_out` may
+/// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
+///   arm.refill_remaining_ns = 0` (CSV "on flag pickup, grenades are lost"). `events_out` may
 ///   be null. Pure over its inputs.
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
 /// \brief The throw of a carried flag by `agent` (called by stepWorld from the throw loop when
-///   `agent.arm_item == k_flag && throw_released` of its step output): with `origin =
+///   `agent.arm.item == k_flag && throw_released` of its step output): with `origin =
 ///   throwOrigin(agent, aimDirFromViewAngles(agent))` and `dir` the unit direction from `origin`
 ///   toward `input.aim_target` (the view direction when the target is within 1 mm of `origin`),
 ///   the flag `agent` holds is launched through `launchFlagProjectile` at pole base `origin`

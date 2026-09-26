@@ -127,16 +127,16 @@ struct AgentStep {
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
 ///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live. With
-///   `prev.arm_item == k_grapple` and `prev.grapple.target != k_none`, a tick with
+///   `prev.arm.item == k_grapple` and `prev.grapple.target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
 ///   `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `weapon::describe(k_grapple).cooldown`; `grenades_ready` is untouched. PLAN-impaler: every
+///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. PLAN-impaler: every
 ///   inventory slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`)
 ///   advances via `stepMagazine` from `prev`'s own values BEFORE the fire decision, which
 ///   additionally requires the equipped slot's `can_fire`; a fire that spends the last round starts
 ///   that slot's reload only on the FOLLOWING tick, never the one that just fired. The magazine
 ///   tick receives `swapped_in = (slot == new_current_slot && slot != prev.current_slot)`.
-///   PLAN-flag-carrier-load: while `prev.arm_item == ArmItem::k_flag`,
+///   PLAN-flag-carrier-load: while `prev.arm.item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
 ///   `dv_non_gravity`, which is the full `new_v - prev_v` EXCEPT gravity's own `k_gravity *
@@ -151,7 +151,7 @@ struct AgentStep {
 ///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
 ///   energy this tick (the not-jetting regen line is skipped, jet/edge-hold drain unaffected) and
 ///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
-///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm_charge_ns`
+///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm.charge_ns`
 ///   (cancelled outright, not paused -- it never resumes once overcharge ends, a genuinely fresh
 ///   charge must be committed), an attached grapple is cut unconditionally (as `grapple_cut`
 ///   already does for an explicit `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon
@@ -187,7 +187,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint
 /// \detail `live_owned_mines_count` (2026-09-07 developer finding "do not regenerate mines that
 ///   are placed") is the count of `prev`'s own `DeployableKind::k_mine` deployables still live on
 ///   the field (`deployable.hpp`'s `liveMineCountForOwner`, `owner == prev.agent_id`); while
-///   `armCarriesMines(prev.arm_item, prev.arm_weapon)`, the grenade-pouch refill treats the carry
+///   `armCarriesMines(prev.arm.item, prev.arm.weapon)`, the grenade-pouch refill treats the carry
 ///   capacity as reduced by this many slots (floored at 0), so a mine still on the field counts
 ///   against the pouch exactly like an unspent slot -- ignored (default 0, no effect) for every
 ///   other arm item and for a caller with no world deployables of its own (every existing call
@@ -511,7 +511,7 @@ struct ArmTick {
 /// \brief The next (charge, cooldown, launch) triple for the arm's spin-up / release timing, pure.
 /// \pre `dt > 0`; `charge >= 0`; `cooldown >= 0`.
 /// \detail `cooldown` decays by `dt`, floored at 0. Commit: `charge == 0 && held &&
-///   !release_locked && ` the decayed cooldown `== 0 && grenades_ready > 0` commits the charge to
+///   !release_locked && ` the decayed cooldown `== 0 && arm.items_ready > 0` commits the charge to
 ///   `dt` -- a press during cooldown, with an empty pouch, or while `release_locked` is true is
 ///   ignored, not queued, and leaves the charge at 0. Advance: if `charge` is already positive
 ///   (a charge was committed on an earlier tick), it advances by `dt` regardless of `held` -- a
@@ -529,8 +529,8 @@ struct ArmTick {
 ///   launch, same as holding; a tap shorter than `spinup` still launches, on whichever tick the
 ///   charge reaches `spinup`; for `spinup == 0` that tick is the very next one after release.
 [[nodiscard]] ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held,
-                              bool release_locked, std::uint8_t grenades_ready,
-                              NanosecondI64 spinup, NanosecondI64 reload, NanosecondI64 dt);
+                              bool release_locked, std::uint8_t items_ready, NanosecondI64 spinup,
+                              NanosecondI64 reload, NanosecondI64 dt);
 
 /// \brief One slot's next (rounds, reload_remaining, can_fire) triple, returned by stepMagazine.
 struct MagazineTick {

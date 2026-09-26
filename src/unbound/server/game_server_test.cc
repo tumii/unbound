@@ -1956,8 +1956,8 @@ TEST(GameServerTest, ResetAgentToANonMineLoadoutDetonatesOnlyThatAgentsOwnLiveMi
     std::uint64_t const other_mine_id = server.addDeployable(farAwayOwnedMine(other_id, 90'000.0));
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
-    respawned.arm_item = ArmItem::k_grenade;
-    respawned.arm_weapon = weapon::armThrowWeapon(
+    respawned.arm.item = ArmItem::k_grenade;
+    respawned.arm.weapon = weapon::armThrowWeapon(
         weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);  // not a mine loadout
     server.resetAgent(owner_id, respawned);
 
@@ -1988,8 +1988,8 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
     std::uint64_t const mine_id = server.addDeployable(farAwayOwnedMine(owner_id, 80'000.0));
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
-    respawned.arm_item = ArmItem::k_grenade;
-    respawned.arm_weapon =
+    respawned.arm.item = ArmItem::k_grenade;
+    respawned.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
                                weapon::PayloadType::k_explosive);  // still a mine loadout
     server.resetAgent(owner_id, respawned);
@@ -2714,12 +2714,12 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     carrier.armor = 1'000'000;  // must outlast whatever this tick's blast deals -- only survival,
                                 // not the exact remainder, is asserted below
     carrier.shield = 0;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     // An arm weapon whose item is NOT k_grenade/k_protector_turret (armCanHandleFlag): the arm
     // the forced drop restores must not itself be grab-eligible, or the carrier (still standing
     // exactly where an "in place" drop lands) would re-grab its own just-dropped flag within this
     // same tick.
-    carrier.arm_weapon = weapon::WeaponType::k_railgun;
+    carrier.arm.weapon = weapon::WeaponType::k_railgun;
     PlayerState shooter = makeAgent(50'000.0, 0.0);  // far away, uninvolved otherwise
     shooter.agent_id = 7;
     initial.agents = {carrier, shooter};

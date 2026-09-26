@@ -239,9 +239,9 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.hitpoints_max = k_mine_hitpoints;
             d.shield = 0;
             d.shield_max = 0;
-            d.payload = weapon::payload(placer.arm_weapon);
+            d.payload = weapon::payload(placer.arm.weapon);
             // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
-            d.damage_percent = damagePercent(placer.arm_weapon);
+            d.damage_percent = damagePercent(placer.arm.weapon);
             d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
             d.mine_armed = false;
             break;

@@ -104,7 +104,7 @@ TEST(HeldFlagPoseTest, LeanDirectionIsIndependentOfViewPitch) {
 // back".
 TEST(HeldFlagPoseTest, WindupPullsTheFootBackFromTheHandByThePullbackTimesProgress) {
     PlayerState holder;
-    holder.arm_charge_ns = k_arm_spinup_ns / 2;
+    holder.arm.charge_ns = k_arm_spinup_ns / 2;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     FlagPose const pose = heldFlagPose(holder, aim_dir);
@@ -128,11 +128,11 @@ TEST(HeldFlagPoseTest, NoChargeMeansNoPullback) {
 }
 
 // A positive cooldown (throw/return phase) is not a windup: no pullback either, even though
-// arm_cooldown_remaining is positive.
+// arm.cooldown_remaining is positive.
 TEST(HeldFlagPoseTest, CooldownPhasesHaveNoPullback) {
     PlayerState holder;
-    holder.arm_item = ArmItem::k_flag;
-    holder.arm_cooldown_remaining = armFireCooldownNs(holder.arm_item) / 2;
+    holder.arm.item = ArmItem::k_flag;
+    holder.arm.cooldown_remaining = armFireCooldownNs(holder.arm.item) / 2;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     FlagPose const pose = heldFlagPose(holder, aim_dir);
@@ -218,7 +218,7 @@ TEST(ProjectedPatchFractionTest,
      MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
     PlayerState holder;
     holder.suit_type = suit::SuitType::k_medium;
-    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
+    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
     Vec3<Length> const eye_length = eyePoint(holder);
@@ -237,7 +237,7 @@ TEST(ProjectedPatchFractionTest,
 TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
     PlayerState holder;
     holder.suit_type = suit::SuitType::k_medium;
-    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
+    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
     Vec3<Length> const eye_length = eyePoint(holder);
@@ -261,7 +261,7 @@ TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPit
     for (suit::SuitType suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
         PlayerState holder;
         holder.suit_type = suit;
-        holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
+        holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
         FlagPose const pose = heldFlagPose(holder, aim_dir);
         Vec3<Length> const eye_length = eyePoint(holder);
         Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),

@@ -103,8 +103,8 @@ struct TetherImpulse {
 ///   while it is `k_flying` and that projectile exists, else `flag.position`/`flag.velocity`; mass
 ///   the `k_flag` body's. Once the far end
 ///   is resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
-///   the cord (same fields as the F-cut DETACHES above, plus `arm_charge_ns = 0` and
-///   `arm_cooldown_remaining = max(arm_cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
+///   the cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
+///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
 ///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
 ///   `grapple.bend_count == 0` the pull is owner-centre to far-end exactly as before
 ///   (`rest = grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass

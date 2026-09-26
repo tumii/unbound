@@ -52,7 +52,7 @@ TEST(ArmMotionTest, AllZeroStateIsIdleAtZeroProgress) {
 
 TEST(ArmMotionTest, ChargeBelowSpinupGivesWindupProportionalProgress) {
     PlayerState state;
-    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+    state.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_windup);
     EXPECT_NEAR(motion.progress, 0.5, 1e-9);
@@ -60,19 +60,19 @@ TEST(ArmMotionTest, ChargeBelowSpinupGivesWindupProportionalProgress) {
 
 TEST(ArmMotionTest, ChargeAtOrPastSpinupClampsProgressToOne) {
     PlayerState at_spinup;
-    at_spinup.arm_charge_ns = k_arm_spinup_ns;
+    at_spinup.arm.charge_ns = k_arm_spinup_ns;
     EXPECT_EQ(armMotion(at_spinup).phase, ArmPhase::k_windup);
     EXPECT_NEAR(armMotion(at_spinup).progress, 1.0, 1e-9);
 
     PlayerState past_spinup;
-    past_spinup.arm_charge_ns = toNanos(k_arm_spinup_ns) * 2 * ns;
+    past_spinup.arm.charge_ns = toNanos(k_arm_spinup_ns) * 2 * ns;
     EXPECT_EQ(armMotion(past_spinup).phase, ArmPhase::k_windup);
     EXPECT_NEAR(armMotion(past_spinup).progress, 1.0, 1e-9);
 }
 
 TEST(ArmMotionTest, CooldownAtReloadIsThrowAtZeroProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload;
+    state.arm.cooldown_remaining = k_reload;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(motion.progress, 0.0, 1e-9);
@@ -80,7 +80,7 @@ TEST(ArmMotionTest, CooldownAtReloadIsThrowAtZeroProgress) {
 
 TEST(ArmMotionTest, CooldownPastHalfTheSwingIsThrowAtHalfProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) / 2 * ns;
+    state.arm.cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(motion.progress, 0.5, 1e-9);
@@ -88,7 +88,7 @@ TEST(ArmMotionTest, CooldownPastHalfTheSwingIsThrowAtHalfProgress) {
 
 TEST(ArmMotionTest, CooldownAtTheSwingBoundaryIsReturnAtZeroProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+    state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_return);
     EXPECT_NEAR(motion.progress, 0.0, 1e-9);
@@ -96,7 +96,7 @@ TEST(ArmMotionTest, CooldownAtTheSwingBoundaryIsReturnAtZeroProgress) {
 
 TEST(ArmMotionTest, CooldownMidReturnIsReturnAtHalfProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining =
+    state.arm.cooldown_remaining =
         k_reload - k_arm_throw_swing_ns - toNanos(k_arm_throw_return_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_return);
@@ -105,14 +105,14 @@ TEST(ArmMotionTest, CooldownMidReturnIsReturnAtHalfProgress) {
 
 TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
     PlayerState state;
-    state.arm_cooldown_remaining = 0 * ns;
+    state.arm.cooldown_remaining = 0 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_idle);
     EXPECT_DOUBLE_EQ(motion.progress, 0.0);
 }
 
 // PLAN-arm-alternatives: armMotion's own \brief -- the reload armMotion reads off a positive
-// arm_cooldown_remaining is armFireCooldownNs(state.arm_item), not always weapon::describe(an arm
+// arm.cooldown_remaining is armFireCooldownNs(state.arm.item), not always weapon::describe(an arm
 // throwable) .fire_cooldown -- the grapple's own 1.5s cycle
 // (weapon::describe(weapon::WeaponType::k_grapple).cooldown), distinct from the grenade/protector
 // throw cooldown every other ArmMotionTest above measures against.
@@ -122,15 +122,15 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
            "distinguish the two";
 
     PlayerState at_full;
-    at_full.arm_item = ArmItem::k_grapple;
-    at_full.arm_cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
+    at_full.arm.item = ArmItem::k_grapple;
+    at_full.arm.cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
     ArmMotion const at_full_motion = armMotion(at_full);
     EXPECT_EQ(at_full_motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(at_full_motion.progress, 0.0, 1e-9);
 
     PlayerState past_swing;
-    past_swing.arm_item = ArmItem::k_grapple;
-    past_swing.arm_cooldown_remaining =
+    past_swing.arm.item = ArmItem::k_grapple;
+    past_swing.arm.cooldown_remaining =
         weapon::describe(weapon::WeaponType::k_grapple).cooldown - k_arm_throw_swing_ns;
     ArmMotion const past_swing_motion = armMotion(past_swing);
     EXPECT_EQ(past_swing_motion.phase, ArmPhase::k_return);
@@ -140,8 +140,8 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
 // "charge wins if a cooldown is also positive."
 TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
     PlayerState state;
-    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 50 * ns;  // 2% of spinup
-    state.arm_cooldown_remaining = k_reload;
+    state.arm.charge_ns = toNanos(k_arm_spinup_ns) / 50 * ns;  // 2% of spinup
+    state.arm.cooldown_remaining = k_reload;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_windup);
     EXPECT_NEAR(motion.progress, 0.02, 1e-9);
@@ -195,7 +195,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
         for (suit::SuitType suit : suits) {
             for (Vec3<double> const& aim : cardinal_aims) {
                 PlayerState state;
-                state.arm_item = item;
+                state.arm.item = item;
                 state.suit_type = suit;
                 ArmPose const pose = armPose(state, aim);
                 ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
@@ -213,7 +213,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
 PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapon) {
     PlayerState state;
     state.suit_type = suit;
-    state.arm_item = ArmItem::k_weapon;
+    state.arm.item = ArmItem::k_weapon;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
     return state;
 }
@@ -525,7 +525,7 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
 
             Vec3<Length> const root = expectedRoot(suit, aim);
             detail::HeadingBasis const heading = detail::headingBasis(aim);
-            ArmKeyframes const keyframes = armKeyframes(state.arm_item);
+            ArmKeyframes const keyframes = armKeyframes(state.arm.item);
             std::array<Vec3<Length>, 4> const raw = {
                 root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
                 detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
@@ -577,7 +577,7 @@ TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumented
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+            state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
             ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
             ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
 
@@ -633,18 +633,18 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
 
             PlayerState windup;
             windup.suit_type = suit;
-            windup.arm_charge_ns =
+            windup.arm.charge_ns =
                 std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
             states.push_back(windup);
 
             PlayerState throw_state;
             throw_state.suit_type = suit;
-            throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+            throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
             states.push_back(throw_state);
 
             PlayerState return_state;
             return_state.suit_type = suit;
-            return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+            return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
             states.push_back(return_state);
         }
 
@@ -733,18 +733,18 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
 
             PlayerState windup;
             windup.suit_type = suit;
-            windup.arm_charge_ns =
+            windup.arm.charge_ns =
                 std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
             states.push_back(windup);
 
             PlayerState throw_state;
             throw_state.suit_type = suit;
-            throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+            throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
             states.push_back(throw_state);
 
             PlayerState return_state;
             return_state.suit_type = suit;
-            return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+            return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
             states.push_back(return_state);
         }
 
@@ -812,7 +812,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
         for (std::int64_t t = 0; t <= toNanos(k_arm_spinup_ns); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_charge_ns = std::max<std::int64_t>(t, 1) * ns;
+            state.arm.charge_ns = std::max<std::int64_t>(t, 1) * ns;
             windup_hands.push_back(armPose(state, aim).hand);
         }
 
@@ -820,7 +820,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
         for (std::int64_t t = 0; t < toNanos(swing); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - t * ns;
+            state.arm.cooldown_remaining = k_reload - t * ns;
             throw_hands.push_back(armPose(state, aim).hand);
         }
 
@@ -828,7 +828,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
         for (std::int64_t t = 0; t < toNanos(ret); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - swing - t * ns;
+            state.arm.cooldown_remaining = k_reload - swing - t * ns;
             return_hands.push_back(armPose(state, aim).hand);
         }
 
@@ -879,18 +879,18 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
 
                 PlayerState windup;
                 windup.suit_type = suit;
-                windup.arm_charge_ns =
+                windup.arm.charge_ns =
                     std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
                 states.push_back(windup);
 
                 PlayerState throw_state;
                 throw_state.suit_type = suit;
-                throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+                throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
                 states.push_back(throw_state);
 
                 PlayerState return_state;
                 return_state.suit_type = suit;
-                return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+                return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
                 states.push_back(return_state);
             }
 
@@ -932,7 +932,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
 
     PlayerState full_windup;
     full_windup.suit_type = suit;
-    full_windup.arm_charge_ns = k_arm_spinup_ns;
+    full_windup.arm.charge_ns = k_arm_spinup_ns;
     ASSERT_EQ(armMotion(full_windup).phase, ArmPhase::k_windup);
     ASSERT_NEAR(armMotion(full_windup).progress, 1.0, 1e-9);
     ArmPose const windup_pose = armPose(full_windup, aim);
@@ -945,7 +945,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
     for (std::int64_t t = 0; t < toNanos(swing); t += tick_ns) {
         PlayerState throw_state;
         throw_state.suit_type = suit;
-        throw_state.arm_cooldown_remaining = k_reload - t * ns;
+        throw_state.arm.cooldown_remaining = k_reload - t * ns;
         ASSERT_EQ(armMotion(throw_state).phase, ArmPhase::k_throw) << "t=" << t;
         ArmPose const pose = armPose(throw_state, aim);
         if (pose.hand.z > pose.root.z) saw_hand_above_root = true;
@@ -955,7 +955,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
 
     PlayerState end_of_swing;
     end_of_swing.suit_type = suit;
-    end_of_swing.arm_cooldown_remaining = k_reload - swing;
+    end_of_swing.arm.cooldown_remaining = k_reload - swing;
     ASSERT_EQ(armMotion(end_of_swing).phase, ArmPhase::k_return);
     ASSERT_NEAR(armMotion(end_of_swing).progress, 0.0, 1e-9);
     ArmPose const release_pose = armPose(end_of_swing, aim);

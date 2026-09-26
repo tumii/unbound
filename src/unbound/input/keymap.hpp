@@ -91,7 +91,7 @@ struct EgoContext {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (PlayerState::current_slot).
     std::uint8_t current_slot = 0;
-    /// The ego's own arm item (PlayerState::arm_item) -- PLAN-arm-alternatives: when this is
+    /// The ego's own arm item (PlayerState::arm.item) -- PLAN-arm-alternatives: when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
     suit::SuitType suit_type = suit::SuitType::k_light;

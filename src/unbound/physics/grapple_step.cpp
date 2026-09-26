@@ -297,9 +297,9 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
         Vec3<Length> const owner_center = agentCenter(owner);
         if (updateGrappleBends(&owner, owner_center, far_center, solids)) {
             detach(owner);
-            owner.arm_charge_ns = 0 * ns;
-            owner.arm_cooldown_remaining =
-                std::max<NanosecondI64>(owner.arm_cooldown_remaining,
+            owner.arm.charge_ns = 0 * ns;
+            owner.arm.cooldown_remaining =
+                std::max<NanosecondI64>(owner.arm.cooldown_remaining,
                                         weapon::describe(weapon::WeaponType::k_grapple).cooldown);
             continue;
         }

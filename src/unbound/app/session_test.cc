@@ -234,8 +234,8 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 }
 
 // PLAN-weapons-balance: makeSpawnState's own doc comment also says it "copies loadout.grenade
-// (the arm's modular grenade), sets grenades_ready to suit::describe(loadout.suit).grenades (a full
-// pouch), and zeros grenade_reload_remaining_ns" -- a NON-default grenade spec here, so a spawn
+// (the arm's modular grenade), sets arm.items_ready to suit::describe(loadout.suit).grenades (a
+// full pouch), and zeros arm.refill_remaining_ns" -- a NON-default grenade spec here, so a spawn
 // that merely defaulted the field (instead of actually copying it) would be caught.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
     GameMap const map = makeFlatMap();
@@ -245,20 +245,20 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(weapon::behavior(spawn.arm_weapon), weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(weapon::payload(spawn.arm_weapon), weapon::PayloadType::k_impulse);
-    EXPECT_EQ(spawn.grenades_ready, suit::describe(suit::SuitType::k_heavy).grenades);
-    EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
+    EXPECT_EQ(weapon::behavior(spawn.arm.weapon), weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(weapon::payload(spawn.arm.weapon), weapon::PayloadType::k_impulse);
+    EXPECT_EQ(spawn.arm.items_ready, suit::describe(suit::SuitType::k_heavy).grenades);
+    EXPECT_EQ(spawn.arm.refill_remaining_ns, 0 * ns);
 }
 
-// grenades_ready == suit::describe(loadout.suit).grenades per suit -- the plan's own acceptance
-// criterion ("Spawn gives grenades_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
+// arm.items_ready == suit::describe(loadout.suit).grenades per suit -- the plan's own acceptance
+// criterion ("Spawn gives arm.items_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
 TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     GameMap const map = makeFlatMap();
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
-        EXPECT_EQ(spawn.grenades_ready, suit::describe(suit).grenades)
+        EXPECT_EQ(spawn.arm.items_ready, suit::describe(suit).grenades)
             << "suit " << static_cast<int>(suit);
     }
 }
@@ -336,8 +336,8 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
         ASSERT_TRUE(validateLoadout(loadout)) << weapon::name(w);
 
         PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
-        EXPECT_EQ(spawn.arm_weapon, w) << weapon::name(w);
-        EXPECT_EQ(spawn.arm_item, armItemForWeapon(w)) << weapon::name(w);
+        EXPECT_EQ(spawn.arm.weapon, w) << weapon::name(w);
+        EXPECT_EQ(spawn.arm.item, armItemForWeapon(w)) << weapon::name(w);
     }
 
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -346,7 +346,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
     EXPECT_EQ(spawn.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::WeaponType::k_railgun);
-    EXPECT_EQ(spawn.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(spawn.arm.item, ArmItem::k_weapon);
 }
 
 // makeSpawnState(map, x, y, loadout, hold) delegates to makeSpawnStateOnSurface with surface_z =

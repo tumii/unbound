@@ -226,12 +226,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!outputs[i].throw_released) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        if (agent.arm_item == ArmItem::k_flag) {
+        if (agent.arm.item == ArmItem::k_flag) {
             launchFlag(&next, agent, in, events_out);
             continue;
         }
-        if (armPlaces(agent.arm_item, agent.arm_weapon)) {
-            DeployableKind const kind = agent.arm_item == ArmItem::k_protector_turret
+        if (armPlaces(agent.arm.item, agent.arm.weapon)) {
+            DeployableKind const kind = agent.arm.item == ArmItem::k_protector_turret
                                             ? DeployableKind::k_protector_turret
                                             : DeployableKind::k_mine;
             if (kind == DeployableKind::k_protector_turret) {

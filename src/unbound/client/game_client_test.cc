@@ -320,7 +320,7 @@ TEST(GameClientTest,
     server.tick();  // grabs team 1's flag
     std::optional<std::size_t> const held_index = flagIndexHeldBy(server.state().flags, carrier);
     ASSERT_TRUE(held_index.has_value()) << "test setup: the carrier must actually grab a flag";
-    ASSERT_EQ(server.state().agents[0].arm_item, ArmItem::k_flag);
+    ASSERT_EQ(server.state().agents[0].arm.item, ArmItem::k_flag);
 
     // Lifted off the ground first: a drop landing exactly at ground level would settle to
     // k_dropped within this same tick (advanceFlags' own "landing sticks" rule), which would

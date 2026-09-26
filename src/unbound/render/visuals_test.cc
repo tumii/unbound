@@ -370,7 +370,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    agent.arm_item = ArmItem::k_weapon;
+    agent.arm.item = ArmItem::k_weapon;
 
     Length const eye_height = eyePoint(agent).z;
     StructurePrimitive box;

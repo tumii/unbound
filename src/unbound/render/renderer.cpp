@@ -1241,7 +1241,7 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 // width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
 // colours as the 3D addArm -- the root/joints and every segment in body_color darkened by
 // render::k_arm_darken_scale, the hand in the plain body_color (undarkened, distinguishable from
-// the joints) whenever something hangs off it (state.arm_item is k_weapon/k_grapple/k_flag,
+// the joints) whenever something hangs off it (state.arm.item is k_weapon/k_grapple/k_flag,
 // PLAN-weapon-presentation), the darkened colour otherwise (k_grenade/k_protector_turret, an
 // empty throwing hand; effect_color is unused here but kept for the same signature every other
 // draw* function in this file shares). From state alone, so a joined client draws a remote throw
@@ -1259,9 +1259,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
-    bool const hand_holds_something = state.arm_item == ArmItem::k_weapon ||
-                                      state.arm_item == ArmItem::k_grapple ||
-                                      state.arm_item == ArmItem::k_flag;
+    bool const hand_holds_something = state.arm.item == ArmItem::k_weapon ||
+                                      state.arm.item == ArmItem::k_grapple ||
+                                      state.arm.item == ArmItem::k_flag;
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -1300,12 +1300,12 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, Vec3<double> const& aim_dir) {
-    if (state.arm_item == ArmItem::k_grapple) {
+    if (state.arm.item == ArmItem::k_grapple) {
         WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
         drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
         return;
     }
-    if (state.arm_item != ArmItem::k_weapon) return;
+    if (state.arm.item != ArmItem::k_weapon) return;
     weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);

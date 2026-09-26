@@ -522,12 +522,12 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
 }
 
 ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool release_locked,
-                std::uint8_t grenades_ready, NanosecondI64 spinup, NanosecondI64 reload,
+                std::uint8_t items_ready, NanosecondI64 spinup, NanosecondI64 reload,
                 NanosecondI64 dt) {
     NanosecondI64 next_cooldown = std::max<NanosecondI64>(0 * ns, cooldown - dt);
     NanosecondI64 next_charge = charge;
     if (next_charge == 0 * ns) {
-        if (held && !release_locked && next_cooldown == 0 * ns && grenades_ready > 0) {
+        if (held && !release_locked && next_cooldown == 0 * ns && items_ready > 0) {
             next_charge = dt;
         }
     } else {
@@ -1075,7 +1075,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // in the fourth, unattached thrust-vectoring branch (a direction held, no face support): that
     // is the "first ticks of a jet-off the ground" case, and it must still subtract `gravity_dv`
     // even though `grounded` reads true that tick.
-    if (prev.arm_item == ArmItem::k_flag) {
+    if (prev.arm.item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
         bool const jet_cancels_gravity =
@@ -1588,8 +1588,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // lost, not queued, same as firing on cooldown today. PLAN-arm-alternatives: the railgun
     // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
-    // `prev.grenades_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
-    // (`new_grenades_ready` isn't computed until the refill block below runs). PLAN-impaler: a
+    // `prev.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
+    // (`new_items_ready` isn't computed until the refill block below runs). PLAN-impaler: a
     // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
     // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
     // non-magazine row leaves this a no-op for them. PLAN-overcharge-state: while overcharged the
@@ -1600,7 +1600,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo =
-        new_current_weapon != weapon::WeaponType::k_railgun || prev.grenades_ready > 0;
+        new_current_weapon != weapon::WeaponType::k_railgun || prev.arm.items_ready > 0;
     bool const arm_slot_overcharge_blocked =
         overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
     bool const fire_requested = !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
@@ -1622,43 +1622,42 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     }
 
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
-    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm_item)
+    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
     // resetting to 0 when it reaches 0 (the FOLLOWING tick starts the next countdown if still
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
-    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm_item`, so a protector
+    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm.item`, so a protector
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. A mine
     // loadout (`armCarriesMines`) instead refills toward `armCapacity` minus
     // `live_owned_mines_count` -- a mine still live on the field counts against the carry capacity
     // exactly like an unspent pouch slot (2026-09-07 developer finding), so the pouch stops
     // regenerating once carried + placed reaches the loadout's own cap.
-    std::uint8_t new_grenades_ready = prev.grenades_ready;
-    NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
-    std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm_item);
+    std::uint8_t new_items_ready = prev.arm.items_ready;
+    NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
+    std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm.item);
     std::uint8_t const refill_capacity =
-        armCarriesMines(prev.arm_item, prev.arm_weapon)
+        armCarriesMines(prev.arm.item, prev.arm.weapon)
             ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
                                             ? full_capacity - live_owned_mines_count
                                             : 0)
             : full_capacity;
-    if (new_grenades_ready < refill_capacity) {
-        if (new_grenade_reload_remaining <= 0 * ns) {
-            new_grenade_reload_remaining = armReloadNs(prev.arm_item);
+    if (new_items_ready < refill_capacity) {
+        if (new_refill_remaining <= 0 * ns) {
+            new_refill_remaining = armReloadNs(prev.arm.item);
         } else {
-            new_grenade_reload_remaining =
-                std::max<NanosecondI64>(0 * ns, new_grenade_reload_remaining - tick_dt);
-            if (new_grenade_reload_remaining <= 0 * ns) {
-                new_grenade_reload_remaining = 0 * ns;
-                ++new_grenades_ready;
+            new_refill_remaining = std::max<NanosecondI64>(0 * ns, new_refill_remaining - tick_dt);
+            if (new_refill_remaining <= 0 * ns) {
+                new_refill_remaining = 0 * ns;
+                ++new_items_ready;
             }
         }
     } else {
-        new_grenade_reload_remaining = 0 * ns;
+        new_refill_remaining = 0 * ns;
     }
     if (fire_requested && new_current_weapon == weapon::WeaponType::k_railgun &&
-        new_grenades_ready > 0) {
-        --new_grenades_ready;
+        new_items_ready > 0) {
+        --new_items_ready;
     }
 
     // The arm: an independent second launcher -- spins up on a throw_held press and launches on
@@ -1667,17 +1666,17 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
     // launches on the first tick after instead (this is the melee-throws-grenade fix: E never
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
-    // commits a charge at all). `grenades_ready` gates the COMMIT (an empty pouch never even
+    // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
     // starts charging); the launch itself decrements it just below. PLAN-arm-alternatives:
-    // `armUsesThrowKey(prev.arm_item)` is false for `k_weapon` (F only selects the arm slot; the
+    // `armUsesThrowKey(prev.arm.item)` is false for `k_weapon` (F only selects the arm slot; the
     // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
-    // (weapon.hpp) read `prev.arm_item` the same way `armCapacity`/`armReloadNs` do above --
+    // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
     // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple.target !=
     // k_none`), a `throw_held` tick CUTS the cord instead of charging a new cast -- consumed here
     // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
-    // tether fields/arm charge/cooldown are reset in `out` below, and `grenades_ready` is left
+    // tether fields/arm charge/cooldown are reset in `out` below, and `arm.items_ready` is left
     // untouched (no launch happens on a cut tick, so the ordinary decrement below never fires).
     // PLAN-overcharge-state: while overcharged the arm is inert -- an attached cord is cut exactly
     // like an explicit throw_held cut (`grapple_attached` alone is enough, no press needed), and
@@ -1687,25 +1686,25 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
     // the old one.
     bool const grapple_attached =
-        prev.arm_item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
+        prev.arm.item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
     bool const grapple_cut = grapple_attached && (input.throw_held || overcharged);
     bool const arm_held =
-        !grapple_cut && !overcharged && input.throw_held && armUsesThrowKey(prev.arm_item);
-    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm_item);
-    NanosecondI64 const arm_charge_input = overcharged ? fromNanos(0) : prev.arm_charge_ns;
+        !grapple_cut && !overcharged && input.throw_held && armUsesThrowKey(prev.arm.item);
+    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm.item);
+    NanosecondI64 const arm_charge_input = overcharged ? fromNanos(0) : prev.arm.charge_ns;
     ArmTick const arm_tick =
-        stepArm(arm_charge_input, prev.arm_cooldown_remaining, arm_held, melee_locks_other_weapons,
-                prev.grenades_ready, armSpinupNs(prev.arm_item), arm_reload_ns, tick_dt);
-    if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
-    bool const arm_launches_grapple = arm_tick.launch && prev.arm_item == ArmItem::k_grapple;
+        stepArm(arm_charge_input, prev.arm.cooldown_remaining, arm_held, melee_locks_other_weapons,
+                prev.arm.items_ready, armSpinupNs(prev.arm.item), arm_reload_ns, tick_dt);
+    if (arm_tick.launch && new_items_ready > 0) --new_items_ready;
+    bool const arm_launches_grapple = arm_tick.launch && prev.arm.item == ArmItem::k_grapple;
     // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
-    // the grenades_ready decrement above and the grapple cast below) but on the tick the arm's own
+    // the arm.items_ready decrement above and the grapple cast below) but on the tick the arm's own
     // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
     // throwOrigin/release_hand) -- 2026-09-07 art-critic fix round 1: "the grenade currently leaves
     // ~250ms before the swing plays; the release must coincide with the arm reaching the top of
     // the over-the-shoulder swing". `armMotion`'s own `k_throw` window is
-    // `[reload - k_arm_throw_swing_ns, reload)` of `arm_cooldown_remaining` counting down from
-    // `reload`, so `arm_release_threshold` is `arm_cooldown_remaining`'s value at that window's own
+    // `[reload - k_arm_throw_swing_ns, reload)` of `arm.cooldown_remaining` counting down from
+    // `reload`, so `arm_release_threshold` is `arm.cooldown_remaining`'s value at that window's own
     // close; catching the tick `cooldown` crosses it (strictly above before, at-or-below after)
     // finds that instant exactly once per throw, the same "did we cross this tick" idiom
     // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
@@ -1718,13 +1717,13 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // dropFlagsOfOverchargedCarriers to it (both this tick, the throw loop before the drop pass
     // in stepWorld's own order). The pouch/ammo decrement above already happened at COMMIT time
     // and is never refunded (sunk cost, the same as a hand weapon's spent cooldown on a target
-    // that died first); `arm_cooldown_remaining` keeps counting down on its own schedule
+    // that died first); `arm.cooldown_remaining` keeps counting down on its own schedule
     // regardless, so the reload still completes on time and the arm is free for a genuinely new
     // charge once cooldown reaches 0 AND overcharge has ended -- the missed release is simply
     // never recovered, no projectile ever spawns for it.
     NanosecondI64 const arm_release_threshold_ns = arm_reload_ns - k_arm_throw_swing_ns;
-    bool const arm_releases_this_tick = prev.arm_item != ArmItem::k_grapple &&
-                                        prev.arm_cooldown_remaining > arm_release_threshold_ns &&
+    bool const arm_releases_this_tick = prev.arm.item != ArmItem::k_grapple &&
+                                        prev.arm.cooldown_remaining > arm_release_threshold_ns &&
                                         arm_tick.cooldown <= arm_release_threshold_ns &&
                                         arm_tick.cooldown > 0 * ns && !overcharged;
 
@@ -1770,21 +1769,21 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.slot_cooldown_remaining = new_cooldowns;
     out.magazine_rounds = new_magazine_rounds;
     out.magazine_reload_remaining = new_magazine_reload_remaining;
-    out.arm_charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
-    out.arm_cooldown_remaining =
+    out.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
+    out.arm.cooldown_remaining =
         grapple_cut
             ? std::max<NanosecondI64>(arm_tick.cooldown,
                                       weapon::describe(weapon::WeaponType::k_grapple).cooldown)
             : arm_tick.cooldown;
-    out.arm_item = prev.arm_item;
-    out.arm_weapon = prev.arm_weapon;
+    out.arm.item = prev.arm.item;
+    out.arm.weapon = prev.arm.weapon;
     NanosecondI64 const decayed_overcharge =
         std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.overcharge_remaining_ns =
         dash_triggered ? std::max(decayed_overcharge, dashOverchargeNs(prev.suit_type))
                        : decayed_overcharge;
-    out.grenades_ready = new_grenades_ready;
-    out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
+    out.arm.items_ready = new_items_ready;
+    out.arm.refill_remaining_ns = new_refill_remaining;
     out.grapple.target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple.target;
     out.grapple.target_id = grapple_cut ? 0 : prev.grapple.target_id;
     out.grapple.rest_length_mm = grapple_cut ? 0 : prev.grapple.rest_length_mm;

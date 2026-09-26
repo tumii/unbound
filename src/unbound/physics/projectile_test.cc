@@ -2003,7 +2003,7 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
 // --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
-// row (weapon::describe(state.arm_weapon)) instead of currentWeapon(state), and its own spawn
+// row (weapon::describe(state.arm.weapon)) instead of currentWeapon(state), and its own spawn
 // origin --
 // weapon_pose.hpp's throwOrigin(state, aim_direction), the eye-frame
 // top-right offset (suit-scaled, no surface cast). ---
@@ -2012,7 +2012,7 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     // Off-axis and non-degenerate, so the aim direction isn't accidentally
@@ -2080,7 +2080,7 @@ void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
     state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
@@ -2144,7 +2144,7 @@ void expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType suit,
     // every call would silently exercise Light's own (smallest) suitOffsetScale/eye height against
     // `suit`'s own (larger) capsule below, never actually testing Medium/Heavy's own throw origin.
     state.suit_type = suit;
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = aim_target;
@@ -2187,16 +2187,16 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
     state.current_slot = 0;
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    state.arm_charge_ns = 0 * ns;
+    state.arm.charge_ns = 0 * ns;
     ProjectileState const arm_idle =
         spawnFiredProjectile(state, input, k_spawn_tick, MovementConstraint{});
 
-    state.arm_charge_ns = k_arm_spinup_ns;  // arm mid-charge
+    state.arm.charge_ns = k_arm_spinup_ns;  // arm mid-charge
     ProjectileState const arm_charging =
         spawnFiredProjectile(state, input, k_spawn_tick, MovementConstraint{});
 
@@ -2384,7 +2384,7 @@ void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pi
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    state.arm_item = ArmItem::k_weapon;
+    state.arm.item = ArmItem::k_weapon;
 
     double const pitch_rad = pitch_deg * std::numbers::pi / 180.0;
     double const dx = std::cos(pitch_rad);
@@ -2559,7 +2559,7 @@ void expectThrownRayPassesThroughAimTarget(suit::SuitType suit,
     PlayerState state;
     state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = aim_target;
@@ -2705,7 +2705,7 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType sui
     PlayerState state;
     state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     // A level aim_target can no longer land behind throwOrigin for any suit: with
     // k_throw_origin_forward_mm negative (near the shoulder, not far in front -- see its own
@@ -3130,7 +3130,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 // ---------------------------------------------------------------------------
 // PLAN-weapons-balance: spawnFiredProjectile/spawnThrownProjectile set the
 // projectile's weapon -- per ProjectileState::weapon's own doc and
-// PlayerState::arm_weapon's own doc ("what spawnThrownProjectile throws").
+// PlayerState::arm.weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
@@ -3199,7 +3199,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
 TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.arm_item = ArmItem::k_grenade;
+    state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3212,8 +3212,8 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
 TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWeapon) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon =
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse);
 
     PlayerInputState input;
@@ -3231,8 +3231,8 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
 TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon =
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
 
     PlayerInputState input;

@@ -247,9 +247,9 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     double const joint_radius_mm = (pose.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
                                        .numerical_value_in(unbound::mm);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
-    bool const hand_holds_something = state.arm_item == unbound::ArmItem::k_weapon ||
-                                      state.arm_item == unbound::ArmItem::k_grapple ||
-                                      state.arm_item == unbound::ArmItem::k_flag;
+    bool const hand_holds_something = state.arm.item == unbound::ArmItem::k_weapon ||
+                                      state.arm.item == unbound::ArmItem::k_grapple ||
+                                      state.arm.item == unbound::ArmItem::k_flag;
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
@@ -274,14 +274,14 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
-    if (state.arm_item == unbound::ArmItem::k_grapple) {
+    if (state.arm.item == unbound::ArmItem::k_grapple) {
         unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
                       k_grapple_line_color);
         return;
     }
-    if (state.arm_item != unbound::ArmItem::k_weapon) return;
+    if (state.arm.item != unbound::ArmItem::k_weapon) return;
     unbound::weapon::WeaponType const weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
     if (weapon == unbound::weapon::WeaponType::k_none) return;

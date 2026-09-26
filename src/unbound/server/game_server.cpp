@@ -453,7 +453,7 @@ void GameServer::removeBody(std::uint64_t agent_id) {
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     if (teamOf(agent_id) == k_spectator_team) return;  // a spectator is never spawned
     if (isEliminated(agent_id)) return;                // out for the rest of the round
-    if (!armCarriesMines(state.arm_item, state.arm_weapon)) {
+    if (!armCarriesMines(state.arm.item, state.arm.weapon)) {
         for (DeployableState& d : m_world.deployables) {
             if (d.kind == DeployableKind::k_mine && d.owner == agent_id && d.hitpoints > 0) {
                 d.hitpoints = 0;

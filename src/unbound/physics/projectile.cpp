@@ -1015,7 +1015,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       TickPoint spawn_tick, MovementConstraint const& constraint) {
-    weapon::WeaponType const arm_weapon = state.arm_weapon;
+    weapon::WeaponType const arm_weapon = state.arm.weapon;
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
     // The arm weapon's own damage_percent -- already halved for an impulse payload

@@ -246,7 +246,7 @@ TEST(StepWorldTest, FlagCarrierClimbsSlowerThanANonCarrierUnderTheSameJetInput) 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
     PlayerState non_carrier = PlayerState{};
@@ -283,7 +283,7 @@ TEST(StepWorldTest, FlagCarrierFreeFallFromRestMatchesANonCarrierOnTheFirstTick)
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
     PlayerState non_carrier = PlayerState{};
@@ -318,7 +318,7 @@ TEST(StepWorldTest, NonFlagArmItemsNeverReceiveTheFlagCarryCorrectionRegardlessO
         PlayerState agent = PlayerState{};
         agent.agent_id = i + 1;
         agent.suit_type = suit::SuitType::k_light;
-        agent.arm_item = non_flag_items[i];
+        agent.arm.item = non_flag_items[i];
         agent.position =
             Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 5000 * mm, 0 * mm, 5000 * mm};
         world.agents.push_back(agent);
@@ -357,7 +357,7 @@ TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualSta
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50000 * mm};  // high: never lands
     carrier.velocity = level_flight_velocity;
 
@@ -394,7 +394,7 @@ TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
     WorldState world;
@@ -411,7 +411,7 @@ TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
         << "test setup: the carrier must actually be climbing";
 
     // Drop: arm_item changes, position/velocity/everything else carries over untouched.
-    world.agents[0].arm_item = ArmItem::k_grenade;
+    world.agents[0].arm.item = ArmItem::k_grenade;
     PlayerState const dropped_state = world.agents[0];
 
     // A twin that starts fresh at exactly this position/velocity, never having carried anything.
@@ -435,7 +435,7 @@ TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState non_carrier = PlayerState{};
@@ -517,8 +517,8 @@ TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOn
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_heavy;
-    agent.arm_item = ArmItem::k_protector_turret;
-    agent.grenades_ready = armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
+    agent.arm.item = ArmItem::k_protector_turret;
+    agent.arm.items_ready = armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -528,7 +528,7 @@ TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOn
     ASSERT_EQ(after_first.deployables.size(), 1u);
     EXPECT_EQ(after_first.deployables[0].kind, DeployableKind::k_protector_turret);
     ASSERT_EQ(after_first.agents.size(), 1u);
-    EXPECT_EQ(after_first.agents[0].grenades_ready, 0);
+    EXPECT_EQ(after_first.agents[0].arm.items_ready, 0);
     EXPECT_EQ(after_first.next_deployable_id, world.next_deployable_id + 1);
     std::uint64_t const first_id = after_first.deployables[0].id;
 
@@ -538,10 +538,10 @@ TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOn
     // decrementing, so the grant lands on the 5001st tick.
     WorldState refilled = after_first;
     WorldInput const idle_input;
-    for (int i = 0; i < 5001 && refilled.agents[0].grenades_ready == 0; ++i) {
+    for (int i = 0; i < 5001 && refilled.agents[0].arm.items_ready == 0; ++i) {
         refilled = stepWorld(refilled, idle_input, map);
     }
-    ASSERT_EQ(refilled.agents[0].grenades_ready, 1);
+    ASSERT_EQ(refilled.agents[0].arm.items_ready, 1);
 
     WorldStepEvents refill_events;
     WorldState const after_refill = stepArmHeldThenReleased(refilled, map, 60, &refill_events);
@@ -565,9 +565,9 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_weapon =
+    agent.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
+    agent.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -576,7 +576,8 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     ASSERT_EQ(after.deployables.size(), 1u);
     EXPECT_EQ(after.deployables[0].kind, DeployableKind::k_mine);
     ASSERT_EQ(after.agents.size(), 1u);
-    EXPECT_EQ(after.agents[0].grenades_ready, suit::describe(suit::SuitType::k_light).grenades - 1);
+    EXPECT_EQ(after.agents[0].arm.items_ready,
+              suit::describe(suit::SuitType::k_light).grenades - 1);
 }
 
 TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
@@ -588,9 +589,9 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_weapon =
+    agent.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
+    agent.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -731,9 +732,9 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_weapon =
+    agent.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
+    agent.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
 
@@ -961,9 +962,9 @@ TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_item = ArmItem::k_weapon;
-    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
-    std::uint8_t const initial_ready = agent.grenades_ready;
+    agent.arm.item = ArmItem::k_weapon;
+    agent.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
+    std::uint8_t const initial_ready = agent.arm.items_ready;
     world.agents.push_back(agent);
 
     WorldInput const idle_input;
@@ -974,7 +975,7 @@ TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
         ASSERT_FALSE(output.throw_released) << "tick " << i;
         ASSERT_FALSE(output.grapple_launched) << "tick " << i;
     }
-    EXPECT_EQ(w.agents[0].grenades_ready, initial_ready);
+    EXPECT_EQ(w.agents[0].arm.items_ready, initial_ready);
 }
 
 TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) {
@@ -983,8 +984,8 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_item = ArmItem::k_grapple;
-    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
+    agent.arm.item = ArmItem::k_grapple;
+    agent.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     world.agents.push_back(agent);
 
     PlayerInputState held;
@@ -1014,7 +1015,7 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
               weapon::describe(weapon::WeaponType::k_grapple).lifetime);
     // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
     EXPECT_GT(after_release.agents[0].grapple.anchor.x, 30000.0 * mm);
-    EXPECT_EQ(after_release.agents[0].grenades_ready, agent.grenades_ready - 1);
+    EXPECT_EQ(after_release.agents[0].arm.items_ready, agent.arm.items_ready - 1);
 }
 
 TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
@@ -1023,8 +1024,8 @@ TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.arm_item = ArmItem::k_grapple;
-    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
+    agent.arm.item = ArmItem::k_grapple;
+    agent.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     world.agents.push_back(agent);
 
     PlayerInputState held;
@@ -4939,7 +4940,7 @@ TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxe
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState twin = PlayerState{};
@@ -4992,7 +4993,7 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // clear of the ground
 
     PlayerState twin = PlayerState{};
@@ -5034,7 +5035,7 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
 TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) {
     GameMap const map = makeWallMap();
     PlayerState carrier = attachedWallRider(9000.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     PlayerState const twin = attachedWallRider(9000.0);
 
     PlayerInputState in;
@@ -5075,7 +5076,7 @@ TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravity
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
     carrier.suit_type = suit::SuitType::k_light;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState twin = PlayerState{};
@@ -5559,7 +5560,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
 
 TEST(StepArmTest, IdleNotHeldStaysIdle) {
     ArmTick const t =
-        stepArm(0 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false, /*grenades_ready=*/3,
+        stepArm(0 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false, /*items_ready=*/3,
                 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
@@ -5573,14 +5574,14 @@ TEST(StepArmTest, IdleNotHeldStaysIdle) {
 TEST(StepArmTest, ZeroSpinupNeverLaunchesOnAnIdleTickWithNoCommittedCharge) {
     ArmTick const t =
         stepArm(0 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, /*spinup=*/0 * ns, 1'500'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, /*spinup=*/0 * ns, 1'500'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
 TEST(StepArmTest, IdleHeldCommitsTheCharge) {
     ArmTick const t =
-        stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false, /*grenades_ready=*/3,
+        stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false, /*items_ready=*/3,
                 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 10'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
@@ -5592,7 +5593,7 @@ TEST(StepArmTest, IdleHeldCommitsTheCharge) {
 TEST(StepArmTest, PressDuringCooldownIsIgnoredButCooldownStillDecays) {
     ArmTick const t =
         stepArm(0 * ns, 300'000'000 * ns, /*held=*/true, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 290'000'000 * ns);
     EXPECT_FALSE(t.launch);
@@ -5603,7 +5604,7 @@ TEST(StepArmTest, PressDuringCooldownIsIgnoredButCooldownStillDecays) {
 TEST(StepArmTest, SpinningWhileHeldReachesSpinupWithoutLaunching) {
     ArmTick const t =
         stepArm(490'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 500'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
@@ -5612,7 +5613,7 @@ TEST(StepArmTest, SpinningWhileHeldReachesSpinupWithoutLaunching) {
 TEST(StepArmTest, HoldingPastSpinupKeepsCountingWithoutLaunching) {
     ArmTick const t =
         stepArm(500'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 510'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
@@ -5621,7 +5622,7 @@ TEST(StepArmTest, HoldingPastSpinupKeepsCountingWithoutLaunching) {
 TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
     ArmTick const t =
         stepArm(2'000'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 2'010'000'000 * ns);
     EXPECT_FALSE(t.launch);
 }
@@ -5631,7 +5632,7 @@ TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
 TEST(StepArmTest, ReleasingPastSpinupLaunchesAndResetsChargeAndSetsCooldown) {
     ArmTick const t =
         stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
@@ -5640,7 +5641,7 @@ TEST(StepArmTest, ReleasingPastSpinupLaunchesAndResetsChargeAndSetsCooldown) {
 TEST(StepArmTest, ReleasingExactlyAtSpinupLaunches) {
     ArmTick const t =
         stepArm(500'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
@@ -5651,7 +5652,7 @@ TEST(StepArmTest, ReleasingExactlyAtSpinupLaunches) {
 TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
     ArmTick const t =
         stepArm(20'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 30'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
@@ -5665,7 +5666,7 @@ TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
 TEST(StepArmTest, TapReachingSpinupOnReleaseLaunchesAndZerosTheCharge) {
     ArmTick const t =
         stepArm(490'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
@@ -5674,13 +5675,13 @@ TEST(StepArmTest, TapReachingSpinupOnReleaseLaunchesAndZerosTheCharge) {
 TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
     ArmTick const t =
         stepArm(0 * ns, 5'000'000 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
 // --- PLAN-weapons-balance: release_locked (the melee-lock rewrite) blocks
-// only the RELEASE (launch), never the commit; grenades_ready gates the
+// only the RELEASE (launch), never the commit; arm.items_ready gates the
 // COMMIT, not the release. ---
 
 // A press while release_locked is true is ignored entirely -- not queued,
@@ -5689,7 +5690,7 @@ TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
 TEST(StepArmTest, ReleaseLockedHeldDoesNotCommitACharge) {
     ArmTick const t =
         stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/true,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
@@ -5700,7 +5701,7 @@ TEST(StepArmTest, ReleaseLockedHeldDoesNotCommitACharge) {
 TEST(StepArmTest, ReleaseLockedWithheldFalsePastSpinupWithholdsTheLaunchAndKeepsCounting) {
     ArmTick const t =
         stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/true,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 520'000'000 * ns);
     EXPECT_FALSE(t.launch);
 }
@@ -5710,34 +5711,34 @@ TEST(StepArmTest, ReleaseLockedWithheldFalsePastSpinupWithholdsTheLaunchAndKeeps
 TEST(StepArmTest, TheSameChargeLaunchesOnceReleaseLockedIsFalse) {
     ArmTick const t =
         stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_TRUE(t.launch);
 }
 
-// An empty pouch (grenades_ready == 0) blocks the COMMIT exactly like a press
+// An empty pouch (arm.items_ready == 0) blocks the COMMIT exactly like a press
 // during cooldown or a locked release -- charge stays at 0.
 TEST(StepArmTest, AnEmptyPouchDoesNotCommitACharge) {
     ArmTick const t =
         stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
-                /*grenades_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
-// grenades_ready gates the COMMIT only: a charge already committed (grenades_
+// arm.items_ready gates the COMMIT only: a charge already committed (grenades_
 // ready was > 0 on an earlier tick) still advances and launches even if the
 // pouch reads 0 on this exact tick (stepArm is pure per-tick; it has no
-// memory of what grenades_ready was when the charge was first committed).
+// memory of what arm.items_ready was when the charge was first committed).
 TEST(StepArmTest, AnAlreadyCommittedChargeStillLaunchesEvenIfGrenadesReadyReadsZeroThisTick) {
     ArmTick const t =
         stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
-                /*grenades_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+                /*items_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_TRUE(t.launch);
 }
 
 // ---------------------------------------------------------------------------
 // PLAN-arm-weapon: step()/stepWorld apply stepArm's timing to
-// PlayerState::arm_charge_ns/arm_cooldown_remaining and AgentStepOutput::throw_released,
+// PlayerState::arm.charge_ns/arm.cooldown_remaining and AgentStepOutput::throw_released,
 // independently of the hand-weapon block. One Light agent on a flat map,
 // aimed 10 m ahead along +x.
 // ---------------------------------------------------------------------------
@@ -5794,7 +5795,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     EXPECT_FALSE(state_step_2.output.throw_released)
         << "the throw commits on the release tick but the thrown object leaves later, on the "
            "swing's own end";
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown);
+    EXPECT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown);
 
     std::int64_t const swing_ticks = armSwingTicksAfterCommit();
     for (std::int64_t t = 1; t < swing_ticks; ++t) {
@@ -5809,8 +5810,8 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     AgentStep const state_step_5 = step(state, input, k_step_now, map);  // one tick later
     state = state_step_5.state;
     EXPECT_FALSE(state_step_5.output.throw_released);
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns);
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns);
+    EXPECT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
                                                 (swing_ticks + 1) * k_physics_tick_ns * ns);
 }
 
@@ -5830,10 +5831,10 @@ TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarli
     ASSERT_GT(spinup_ticks, 5);
     for (std::int64_t t = 5; t < spinup_ticks - 1; ++t) {
         state = step(state, input, k_step_now, map).state;
-        EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns) << "committed too early at tick " << t;
+        EXPECT_EQ(state.arm.cooldown_remaining, 0 * ns) << "committed too early at tick " << t;
     }
     state = step(state, input, k_step_now, map).state;  // the spinup_ticks-th call overall
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
+    EXPECT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "never committed on the tick charge reaches spin-up";
 
     // The thrown object itself leaves later still, on the swing's own end (see
@@ -5863,7 +5864,7 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
         state = step(state, input, k_step_now, map).state;
     input.throw_held = false;
     state = step(state, input, k_step_now, map).state;
-    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
+    ASSERT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the first throw never committed";
     for (std::int64_t t = 1; t < armSwingTicksAfterCommit(); ++t) {
         state = step(state, input, k_step_now, map).state;
@@ -5877,14 +5878,14 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     for (int t = 0; t < 10; ++t) state = step(state, input, k_step_now, map).state;
     input.throw_held = true;
     state = step(state, input, k_step_now, map).state;
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "a press during cooldown must not commit a charge";
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "a press during cooldown must not commit a charge";
     input.throw_held = false;
     AgentStep const state_step_2 = step(state, input, k_step_now, map);
     state = state_step_2.state;
     EXPECT_FALSE(state_step_2.output.throw_released) << "no charge was ever committed to launch";
 
     // Run out the rest of the cooldown, then press again: this one launches.
-    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
+    while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
     input.throw_held = true;
     for (std::int64_t t = 0; t < spinup_ticks; ++t)
         state = step(state, input, k_step_now, map).state;
@@ -7176,7 +7177,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     // StepArmIntegrationTest.HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease.
     std::int64_t const hold_ticks = armSpinupTicks() + 30;
     for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, k_step_now, map).state;
-    ASSERT_GT(state.arm_charge_ns, 0 * ns) << "test setup: the arm must be fully charged";
+    ASSERT_GT(state.arm.charge_ns, 0 * ns) << "test setup: the arm must be fully charged";
 
     input.throw_held = false;  // released the same tick the swing commits
     input.melee_pressed = true;
@@ -7193,10 +7194,10 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
         if (state.melee.swing_remaining_ns > 0 * ns) {
             EXPECT_FALSE(state_step_2.output.throw_released)
                 << "the launch must stay locked while the swing is out";
-            EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns)
+            EXPECT_EQ(state.arm.cooldown_remaining, 0 * ns)
                 << "the arm must not commit while the melee swing locks it";
         } else {
-            EXPECT_EQ(state.arm_cooldown_remaining,
+            EXPECT_EQ(state.arm.cooldown_remaining,
                       weapon::describe(weapon::k_default_arm_throw).cooldown)
                 << "the deferred commit must land the tick the melee swing ends";
             committed = true;
@@ -7430,14 +7431,14 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
     state = state_step.state;
     ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns)
         << "test setup: the swing must have committed";
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "the commit tick itself must not prime the arm";
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "the commit tick itself must not prime the arm";
     EXPECT_FALSE(state_step.output.throw_released);
 
     PlayerInputState idle;  // throw_held false, melee_pressed false: just let the swing run out
     while (state.melee.swing_remaining_ns > 0 * ns) {
         AgentStep const state_step_2 = step(state, idle, k_step_now, map);
         state = state_step_2.state;
-        EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "arm_charge_ns must stay 0 for the whole swing";
+        EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "arm_charge_ns must stay 0 for the whole swing";
         EXPECT_FALSE(state_step_2.output.throw_released) << "no throw during the swing";
     }
     // Five ticks after the swing ends too -- the arm was never charged, so
@@ -7445,14 +7446,14 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
     for (int t = 0; t < 5; ++t) {
         AgentStep const state_step_3 = step(state, idle, k_step_now, map);
         state = state_step_3.state;
-        EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t << " after the swing ended";
+        EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "tick " << t << " after the swing ended";
         EXPECT_FALSE(state_step_3.output.throw_released)
             << "tick " << t << " after the swing ended";
     }
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: PlayerState::grenades_ready/grenade_reload_remaining_ns
+// PLAN-weapons-balance: PlayerState::arm.items_ready/arm.refill_remaining_ns
 // -- a launch decrements the pouch; refill is k_grenade_reload_ns per grenade,
 // sequential (one at a time, not all in parallel).
 // ---------------------------------------------------------------------------
@@ -7463,7 +7464,7 @@ TEST(StepArmIntegrationTest,
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    ASSERT_EQ(state.grenades_ready, suit::describe(suit::SuitType::k_light).grenades);
+    ASSERT_EQ(state.arm.items_ready, suit::describe(suit::SuitType::k_light).grenades);
     std::int64_t const spinup_ticks = armSpinupTicks();
 
     AgentStepOutput last_output;
@@ -7479,27 +7480,27 @@ TEST(StepArmIntegrationTest,
         }
     };
 
-    std::uint8_t const start = state.grenades_ready;
+    std::uint8_t const start = state.arm.items_ready;
     throw_one();
     ASSERT_TRUE(last_output.throw_released) << "the first throw never launched";
-    EXPECT_EQ(state.grenades_ready, start - 1);
+    EXPECT_EQ(state.arm.items_ready, start - 1);
 
     // Run out this throw's own arm cooldown before priming the next one.
-    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
+    while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
     throw_one();
     ASSERT_TRUE(last_output.throw_released) << "the second throw never launched";
-    EXPECT_EQ(state.grenades_ready, start - 2);
+    EXPECT_EQ(state.arm.items_ready, start - 2);
 
-    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
+    while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
     throw_one();
     ASSERT_TRUE(last_output.throw_released) << "the third throw never launched";
-    EXPECT_EQ(state.grenades_ready, 0);
+    EXPECT_EQ(state.arm.items_ready, 0);
 
     // The pouch is now empty: a fourth press never even commits a charge.
-    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
+    while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
     input.throw_held = true;
     state = step(state, input, k_step_now, map).state;
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "an empty pouch must not commit a charge";
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "an empty pouch must not commit a charge";
     input.throw_held = false;
 }
 
@@ -7509,7 +7510,7 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     // Start with an empty pouch (as if every grenade had just been thrown) so
     // the refill timer starts immediately.
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
     PlayerInputState const idle;  // never touches the arm -- only the refill rule under test
 
     std::int64_t const ticks_per_reload =
@@ -7521,15 +7522,16 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
     // one-tick margin either way; this checks well clear of it on both sides.
     for (std::int64_t t = 0; t < ticks_per_reload - 2; ++t)
         state = step(state, idle, k_step_now, map).state;
-    EXPECT_EQ(state.grenades_ready, 0) << "must not grant a grenade well before the reload elapses";
+    EXPECT_EQ(state.arm.items_ready, 0)
+        << "must not grant a grenade well before the reload elapses";
 
     for (int t = 0; t < 4; ++t) state = step(state, idle, k_step_now, map).state;
-    EXPECT_EQ(state.grenades_ready, 1)
+    EXPECT_EQ(state.arm.items_ready, 1)
         << "the first grenade must arrive at k_grenade_reload_ns +/- 1 tick";
 
     for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t)
         state = step(state, idle, k_step_now, map).state;
-    EXPECT_EQ(state.grenades_ready, 2)
+    EXPECT_EQ(state.arm.items_ready, 2)
         << "a second k_grenade_reload_ns later, sequentially, grants the next one";
 }
 
@@ -7546,13 +7548,13 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount
     std::vector<StructurePrimitive> const no_solids;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon =
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
     PlayerInputState const idle;
 
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     ASSERT_GE(capacity, 2) << "test needs room for a live-mine count below full capacity";
     std::uint8_t const live_mines = static_cast<std::uint8_t>(capacity - 1);
 
@@ -7564,7 +7566,7 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount
         state =
             step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, live_mines).state;
     }
-    EXPECT_EQ(state.grenades_ready, capacity - live_mines);
+    EXPECT_EQ(state.arm.items_ready, capacity - live_mines);
 }
 
 TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAboveCapacity) {
@@ -7572,19 +7574,19 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAbov
     std::vector<StructurePrimitive> const no_solids;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon =
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
     PlayerInputState const idle;
 
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     std::int64_t const ticks_per_reload =
         k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
         state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, capacity).state;
     }
-    EXPECT_EQ(state.grenades_ready, 0) << "floored at 0, per step().state's own doc";
+    EXPECT_EQ(state.arm.items_ready, 0) << "floored at 0, per step().state's own doc";
 }
 
 TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely) {
@@ -7592,13 +7594,13 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     std::vector<StructurePrimitive> const no_solids;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon = weapon::armThrowWeapon(
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon = weapon::armThrowWeapon(
         weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);  // not a mine loadout
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
     PlayerInputState const idle;
 
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     std::int64_t const ticks_per_reload =
         k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
     // A live_owned_mines_count as large as the whole capacity must have no effect at all for a
@@ -7606,7 +7608,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
         state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, capacity).state;
     }
-    EXPECT_EQ(state.grenades_ready, capacity);
+    EXPECT_EQ(state.arm.items_ready, capacity);
 }
 
 // "resumes when one is destroyed": a mine loadout capped below full capacity by a nonzero
@@ -7617,13 +7619,13 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     std::vector<StructurePrimitive> const no_solids;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.arm_weapon =
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
     PlayerInputState const idle;
 
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     ASSERT_GE(capacity, 2);
     std::uint8_t const live_mines = static_cast<std::uint8_t>(capacity - 1);
     std::int64_t const ticks_per_reload =
@@ -7633,7 +7635,7 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
         state =
             step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, live_mines).state;
     }
-    ASSERT_EQ(state.grenades_ready, capacity - live_mines) << "test setup: must be capped first";
+    ASSERT_EQ(state.arm.items_ready, capacity - live_mines) << "test setup: must be capped first";
 
     // One fewer live mine now (as if the earlier one had just been destroyed): the pouch must be
     // able to refill one slot further.
@@ -7642,7 +7644,7 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
                      static_cast<std::uint8_t>(live_mines - 1))
                     .state;
     }
-    EXPECT_EQ(state.grenades_ready, capacity - live_mines + 1);
+    EXPECT_EQ(state.arm.items_ready, capacity - live_mines + 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -8580,8 +8582,8 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     PlayerState thrower;
     thrower.agent_id = 1;
     thrower.suit_type = suit::SuitType::k_heavy;
-    thrower.arm_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
-    thrower.grenades_ready = suit::describe(suit::SuitType::k_heavy).grenades;
+    thrower.arm.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
+    thrower.arm.items_ready = suit::describe(suit::SuitType::k_heavy).grenades;
     PlayerState bot;
     bot.agent_id = 2;
     bot.suit_type = suit::SuitType::k_medium;
@@ -8635,7 +8637,7 @@ namespace {
 PlayerState makeRailgunnerAtOrigin() {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_weapon;
+    state.arm.item = ArmItem::k_weapon;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     return state;
 }
@@ -8649,7 +8651,7 @@ PlayerInputState railgunAimInput() {
 PlayerState makeGrapplerAtOrigin() {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grapple;
+    state.arm.item = ArmItem::k_grapple;
     return state;
 }
 
@@ -8672,7 +8674,7 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeRailgunnerAtOrigin();
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    ASSERT_EQ(state.grenades_ready, 3);  // PlayerState's own default pouch
+    ASSERT_EQ(state.arm.items_ready, 3);  // PlayerState's own default pouch
 
     PlayerInputState input = railgunAimInput();
     input.desired_slot = state.current_slot;
@@ -8683,7 +8685,7 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
 
     EXPECT_TRUE(state_step.output.fire_requested);
     EXPECT_EQ(state_step.output.fired_weapon, weapon::WeaponType::k_railgun);
-    EXPECT_EQ(state.grenades_ready, 2);
+    EXPECT_EQ(state.arm.items_ready, 2);
     EXPECT_EQ(state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::describe(weapon::WeaponType::k_railgun).cooldown);
 }
@@ -8692,7 +8694,7 @@ TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeRailgunnerAtOrigin();
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    state.grenades_ready = 0;
+    state.arm.items_ready = 0;
 
     PlayerInputState input = railgunAimInput();
     input.desired_slot = state.current_slot;
@@ -8702,11 +8704,11 @@ TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
     state = state_step.state;
 
     EXPECT_FALSE(state_step.output.fire_requested);
-    EXPECT_EQ(state.grenades_ready, 0);
+    EXPECT_EQ(state.arm.items_ready, 0);
 }
 
 // armUsesThrowKey(k_weapon) is false, so `throw_held` never drives stepArm at all while the arm is
-// a weapon slot -- arm_charge_ns must stay exactly 0 no matter how long the (would-be throw) key
+// a weapon slot -- arm.charge_ns must stay exactly 0 no matter how long the (would-be throw) key
 // is held.
 TEST(ArmWeaponSlotTest, ThrowHeldNeverChargesTheArmWhileItIsAWeaponSlot) {
     GameMap const map = makeFlatTestMap();
@@ -8721,7 +8723,7 @@ TEST(ArmWeaponSlotTest, ThrowHeldNeverChargesTheArmWhileItIsAWeaponSlot) {
         AgentStep const stepped = step(state, input, k_step_now, map);
         state = stepped.state;
         last_output = stepped.output;
-        ASSERT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t;
+        ASSERT_EQ(state.arm.charge_ns, 0 * ns) << "tick " << t;
     }
     EXPECT_FALSE(last_output.throw_released);
 }
@@ -8729,7 +8731,7 @@ TEST(ArmWeaponSlotTest, ThrowHeldNeverChargesTheArmWhileItIsAWeaponSlot) {
 TEST(ArmWeaponSlotTest, RefillGrantsOneRailgunPouchShotAfterKRailgunReloadNs) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeRailgunnerAtOrigin();
-    state.grenades_ready = 2;  // one shot missing out of Light's own 3
+    state.arm.items_ready = 2;  // one shot missing out of Light's own 3
 
     PlayerInputState const idle;  // the pouch refill rule runs regardless of the equipped slot
     std::int64_t const ticks_per_reload =
@@ -8738,7 +8740,7 @@ TEST(ArmWeaponSlotTest, RefillGrantsOneRailgunPouchShotAfterKRailgunReloadNs) {
         state = step(state, idle, k_step_now, map).state;
     }
 
-    EXPECT_EQ(state.grenades_ready, 3);
+    EXPECT_EQ(state.arm.items_ready, 3);
 }
 
 // Release after a single held tick: armSpinupNs(k_grapple) is 0, so the very next tick (already
@@ -8747,7 +8749,7 @@ TEST(ArmWeaponSlotTest, RefillGrantsOneRailgunPouchShotAfterKRailgunReloadNs) {
 TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGrappleCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
-    ASSERT_EQ(state.grenades_ready, 3);
+    ASSERT_EQ(state.arm.items_ready, 3);
 
     PlayerInputState held = armInput();  // aim_target 10m ahead (StepArm section's own helper)
     held.throw_held = true;
@@ -8761,8 +8763,8 @@ TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGr
     state = state_step_2.state;
 
     EXPECT_TRUE(state_step_2.output.grapple_launched);
-    EXPECT_EQ(state.grenades_ready, 2);
-    EXPECT_EQ(state.arm_cooldown_remaining,
+    EXPECT_EQ(state.arm.items_ready, 2);
+    EXPECT_EQ(state.arm.cooldown_remaining,
               weapon::describe(weapon::WeaponType::k_grapple).cooldown);
 }
 
@@ -8807,7 +8809,7 @@ TEST(ArmGrappleTest, GrappleRemainingDecaysToZeroAndNeverBelow) {
 TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
-    state.grenades_ready = 2;
+    state.arm.items_ready = 2;
 
     PlayerInputState const idle;
     std::int64_t const ticks_per_reload = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
@@ -8817,7 +8819,7 @@ TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
         state = step(state, idle, k_step_now, map).state;
     }
 
-    EXPECT_EQ(state.grenades_ready, 3);
+    EXPECT_EQ(state.arm.items_ready, 3);
 }
 
 // stepWorld level: a grapple cast's own line duration (independent of hit/miss) and a railgun
@@ -8857,7 +8859,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
 
 // ---------------------------------------------------------------------------
 // PLAN-grapple-physics: step()'s cut rule -- a throw_held tick while attached
-// (prev.arm_item == k_grapple, prev.grapple.target != k_none) cuts the cord
+// (prev.arm.item == k_grapple, prev.grapple.target != k_none) cuts the cord
 // instead of charging a new cast.
 // ---------------------------------------------------------------------------
 
@@ -8877,7 +8879,7 @@ PlayerState makeAttachedGrapplerAtOrigin() {
 TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState const prev = makeAttachedGrapplerAtOrigin();
-    ASSERT_EQ(prev.grenades_ready, 3);
+    ASSERT_EQ(prev.arm.items_ready, 3);
 
     PlayerInputState input;
     input.throw_held = true;
@@ -8888,10 +8890,10 @@ TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCoold
     EXPECT_EQ(next.grapple.target_id, 0u);
     EXPECT_EQ(next.grapple.rest_length_mm, 0);
     EXPECT_EQ(next.grapple.remaining_ns, 0 * ns);
-    EXPECT_EQ(next.arm_charge_ns, 0 * ns);
-    EXPECT_GE(next.arm_cooldown_remaining,
+    EXPECT_EQ(next.arm.charge_ns, 0 * ns);
+    EXPECT_GE(next.arm.cooldown_remaining,
               weapon::describe(weapon::WeaponType::k_grapple).cooldown);
-    EXPECT_EQ(next.grenades_ready, prev.grenades_ready) << "the cut spends no shot";
+    EXPECT_EQ(next.arm.items_ready, prev.arm.items_ready) << "the cut spends no shot";
     EXPECT_FALSE(next_step.output.grapple_launched);
 }
 
@@ -8924,7 +8926,7 @@ TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBl
 TEST(StepGrappleCutTest, AGrenadeArmWithTheSameTetherFieldsNeverCuts) {
     GameMap const map = makeFlatTestMap();
     PlayerState prev = makeAttachedGrapplerAtOrigin();
-    prev.arm_item = ArmItem::k_grenade;
+    prev.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.throw_held = true;
@@ -8956,7 +8958,7 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
 // ---------------------------------------------------------------------------
 
 // Test contract (b): "grenade throw, mine, ... flag throw" all commit through the same
-// arm_charge_ns/throw_released mechanism regardless of WHAT arm_item names (mine vs.
+// arm.charge_ns/throw_released mechanism regardless of WHAT arm_item names (mine vs.
 // grenade is a weapon::ImpactBehavior choice step() never inspects) -- so every throwable ArmItem
 // is one data point of the identical step()-level rule.
 TEST(StepArmOverchargeGateTest,
@@ -8965,8 +8967,8 @@ TEST(StepArmOverchargeGateTest,
     for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_flag}) {
         PlayerState state;
         state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        state.arm_item = item;
-        state.grenades_ready = 1;
+        state.arm.item = item;
+        state.arm.items_ready = 1;
         state.overcharge_remaining_ns = k_overcharge_ns;
         PlayerInputState in = armInput();
         in.throw_held = true;
@@ -8974,7 +8976,7 @@ TEST(StepArmOverchargeGateTest,
         for (int t = 0; t < 50; ++t) {
             AgentStep const state_step = step(state, in, k_step_now, map);
             state = state_step.state;
-            EXPECT_EQ(state.arm_charge_ns, 0 * ns)
+            EXPECT_EQ(state.arm.charge_ns, 0 * ns)
                 << "item " << static_cast<int>(item) << " tick " << t;
             EXPECT_FALSE(state_step.output.throw_released)
                 << "item " << static_cast<int>(item) << " tick " << t;
@@ -8987,13 +8989,13 @@ TEST(StepArmOverchargeGateTest, TheSameHeldPressCommitsAChargeWithoutOvercharge)
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.grenades_ready = 1;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.items_ready = 1;
     PlayerInputState in = armInput();
     in.throw_held = true;
 
     state = step(state, in, k_step_now, map).state;
-    EXPECT_GT(state.arm_charge_ns, 0 * ns) << "test setup: an ordinary held press must commit";
+    EXPECT_GT(state.arm.charge_ns, 0 * ns) << "test setup: an ordinary held press must commit";
 }
 
 // Design: "any charge in progress resets exactly as a cancelled charge does today" -- a charge
@@ -9003,19 +9005,19 @@ TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverch
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.grenades_ready = 1;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.items_ready = 1;
     PlayerInputState in = armInput();
     in.throw_held = true;
 
     state = step(state, in, k_step_now, map).state;
-    ASSERT_GT(state.arm_charge_ns, 0 * ns) << "test setup: a charge must actually be building";
+    ASSERT_GT(state.arm.charge_ns, 0 * ns) << "test setup: a charge must actually be building";
 
     state.overcharge_remaining_ns = k_overcharge_ns;  // e.g. a shock hit landed between ticks
     AgentStep const state_step = step(state, in, k_step_now, map);
     state = state_step.state;
 
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "an in-progress charge must be cancelled outright";
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "an in-progress charge must be cancelled outright";
     EXPECT_FALSE(state_step.output.throw_released);
 }
 
@@ -9038,9 +9040,9 @@ TEST(
 
     input.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
     state = step(state, input, k_step_now, map).state;
-    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
+    ASSERT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: must actually have committed";
-    std::uint8_t const ready_after_commit = state.grenades_ready;
+    std::uint8_t const ready_after_commit = state.arm.items_ready;
 
     // Run the swing to exactly one tick short of its own natural end -- still mid-swing, never
     // overcharged, so none of these ticks would have released anyway (contrast the non-
@@ -9061,9 +9063,9 @@ TEST(
 
     EXPECT_FALSE(state_step_2.output.throw_released)
         << "overcharge must suppress the release itself, not just a fresh commit";
-    EXPECT_EQ(state.grenades_ready, ready_after_commit)
+    EXPECT_EQ(state.arm.items_ready, ready_after_commit)
         << "the pouch cost already paid at commit is never refunded";
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
+    EXPECT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
                                                 swing_ticks * k_physics_tick_ns * ns)
         << "the cooldown keeps decaying on schedule despite the missed release";
 }
@@ -9075,9 +9077,9 @@ TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOvercharg
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.grenades_ready = 1;
-    state.arm_cooldown_remaining = 0 * ns;  // cooldown already clear from the start
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.items_ready = 1;
+    state.arm.cooldown_remaining = 0 * ns;  // cooldown already clear from the start
     state.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState in = armInput();
     in.throw_held = true;
@@ -9085,7 +9087,7 @@ TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOvercharg
     std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t) {
         state = step(state, in, k_step_now, map).state;
-        ASSERT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t;
+        ASSERT_EQ(state.arm.charge_ns, 0 * ns) << "tick " << t;
     }
     ASSERT_GT(state.overcharge_remaining_ns, 0 * ns)
         << "test setup: still overcharged one tick out";
@@ -9093,11 +9095,11 @@ TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOvercharg
     state =
         step(state, in, k_step_now, map).state;  // the last overcharged tick (prev still positive)
     EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns);
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns)
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns)
         << "cooldown was never the blocker here (already 0) -- overcharge (read from prev) was";
 
     state = step(state, in, k_step_now, map).state;  // prev now reads not-overcharged
-    EXPECT_GT(state.arm_charge_ns, 0 * ns)
+    EXPECT_GT(state.arm.charge_ns, 0 * ns)
         << "the held press commits the instant overcharge also clears";
 }
 
@@ -9107,8 +9109,8 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.grenades_ready = 1;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.items_ready = 1;
     PlayerInputState in = armInput();
     in.throw_held = true;
     in.jet_held = true;
@@ -9119,7 +9121,7 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
 
     ASSERT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
         << "test setup: the dash must overcharge this same tick";
-    EXPECT_GT(next.arm_charge_ns, 0 * ns)
+    EXPECT_GT(next.arm.charge_ns, 0 * ns)
         << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
 }
 
@@ -9129,8 +9131,8 @@ TEST(StepArmOverchargeGateTest, ArmIsBlockedOnTheLastOverchargedTickAndAllowedTh
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.arm_item = ArmItem::k_grenade;
-    state.grenades_ready = 1;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.items_ready = 1;
     state.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState in = armInput();
     in.throw_held = true;
@@ -9144,10 +9146,10 @@ TEST(StepArmOverchargeGateTest, ArmIsBlockedOnTheLastOverchargedTickAndAllowedTh
     state =
         step(state, in, k_step_now, map).state;  // the last overcharged tick (prev still positive)
     EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns) << "test setup: this tick's own decay hits 0";
-    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "the gate read prev, which was still overcharged";
+    EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "the gate read prev, which was still overcharged";
 
     state = step(state, in, k_step_now, map).state;  // prev now reads not-overcharged
-    EXPECT_GT(state.arm_charge_ns, 0 * ns) << "the arm must be free again once prev reads zero";
+    EXPECT_GT(state.arm.charge_ns, 0 * ns) << "the arm must be free again once prev reads zero";
 }
 
 // Grapple cast: a tap (hold one tick, release the next) never requests a cast while overcharged.
@@ -9166,7 +9168,7 @@ TEST(StepArmOverchargeGateTest, GrappleCastNeverRequestedWhileOvercharged) {
     state = state_step.state;
 
     EXPECT_FALSE(state_step.output.grapple_launched);
-    EXPECT_EQ(state.grenades_ready, 3) << "no shot spent on a refused cast";
+    EXPECT_EQ(state.arm.items_ready, 3) << "no shot spent on a refused cast";
 }
 
 // The non-overcharged twin is ArmGrappleTest.ReleaseAfterOneHeldTickLaunchesConsumesThePouchAnd
@@ -9194,7 +9196,7 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
     PlayerState state = makeRailgunnerAtOrigin();
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state.overcharge_remaining_ns = k_overcharge_ns;
-    ASSERT_EQ(state.grenades_ready, 3);
+    ASSERT_EQ(state.arm.items_ready, 3);
 
     PlayerInputState input = railgunAimInput();
     input.desired_slot = state.current_slot;
@@ -9204,7 +9206,7 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
     state = state_step.state;
 
     EXPECT_FALSE(state_step.output.fire_requested);
-    EXPECT_EQ(state.grenades_ready, 3) << "no shot consumed";
+    EXPECT_EQ(state.arm.items_ready, 3) << "no shot consumed";
     EXPECT_EQ(state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_arm)], 0 * ns)
         << "refused like an empty-cooldown press: the cooldown itself is untouched";
 }
@@ -9327,9 +9329,9 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     PlayerState a;
     a.agent_id = 1;
     a.suit_type = suit::SuitType::k_light;
-    a.arm_weapon = sticky_shock;
-    a.arm_item = armItemForWeapon(sticky_shock);
-    a.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
+    a.arm.weapon = sticky_shock;
+    a.arm.item = armItemForWeapon(sticky_shock);
+    a.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
     PlayerState b;
     b.agent_id = 2;

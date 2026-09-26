@@ -58,7 +58,7 @@ PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
 PlayerState makeGrapplerAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
                            suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p = agentAt(id, x_mm, y_mm, z_mm, suit);
-    p.arm_item = ArmItem::k_grapple;
+    p.arm.item = ArmItem::k_grapple;
     return p;
 }
 

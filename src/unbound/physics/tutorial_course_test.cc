@@ -699,13 +699,13 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
 // (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
-// path is what reads PlayerState::arm_weapon, so this is the integration check that the sticky/
-// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm_weapon =
+// path is what reads PlayerState::arm.weapon, so this is the integration check that the sticky/
+// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm.weapon =
 // armWeapon(loadout)) through to the spawned ProjectileState.)
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);
-    boss.arm_weapon = armWeapon(bossLoadout());
+    boss.arm.weapon = armWeapon(bossLoadout());
     world.agents = {boss};
 
     bool found = false;
