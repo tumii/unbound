@@ -158,6 +158,48 @@ Vec3<Speed> scaledFlagVelocity(Vec3<Speed> const& before, Vec3<Speed> const& com
     return before + (computed - before) * k_flag_impulse_scale;
 }
 
+/// \brief The fraction of the segment `from -> to` at which the centre first leaves the map
+///   rectangle `|x| <= half_width`, `|y| <= half_depth`, or empty while `to` is inside it.
+/// \detail Each axis `to` exceeds contributes its own crossing fraction; the least one wins,
+///   clamped to [0, 1] (0 for a `from` already outside on that axis).
+std::optional<double> mapExitFraction(Vec3<Length> const& from, Vec3<Length> const& to,
+                                      Length half_width, Length half_depth) {
+    bool const outside_x = to.x > half_width || to.x < -half_width;
+    bool const outside_y = to.y > half_depth || to.y < -half_depth;
+    if (!outside_x && !outside_y) return std::nullopt;
+    auto const axis_t = [](Length start, Length end, Length bound) {
+        if (end == start) return 0.0;
+        return static_cast<double>(
+            ((bound - start) / (end - start)).numerical_value_in(mp_units::one));
+    };
+    double t = 1.0;
+    if (outside_x)
+        t = std::min(t, axis_t(from.x, to.x, to.x > 0.0 * mm ? half_width : -half_width));
+    if (outside_y)
+        t = std::min(t, axis_t(from.y, to.y, to.y > 0.0 * mm ? half_depth : -half_depth));
+    return std::clamp(t, 0.0, 1.0);
+}
+
+/// \brief `prev` flown one contact-free tick to `pos`/`vel` outside the map, stamped `left_map_at`.
+/// \detail Motion stays `k_free`, `armed_remaining_ns` is kept, `should_despawn` false,
+///   `impact_solid` -1, `stuck_this_tick` false; a clamped session projects onto its slice and a
+///   near-zero velocity snaps to zero, as for every free round.
+ProjectileState flownOutOfMap(ProjectileState const& prev, Vec3<Length> pos, Vec3<Speed> vel,
+                              MovementConstraint const& constraint, TickPoint left_map_at) {
+    if (constraint.clamped()) projectOntoSlice(constraint.slice(), &pos, &vel);
+    if (dot(vel, vel) < k_zero_velocity_threshold * k_zero_velocity_threshold) vel = Vec3<Speed>{};
+    ProjectileState out = prev;
+    out.prev_position = prev.position;
+    out.position = toExactLengthPoint(pos);
+    out.velocity = toExactSpeedVec(vel);
+    out.motion = ProjectileMotion::k_free;
+    out.should_despawn = false;
+    out.impact_solid = -1;
+    out.stuck_this_tick = false;
+    out.left_map_at = left_map_at;
+    return out;
+}
+
 }  // namespace
 
 ContactRule contactRule(ProjectileState const& p, TickPoint now) {
@@ -245,16 +287,26 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
 
+    bool const walled_by_edge = projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
+    if (!walled_by_edge && prev.left_map_at.has_value()) {
+        return flownOutOfMap(prev, new_pos, new_v, constraint, *prev.left_map_at);
+    }
+    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
+    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
+    std::optional<double> const exit_t =
+        walled_by_edge ? std::nullopt : mapExitFraction(prev_pos, new_pos, half_width, half_depth);
+    Vec3<Length> const free_pos = new_pos;
+    Vec3<Speed> const free_v = new_v;
+    if (exit_t.has_value()) new_pos = prev_pos + (new_pos - prev_pos) * *exit_t;
+
     bool const should_bounce = rule.bounces;
     bool landed = false;
     auto const note_contact_normal = [&](Vec3<double> const& normal) {
         if (rule.lands && normal.z >= k_walk_support_cos) landed = true;
     };
 
-    // Map edges are solid walls, same as the ego -- but a ball's
+    // Map edges are solid walls for a landing round (the flag), same as the ego -- but a ball's
     // *surface*, not its center, is what should touch the wall.
-    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
-    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
     Length const min_x = -half_width + radius;
     Length const max_x = half_width - radius;
     Length const min_y = -half_depth + radius;
@@ -271,7 +323,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // pitch/drift once rendered). A slow projectile's own per-tick displacement is negligible next
     // to the map extent, so this never visibly mattered before the railgun. `axis_t` mirrors
     // `sweepBoundaries`'s own "first crossing of the segment" contract (world/volume_sample.cpp).
-    {
+    if (walled_by_edge) {
         double t = 1.0;
         Vec3<double> wall_normal{};
         bool any_wall_hit = false;
@@ -502,6 +554,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
+    if (exit_t.has_value() && !hit_something) {
+        return flownOutOfMap(prev, free_pos, free_v, constraint, now);
+    }
+
     bool should_despawn =
         (hit_something && !should_bounce) || (countdown_running && counted_down <= 0 * ns);
 
@@ -592,6 +648,10 @@ double outOfMapFade(ProjectileState const& p, TickPoint now) {
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
+    if (projectile_state.left_map_at.has_value() &&
+        now - *projectile_state.left_map_at >= k_out_of_map_fade) {
+        return true;
+    }
     if (projectile_state.motion != ProjectileMotion::k_free) return false;
     if (projectile_state.armed_remaining_ns > 0 * ns) return false;
     NanosecondI64 const lifetime = weapon::describe(projectile_state.weapon).lifetime;
@@ -678,6 +738,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
         if (projectileBehavior(projectile) == weapon::ImpactBehavior::k_landing) continue;
+        bool const left_this_tick =
+            projectile.left_map_at.has_value() && *projectile.left_map_at == now;
+        if (projectile.left_map_at.has_value() && !left_this_tick) continue;
         bool const fresh_stick =
             projectile.motion == ProjectileMotion::k_stuck && projectile.stuck_this_tick;
         if (projectile.motion != ProjectileMotion::k_free && !fresh_stick) continue;
@@ -695,7 +758,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // runs for it (see ISSUES.md "Fast projectiles can tunnel past an agent above a ground
         // hit").
         ContactRule const rule = contactRule(projectile, now);
-        if (!should_despawn[i] && !fresh_stick) {
+        if (!should_despawn[i] && !fresh_stick && !left_this_tick) {
             MilliMeterF64 const proximity_radius_mm = rule.proximity_radius;
             if (proximity_radius_mm > 0.0 * mm) {
                 bool detonated = false;
@@ -757,6 +820,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             }
         }
         if (best_agent == agent_count) continue;
+        (*projectiles)[i].left_map_at.reset();
 
         PlayerState& agent = (*agents)[best_agent];
         // Stop the ball where it actually first touched the agent this tick,
@@ -880,6 +944,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
+        if ((*projectiles)[i].left_map_at.has_value() ||
+            (*projectiles)[j].left_map_at.has_value()) {
+            continue;
+        }
         if (isSmall(projectileBody((*projectiles)[i])) &&
             isSmall(projectileBody((*projectiles)[j]))) {
             continue;
@@ -985,7 +1053,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count && !flags.empty(); ++i) {
         ProjectileState const& round = (*projectiles)[i];
         if (round.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
-            round.armed_remaining_ns > 0 * ns) {
+            round.armed_remaining_ns > 0 * ns || round.left_map_at.has_value()) {
             continue;
         }
         std::optional<FlagContact> earliest;

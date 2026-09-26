@@ -605,7 +605,7 @@ double projectileRadiusMm(weapon::ProjectileType kind) {
     return weapon::describe(kind).radius.numerical_value_in(mm);
 }
 
-// Flies `state` into the wedge until it detonates or the ticks run out,
+// Flies `state` into the wedge until it detonates, leaves the map or the ticks run out,
 // asserting every tick that it is neither inside rock nor past the column where
 // the void closes to less than its own diameter. Returns how far east it got.
 double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* what) {
@@ -614,6 +614,7 @@ double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* wh
     double furthest_mm = static_cast<double>(toMillimeters(state.position.x));
     for (int t = 0; t < 200 && !state.should_despawn; ++t) {
         state = stepProjectile(state, map, tickFromNanos(0));
+        if (state.left_map_at.has_value()) break;
         double const x_mm = static_cast<double>(toMillimeters(state.position.x));
         double const y_mm = static_cast<double>(toMillimeters(state.position.y));
         double const z_mm = static_cast<double>(toMillimeters(state.position.z));
