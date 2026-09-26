@@ -32,13 +32,13 @@ struct GrappleHit {
     GrappleCastOutcome outcome = GrappleCastOutcome::k_miss;
 };
 
-/// \brief The point and body the grappling hook attaches to: a sphere of
-/// `weapon::describe(k_grapple_hook).radius`
-///   swept from `origin` along unit `dir` for `range_mm` against `solids` (map structures +
-///   deployables, `worldSolids`), every agent's capsule except `self` (current positions, not
-///   swept), every `k_dropped`/`k_flying` flag's pole (an upright capsule from `flag.position` to
-///   `flag.position + (0,0,k_flag_pole_height_mm)` of radius `Grapple::flag_hit_radius`;
-///   `k_home`/`k_carried` flags are never hit) and, via `map`, terrain and region walls
+/// \brief The point and body the grappling hook attaches to: a sphere of radius
+///   `weapon::describe(k_grapple_hook).radius` swept from `origin` along unit `dir` for `range_mm`
+///   against `solids` (map structures + deployables, `worldSolids`), every agent's capsule except
+///   `self` (current positions, not swept), every `k_dropped`/`k_flying` flag's pole (an upright
+///   capsule from `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
+///   `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`, terrain
+///   and region walls
 ///   (`world/jet_clearance.hpp`'s `clearanceAlong`, PLAN-grapple-rope).
 /// \pre `dir` is a unit vector; `range_mm > 0`.
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat

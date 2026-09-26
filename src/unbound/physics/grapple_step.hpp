@@ -62,24 +62,23 @@ struct TetherImpulse {
 ///   (the caller cuts the cord instead).
 /// \pre `owner` non-null; `owner->grapple_target != k_none`; `owner->grapple_bend_count <=
 ///   k_grapple_max_bends`.
-/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a `weapon::describe(k_grapple_hook).radius`
-/// sphere from the
-///   point after `grapple_bends[0]` (`grapple_bends[1]` if `grapple_bend_count == 2`, else
-///   `far_end`) to `owner_end`; if the sweep finds no contact, drop `grapple_bends[0]` (shifting
-///   `grapple_bends[1]` down when there were two) and decrement `grapple_bend_count`. Wrap: sweep
-///   the same radius from the point after `owner_end` (`grapple_bends[0]` if any bend remains
-///   after the unwrap step, else `far_end`) to `owner_end`; a contact at point `c` with outward
-///   normal `n` strictly more than one hook radius short of `owner_end` inserts `round(c + n *
-///   weapon::describe(k_grapple_hook).radius)` at the front of `grapple_bends` (nearest the owner)
-///   and increments `grapple_bend_count` -- unless `grapple_bend_count` is already at
-///   `k_grapple_max_bends`, in which case the state is left untouched and this returns true. Both
-///   sweeps' own start point
-///   (`far_end`/an existing bend) already rests exactly one hook radius off the surface it came
-///   from (grappleCast's own anchor rule; this function's own inserted bend points), so whatever
-///   solid is already touching that exact point (a static query padded slightly past the sweep's
-///   own hook radius, since an exact-tangent probe at precisely that radius never reports a
-///   contact) is excluded from that sweep's own candidate solids -- otherwise it would immediately
-///   re-detect that same solid as a spurious contact at hit_t == 0. Pure apart from writing
+/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a sphere of radius
+///   `weapon::describe(k_grapple_hook).radius` from the point after `grapple_bends[0]`
+///   (`grapple_bends[1]` if `grapple_bend_count == 2`, else `far_end`) to `owner_end`; if the sweep
+///   finds no contact, drop `grapple_bends[0]` (shifting `grapple_bends[1]` down when there were
+///   two) and decrement `grapple_bend_count`. Wrap: sweep the same radius from the point after
+///   `owner_end` (`grapple_bends[0]` if any bend remains after the unwrap step, else `far_end`) to
+///   `owner_end`; a contact at point `c` with outward normal `n` strictly more than one hook radius
+///   short of `owner_end` inserts `round(c + n * weapon::describe(k_grapple_hook).radius)` at the
+///   front of `grapple_bends` (nearest the owner) and increments `grapple_bend_count` -- unless
+///   `grapple_bend_count` is already at `k_grapple_max_bends`, in which case the state is left
+///   untouched and this returns true. Both sweeps' own start point (`far_end`/an existing bend)
+///   already rests exactly one hook radius off the surface it came from (grappleCast's own anchor
+///   rule; this function's own inserted bend points), so whatever solid is already touching that
+///   exact point (a static query padded slightly past the sweep's own hook radius, since an
+///   exact-tangent probe at precisely that radius never reports a contact) is excluded from that
+///   sweep's own candidate solids -- otherwise it would immediately re-detect that same solid as a
+///   spurious contact at hit_t == 0. Pure apart from writing
 ///   `owner->grapple_bends`/`grapple_bend_count`.
 [[nodiscard]] bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
                                       Vec3<Length> const& far_end,

@@ -17,7 +17,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
-#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 namespace {

@@ -14,10 +14,8 @@
 // PLAN-grapple-rope's own Test contract for grappleRopeGeometry (a)-(d): the polyline/alpha
 // grappleRopeGeometry's own \detail promises for each of the cord's presentation states. Every
 // point here is compared as a raw mm double (points_mm is deliberately untyped Vec3<double>, not
-// an mp-units quantity) -- never the
-// extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->flyoff_speed/extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract/
-// weapon::describe(weapon::WeaponType::k_grapple).lifetime VALUES themselves, only the documented
-// formulas that use them.
+// an mp-units quantity) -- never the Grapple::flyoff_speed / Grapple::retract / grapple row
+// lifetime VALUES themselves, only the documented formulas that use them.
 namespace unbound {
 namespace {
 

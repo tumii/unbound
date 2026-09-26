@@ -8,6 +8,8 @@
 
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {

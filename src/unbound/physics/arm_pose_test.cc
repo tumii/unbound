@@ -16,7 +16,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
-#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
 // on the chain"). The arm's real reload (weapon::describe(an arm throwable).cooldown) and the

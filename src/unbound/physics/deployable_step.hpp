@@ -189,13 +189,14 @@ namespace detail {
                                                  double round_speed);
 
 /// \brief One protector tick: cooldown decayed, aim yaw turned -- under
-/// `Protector::turn_rate_max_rad_per_s`/
-///   `Protector::turn_accel_max_rad_per_s2` (unbound/common/weapon/protector.hpp) -- toward the
+///   `Protector::turn_rate_max_rad_per_s`/`Protector::turn_accel_max_rad_per_s2`
+///   (unbound/common/weapon/protector.hpp) -- toward the
 ///   closest hostile large projectile within Protector::track_radius, aim pitch snapped straight to
 ///   it (unlimited), and -- when the cooldown is spent AND the lead solution sits within
-///   `Protector::fire_cone_rad` of the turret's current aim yaw -- one chaingun-S round from
-///   `center + dir * Protector::muzzle`. Once a target disappears (destroyed, left range, or
-///   nothing hostile was ever in range), the turret keeps firing at the frozen last hittable point
+///   `Protector::fire_cone_rad` of the turret's current aim yaw -- one round of the
+///   `Protector::gun` row from `center + dir * Protector::muzzle`. Once a target disappears
+///   (destroyed, left range, or nothing hostile was ever in range), the turret keeps firing at the
+///   frozen last hittable point
 ///   -- its own `aim_yaw`/`aim_pitch` at the moment the target was lost -- for `burst_remaining`
 ///   more rounds, so it never stops covering a spot a live target could have just vacated; any tick
 ///   a live target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
@@ -204,8 +205,8 @@ namespace detail {
 ///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
 ///   target); ties by lowest index. WITH a live target: the yaw turn is a
 ///   deterministic trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates
-///   at up to `Protector::turn_accel_max_rad_per_s2` toward `+/-
-///   Protector::turn_rate_max_rad_per_s` while the shortest signed angular error to the lead
+///   at up to `Protector::turn_accel_max_rad_per_s2` toward
+///   `+/- Protector::turn_rate_max_rad_per_s` while the shortest signed angular error to the lead
 ///   solution exceeds the current braking distance
 ///   (`rate^2 / (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead
 ///   of overshooting -- `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized
@@ -219,11 +220,11 @@ namespace detail {
 ///   left exactly as it was (no target to turn toward) and, once the cooldown is spent, a round
 ///   fires straight along that frozen aim, decrementing `next.burst_remaining` by one; if
 ///   `turret.burst_remaining == 0`, the aim and `burst_remaining` are both left exactly as they
-///   were and no round fires. The round: kind k_bullet_light, weapon k_chaingun_s, owner =
-///   turret.owner, owner_team = turret.team_id, id = deployableProjectileId(turret.id,
-///   rounds_fired), velocity = dir * muzzle speed (int mm/s), spawn_timestamp = now;
-///   `rounds_fired` increments and the cooldown restarts at
-///   weapon::describe(k_chaingun_s).cooldown. Pure.
+///   were and no round fires. The round: kind = the `Protector::gun` row's projectile, weapon =
+///   `Protector::gun`, owner = turret.owner, owner_team = turret.team_id, id =
+///   deployableProjectileId(turret.id, rounds_fired), velocity = dir * muzzle speed (int mm/s),
+///   spawn_timestamp = now; `rounds_fired` increments and the cooldown restarts at
+///   `weapon::describe(Protector::gun).cooldown`. Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;

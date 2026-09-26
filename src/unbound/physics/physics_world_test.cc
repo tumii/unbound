@@ -999,7 +999,7 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     // z: PLAN-arm-kinematics moved the grapple's cast origin from the drawn hand to throwOrigin
     // (physics/world_step.cpp), which sits higher, so an aim tilted down at a fixed low target
     // now crosses the ground within
-    // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range -- a k_ground cast, not the
+    // Grapple::range -- a k_ground cast, not the
     // open-air miss this test means to exercise.
     held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
@@ -8754,7 +8754,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     // Straight up (matching StepWorldGrappleSmokeTest's own MissIntoOpenAirLeaves... fixture):
     // armInput()'s own default aim_target sits at ground level, which PLAN-grapple-rope's
     // ground-outcome check now legitimately stops on (a k_ground cast, its own
-    // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract timer) -- this test is
+    // Grapple::retract timer) -- this test is
     // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
     // intercept.
     held.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
