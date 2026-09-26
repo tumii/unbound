@@ -1001,8 +1001,10 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         // The funnel's own confirm: no input_buffer publish ever happens, so runPhysicsThread's
         // very own render-side mirror stays at its all-default (bodiless) value throughout.
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, slice,
-                                              Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/1, initial_state,
+                           Loadout{initial_state.suit_type, initial_state.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -1043,8 +1045,10 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, slice,
-                                              Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        respawn_buffer.publish(
+            RespawnRequest{/*request_id=*/1, initial_state,
+                           Loadout{initial_state.suit_type, initial_state.loadout.weapons}, slice,
+                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -1091,8 +1095,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a, slice,
-                                              Vec3d{1.0, 0.0, 0.0},
+        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a,
+                                              Loadout{spawn_a.suit_type, spawn_a.loadout.weapons},
+                                              slice, Vec3d{1.0, 0.0, 0.0},
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
@@ -1102,8 +1107,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
 
         // A second respawn (e.g. died and re-picked) -- a distinct request_id, still no
         // input_buffer publish at all.
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b, slice,
-                                              Vec3d{1.0, 0.0, 0.0},
+        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b,
+                                              Loadout{spawn_b.suit_type, spawn_b.loadout.weapons},
+                                              slice, Vec3d{1.0, 0.0, 0.0},
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -1150,8 +1156,9 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a, slice,
-                                              Vec3d{1.0, 0.0, 0.0},
+        respawn_buffer.publish(RespawnRequest{/*request_id=*/1, spawn_a,
+                                              Loadout{spawn_a.suit_type, spawn_a.loadout.weapons},
+                                              slice, Vec3d{1.0, 0.0, 0.0},
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
@@ -1159,8 +1166,9 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
         ASSERT_TRUE(first.has_body);
         EXPECT_EQ(first.state.slots.current, defaultSpawnSlot(loadout_a.weapons));
 
-        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b, slice,
-                                              Vec3d{1.0, 0.0, 0.0},
+        respawn_buffer.publish(RespawnRequest{/*request_id=*/2, spawn_b,
+                                              Loadout{spawn_b.suit_type, spawn_b.loadout.weapons},
+                                              slice, Vec3d{1.0, 0.0, 0.0},
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -1210,8 +1218,10 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     // Published before the client thread's own loop ever reads it (SnapshotBuffer is latest-wins,
     // not a queue) -- picked up as soon as the handshake's pre-loop Welcome hands it a body to
     // spawn into. input_buffer is never touched, matching the local/host regressions above.
-    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
-                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
+                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
@@ -1275,8 +1285,10 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
-    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
-                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
+                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
@@ -1308,8 +1320,10 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         << "the client never dropped its old body after the announced map change";
 
     // Back at the picker on the new map: a fresh spawn request must still work.
-    respawn_buffer.publish(RespawnRequest{/*request_id=*/2, initial_state, Slice{},
-                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/2, initial_state,
+                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
+                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
                            std::chrono::seconds(2)))
         << "the rebuilt client never spawned again on the new map";
@@ -1710,8 +1724,10 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
 
     // Published before the client thread's own loop ever reads it (SnapshotBuffer is
     // latest-wins), picked up as soon as the handshake's pre-loop Welcome hands it a body.
-    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
-                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.suit_type, initial_state.loadout.weapons}, Slice{},
+                       Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,

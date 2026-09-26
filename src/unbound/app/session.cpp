@@ -416,6 +416,17 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     return state;
 }
 
+SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
+    SpawnRequestData request;
+    request.loadout = respawn.loadout;
+    request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
+    request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.body.position.y);
+    request.dir_x_milli = static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
+    request.dir_y_milli = static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
+    request.reserve_only = respawn.reserve_only;
+    return request;
+}
+
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold) {
     // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
@@ -2341,19 +2352,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             RespawnRequest const respawn = respawn_buffer->read();
             if (respawn.request_id != last_processed_request_id) {
                 last_processed_request_id = respawn.request_id;
-                SpawnRequestData request;
-                request.loadout =
-                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.loadout.weapons};
-                request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
-                // Clamped session: everyone shares the y=0 slice, so snap y.
-                // Unclamped: the pick's own y is the real spawn point.
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
-                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.body.position.y);
-                request.dir_x_milli =
-                    static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
-                request.dir_y_milli =
-                    static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
-                request.reserve_only = respawn.reserve_only;
+                SpawnRequestData const request = spawnRequestFor(respawn, clamped);
                 last_spawn_request = request;  // what a promotion respawns us at
                 link.send(encodeSpawnRequest(request));
             }
