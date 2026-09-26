@@ -11,6 +11,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
@@ -119,6 +120,23 @@ TEST(ReliableEventsTest, AttachFieldsRoundTripForEveryKind) {
         EXPECT_EQ(toMillimeters(got.attach_offset.x), toMillimeters(sent.attach_offset.x)) << i;
         EXPECT_EQ(toMillimeters(got.attach_offset.y), toMillimeters(sent.attach_offset.y)) << i;
         EXPECT_EQ(toMillimeters(got.attach_offset.z), toMillimeters(sent.attach_offset.z)) << i;
+    }
+}
+
+TEST(ReliableEventsTest, AttachOffsetBeyondTheWireBoundIsRejected) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_attach;
+    e.attach_offset = Vec3<ExactLength>{k_max_wire_attach_offset_mm * mm, 0 * mm, 0 * mm};
+    EXPECT_EQ(decodeEvents(encodeEvents({{1, e}})).size(), 1u) << "the bound itself is legal";
+
+    for (int axis = 0; axis < 3; ++axis) {
+        NetGameEvent bad = e;
+        bad.attach_offset = Vec3<ExactLength>{};
+        ExactLength const over = (k_max_wire_attach_offset_mm + 1) * mm;
+        (axis == 0   ? bad.attach_offset.x
+         : axis == 1 ? bad.attach_offset.y
+                     : bad.attach_offset.z) = axis == 1 ? -over : over;
+        EXPECT_TRUE(decodeEvents(encodeEvents({{1, bad}})).empty()) << "axis " << axis;
     }
 }
 
