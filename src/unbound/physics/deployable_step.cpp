@@ -17,21 +17,6 @@ namespace unbound {
 
 namespace {
 
-// Runtime SuitType -> the suit's collision shape, the same "dispatch at call sites" local
-// duplicate physics_world.cpp/projectile.cpp each already carry (see world_step.cpp's own
-// comment on the pattern) -- kept file-local rather than exported since nothing else needs it.
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
 Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
 Vec3Point<ExactLength> toExactPointMm(double x_mm, double y_mm, double z_mm) {
@@ -212,7 +197,7 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputSta
     }
 
     Vec3<ExactLength> const half_extents = deployableHalfExtents(kind);
-    double const reach_min = toMillimetersF64(suitRadiusMm(placer.suit_type)) +
+    double const reach_min = toMillimetersF64(suit::describe(placer.suit_type).radius) +
                              static_cast<double>(toMillimeters(half_extents.x)) +
                              toMillimetersF64(k_deploy_clearance_mm);
     double const reach =
@@ -297,15 +282,16 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
 
 std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
                                    PlayerState const& agent) {
-    Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+    Capsule const volume = suitCapsule(agent.suit_type);
     Vec3<Length> const feet = toLengthVec(agent.position);
     Vec3<Length> const center = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Length> bottom;
     Vec3<Length> top;
     capsuleAxisEndpoints(center, volume, bottom, top);
     Length const axis_dist = distanceToCapsuleAxis(toLengthVec(mine_center), bottom, top);
-    double const surface_mm = std::max(
-        0.0, axis_dist.numerical_value_in(mm) - toMillimetersF64(suitRadiusMm(agent.suit_type)));
+    double const surface_mm =
+        std::max(0.0, axis_dist.numerical_value_in(mm) -
+                          toMillimetersF64(suit::describe(agent.suit_type).radius));
     return static_cast<std::int32_t>(std::llround(surface_mm));
 }
 

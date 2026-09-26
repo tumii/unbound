@@ -93,34 +93,6 @@ constexpr std::int64_t k_tick_budget_warn_us =
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
 
-// Bridges a runtime SuitType (all this layer ever has -- a player's suit
-// choice -- the compile-time-templated physics module never carries one
-// across this boundary) to each suit's own static accessors, per the
-// call-site-dispatch convention (renderer.cpp/hud.cpp keep their own copies).
-std::int32_t energyMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return LightSuit::energyMax();
-}
-
-std::int32_t armorMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
-
 // The local agent's render position in the given world, or nullopt if it has
 // no body there (unspawned/dead) -- used to measure how far a snapshot
 // correction moved the predicted ego.
@@ -419,8 +391,8 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
-    state.energy = energyMaxForSuitType(loadout.suit);
-    state.armor = armorMaxForSuitType(loadout.suit);
+    state.energy = suit::describe(loadout.suit).energy;
+    state.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
     state.arm_weapon = armWeapon(loadout);

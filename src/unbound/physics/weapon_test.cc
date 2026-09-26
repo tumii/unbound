@@ -323,9 +323,9 @@ TEST(ArmUsesThrowKeyTest, FalseOnlyForWeaponTrueForEveryOtherItem) {
 
 TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), grenadeCountForSuit(suit))
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), suit::describe(suit).grenades)
             << static_cast<int>(suit);
-        EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), grenadeCountForSuit(suit))
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), suit::describe(suit).grenades)
             << static_cast<int>(suit);
     }
 }

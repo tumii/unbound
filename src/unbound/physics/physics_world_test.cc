@@ -574,7 +574,7 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     agent.suit_type = SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -583,7 +583,7 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     ASSERT_EQ(after.deployables.size(), 1u);
     EXPECT_EQ(after.deployables[0].kind, DeployableKind::k_mine);
     ASSERT_EQ(after.agents.size(), 1u);
-    EXPECT_EQ(after.agents[0].grenades_ready, grenadeCountForSuit(SuitType::k_light) - 1);
+    EXPECT_EQ(after.agents[0].grenades_ready, suit::describe(SuitType::k_light).grenades - 1);
 }
 
 TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
@@ -597,7 +597,7 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     agent.suit_type = SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -740,7 +740,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     agent.suit_type = SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
 
@@ -3685,7 +3685,7 @@ constexpr std::array<SuitType, 3> k_crash_suits = {SuitType::k_light, SuitType::
 PlayerState crashAgent(SuitType suit, double feet_x_mm, std::uint64_t id, double vx_mm_s) {
     PlayerState state = agentAt(suit, feet_x_mm);
     state.agent_id = id;
-    state.armor = suitArmorMax(suit);
+    state.armor = suit::describe(suit).armor;
     state.velocity =
         Vec3<ExactSpeed>{static_cast<std::int64_t>(vx_mm_s) * mm / s, 0 * mm / s, 0 * mm / s};
     return state;
@@ -3705,7 +3705,7 @@ KilogramF64 massOf(SuitType suit) {
 
 double armorFractionLost(PlayerState const& before, PlayerState const& after) {
     return static_cast<double>(before.armor - after.armor) /
-           static_cast<double>(suitArmorMax(before.suit_type));
+           static_cast<double>(suit::describe(before.suit_type).armor);
 }
 
 int eventsFor(std::vector<DamageEvent> const& events, std::uint64_t target) {
@@ -7400,7 +7400,7 @@ TEST(StepArmIntegrationTest,
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    ASSERT_EQ(state.grenades_ready, grenadeCountForSuit(SuitType::k_light));
+    ASSERT_EQ(state.grenades_ready, suit::describe(SuitType::k_light).grenades);
     std::int64_t const spinup_ticks = armSpinupTicks();
 
     auto const throw_one = [&] {
@@ -8145,7 +8145,8 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
     GameMap const map = makeFlatTestMap();
     WorldState world;
 
-    double const heavy_center_z_mm = toMillimetersF64(suitHeightMm(SuitType::k_heavy)) * 0.5;
+    double const heavy_center_z_mm =
+        toMillimetersF64(suit::describe(SuitType::k_heavy).height) * 0.5;
     DeployableState mine;
     mine.id = 1;
     mine.kind = DeployableKind::k_mine;
@@ -8177,7 +8178,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 
     // The capture radius stepMine's own doc gives (grenade blast radius * the arm fraction),
     // derived from the same tables the implementation reads rather than a pinned literal.
-    double const heavy_radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_heavy));
+    double const heavy_radius_mm = toMillimetersF64(suit::describe(SuitType::k_heavy).radius);
     double const capture_radius_mm =
         toMillimetersF64(
             yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
@@ -8511,7 +8512,7 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     thrower.agent_id = 1;
     thrower.suit_type = SuitType::k_heavy;
     thrower.arm_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
-    thrower.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
+    thrower.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
     PlayerState bot;
     bot.agent_id = 2;
     bot.suit_type = SuitType::k_medium;
@@ -9237,7 +9238,7 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     a.suit_type = SuitType::k_light;
     a.arm_weapon = sticky_shock;
     a.arm_item = armItemForWeapon(sticky_shock);
-    a.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    a.grenades_ready = suit::describe(SuitType::k_light).grenades;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
     PlayerState b;
     b.agent_id = 2;

@@ -64,23 +64,9 @@ Vec3<Speed> fromRawMetersPerSecond(Vec3d const& v) {
     return {v.x * (m / s), v.y * (m / s), v.z * (m / s)};
 }
 
-// Runtime SuitType -> mass, same local per-call-site dispatch every other physics TU keeps its own
-// copy of (physics_world.cpp/projectile.cpp/explosion.cpp).
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
-}
-
 Vec3<Length> agentCenter(PlayerState const& agent) {
     return toLengthVec(agent.position) +
-           Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(agent.suit_type) * 0.5};
+           Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
 }
 
 PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
@@ -284,7 +270,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             }
             far_center = agentCenter(*target);
             far_velocity = Vec3<Speed>{target->velocity};
-            far_mass = massForSuitType(target->suit_type);
+            far_mass = suit::describe(target->suit_type).mass;
         } else {
             std::size_t const flag_index = static_cast<std::size_t>(owner.grapple_target_id);
             if (flag_index >= next->flags.size()) {
@@ -333,7 +319,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
         }
 
         TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.velocity},
-                                  massForSuitType(owner.suit_type)};
+                                  suit::describe(owner.suit_type).mass};
         TetherImpulse const impulse =
             tetherImpulse(owner_end, far_end, owner_rest_mm * mm, owner_max_mm * mm, dt);
 

@@ -341,7 +341,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             case GrappleCastOutcome::k_attached: {
                 Vec3<Length> const owner_center =
                     toLengthVec(agent.position) +
-                    Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(agent.suit_type) * 0.5};
+                    Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
                 Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
                 agent.grapple_rest_length_mm =
                     static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));

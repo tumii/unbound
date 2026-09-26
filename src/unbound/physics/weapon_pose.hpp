@@ -146,12 +146,13 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
 }
 
-/// \brief The eye-frame offset scale for a suit: `suitRadiusMm(suit) / suitRadiusMm(k_light)`
+/// \brief The eye-frame offset scale for a suit: `suit::describe(suit).radius /
+/// suit::describe(k_light).radius`
 ///   (1 for Light, 5/3 Medium, 7/3 Heavy). Every hand/shoulder/throw offset is multiplied by it
 ///   so a muzzle sits at the same screen position on every suit.
 [[nodiscard]] constexpr double suitOffsetScale(SuitType suit) {
-    return suitRadiusMm(suit).numerical_value_in(mm) /
-           suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
+    return suit::describe(suit).radius.numerical_value_in(mm) /
+           suit::describe(SuitType::k_light).radius.numerical_value_in(mm);
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.
@@ -171,17 +172,18 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   `k_back_mount_thruster_gap_mm` above the back thruster sphere's top: `center.z =
 ///   capsule_center.z + back.offset_fraction.z * half_segment + back.radius_fraction * radius +
 ///   gap + half_extents.z`, with `back = thrusterLayout(suit)[0]` and `half_segment =
-///   (suitHeightMm(suit) - 2 * radius) / 2`. For every suit and every weapon `validateLoadout`
-///   lets it carry, the box top stays below the capsule top (`feet.z + suitHeightMm`).
-///   `k_left_shoulder_stowed` (PLAN-weapon-presentation "Heavy weapon stow"): `forward` tilted 20
-///   degrees back from vertical (`world_up * cos20 - heading.horizontal * sin20`), `right =
-///   heading.right`, `up = cross(forward, right)` (which works out to `sin20 * world_up + cos20 *
-///   heading.horizontal` -- forward FROM the body, opposite `forward`'s own backward lean); centre
-///   pulled back by `radius + half_extents.y * cos20 + half_extents.z * sin20 + k_stow_gap_mm`
-///   (cancelling the tilted box's own worst-case horizontal footprint exactly, so every corner
-///   clears the capsule by at least `k_stow_gap_mm` regardless of the weapon's own half extents --
-///   the plan's own literal `half_extents.y` alone left some suit/weapon combinations up to ~50mm
-///   inside the capsule), left by `radius * 0.55`, and set to the shoulder thrusters' own height
+///   (suit::describe(suit).height - 2 * radius) / 2`. For every suit and every weapon
+///   `validateLoadout` lets it carry, the box top stays below the capsule top (`feet.z +
+///   suit::describe(suit).height`). `k_left_shoulder_stowed` (PLAN-weapon-presentation "Heavy
+///   weapon stow"): `forward` tilted 20 degrees back from vertical (`world_up * cos20 -
+///   heading.horizontal * sin20`), `right = heading.right`, `up = cross(forward, right)` (which
+///   works out to `sin20 * world_up + cos20 * heading.horizontal` -- forward FROM the body,
+///   opposite `forward`'s own backward lean); centre pulled back by `radius + half_extents.y *
+///   cos20 + half_extents.z * sin20 + k_stow_gap_mm` (cancelling the tilted box's own worst-case
+///   horizontal footprint exactly, so every corner clears the capsule by at least `k_stow_gap_mm`
+///   regardless of the weapon's own half extents -- the plan's own literal `half_extents.y` alone
+///   left some suit/weapon combinations up to ~50mm inside the capsule), left by `radius * 0.55`,
+///   and set to the shoulder thrusters' own height
 ///   (`shoulder_mid_fraction.z * half_segment`, as `arm_pose.hpp`'s root uses) plus `half_extents.z
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
@@ -215,8 +217,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
-    Length const radius = suitRadiusMm(state.suit_type);
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(state.suit_type).height * 0.5};
+    Length const radius = suit::describe(state.suit_type).radius;
 
     if (mount == WeaponMount::k_left_shoulder_stowed) {
         Vec3<double> const world_up{0.0, 0.0, 1.0};
@@ -225,7 +227,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
             normalized(world_up * std::cos(tilt_rad) - heading.horizontal * std::sin(tilt_rad));
         Vec3<double> const stow_right = heading.right;
         Vec3<double> const stow_up = cross(stow_forward, stow_right);
-        Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
+        Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
         std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
         Vec3<double> const shoulder_mid_fraction =
             (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
@@ -248,7 +250,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
         center = capsule_center - heading.horizontal * (radius + k_back_mount_offset_extra_mm) +
                  heading.right * (slot_index - 3.0) * k_back_mount_spacing_mm;
-        Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
+        Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
         ThrusterSpec const& back = thrusterLayout(state.suit_type)[0];
         Length const thruster_top_z = capsule_center.z + back.offset_fraction.z * half_segment +
                                       back.radius_fraction * radius;
@@ -415,8 +417,8 @@ struct WeaponPartPoses {
 /// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
 ///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- near the
 ///   shoulder rather than far out in front (2026-09-07 developer finding, see
-///   `k_throw_origin_forward_mm`'s own doc). At least `suitRadiusMm + 70 mm` from the capsule
-///   axis in the straight-up/-down worst case (a grenade's own radius clears the body).
+///   `k_throw_origin_forward_mm`'s own doc). At least `suit::describe(suit).radius + 70 mm` from
+///   the capsule axis in the straight-up/-down worst case (a grenade's own radius clears the body).
 /// \pre `aim_dir` is a unit vector.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

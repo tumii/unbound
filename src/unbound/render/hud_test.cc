@@ -15,7 +15,7 @@ namespace {
 TEST(GrenadePipFillsTest, AFullLightPouchFillsExactlyItsThreeOwnPipsAndNoMore) {
     PlayerState state;
     state.suit_type = SuitType::k_light;
-    state.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    state.grenades_ready = suit::describe(SuitType::k_light).grenades;
     state.grenade_reload_remaining_ns = 0 * ns;
 
     std::array<float, 5> const fills = grenadePipFills(state);
@@ -63,11 +63,11 @@ TEST(GrenadePipFillsTest, ReadyZeroShowsOnlyTheRefillProgressOnTheFirstPip) {
 TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
-    state.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
+    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
     state.grenade_reload_remaining_ns = 1'000'000'000 * ns;  // stale/leftover, must be ignored
 
     std::array<float, 5> const fills = grenadePipFills(state);
-    for (std::size_t i = 0; i < grenadeCountForSuit(SuitType::k_heavy); ++i) {
+    for (std::size_t i = 0; i < suit::describe(SuitType::k_heavy).grenades; ++i) {
         EXPECT_FLOAT_EQ(fills[i], 1.0f) << "pip " << i;
     }
 }
@@ -77,8 +77,8 @@ TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
 TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
-    state.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
-    ASSERT_EQ(grenadeCountForSuit(SuitType::k_heavy), 5);
+    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
+    ASSERT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
@@ -123,14 +123,14 @@ TEST(GrenadePipFillsTest,
 }
 
 // The grapple's own pouch shares the same 3/4/5-shot ladder and 30s reload as the arm weapon
-// (both read grenadeCountForSuit/Grapple::pouch_reload through the same indirection) -- a full
-// Heavy pouch (5) fills every meaningful pip.
+// (both read suit::describe(suit).grenades/Grapple::pouch_reload through the same indirection) -- a
+// full Heavy pouch (5) fills every meaningful pip.
 TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.arm_item = ArmItem::k_grapple;
-    state.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
-    ASSERT_EQ(grenadeCountForSuit(SuitType::k_heavy), 5);
+    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
+    ASSERT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);

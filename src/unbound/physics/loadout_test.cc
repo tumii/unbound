@@ -14,7 +14,7 @@
 namespace unbound {
 namespace {
 
-// --- suitHasSlot / suitWeaponSlotCount: per the armors CSV -- light two
+// --- suitHasSlot / suit::weaponPositionCount: per the armors CSV -- light two
 // positions, medium three, heavy four. ---
 
 TEST(SuitHasSlotTest, LightHasMeleeAndTwoWeaponPositionsOnly) {
@@ -23,7 +23,7 @@ TEST(SuitHasSlotTest, LightHasMeleeAndTwoWeaponPositionsOnly) {
     EXPECT_TRUE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_2));
     EXPECT_FALSE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_3));
     EXPECT_FALSE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_light), 2);
+    EXPECT_EQ(suit::weaponPositionCount(SuitType::k_light), 2);
 }
 
 TEST(SuitHasSlotTest, MediumAddsAThirdWeaponPositionOnly) {
@@ -32,7 +32,7 @@ TEST(SuitHasSlotTest, MediumAddsAThirdWeaponPositionOnly) {
     EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_2));
     EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_3));
     EXPECT_FALSE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_medium), 3);
+    EXPECT_EQ(suit::weaponPositionCount(SuitType::k_medium), 3);
 }
 
 TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
@@ -40,25 +40,25 @@ TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
         EXPECT_TRUE(suitHasSlot(SuitType::k_heavy, static_cast<InventorySlot>(i)))
             << "slot index " << i;
     }
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_heavy), 4);
+    EXPECT_EQ(suit::weaponPositionCount(SuitType::k_heavy), 4);
 }
 
-// --- suitCapacity / capacityHolds ---
+// --- suit::describe(suit).capacity / capacityHolds ---
 
-TEST(SuitCapacityTest, MatchesTheLoadoutCsvsThreeRows) {
-    SuitCapacity const light = suitCapacity(SuitType::k_light);
+TEST(WeaponCapacityTest, MatchesTheLoadoutCsvsThreeRows) {
+    suit::WeaponCapacity const light = suit::describe(SuitType::k_light).capacity;
     EXPECT_EQ(light.sidearm, 1);
     EXPECT_EQ(light.small, 1);
     EXPECT_EQ(light.medium, 0);
     EXPECT_EQ(light.large, 0);
 
-    SuitCapacity const medium = suitCapacity(SuitType::k_medium);
+    suit::WeaponCapacity const medium = suit::describe(SuitType::k_medium).capacity;
     EXPECT_EQ(medium.sidearm, 1);
     EXPECT_EQ(medium.small, 1);
     EXPECT_EQ(medium.medium, 1);
     EXPECT_EQ(medium.large, 0);
 
-    SuitCapacity const heavy = suitCapacity(SuitType::k_heavy);
+    suit::WeaponCapacity const heavy = suit::describe(SuitType::k_heavy).capacity;
     EXPECT_EQ(heavy.sidearm, 1);
     EXPECT_EQ(heavy.small, 1);
     EXPECT_EQ(heavy.medium, 1);
@@ -271,7 +271,7 @@ TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGr
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         bool const fits = weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm,
                                             weapon::WeaponType::k_protector);
-        EXPECT_EQ(fits, grenadeCountForSuit(suit) >= min_slots) << static_cast<int>(suit);
+        EXPECT_EQ(fits, suit::describe(suit).grenades >= min_slots) << static_cast<int>(suit);
         some_suit_fits = some_suit_fits || fits;
     }
     EXPECT_TRUE(some_suit_fits);

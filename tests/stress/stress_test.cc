@@ -22,30 +22,6 @@ namespace {
 constexpr int k_tick_ns = 10'000'000;
 constexpr int k_snapshot_period = 5;
 
-std::int32_t energyMaxFor(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return 1000;
-}
-
-std::int32_t armorMaxFor(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return 500;
-}
-
 struct TestHarness {
     std::optional<UdpChannel> host_link;
     std::unique_ptr<GameHost> host;
@@ -68,8 +44,8 @@ struct TestHarness {
         auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.energy = energyMaxFor(loadout.suit);
-            p.armor = armorMaxFor(loadout.suit);
+            p.energy = suit::describe(loadout.suit).energy;
+            p.armor = suit::describe(loadout.suit).armor;
             return p;
         };
         host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
@@ -324,8 +300,8 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
         p.suit_type = loadout.suit;
-        p.energy = energyMaxFor(loadout.suit);
-        p.armor = armorMaxFor(loadout.suit);
+        p.energy = suit::describe(loadout.suit).energy;
+        p.armor = suit::describe(loadout.suit).armor;
         return p;
     };
     GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);

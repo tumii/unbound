@@ -199,19 +199,19 @@ TEST(SuitNameTest, ReturnsDistinctNamesForEachSuit) {
     EXPECT_EQ(HeavySuit::name(), "Heavy");
 }
 
-// --- grenadeCountForSuit: CSV "#grenades" 3/4/5, mirrored by each suit's own
+// --- suit::describe(suit).grenades: CSV "#grenades" 3/4/5, mirrored by each suit's own
 // grenadeCount(). ---
 
 TEST(GrenadeCountForSuitTest, MatchesTheCsvsThreeFourFive) {
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_light), 3);
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_medium), 4);
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_heavy), 5);
+    EXPECT_EQ(suit::describe(SuitType::k_light).grenades, 3);
+    EXPECT_EQ(suit::describe(SuitType::k_medium).grenades, 4);
+    EXPECT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
 }
 
 TEST(GrenadeCountForSuitTest, AgreesWithEachConcreteSuitsOwnGrenadeCount) {
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_light), LightSuit::grenadeCount());
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_medium), MediumSuit::grenadeCount());
-    EXPECT_EQ(grenadeCountForSuit(SuitType::k_heavy), HeavySuit::grenadeCount());
+    EXPECT_EQ(suit::describe(SuitType::k_light).grenades, LightSuit::grenadeCount());
+    EXPECT_EQ(suit::describe(SuitType::k_medium).grenades, MediumSuit::grenadeCount());
+    EXPECT_EQ(suit::describe(SuitType::k_heavy).grenades, HeavySuit::grenadeCount());
 }
 
 // --- PhysicsEntity's shared formula (entity.hpp) -- implemented once,

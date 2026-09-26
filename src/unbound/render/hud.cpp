@@ -46,23 +46,6 @@ namespace unbound {
 
 namespace {
 
-// Runtime-SuitType bridge, same call-site-dispatch pattern as
-// main.cpp/renderer.cpp: suit.hpp deliberately doesn't export these, so
-// each app-layer file keeps its own small local copy. The armor/energy-max
-// bridges moved to render/hud_bar_values.cpp with the bar-fraction math they
-// fed.
-std::string_view nameForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::name();
-        case SuitType::k_medium:
-            return MediumSuit::name();
-        case SuitType::k_heavy:
-            return HeavySuit::name();
-    }
-    return LightSuit::name();
-}
-
 // ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (the SDL_FColor -> ImU32 crossing
 // every ImGui call site needs) -- PLAN-weapon-models-2 retired this file's own separate
 // weaponHudColor palette in favour of that one shared table.
@@ -209,7 +192,7 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             if (hud_state.app_mode != AppMode::k_playing &&
                 hud_state.app_mode != AppMode::k_connecting) {
                 std::string_view const pending_suit_name =
-                    nameForSuitType(hud_state.pending_suit_type);
+                    suit::displayName(hud_state.pending_suit_type);
                 ImGui::TextColored(
                     ImVec4(1, 1, 0, 1), "Press 1-9 for a loadout, N to edit (current suit: %.*s)",
                     static_cast<int>(pending_suit_name.size()), pending_suit_name.data());

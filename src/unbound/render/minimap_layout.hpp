@@ -100,7 +100,8 @@ struct OverviewScreenPoint {
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);
 
 /// \brief Screen radius of an agent's minimap disc: the capsule's real radius at the view's scale
-///   (`suitRadiusMm(suit) * view.pixels_per_mm`), but never below half a readable lowercase letter
+///   (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a readable
+///   lowercase letter
 ///   (`k_overview_em_per_font * font_size_px / 2`).
 /// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
 ///   `range` views the true-scale term is tiny and the readable floor wins; as `range` shrinks (or

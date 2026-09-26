@@ -156,24 +156,6 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
     }
 }
 
-std::string_view suitConfigName(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return "light";
-        case SuitType::k_medium:
-            return "medium";
-        case SuitType::k_heavy:
-            return "heavy";
-    }
-    return "light";
-}
-
-SuitType suitFromConfigName(std::string_view name) {
-    if (name == "medium") return SuitType::k_medium;
-    if (name == "heavy") return SuitType::k_heavy;
-    return SuitType::k_light;
-}
-
 std::string weaponConfigName(weapon::WeaponType weapon) {
     return std::string(weapon::name(weapon));
 }
@@ -192,7 +174,8 @@ constexpr std::array<char const*, 4> k_weapon_slot_suffixes = {"_weapon_1", "_we
 }  // namespace
 
 void installLoadoutChoices() {
-    std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
+    std::vector<std::string_view> suit_choices;
+    for (suit::SuitDescription const& row : suit::k_suits) suit_choices.push_back(row.name);
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
@@ -246,7 +229,7 @@ void installLoadoutChoices() {
 Loadout loadoutFromConfig(GameConfig const& config, int i) {
     LoadoutFieldRefs const refs = loadoutFieldRefs(i);
     Loadout loadout;
-    loadout.suit = suitFromConfigName(config.*refs.suit);
+    loadout.suit = suit::suitFromName(config.*refs.suit).value_or(suit::SuitType::k_light);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::weaponFromName(config.*refs.melee).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -271,7 +254,7 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
 void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout) {
     LoadoutFieldRefs const refs = loadoutFieldRefs(i);
     config.*refs.name = std::string(name);
-    config.*refs.suit = std::string(suitConfigName(loadout.suit));
+    config.*refs.suit = std::string(suit::name(loadout.suit));
     config.*refs.melee =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     config.*refs.weapon_1 =

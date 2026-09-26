@@ -233,7 +233,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 }
 
 // PLAN-weapons-balance: makeSpawnState's own doc comment also says it "copies loadout.grenade
-// (the arm's modular grenade), sets grenades_ready to grenadeCountForSuit(loadout.suit) (a full
+// (the arm's modular grenade), sets grenades_ready to suit::describe(loadout.suit).grenades (a full
 // pouch), and zeros grenade_reload_remaining_ns" -- a NON-default grenade spec here, so a spawn
 // that merely defaulted the field (instead of actually copying it) would be caught.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
@@ -246,17 +246,17 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 
     EXPECT_EQ(weapon::behavior(spawn.arm_weapon), weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(weapon::payload(spawn.arm_weapon), weapon::PayloadType::k_impulse);
-    EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(SuitType::k_heavy));
+    EXPECT_EQ(spawn.grenades_ready, suit::describe(SuitType::k_heavy).grenades);
     EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
 }
 
-// grenades_ready == grenadeCountForSuit(loadout.suit) per suit -- the plan's own acceptance
+// grenades_ready == suit::describe(loadout.suit).grenades per suit -- the plan's own acceptance
 // criterion ("Spawn gives grenades_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
 TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     GameMap const map = makeFlatMap();
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
-        EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(suit))
+        EXPECT_EQ(spawn.grenades_ready, suit::describe(suit).grenades)
             << "suit " << static_cast<int>(suit);
     }
 }

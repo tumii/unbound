@@ -415,7 +415,7 @@ cc_test(
     ],
 )
 
-# PLAN-physical-damage's Test contract for impact_damage.hpp and suitArmorMax. :sim for
+# PLAN-physical-damage's Test contract for impact_damage.hpp and suit::describe(suit).armor. :sim for
 # resolveImpactVelocity (surfaceImpactEnergy is specified against it).
 cc_test(
     name = "impact_damage_test",

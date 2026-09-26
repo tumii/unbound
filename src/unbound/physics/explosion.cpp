@@ -41,21 +41,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
     return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
-// Runtime SuitType -> mass, so the blast can be applied to every agent
-// (ego + bots, mixed suits). Local per-call-site dispatch, per this
-// project's "dispatch at call sites" convention.
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
-}
-
 // Velocity change (impulse / mass) this explosion imparts to a target of
 // `target_mass` sitting at `target_position` -- zero at and beyond the
 // blast radius, linearly increasing to peak_impulse/target_mass at the
@@ -122,7 +107,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
     // it, not just the player.
     for (PlayerState& agent : *agents) {
-        KilogramF64 const agent_mass = massForSuitType(agent.suit_type);
+        KilogramF64 const agent_mass = suit::describe(agent.suit_type).mass;
         Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
                                                    toVec3d(agent.position), agent_mass);
         Vec3d const agent_v = toVec3d(agent.velocity) + delta;

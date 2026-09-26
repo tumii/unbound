@@ -33,17 +33,7 @@ int fireCooldownTicks(weapon::WeaponType weapon) {
 StressClient::StressClient(StressClientConfig config) : m_config(std::move(config)), m_link(0) {
     m_link.connectTo(m_config.host_address, m_config.port);
     m_weapon = weaponForSuit(m_config.suit);
-    switch (m_config.suit) {
-        case SuitType::k_light:
-            m_energy_max = 1000;
-            break;
-        case SuitType::k_medium:
-            m_energy_max = 2000;
-            break;
-        case SuitType::k_heavy:
-            m_energy_max = 4000;
-            break;
-    }
+    m_energy_max = suit::describe(m_config.suit).energy;
     m_energy = m_energy_max;
 }
 

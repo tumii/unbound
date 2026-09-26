@@ -95,9 +95,9 @@ struct TetherImpulse {
 ///   `armor <= 0` DETACHES (the owner's `grapple_target = k_none`, `grapple_target_id = 0`,
 ///   `grapple_rest_length_mm = 0`, `grapple_remaining_ns = 0`, `grapple_bend_count = 0`; the
 ///   anchor is left as it was) -- otherwise its capsule centre (`position +
-///   (0,0,suitHeightMm(suit_type)/2)`), its velocity and `massForSuitType`. `k_flag` --
-///   `next->flags[grapple_target_id]` if the index is in range and the phase is `k_dropped` or
-///   `k_flying`, else DETACHES (same fields); end = pole midpoint (pole base +
+///   (0,0,suit::describe(suit_type).height/2)`), its velocity and `suit::describe(suit_type).mass`.
+///   `k_flag` -- `next->flags[grapple_target_id]` if the index is in range and the phase is
+///   `k_dropped` or `k_flying`, else DETACHES (same fields); end = pole midpoint (pole base +
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
 ///   (`flagProjectileId(grapple_target_id, launches)`, centre minus the `k_flag` body radius in z)
 ///   while it is `k_flying` and that projectile exists, else `flag.position`/`flag.velocity`; mass

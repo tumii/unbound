@@ -51,34 +51,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
 
-// Runtime SuitType -> the suit's collision shape / mass, so every agent
-// (ego + bots, mixed suits) can be treated as a projectile target uniformly.
-// Local per-call-site dispatch (this project's "dispatch at call sites"
-// convention), not exported from suit.hpp.
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
-}
-
 // Bounded-iteration bisection search for where a projectile's swept segment first crosses a
 // ground/ceiling face -- the fix for "Fast projectiles can tunnel past an agent above a ground
 // hit" (ISSUES.md): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
@@ -644,9 +616,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Speed>> agent_velocities(agent_count);
     for (std::size_t a = 0; a < agent_count; ++a) {
         PlayerState const& agent = (*agents)[a];
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.suit_type);
         agent_volumes[a] = volume;
-        agent_masses[a] = massForSuitType(agent.suit_type);
+        agent_masses[a] = suit::describe(agent.suit_type).mass;
         agent_radii[a] = volume.radius_mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
         capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,

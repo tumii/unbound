@@ -1131,7 +1131,7 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, SuitType::k_light);
     mine_placer.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    mine_placer.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    mine_placer.grenades_ready = suit::describe(SuitType::k_light).grenades;
     initial.agents.push_back(mine_placer);
 
     PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, SuitType::k_light);

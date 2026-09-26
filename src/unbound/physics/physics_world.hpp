@@ -399,12 +399,12 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
 ///   along the normal conserved). Each side X hit by the other side O then, only when
 ///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
-///   impactHitpoints(suitArmorMax(X.suit_type), e_X), now)` (a before b); when that removed > 0
-///   hitpoints, X's hurt direction is recorded toward O's capsule centre (`recordDamageDirection`)
-///   and `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after the
-///   exchange), DamageSource::k_collision}` is appended to `*damage_out`. The physical
-///   exchange happens whether or not damage lands (friendly fire off between teammates: they
-///   bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
+///   impactHitpoints(suit::describe(X.suit_type).armor, e_X), now)` (a before b); when that removed
+///   > 0 hitpoints, X's hurt direction is recorded toward O's capsule centre
+///   (`recordDamageDirection`) and `DamageEvent{O.agent_id, X.agent_id, removed, X.position,
+///   X.velocity (after the exchange), DamageSource::k_collision}` is appended to `*damage_out`. The
+///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
+///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). Closing speed at or below `k_impact_safe_speed` damages neither
 ///   side under either split. Positions are nudged directly here; step()'s projectOntoSlice
 ///   re-snaps any tiny off-slice drift on the following tick. Pure over its arguments.
@@ -431,7 +431,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      in-plane direction is meaningless); otherwise `dot(f, v_p) >= spec.half_angle_cos *
 ///      |v_p|`.
 ///   3. Thickness: `|dot(n, v)| <= t`'s capsule half height + `a`'s capsule radius, where a
-///      capsule's "half height" is `collisionVolumeForSuitType(suit_type).heightMm() / 2` -- the
+///      capsule's "half height" is `suitCapsule(suit_type).heightMm() / 2` -- the
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
 ///      changes vs. the old always-horizontal fan's vertical band.
 ///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`

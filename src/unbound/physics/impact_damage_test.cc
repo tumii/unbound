@@ -11,10 +11,10 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
-// PLAN-physical-damage's Test contract for impact_damage.hpp (and suitArmorMax). Relations only:
-// the k_impact_* speeds appear solely through the header's own e_safe/e_lethal definitions, no
-// mid-range hitpoint amount is pinned, and both crash splits are tested explicitly so the suite
-// does not depend on which one k_crash_energy_split selects.
+// PLAN-physical-damage's Test contract for impact_damage.hpp (and suit::describe(suit).armor).
+// Relations only: the k_impact_* speeds appear solely through the header's own e_safe/e_lethal
+// definitions, no mid-range hitpoint amount is pinned, and both crash splits are tested explicitly
+// so the suite does not depend on which one k_crash_energy_split selects.
 namespace unbound {
 namespace {
 
@@ -114,7 +114,7 @@ TEST(SurfaceImpactEnergyTest, RotatingBothVectorsChangesNothing) {
 
 TEST(ImpactHitpointsTest, AtOrBelowSafeEnergyRemovesNothing) {
     for (SuitType suit : k_suits) {
-        std::int32_t const armor_max = suitArmorMax(suit);
+        std::int32_t const armor_max = suit::describe(suit).armor;
         EXPECT_EQ(0, impactHitpoints(armor_max, Energy{-5.0 * m * m / (s * s)}));
         EXPECT_EQ(0, impactHitpoints(armor_max, Energy{}));
         EXPECT_EQ(0, impactHitpoints(armor_max, eSafe()));
@@ -123,7 +123,7 @@ TEST(ImpactHitpointsTest, AtOrBelowSafeEnergyRemovesNothing) {
 
 TEST(ImpactHitpointsTest, LethalEnergyRemovesExactlyFullArmor) {
     for (SuitType suit : k_suits) {
-        std::int32_t const armor_max = suitArmorMax(suit);
+        std::int32_t const armor_max = suit::describe(suit).armor;
         EXPECT_EQ(armor_max, impactHitpoints(armor_max, eLethal()));
         EXPECT_EQ(armor_max, impactHitpoints(armor_max, eLethal() * 4.0));
     }
@@ -131,7 +131,7 @@ TEST(ImpactHitpointsTest, LethalEnergyRemovesExactlyFullArmor) {
 
 TEST(ImpactHitpointsTest, BetweenSafeAndLethalRemovesAPartialAmount) {
     for (SuitType suit : k_suits) {
-        std::int32_t const armor_max = suitArmorMax(suit);
+        std::int32_t const armor_max = suit::describe(suit).armor;
         for (double f : {0.1, 0.5, 0.9}) {
             Energy const e = eSafe() + (eLethal() - eSafe()) * f;
             std::int32_t const hp = impactHitpoints(armor_max, e);
@@ -143,7 +143,7 @@ TEST(ImpactHitpointsTest, BetweenSafeAndLethalRemovesAPartialAmount) {
 
 TEST(ImpactHitpointsTest, NonDecreasingInEnergyAndNeverAboveArmorMax) {
     for (SuitType suit : k_suits) {
-        std::int32_t const armor_max = suitArmorMax(suit);
+        std::int32_t const armor_max = suit::describe(suit).armor;
         std::int32_t last = 0;
         for (int i = 0; i <= 200; ++i) {
             Energy const e = eLethal() * (1.5 * i / 200.0);
@@ -300,12 +300,12 @@ TEST(CrashEnergiesTest, SwappingBodiesAndNormalSwapsTheOutputs) {
     }
 }
 
-// --- suitArmorMax ---
+// --- suit::describe(suit).armor ---
 
 TEST(SuitArmorMaxTest, MatchesEachSuitClassesOwnArmorMax) {
-    EXPECT_EQ(LightSuit::armorMax(), suitArmorMax(SuitType::k_light));
-    EXPECT_EQ(MediumSuit::armorMax(), suitArmorMax(SuitType::k_medium));
-    EXPECT_EQ(HeavySuit::armorMax(), suitArmorMax(SuitType::k_heavy));
+    EXPECT_EQ(LightSuit::armorMax(), suit::describe(SuitType::k_light).armor);
+    EXPECT_EQ(MediumSuit::armorMax(), suit::describe(SuitType::k_medium).armor);
+    EXPECT_EQ(HeavySuit::armorMax(), suit::describe(SuitType::k_heavy).armor);
 }
 
 }  // namespace

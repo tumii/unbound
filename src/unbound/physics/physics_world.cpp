@@ -103,35 +103,6 @@ Vec3<double> faceForwardDir(Vec3<double> const& heading_dir, Vec3<Speed> const& 
     return faceUpDir(outward_normal);
 }
 
-// Runtime SuitType -> collision shape / mass, so an agent's capsule and
-// mass can be resolved from the one `suit_type` its PlayerState carries
-// (ego + bots are a mix of suits). Local per-call-site dispatch, per this
-// project's "dispatch at call sites" convention -- projectile.cpp/
-// explosion.cpp keep their own copies for the same reason.
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
-}
-
 }  // namespace
 
 Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_normal,
@@ -360,18 +331,18 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
 
 /// \brief Applies the crash damage `target` takes from `other` for the specific energy
 ///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
-///   `applyArmorDamage(target, impactHitpoints(suitArmorMax(target), dissipated), now)`, and when
-///   that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
+///   `applyArmorDamage(target, impactHitpoints(suit::describe(target).armor, dissipated), now)`,
+///   and when that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
 ///   `k_collision` DamageEvent credited to `other`.
 void applyCrashDamage(PlayerState& target, PlayerState const& other,
                       SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
                       std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
-    std::int32_t const removed =
-        applyArmorDamage(target, impactHitpoints(suitArmorMax(target.suit_type), dissipated), now);
+    std::int32_t const removed = applyArmorDamage(
+        target, impactHitpoints(suit::describe(target.suit_type).armor, dissipated), now);
     if (removed <= 0) return;
-    Length const half_target = collisionVolumeForSuitType(target.suit_type).heightMm() * 0.5;
-    Length const half_other = collisionVolumeForSuitType(other.suit_type).heightMm() * 0.5;
+    Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
+    Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
     Vec3<Length> const toward_other =
         (toLengthVec(other.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
         (toLengthVec(target.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
@@ -392,8 +363,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
         for (std::size_t j = i + 1; j < n; ++j) {
             PlayerState& a = (*agents)[i];
             PlayerState& b = (*agents)[j];
-            Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
-            Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
+            Capsule const volume_a = suitCapsule(a.suit_type);
+            Capsule const volume_b = suitCapsule(b.suit_type);
             Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
             Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
             Vec3<Length> const feet_a_end = toLengthVec(a.position);
@@ -443,8 +414,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                 continue;
             }
 
-            KilogramF64 const mass_a = massForSuitType(a.suit_type);
-            KilogramF64 const mass_b = massForSuitType(b.suit_type);
+            KilogramF64 const mass_a = suit::describe(a.suit_type).mass;
+            KilogramF64 const mass_b = suit::describe(b.suit_type).mass;
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
             double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
             double const frac_a = inv_a / (inv_a + inv_b);
@@ -475,7 +446,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
     std::vector<Vec3<Length>> centers(count);
     for (std::size_t i = 0; i < count; ++i) {
         PlayerState const& agent = (*agents)[i];
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.suit_type);
         volumes[i] = volume;
         centers[i] =
             toLengthVec(agent.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};

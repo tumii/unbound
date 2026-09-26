@@ -147,14 +147,14 @@ TEST(OverviewAgentRadiusPxTest, WholeMapScaleIsTinySoTheReadableFloorWins) {
 
 TEST(OverviewAgentRadiusPxTest, ZoomedInScaleGivesTheCapsulesTrueScreenRadius) {
     // At 0.05 px/mm every suit's true-scale term clears the 20 px font's 5 px floor, so the result
-    // is exactly suitRadiusMm(suit) * pixels_per_mm -- read from suit.hpp's own table (the "one
-    // source of truth" for a suit's radius) rather than a duplicated mm literal per suit.
+    // is exactly suit::describe(suit).radius * pixels_per_mm -- read from suit.hpp's own table (the
+    // "one source of truth" for a suit's radius) rather than a duplicated mm literal per suit.
     double const pixels_per_mm = 0.05;
     OverviewView const view = makeViewAtScale(pixels_per_mm);
     float const font_size_px = 20.0f;
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         float const expected =
-            static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * pixels_per_mm);
+            static_cast<float>(toMillimetersF64(suit::describe(suit).radius) * pixels_per_mm);
         EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), expected)
             << "suit " << static_cast<int>(suit);
     }
@@ -176,7 +176,7 @@ TEST(OverviewAgentRadiusPxTest,
     float const font_size_px = 12.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+        double const suit_radius_mm = toMillimetersF64(suit::describe(suit).radius);
         OverviewView const view = makeViewAtScale(floor_px / suit_radius_mm);
         EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
             << "suit " << static_cast<int>(suit);
@@ -192,7 +192,7 @@ TEST(OverviewAgentRadiusPxTest, JustPastTheBoundaryTrueScaleOvertakesTheFloor) {
     float const font_size_px = 12.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+        double const suit_radius_mm = toMillimetersF64(suit::describe(suit).radius);
         double const crossover_pixels_per_mm = floor_px / suit_radius_mm;
         OverviewView const view = makeViewAtScale(crossover_pixels_per_mm * 1.1);
         EXPECT_GT(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
