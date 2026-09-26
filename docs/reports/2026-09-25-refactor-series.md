@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D7, O4
+Next: D10, O5
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -13,12 +13,16 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - D4: I edited `docs/GUIDELINES.md` (one example path) because PLAN-weapon-common-cleanup assigns it to the orchestrator; GUIDELINES is not on my usual list.
 - D5: projectile-weapon-identity had no art critic: reviewer_high found one visible change, host-session explosions keeping their weapon colour instead of fading white (a fix; joiners already saw colours), which the scene viewer cannot show because it does not go through snapshots; made PLAYTEST 622.
 - D6: I lost about five hours overnight: coder_high's round-1 report never arrived as a message and I waited on the completion notice instead of checking the branch. Since then a watchdog alerts me when a coder's transcript goes idle for 20 minutes, and every completion notice without a report sends me to `git log` on the branch.
+- D7: weapon-behavior-everywhere: a wire `attach_offset` component above 2^31 mm is rejected (a representational bound, no tuning number); reviewer_high asked who picks it.
+- D8: weapon-behavior-everywhere: a detached round with a running countdown is no longer killed by its hard fuse, so the plan's own AC6 ("explodes when its original countdown ends") holds; the plan's `hard_fuse_due` formula alone contradicted it.
+- D9: weapon-behavior-everywhere round 2: a loose round (free, countdown running) is exempt from the round-round pair pass and from blast push, like stuck and attached rounds; otherwise several bolts coming off a dead target together froze in mid-air and the next blast launched one ~250 m up (breaking the plan's AC6). The plan text says blasts push every `k_free` round; this narrows it.
 
 ## Open points (O)
 
 - O1: the 11 red render edges (`hurt_ring`, `overcharge_visual`) still keep `dependency-graph.sh --check` from ever reaching `check_structural_deps.sh`, so the new `//unbound/common` leaf assertion runs only by hand. Debt critic cluster `fix-render-dependency-edges` is still waiting for your accept/dismiss.
 - O2: weapon-common-cleanup deleted `k_fired_kinetic_push_cap_vs_disc`: your PLAN-night1 rule "fired kinetic knockback at most 66.6 % of a light disc" is now written nowhere (no header sentence, no static_assert); the test only says "below a disc". Keep it as a documented relation on the table, or drop it? **Answered 2026-09-26: out of scope for this run; balancing rules may move to a test-only state.**
 - O3: my write-back commit `2d3f866` staged `docs/` wholesale and so also committed your four untracked backlog drafts `docs/backlog/NEXT--1..4` (content unchanged). Untracking them again (`git rm --cached docs/backlog/NEXT--*.md` + commit) was refused by the auto-mode classifier; your call. I stage explicit paths from now on.
+- O4: weapon-behavior-everywhere, art critic should-fix items outside the plan's scope (filed in ISSUES, not fixed): (a) an attached bolt turns with its carrier's walking direction and draws a flight trail, because its pose and trail follow velocity; (b) a sticky grenade on a player is mostly buried in the capsule, red on a red-team suit, with no countdown cue. Pictures: `/tmp/unbound_sv/wbe/`, `/tmp/unbound_sv/wbe_critic/` (`a_top/2800.png`, `c_yaw90/front/3000.png`). The critic calls (a) a blocker if you do not accept a spinning, trailing bolt on a moving player.
 
 ## Plans
 
@@ -63,6 +67,20 @@ MERGED `4667a24`, 198/198 tests (`grenade_test` deleted, `projectile_identity_te
 - plan file: deleted.
 - worktree and branch: branch left until removal works (see O-list header note); worktree `agent-a59253bd9b82cfc25`.
 - journals: unchanged: coder_high's `.handover/PLAN-projectile-weapon-identity.md` lives in its worktree (gitignored), folded here.
+
+### PLAN-weapon-behavior-everywhere (high pair)
+
+Every projectile now follows its weapon's impact behavior and fuse through one `contactRule`; sticky rounds stick to surfaces or ride on players and end by their countdown; joined clients see the attach. Review found and round 1 fixed a sticky round passing through a player standing near a wall; round 2 fixed bolts freezing in mid-air and being launched when several came off a dead player together (D9), and a zero hit velocity.
+
+MERGED `1552ca3`, 199/199 tests. Two fix rounds, both counted; reviewer_high "mergeable as is"; art critic: no blocker, two should-fix outside the plan's scope (O4).
+- STATUS: touched: new "Impact behaviors everywhere" bullet.
+- ISSUES: touched: new "Weapon-behavior-everywhere leftovers" (art items, the plan's follow-ups, pre-existing pair freeze); "Impaler leftovers" (a) cross-referenced there.
+- PLAYTEST: touched: §DP 623-630.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics projectile line (`contactRule`, `carryAttachedProjectiles`, `k_attached`); name-status diff adds only `projectile_contact_test.cc`.
+- plan file: deleted.
+- worktree and branch: worktree `agent-a3ef35e998f6b28f5` left (locked by its agent), branch kept until removal works.
+- journals: unchanged: none written.
 
 ## Dependency audit
 

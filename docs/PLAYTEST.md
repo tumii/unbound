@@ -271,3 +271,16 @@ Settings: `./play --host` with a second client joined, map `testbed`, heavy suit
 620. **Nothing changed in flight.** Cycle the arm through every grenade (impact, bouncy, sticky × explosive, impulse, shock), a hover mine, a ground mine, the protector; fire the shotgun, thumper, grenade launcher, impaler and ex-tip impaler. Correct: everything looks and behaves as before on both screens. Wrong: a grenade changing colour or behavior mid-flight, a thrown mine dropping like a grenade instead of gliding and settling, different loadout-screen options, or the joined client seeing a different projectile than the shooter.
 621. **Flag release restores the arm.** With a mine loadout, grab the enemy flag and throw it. Correct: the HUD arm row shows the mine again and the pouch refills toward the mine count. Wrong: a grenade or an empty arm.
 622. **Host explosion colour.** On the host's own screen, watch a disc, a grenade of each payload and a mine explode. Correct: each blast keeps its weapon's colour through the fade, as the joined client already saw it. Previously they could fade in white on the host (source weapon lost in snapshots). Wrong: white blasts on the host only.
+
+## DP. Impact behaviors everywhere (PLAN-weapon-behavior-everywhere, merged 2026-09-26 `1552ca3`; contact rule, attach and carry, loose rounds, crossing hits, wire bounds and the reconstructor tested; stills of a riding ex-tip bolt, a floor-stuck bolt and a sticky on the ego under `/tmp/unbound_sv/wbe/` and `wbe_critic/`; nothing of the joined client photographed)
+
+Settings: `./play --host`, a second client joins with `--connect 127.0.0.1`; practice map; bots on.
+
+623. Medium suit, medium ex-tip impaler: shoot a wall → the bolt stays about half a second, then a small blast at the wall. Shoot a walking bot → hit marker, the bolt rides on the bot, the blast follows it half a second later. Wrong: blast at the original hit point after the bot walked away, or an immediate blast.
+624. Same on the joined client's screen, shooting the host's body: the bolt rides on the target there too. Wrong: the bolt flies on through the target and a blast appears somewhere else.
+625. Arm: sticky explosive grenade. Throw at a bot → it rides on the bot and explodes after about 2 s. Kill the bot while the grenade rides on it → the grenade drops and explodes on the ground at the 2 s mark. Wrong: the grenade stays in mid-air, teleports, or never explodes.
+626. Heavy suit, mortar: the shell bounces around for about 2 s before any contact sets it off (was 0.5 s). Over-corrected: it never explodes on contact.
+627. Thumper fired straight up at high angle into open sky: it explodes in the air after about 5 s. Wrong: it vanishes without a blast.
+628. Plain impaler at a wall: the bolt vanishes on contact (as before). Stuck bolts drawn with a wrong orientation (ex-tip) are the known polish item, not a defect.
+629. A sticky grenade already stuck on a wall: walking into it no longer sets it off; it explodes on its timer.
+630. Kill a bot carrying three or more ex-tip bolts (medium ex-tip impaler, hold fire). Correct: the loose bolts drop off the body and each explodes on its own timer, in the air or on the floor. Wrong: bolts hanging in mid-air, or one launched into the sky.
