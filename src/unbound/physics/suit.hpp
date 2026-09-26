@@ -1,10 +1,8 @@
 #pragma once
 
 #include <cstdint>
-#include <string_view>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "unbound/common/suit/suits.hpp"
 
@@ -14,34 +12,26 @@ namespace unbound {
 using suit::SuitType;
 
 /// \brief Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3 thrust bonus).
-/// \detail Applied uniformly below since the CSV gives thruster *count*, not force.
+/// \detail Applied uniformly to every suit since the CSV gives thruster *count*, not force.
 inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 
-// Movement-feel constants the armors CSV doesn't (yet) differentiate by
-// suit -- defined once and shared by every suit via SuitEntity below,
-// rather than tripled with the same literal value, so there's exactly one
-// place to start differentiating them later instead of three to keep in
-// sync. (Stiction is the analogous case one level further out: it isn't a
-// suit property at all, so it lives as a true global in constants.hpp
-// instead of here -- see k_stiction_speed.)
-
-/// \brief Shared top running speed, every suit.
-inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m/s
-/// \brief Shared running acceleration, every suit.
-inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
-/// \brief Shared ski friction coefficient, every suit.
-inline constexpr double k_shared_ski_friction_coeff = 0.01;
-/// \brief Shared minimum speed at which skiing engages, every suit.
-inline constexpr Speed k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
-/// \brief Shared ski-steer carve strength while skiing with a movement key held: a lateral accel
-///   that turns the ski line toward the held axis without adding speed (see skiSteerAccel).
+/// \brief Top running speed, every suit.
+inline constexpr Speed k_run_top_speed = 10000.0 * mm / s;
+/// \brief Running acceleration, every suit.
+inline constexpr Acceleration k_run_accel = 64000.0 * mm / (s * s);
+/// \brief Ski friction coefficient, every suit.
+inline constexpr PerSecondF64 k_ski_friction_coeff = 0.01 / s;
+/// \brief Minimum speed at which skiing engages, every suit.
+inline constexpr Speed k_ski_min_speed = 8000.0 * mm / s;
+/// \brief Ski-steer carve strength while skiing with a movement key held: a lateral accel that
+///   turns the ski line toward the held axis without adding speed (see skiSteerAccel).
 /// \detail ~Tenth of run accel -- a noticeable but unsnappy carve; hand-tune here.
-inline constexpr double k_shared_ski_steer_accel_mm_per_second2 = 6400.0;
-/// \brief Shared jump impulse (vertical), every suit.
-inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
-/// \brief Shared jump directional boost added along the held movement axis, every suit.
-inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
-/// \brief Shared minimum time between two jump triggers, every suit (PLAN-night10-ski-jump-exploit
+inline constexpr Acceleration k_ski_steer_accel = 6400.0 * mm / (s * s);
+/// \brief Jump impulse (vertical), every suit.
+inline constexpr Speed k_jump_impulse = 4500.0 * mm / s;
+/// \brief Jump directional boost added along the held movement axis, every suit.
+inline constexpr Speed k_jump_directional_boost = 3000.0 * mm / s;
+/// \brief Minimum time between two jump triggers, every suit (PLAN-night10-ski-jump-exploit
 ///   fix round 2, developer decision 2026-09-21: "a rate limit such that speed may be gained, but
 ///   only gradually").
 /// \detail A tick multiple (`k_physics_tick_ns`); one shared value because a jump's ballistic hang
@@ -61,160 +51,14 @@ inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 ///   PLAN-night10-ski-jump-exploit fix round 2's report for the full measurement table; no smaller
 ///   value closes the exploit given today's uncharged, fixed-height "simple jump". Read only by
 ///   `PlayerState::jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
-inline constexpr std::int64_t k_shared_jump_min_interval_ns = 800'000'000;  // 800 ms, 80 ticks
-/// \brief Shared energy drain rate while jetting, every suit.
-inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
+inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} * ns;
+/// \brief Energy drain rate while jetting, every suit.
+inline constexpr std::int32_t k_energy_drain_per_second = 1000;
 /// \brief Fraction of the velocity change jetting the same energy would add that a dash adds
 ///   (developer decision 2026-09-22, the single tuning knob of the dash balance). Below 1, so a
 ///   dash is never more energy-efficient than jetting (csvs/unbound - movement.csv: "less
 ///   energy-efficient but more punch").
 inline constexpr double k_dash_jet_efficiency = 0.9;
-
-/// \brief CRTP base for LightSuit/MediumSuit/HeavySuit, on top of PhysicsEntity's generic
-///   (mass/airDragCoeff/collisionVolume) contract.
-/// \detail Centralizes everything that today would otherwise be hand-copied identically across all
-///   three concrete suits: the k_shared_* constants above are genuinely suit-independent today, so
-///   they're returned directly here instead of an identical one-line accessor on each suit;
-///   collisionVolume(), thrustAccel(), and groundFrictionCoeff() are *formulas* whose inputs vary
-///   per suit (radiusMm()/heightMm()/thrusterCount()/mass()/airDragCoeff()) but whose shape
-///   doesn't, so they're computed once here from Derived's raw data rather than re-derived
-///   identically in every suit.
-/// \pre `Derived` supplies the genuinely suit-specific raw values: suitType(), name(), mass(),
-///   airDragCoeff(), heightMm(), radiusMm(), thrusterCount(), dashEnergyCost(), energyMax(),
-///   energyRegenPerSecond(), armorMax().
-template <typename Derived>
-class SuitEntity : public PhysicsEntity<Derived> {
-   public:
-    static constexpr Capsule collisionVolume() {
-        return Capsule{Derived::radiusMm(), Derived::heightMm() - 2.0 * Derived::radiusMm()};
-    }
-    static constexpr Acceleration thrustAccel() {
-        // N/kg is exactly m/s^2, so the thruster force over mass gives the
-        // acceleration directly -- no unit fudge factor, the quantity type
-        // carries it.
-        double const mass_value = Derived::mass().numerical_value_in(kg);
-        return (Derived::thrusterCount() * k_thruster_force_newtons_per_unit / mass_value) *
-               (m / (s * s));
-    }
-    static constexpr Speed runTopSpeed() { return k_shared_run_top_speed_mm_per_second * mm / s; }
-    static constexpr Acceleration runAccel() {
-        return k_shared_run_accel_mm_per_second2 * mm / (s * s);
-    }
-    static constexpr PerSecondF64 groundFrictionCoeff() {
-        // Dimensionally honest: accel minus (per-mm drag * speed^2) is
-        // an accel; divided by a speed it's a rate (1/s) -- exactly what a
-        // friction coefficient that multiplies a speed to give a decel is.
-        return (runAccel() - Derived::airDragCoeff() * runTopSpeed() * runTopSpeed()) /
-               runTopSpeed();
-    }
-    static constexpr PerSecondF64 skiFrictionCoeff() { return k_shared_ski_friction_coeff / s; }
-    static constexpr Speed skiMinSpeed() { return k_shared_ski_min_speed; }
-    static constexpr Acceleration skiSteerAccel() {
-        return k_shared_ski_steer_accel_mm_per_second2 * mm / (s * s);
-    }
-    static constexpr Speed jumpImpulse() { return k_shared_jump_impulse_mm_per_second * mm / s; }
-    static constexpr Speed jumpDirectionalBoost() {
-        return k_shared_jump_directional_boost_mm_per_second * mm / s;
-    }
-    /// \brief The minimum time between two jump triggers -- see `k_shared_jump_min_interval_ns`.
-    static constexpr NanosecondI64 jumpMinIntervalNs() {
-        return k_shared_jump_min_interval_ns * ns;
-    }
-    /// \brief The dash's instant velocity change: `k_dash_jet_efficiency` times what jetting for
-    ///   `dashEnergyCost()` energy would add, i.e. `thrustAccel() * (k_dash_jet_efficiency *
-    ///   dashEnergyCost() / energyDrainPerSecond()) s`.
-    /// \detail Jetting drains `energyDrainPerSecond()` per second at `thrustAccel()`, so
-    ///   `dashEnergyCost() / energyDrainPerSecond()` seconds of jetting cost exactly one dash's
-    ///   energy; the dash delivers that velocity change instantly, scaled down by the efficiency.
-    ///   Strictly increasing in `dashEnergyCost()` and in `thrustAccel()`.
-    static constexpr Speed dashImpulse() {
-        return thrustAccel() * (k_dash_jet_efficiency * Derived::dashEnergyCost() /
-                                static_cast<double>(energyDrainPerSecond()) * s);
-    }
-    /// \brief How long a dash overcharges its own agent: the time `energyRegenPerSecond()` needs
-    ///   to regenerate `dashEnergyCost()`, `dashEnergyCost() * 1e9 / energyRegenPerSecond()` ns,
-    ///   floored to the nanosecond.
-    /// \pre `Derived::energyRegenPerSecond() > 0` (static_assert).
-    /// \detail Overcharge suspends regen (see `PlayerState::overcharge_remaining_ns`), so a dash's
-    ///   full price is its cost plus the regen it forgoes for this long.
-    static constexpr NanosecondI64 dashOverchargeNs() {
-        static_assert(Derived::energyRegenPerSecond() > 0,
-                      "dashOverchargeNs divides by energyRegenPerSecond()");
-        return (static_cast<std::int64_t>(Derived::dashEnergyCost()) * 1'000'000'000LL /
-                static_cast<std::int64_t>(Derived::energyRegenPerSecond())) *
-               ns;
-    }
-    static constexpr std::int32_t energyDrainPerSecond() {
-        return k_shared_energy_drain_per_second;
-    }
-};
-
-/// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
-///   derives from SuitEntity<T> -- as every concrete suit does -- satisfies this automatically.
-/// \detail Lets movement.hpp/physics_world.hpp require "a real suit" via
-///   `template <SuitEntityType Suit>` instead of an unconstrained `typename Suit`.
-template <typename T>
-concept SuitEntityType = PhysicsEntityType<T> && std::derived_from<T, SuitEntity<T>>;
-
-/// \brief The Light armor class -- its numbers are `suit::describe(SuitType::k_light)`.
-class LightSuit : public SuitEntity<LightSuit> {
-   public:
-    static constexpr SuitType suitType() { return SuitType::k_light; }
-    static constexpr std::string_view name() { return row().display_name; }
-    static constexpr KilogramF64 mass() { return row().mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
-    static constexpr MilliMeterF64 heightMm() { return row().height; }
-    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
-    static constexpr int thrusterCount() { return row().thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return row().energy; }
-    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return row().armor; }
-    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
-
-   private:
-    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
-};
-
-/// \brief The Medium armor class -- see LightSuit's class comment.
-class MediumSuit : public SuitEntity<MediumSuit> {
-   public:
-    static constexpr SuitType suitType() { return SuitType::k_medium; }
-    static constexpr std::string_view name() { return row().display_name; }
-    static constexpr KilogramF64 mass() { return row().mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
-    static constexpr MilliMeterF64 heightMm() { return row().height; }
-    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
-    static constexpr int thrusterCount() { return row().thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return row().energy; }
-    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return row().armor; }
-    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
-
-   private:
-    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
-};
-
-/// \brief The Heavy armor class -- see LightSuit's class comment.
-class HeavySuit : public SuitEntity<HeavySuit> {
-   public:
-    static constexpr SuitType suitType() { return SuitType::k_heavy; }
-    static constexpr std::string_view name() { return row().display_name; }
-    static constexpr KilogramF64 mass() { return row().mass; }
-    static constexpr PerMilliMeterF64 airDragCoeff() { return row().air_drag; }
-    static constexpr MilliMeterF64 heightMm() { return row().height; }
-    static constexpr MilliMeterF64 radiusMm() { return row().radius; }
-    static constexpr int thrusterCount() { return row().thruster_count; }
-    static constexpr std::int32_t dashEnergyCost() { return row().dash_energy_cost; }
-    static constexpr std::int32_t energyMax() { return row().energy; }
-    static constexpr std::int32_t energyRegenPerSecond() { return row().energy_regen_per_second; }
-    static constexpr std::int32_t armorMax() { return row().armor; }
-    static constexpr std::uint8_t grenadeCount() { return row().grenades; }
-
-   private:
-    static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
-};
 
 /// \brief The collision capsule of `t`: radius `describe(t).radius`, cylinder segment
 ///   `describe(t).height - 2 * radius` (so the total height equals `describe(t).height`).
@@ -224,18 +68,59 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     return Capsule{row.radius, row.height - 2.0 * row.radius};
 }
 
+/// \brief Jet acceleration of `t`: `thruster_count * k_thruster_force_newtons_per_unit / mass`
+///   (N/kg is m/s^2).
+/// \pre `t` valid.
+[[nodiscard]] constexpr Acceleration thrustAccel(suit::SuitType t) {
+    suit::SuitDescription const& row = suit::describe(t);
+    double const mass_value = row.mass.numerical_value_in(kg);
+    return (row.thruster_count * k_thruster_force_newtons_per_unit / mass_value) * (m / (s * s));
+}
+
+/// \brief Ground friction rate of `t`: `(k_run_accel - air_drag * k_run_top_speed^2) /
+///   k_run_top_speed`, the rate at which friction alone caps a flat run at `k_run_top_speed`.
+/// \pre `t` valid.
+[[nodiscard]] constexpr PerSecondF64 groundFrictionCoeff(suit::SuitType t) {
+    return (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
+           k_run_top_speed;
+}
+
+/// \brief The dash's instant velocity change: `thrustAccel(t) * (k_dash_jet_efficiency *
+///   dash_energy_cost / k_energy_drain_per_second) s`.
+/// \detail Jetting drains `k_energy_drain_per_second` per second at `thrustAccel(t)`, so
+///   `dash_energy_cost / k_energy_drain_per_second` seconds of jetting cost one dash; the dash
+///   delivers that velocity change instantly, scaled by `k_dash_jet_efficiency` (< 1, so a dash
+///   is never more efficient than jetting). Strictly increasing in dash cost and in thrustAccel.
+/// \pre `t` valid.
+[[nodiscard]] constexpr Speed dashImpulse(suit::SuitType t) {
+    return thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
+                             static_cast<double>(k_energy_drain_per_second) * s);
+}
+
+/// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /
+///   energy_regen_per_second` ns, floored to the nanosecond (integer arithmetic).
+/// \detail Overcharge suspends regen (see `PlayerState::overcharge_remaining_ns`), so a dash's
+///   full price is its cost plus the regen it forgoes for this long.
+/// \pre `t` valid (regen > 0 is a table invariant).
+[[nodiscard]] constexpr NanosecondI64 dashOverchargeNs(suit::SuitType t) {
+    suit::SuitDescription const& row = suit::describe(t);
+    return (static_cast<std::int64_t>(row.dash_energy_cost) * 1'000'000'000LL /
+            static_cast<std::int64_t>(row.energy_regen_per_second)) *
+           ns;
+}
+
 /// \brief Eye inset below a suit capsule's own top ("head top"), shared by the first-person
 ///   camera (`render/view_cameras.hpp`'s `firstPersonEyeHeightMm`) and `eyeHeightMm` below --
 ///   moved here from `render/view_tuning.hpp` (2026-09 weapon-models plan) so both read the same
 ///   number instead of two copies.
 inline constexpr MilliMeterF64 k_first_eye_offset_mm = 150.0 * mm;
 
-/// \brief First-person eye height above a suit's own feet: `suit::describe(suit).height -
-///   k_first_eye_offset_mm`, so the eye rides just below the head top. The one source both the
-///   first-person camera (`render/view_cameras.hpp`) and the held weapon-box pose
-///   (`physics/weapon_pose.hpp`) read.
-[[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(SuitType suit) {
-    return suit::describe(suit).height - k_first_eye_offset_mm;
+/// \brief First-person eye height above `t`'s feet: `describe(t).height - k_first_eye_offset_mm`,
+///   so the eye rides just below the head top. The one source both the first-person camera
+///   (`render/view_cameras.hpp`) and the held weapon-box pose (`physics/weapon_pose.hpp`) read.
+/// \pre `t` valid.
+[[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(suit::SuitType t) {
+    return suit::describe(t).height - k_first_eye_offset_mm;
 }
 
 }  // namespace unbound

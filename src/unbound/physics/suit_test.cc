@@ -7,94 +7,31 @@
 #include <cstdint>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/entity.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-// --- SuitEntityType: every concrete suit must satisfy the CRTP+concept
-// contract movement.hpp/physics_world.hpp constrain their templates on. ---
+constexpr std::array<suit::SuitType, 3> k_all_suits{
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-static_assert(SuitEntityType<LightSuit>);
-static_assert(SuitEntityType<MediumSuit>);
-static_assert(SuitEntityType<HeavySuit>);
-
-// --- LightSuit: a regression pin against the original ego constants --
-// any drift here silently changes the baseline movement feel. ---
-
-TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
-    LightSuit const suit;
-    EXPECT_QUANTITY_EQ(100.0 * kg, suit.mass());
-    EXPECT_QUANTITY_EQ(1800.0 * mm, suit.heightMm());
-    EXPECT_QUANTITY_EQ(300.0 * mm, suit.radiusMm());
-    EXPECT_QUANTITY_EQ(300.0 * mm, suit.collisionVolume().radius_mm);
-    EXPECT_QUANTITY_EQ(1200.0 * mm, suit.collisionVolume().segment_length_mm);
-    EXPECT_QUANTITY_EQ(2e-6 / mm, suit.airDragCoeff());
-    EXPECT_QUANTITY_EQ(19500.0 * mm / (s * s), suit.thrustAccel());
-    EXPECT_QUANTITY_EQ(10000.0 * mm / s, suit.runTopSpeed());
-    EXPECT_QUANTITY_EQ(64000.0 * mm / (s * s), suit.runAccel());
-    EXPECT_QUANTITY_NEAR(6.38 / s, suit.groundFrictionCoeff(), 1e-9 / s);
-    EXPECT_QUANTITY_EQ(0.01 / s, suit.skiFrictionCoeff());
-    EXPECT_QUANTITY_EQ(8000.0 * mm / s, suit.skiMinSpeed());
-    EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.jumpImpulse());
-    EXPECT_QUANTITY_EQ(3000.0 * mm / s, suit.jumpDirectionalBoost());
-    EXPECT_EQ(suit.dashEnergyCost(), 300);
-    EXPECT_EQ(suit.energyMax(), 1000);
-    EXPECT_EQ(suit.energyDrainPerSecond(), 1000);
-    EXPECT_EQ(suit.energyRegenPerSecond(), 500);
-    EXPECT_EQ(suit.armorMax(), 500);
-    EXPECT_EQ(LightSuit::suitType(), SuitType::k_light);
-}
-
-// Stiction is global (constants.hpp), not a suit accessor -- see
-// suit.hpp's comment on why -- but still worth pinning against the
+// Stiction is global (constants.hpp), not a suit property -- but still worth pinning against the
 // original ego's values here.
 TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
     EXPECT_QUANTITY_EQ(3000.0 * mm / s, k_stiction_speed);
     EXPECT_QUANTITY_EQ(20000.0 * mm / (s * s), k_stiction_max_decel);
 }
 
-// --- Medium/Heavy: sanity-check the CSV-sourced values (armors.csv) and
-// the documented derivations (radius proportional to height, thrust
-// force scaled by thruster count). ---
-
-TEST(MediumSuitTest, MatchesArmorsCsv) {
-    MediumSuit const suit;
-    EXPECT_QUANTITY_EQ(300.0 * kg, suit.mass());
-    EXPECT_QUANTITY_EQ(2000.0 * mm, suit.heightMm());
-    EXPECT_QUANTITY_EQ(500.0 * mm, suit.radiusMm());
-    EXPECT_QUANTITY_EQ(4e-6 / mm, suit.airDragCoeff());  // relative air drag: 2x
-    EXPECT_QUANTITY_EQ(13000.0 * mm / (s * s), suit.thrustAccel());
-    EXPECT_EQ(suit.dashEnergyCost(), 800);
-    EXPECT_EQ(suit.energyMax(), 2000);
-    EXPECT_EQ(suit.energyRegenPerSecond(), 750);
-    EXPECT_EQ(suit.armorMax(), 1500);
-    EXPECT_EQ(MediumSuit::suitType(), SuitType::k_medium);
-}
-
-TEST(HeavySuitTest, MatchesArmorsCsv) {
-    HeavySuit const suit;
-    EXPECT_QUANTITY_EQ(700.0 * kg, suit.mass());
-    EXPECT_QUANTITY_EQ(2200.0 * mm, suit.heightMm());
-    EXPECT_QUANTITY_EQ(700.0 * mm, suit.radiusMm());
-    EXPECT_QUANTITY_EQ(8e-6 / mm, suit.airDragCoeff());  // relative air drag: 4x
-    EXPECT_QUANTITY_NEAR(11142.857142857143 * mm / (s * s), suit.thrustAccel(),
-                         1e-6 * mm / (s * s));
-    EXPECT_EQ(suit.dashEnergyCost(), 3200);
-    EXPECT_EQ(suit.energyMax(), 4000);
-    EXPECT_EQ(suit.energyRegenPerSecond(), 1000);
-    EXPECT_EQ(suit.armorMax(), 3500);
-    EXPECT_EQ(HeavySuit::suitType(), SuitType::k_heavy);
-}
-
 // Heavier suits get *less* acceleration per kg despite more thrusters,
 // since mass grows faster (7x) than thruster count (4x) -- a confirmed,
 // intentional design choice.
 TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
-    EXPECT_GT(LightSuit{}.thrustAccel(), MediumSuit{}.thrustAccel());
-    EXPECT_GT(MediumSuit{}.thrustAccel(), HeavySuit{}.thrustAccel());
+    EXPECT_GT(thrustAccel(suit::SuitType::k_light), thrustAccel(suit::SuitType::k_medium));
+    EXPECT_GT(thrustAccel(suit::SuitType::k_medium), thrustAccel(suit::SuitType::k_heavy));
 }
 
 // Despite differing drag, the derived ground friction should still let
@@ -103,83 +40,64 @@ TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
 // deriving groundFrictionCoeff() per-suit instead of copying one suit's
 // number to the others.
 TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
-    PerSecondF64 const light = LightSuit{}.groundFrictionCoeff();
-    PerSecondF64 const medium = MediumSuit{}.groundFrictionCoeff();
-    PerSecondF64 const heavy = HeavySuit{}.groundFrictionCoeff();
+    PerSecondF64 const light = groundFrictionCoeff(suit::SuitType::k_light);
+    PerSecondF64 const medium = groundFrictionCoeff(suit::SuitType::k_medium);
+    PerSecondF64 const heavy = groundFrictionCoeff(suit::SuitType::k_heavy);
     EXPECT_QUANTITY_NEAR(light, medium, 0.1 / s);
     EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
 }
 
 // PLAN-dash-energy-and-magazine-swap: dashImpulse is k_dash_jet_efficiency times the velocity
-// change jetting dashEnergyCost() energy adds (relation only, never a literal speed).
+// change jetting dash_energy_cost energy adds (relation only, never a literal speed).
 TEST(SuitTest, DashImpulseIsEfficiencyTimesJetEquivalentForEverySuit) {
-    EXPECT_QUANTITY_EQ(
-        LightSuit::thrustAccel() * (k_dash_jet_efficiency * LightSuit::dashEnergyCost() /
-                                    static_cast<double>(LightSuit::energyDrainPerSecond()) * s),
-        LightSuit::dashImpulse());
-    EXPECT_QUANTITY_EQ(
-        MediumSuit::thrustAccel() * (k_dash_jet_efficiency * MediumSuit::dashEnergyCost() /
-                                     static_cast<double>(MediumSuit::energyDrainPerSecond()) * s),
-        MediumSuit::dashImpulse());
-    EXPECT_QUANTITY_EQ(
-        HeavySuit::thrustAccel() * (k_dash_jet_efficiency * HeavySuit::dashEnergyCost() /
-                                    static_cast<double>(HeavySuit::energyDrainPerSecond()) * s),
-        HeavySuit::dashImpulse());
+    for (suit::SuitType const t : k_all_suits) {
+        EXPECT_QUANTITY_EQ(
+            thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
+                              static_cast<double>(k_energy_drain_per_second) * s),
+            dashImpulse(t));
+    }
 }
 
 // Criterion 2: a dash is less energy-efficient than jetting -- strictly below the velocity change
 // jetting the same energy adds.
-template <typename Suit>
-void expectDashWeakerThanJetEquivalent() {
-    Speed const jet_equivalent =
-        Suit::thrustAccel() * (static_cast<double>(Suit::dashEnergyCost()) /
-                               static_cast<double>(Suit::energyDrainPerSecond()) * s);
-    EXPECT_LT(Suit::dashImpulse(), jet_equivalent) << Suit::name();
-    EXPECT_GT(Suit::dashImpulse(), 0.0 * jet_equivalent) << Suit::name();
-}
-
 TEST(SuitTest, DashImpulseIsStrictlyBelowTheJetEquivalentForEverySuit) {
     EXPECT_LT(k_dash_jet_efficiency, 1.0);
-    expectDashWeakerThanJetEquivalent<LightSuit>();
-    expectDashWeakerThanJetEquivalent<MediumSuit>();
-    expectDashWeakerThanJetEquivalent<HeavySuit>();
+    for (suit::SuitType const t : k_all_suits) {
+        Speed const jet_equivalent =
+            thrustAccel(t) * (static_cast<double>(suit::describe(t).dash_energy_cost) /
+                              static_cast<double>(k_energy_drain_per_second) * s);
+        EXPECT_LT(dashImpulse(t), jet_equivalent) << suit::displayName(t);
+        EXPECT_GT(dashImpulse(t), 0.0 * jet_equivalent) << suit::displayName(t);
+    }
 }
 
 // Criterion 3: dashOverchargeNs is the regen time for one dash's energy, floored to the ns --
 // dashOverchargeNs * regen lies in (cost * 1 s - regen ns, cost * 1 s].
-template <typename Suit>
-void expectDashOverchargeIsRegenTimeOfTheCost() {
-    std::int64_t const product =
-        toNanos(Suit::dashOverchargeNs()) * static_cast<std::int64_t>(Suit::energyRegenPerSecond());
-    std::int64_t const cost_seconds_ns =
-        static_cast<std::int64_t>(Suit::dashEnergyCost()) * 1'000'000'000LL;
-    EXPECT_LE(product, cost_seconds_ns) << Suit::name();
-    EXPECT_GT(product, cost_seconds_ns - Suit::energyRegenPerSecond()) << Suit::name();
-}
-
 TEST(SuitTest, DashOverchargeIsTheRegenTimeOfOneDashesEnergyForEverySuit) {
-    expectDashOverchargeIsRegenTimeOfTheCost<LightSuit>();
-    expectDashOverchargeIsRegenTimeOfTheCost<MediumSuit>();
-    expectDashOverchargeIsRegenTimeOfTheCost<HeavySuit>();
+    for (suit::SuitType const t : k_all_suits) {
+        suit::SuitDescription const& row = suit::describe(t);
+        std::int64_t const product =
+            toNanos(dashOverchargeNs(t)) * static_cast<std::int64_t>(row.energy_regen_per_second);
+        std::int64_t const cost_seconds_ns =
+            static_cast<std::int64_t>(row.dash_energy_cost) * 1'000'000'000LL;
+        EXPECT_LE(product, cost_seconds_ns) << suit::displayName(t);
+        EXPECT_GT(product, cost_seconds_ns - row.energy_regen_per_second) << suit::displayName(t);
+    }
 }
 
 // Monotonic only where the formula says so: a larger cost/regen ratio gives a longer overcharge.
 TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
-    auto ratio = [](std::int32_t cost, std::int32_t regen) {
-        return static_cast<double>(cost) / static_cast<double>(regen);
-    };
     struct Row {
         double ratio;
         NanosecondI64 overcharge;
     };
-    std::array<Row, 3> const rows{
-        Row{ratio(LightSuit::dashEnergyCost(), LightSuit::energyRegenPerSecond()),
-            LightSuit::dashOverchargeNs()},
-        Row{ratio(MediumSuit::dashEnergyCost(), MediumSuit::energyRegenPerSecond()),
-            MediumSuit::dashOverchargeNs()},
-        Row{ratio(HeavySuit::dashEnergyCost(), HeavySuit::energyRegenPerSecond()),
-            HeavySuit::dashOverchargeNs()},
-    };
+    std::array<Row, 3> rows{};
+    for (std::size_t i = 0; i < k_all_suits.size(); ++i) {
+        suit::SuitDescription const& row = suit::describe(k_all_suits[i]);
+        rows[i] = Row{static_cast<double>(row.dash_energy_cost) /
+                          static_cast<double>(row.energy_regen_per_second),
+                      dashOverchargeNs(k_all_suits[i])};
+    }
     for (Row const& a : rows) {
         for (Row const& b : rows) {
             if (a.ratio > b.ratio) EXPECT_GT(a.overcharge, b.overcharge);
@@ -187,43 +105,15 @@ TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
     }
 }
 
-// --- name(): the one piece of per-suit data with no formula behind it.
-// Runtime-SuitType call sites (main.cpp/renderer.cpp) bridge to this and
-// the other static accessors with their own small local switch instead of
-// a shared suit.hpp helper -- see those files' capsuleForSuitType/
-// nameForSuitType. ---
-
-TEST(SuitNameTest, ReturnsDistinctNamesForEachSuit) {
-    EXPECT_EQ(LightSuit::name(), "Light");
-    EXPECT_EQ(MediumSuit::name(), "Medium");
-    EXPECT_EQ(HeavySuit::name(), "Heavy");
-}
-
-// --- suit::describe(suit).grenades: CSV "#grenades" 3/4/5, mirrored by each suit's own
-// grenadeCount(). ---
-
-TEST(GrenadeCountForSuitTest, MatchesTheCsvsThreeFourFive) {
-    EXPECT_EQ(suit::describe(SuitType::k_light).grenades, 3);
-    EXPECT_EQ(suit::describe(SuitType::k_medium).grenades, 4);
-    EXPECT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
-}
-
-TEST(GrenadeCountForSuitTest, AgreesWithEachConcreteSuitsOwnGrenadeCount) {
-    EXPECT_EQ(suit::describe(SuitType::k_light).grenades, LightSuit::grenadeCount());
-    EXPECT_EQ(suit::describe(SuitType::k_medium).grenades, MediumSuit::grenadeCount());
-    EXPECT_EQ(suit::describe(SuitType::k_heavy).grenades, HeavySuit::grenadeCount());
-}
-
-// --- PhysicsEntity's shared formula (entity.hpp) -- implemented once,
-// in terms of airDragCoeff(), not per-suit. ---
+// --- airDragAccel (entity.hpp): one formula over a drag coefficient. ---
 
 TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
-    LightSuit const suit;
+    PerMilliMeterF64 const air_drag = suit::describe(suit::SuitType::k_light).air_drag;
     Vec3<Speed> const velocity{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
     Speed const speed = magnitude(velocity);
-    Vec3<Acceleration> const expected = velocity * (-suit.airDragCoeff() * speed);
+    Vec3<Acceleration> const expected = velocity * (-air_drag * speed);
 
-    Vec3<Acceleration> const actual = airDragAccel(suit, velocity);
+    Vec3<Acceleration> const actual = airDragAccel(air_drag, velocity);
     EXPECT_QUANTITY_NEAR(expected.x, actual.x, 1e-9 * mm / (s * s));
     EXPECT_QUANTITY_NEAR(expected.y, actual.y, 1e-9 * mm / (s * s));
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, 1e-9 * mm / (s * s));

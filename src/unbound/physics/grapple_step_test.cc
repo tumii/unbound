@@ -255,7 +255,7 @@ TEST(TetherImpulseTest, ExactlyAtRestYieldsZero) {
 // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force (the linear-in-L
 // shape of F(L) named by the plan's acceptance criteria) and the immovable anchor receives nothing.
 TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFullForce) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, mass);
@@ -276,7 +276,7 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFull
 // max, and the spring alone makes the pair approach, not separate) -- the hard stop never
 // triggers, so the full force applies with no additional correction.
 TEST(TetherImpulseTest, SpringWorldAnchorAtExactlyMaxWithNoVelocityAppliesOnlyTheFullForce) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, mass);
@@ -290,8 +290,8 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtExactlyMaxWithNoVelocityAppliesOnlyTh
 }
 
 TEST(TetherImpulseTest, SpringBetweenTwoBodiesConservesMomentumAndSplitsByInverseMass) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, m_a);
@@ -316,7 +316,7 @@ TEST(TetherImpulseTest, SpringBetweenTwoBodiesConservesMomentumAndSplitsByInvers
 // passes through untouched -- the "flying past a fixed anchor keeps its tangential speed"
 // property the design brief itself asks for.
 TEST(TetherImpulseTest, HardStopWorldAnchorZeroesTheRadialVelocityLeavingTangentialUntouched) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -335,7 +335,7 @@ TEST(TetherImpulseTest, HardStopWorldAnchorZeroesTheRadialVelocityLeavingTangent
 // Past max with zero velocity: the correction pulls inward by at least the pure Baumgarte bias
 // term (the plan's own "do not pin the sum with the spring exactly; assert >= and direction").
 TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     Length const overshoot = 0.1 * m;
@@ -356,8 +356,8 @@ TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
 }
 
 TEST(TetherImpulseTest, HardStopTwoBodiesSeparatingZeroesRelativeRadialSpeedAndConservesMomentum) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -382,8 +382,8 @@ TEST(TetherImpulseTest, HardStopTwoBodiesSeparatingZeroesRelativeRadialSpeedAndC
 // hard-stop branch at all -- the result equals the same pure-spring computation at zero relative
 // velocity (which is itself already approaching, per the spring's own pull).
 TEST(TetherImpulseTest, ApproachingPairAtExactlyMaxReceivesOnlyTheSpringTerm) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -600,8 +600,8 @@ TEST(ApplyGrappleTethersTest,
     EXPECT_GT(owner_after.velocity.x, 0 * mm / s);
     EXPECT_LT(target_after.velocity.x, 0 * mm / s);
 
-    double const m_owner = LightSuit::mass().numerical_value_in(kg);
-    double const m_target = HeavySuit::mass().numerical_value_in(kg);
+    double const m_owner = suit::describe(SuitType::k_light).mass.numerical_value_in(kg);
+    double const m_target = suit::describe(SuitType::k_heavy).mass.numerical_value_in(kg);
     double const p_x = m_owner * owner_after.velocity.x.numerical_value_in(mm / s) +
                        m_target * target_after.velocity.x.numerical_value_in(mm / s);
     // Each end's velocity is independently rounded to the nearest whole mm/s (applyGrappleTethers'

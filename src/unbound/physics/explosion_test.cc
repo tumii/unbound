@@ -59,7 +59,9 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     double const at_full = delta_v_at(radius_mm);
     double const beyond = delta_v_at(radius_mm * 1.5);
 
-    EXPECT_NEAR(at_center, (k_peak_impulse / LightSuit{}.mass()).numerical_value_in(mm / s), 1.0);
+    EXPECT_NEAR(
+        at_center,
+        (k_peak_impulse / suit::describe(SuitType::k_light).mass).numerical_value_in(mm / s), 1.0);
     EXPECT_NEAR(at_half, at_center * 0.5, 1.0);
     EXPECT_NEAR(at_full, 0.0, 1e-6);
     EXPECT_NEAR(beyond, 0.0, 1e-6);
@@ -144,13 +146,13 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     };
 
     // Full peak damage anywhere within half the radius...
-    EXPECT_EQ(armor_lost_at(0.0), LightSuit::armorMax() - 300);
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), LightSuit::armorMax() - 300);
+    EXPECT_EQ(armor_lost_at(0.0), suit::describe(SuitType::k_light).armor - 300);
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), suit::describe(SuitType::k_light).armor - 300);
     // ...then a linear taper from half radius to the edge...
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), LightSuit::armorMax() - 150);
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), suit::describe(SuitType::k_light).armor - 150);
     // ...reaching exactly 0 at (and beyond) the full radius.
-    EXPECT_EQ(armor_lost_at(radius_mm), LightSuit::armorMax());
-    EXPECT_EQ(armor_lost_at(radius_mm * 1.5), LightSuit::armorMax());
+    EXPECT_EQ(armor_lost_at(radius_mm), suit::describe(SuitType::k_light).armor);
+    EXPECT_EQ(armor_lost_at(radius_mm * 1.5), suit::describe(SuitType::k_light).armor);
 }
 
 // applyExplosionForce must route the ego's damage through applyDamage,
@@ -169,7 +171,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
 
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
-    EXPECT_EQ(ego.armor, LightSuit::armorMax());
+    EXPECT_EQ(ego.armor, suit::describe(SuitType::k_light).armor);
     EXPECT_EQ(ego.last_damage, explosion.spawn_timestamp);
 }
 
@@ -283,8 +285,9 @@ TEST(ApplyExplosionForceTest, SourceWeaponPushScalesVelocityChangeAtDistanceZero
     ASSERT_EQ(push_of(explosive), 100.0) << "test setup: the explosive grenade blasts unscaled";
 
     double const at_explosive = knockback_at_centre(explosive);
-    EXPECT_NEAR(at_explosive, (k_peak_impulse / LightSuit{}.mass()).numerical_value_in(mm / s),
-                1.0);
+    EXPECT_NEAR(
+        at_explosive,
+        (k_peak_impulse / suit::describe(SuitType::k_light).mass).numerical_value_in(mm / s), 1.0);
     EXPECT_NEAR(knockback_at_centre(impulse), at_explosive * push_of(impulse) / 100.0, 1.0);
     EXPECT_NEAR(knockback_at_centre(shock), at_explosive * push_of(shock) / 100.0, 1.0);
     EXPECT_GT(knockback_at_centre(impulse), at_explosive);
@@ -316,7 +319,7 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         // peak_damage is irrelevant to the shock rule (see the dedicated test below) -- passed as
         // a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
         applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 999.0, ego, projectiles);
-        return LightSuit::armorMax() - ego.armor;
+        return suit::describe(SuitType::k_light).armor - ego.armor;
     };
 
     EXPECT_EQ(armor_lost_at(0.0), shockHitpoints(k_energy, 1.0));
@@ -342,7 +345,7 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
         ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(e, 0.0 * kg * mm / s, peak_damage, ego, projectiles);
-        return LightSuit::armorMax() - ego.armor;
+        return suit::describe(SuitType::k_light).armor - ego.armor;
     };
 
     std::int32_t const baseline = armor_lost(100.0, 100);
@@ -364,7 +367,8 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
-    EXPECT_EQ(ego.armor, LightSuit::armorMax()) << "no energy, no hitpoints removed";
+    EXPECT_EQ(ego.armor, suit::describe(SuitType::k_light).armor)
+        << "no energy, no hitpoints removed";
     EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
 }
 
@@ -422,7 +426,7 @@ TEST(ApplyExplosionForceTest, ShockBlastBeyondItsRadiusNeitherDamagesNorOverchar
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
-    EXPECT_EQ(ego.armor, LightSuit::armorMax());
+    EXPECT_EQ(ego.armor, suit::describe(SuitType::k_light).armor);
     EXPECT_EQ(ego.overcharge_remaining_ns, 0 * ns);
 }
 

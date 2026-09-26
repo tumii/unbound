@@ -518,7 +518,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   chaingun_s, disc_launcher_m, none, none}; heavy: {melee, shotgun, chaingun_s,
 ///   disc_launcher_m, mortar, none} -- the arm slot (sixth entry) is always `k_none` (the default
 ///   grenade). Every one of the three always satisfies
-///   `validateLoadout` (and, in particular, `capacityHolds`).
+///   `validateLoadout` (and, in particular, `capacityHolds`). `k_count` gets the light loadout.
 [[nodiscard]] constexpr Loadout defaultLoadout(SuitType suit) {
     switch (suit) {
         case SuitType::k_light:
@@ -536,6 +536,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
                            {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
                             weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
                             weapon::WeaponType::k_mortar, weapon::WeaponType::k_none}};
+        case SuitType::k_count:
+            break;
     }
     return Loadout{SuitType::k_light,
                    {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,

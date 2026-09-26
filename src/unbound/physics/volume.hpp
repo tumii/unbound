@@ -10,8 +10,8 @@ namespace unbound {
 /// \detail CRTP, not virtual dispatch (this project's static-polymorphism convention, entity.hpp):
 ///   each concrete shape (Capsule, Sphere) owns its own radius/segment fields, while heightMm()'s
 ///   formula is written once here instead of being re-derived in every consumer. Unlike
-///   PhysicsEntity/SuitEntity, these are regular (non-static) member functions, not static
-///   constexpr: a Volume is a runtime *value* (each suit instance has its own numbers), not a
+///   PhysicsEntity, these are regular (non-static) member functions, not static constexpr: a
+///   Volume is a runtime *value* (each suit has its own numbers, see `suitCapsule`), not a
 ///   compile-time type-level fact.
 template <typename Derived>
 struct Volume {

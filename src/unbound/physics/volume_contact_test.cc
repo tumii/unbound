@@ -37,8 +37,8 @@ constexpr double k_solid_y_mm = -6000.0;
 constexpr double k_divider_half_width_mm = 200.0;
 constexpr double k_divider_top_mm = 2500.0;
 
-double lightRadiusMm() { return LightSuit::collisionVolume().radiusMm().numerical_value_in(mm); }
-MilliMeterF64 lightHeight() { return LightSuit::collisionVolume().heightMm(); }
+double lightRadiusMm() { return suitCapsule(SuitType::k_light).radiusMm().numerical_value_in(mm); }
+MilliMeterF64 lightHeight() { return suitCapsule(SuitType::k_light).heightMm(); }
 
 FootprintDisc discAt(double x_mm, double y_mm, double radius_mm = 0.0) {
     return FootprintDisc{x_mm * mm, y_mm * mm, radius_mm * mm};
@@ -50,7 +50,7 @@ PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
     s.prev_position = s.position;
-    s.energy = LightSuit::energyMax();
+    s.energy = suit::describe(SuitType::k_light).energy;
     return s;
 }
 
@@ -65,7 +65,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step<LightSuit>(s, input, map, LightSuit{}, freeHeading());
+    return step(s, input, map, freeHeading());
 }
 
 ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double y_mm, double z_mm,
@@ -161,7 +161,7 @@ TEST(VolumeContactTerrain, RegionFreeMapsHaveNoBoundaryGeometryAnywhere) {
                 EXPECT_TRUE(boundaryPushOuts(map, cylinder).empty());
                 EXPECT_FALSE(sweepBoundaries(map, cylinder, 40'000.0 * mm, 40'000.0 * mm).hit);
                 EXPECT_FALSE(classifyFaceSupport(map, Vec3<Length>{x * mm, y * mm, z * mm},
-                                                 LightSuit::collisionVolume(), /*ski_held=*/true,
+                                                 suitCapsule(SuitType::k_light), /*ski_held=*/true,
                                                  FaceAttachState{true, true},
                                                  /*allow_region=*/true, Vec3<Speed>{})
                                  .supported);
@@ -353,7 +353,7 @@ TEST(VolumeContactBoundary, LateralMotionOutOfTheShaftIsBlockedAtEverySpeed) {
         hover.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.energy = LightSuit::energyMax();
+            state.energy = suit::describe(SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -374,7 +374,7 @@ TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
         hover.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.energy = LightSuit::energyMax();
+            state.energy = suit::describe(SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -445,7 +445,7 @@ TEST(VolumeContactBoundary, AttachAndDetachDistancesAreAHysteresisBand) {
         Vec3<Length> const feet{(k_slab_shaft_radius_mm - lightRadiusMm() - gap_mm) * mm, 0.0 * mm,
                                 (k_slab_ceiling_mm + 500.0) * mm};
         Vec3<Speed> const heading_in{1000.0 * (mm / s), 0.0 * (mm / s), 0.0 * (mm / s)};
-        return classifyFaceSupport(map, feet, LightSuit::collisionVolume(), /*ski_held=*/true,
+        return classifyFaceSupport(map, feet, suitCapsule(SuitType::k_light), /*ski_held=*/true,
                                    FaceAttachState{false, was_attached}, /*allow_region=*/true,
                                    heading_in);
     };
@@ -465,7 +465,7 @@ TEST(VolumeContactBoundary, WalkingNeverStandsOnABoundary) {
     Vec3<Length> const touching{(k_slab_shaft_radius_mm - lightRadiusMm()) * mm, 0.0 * mm,
                                 (k_slab_ceiling_mm + 500.0) * mm};
     for (bool const was_attached : {false, true}) {
-        EXPECT_FALSE(classifyFaceSupport(map, touching, LightSuit::collisionVolume(),
+        EXPECT_FALSE(classifyFaceSupport(map, touching, suitCapsule(SuitType::k_light),
                                          /*ski_held=*/false, FaceAttachState{false, was_attached},
                                          /*allow_region=*/true, Vec3<Speed>{})
                          .supported);
@@ -801,7 +801,7 @@ TEST(VolumeContactProperty, HighSpeedFlightsNeverEndInsideSolid) {
             input.ski_held = next() > 0.5;
             input.attach_held = next() > 0.5;
             for (int t = 0; t < 40; ++t) {
-                state.energy = LightSuit::energyMax();
+                state.energy = suit::describe(SuitType::k_light).energy;
                 PlayerState const before = state;
                 state = stepAgent(state, input, fixture.map);
                 ASSERT_FALSE(feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state)))
@@ -879,7 +879,7 @@ TEST(VolumeContactProperty, LeavingAVoidRegionLaterallyNeverTunnelsOrTeleports) 
                         PlayerInputState hover;
                         hover.jet_held = true;
                         for (int t = 0; t < 60; ++t) {
-                            state.energy = LightSuit::energyMax();
+                            state.energy = suit::describe(SuitType::k_light).energy;
                             PlayerState const before = state;
                             state = stepAgent(state, hover, fixture.map);
                             ASSERT_FALSE(
@@ -991,7 +991,7 @@ TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMap
     // in terms of).
     Vec3<Length> const feet{0.0 * mm, 0.0 * mm, (k_box_top_mm - 1.0) * mm};
     FaceSupport const rest =
-        classifyFaceSupport(map, feet, LightSuit::collisionVolume(), /*ski_held=*/false,
+        classifyFaceSupport(map, feet, suitCapsule(SuitType::k_light), /*ski_held=*/false,
                             FaceAttachState{}, /*allow_region=*/false, Vec3<Speed>{}, solids);
     EXPECT_TRUE(rest.supported);
     EXPECT_EQ(rest.kind, SupportedFaceKind::k_structure);
@@ -1002,7 +1002,7 @@ TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMap
     // either) finds nothing to stand on: the support came from `solids`, not
     // from terrain or from map.structures.
     FaceSupport const without_solid = classifyFaceSupport(
-        map, feet, LightSuit::collisionVolume(), /*ski_held=*/false, FaceAttachState{},
+        map, feet, suitCapsule(SuitType::k_light), /*ski_held=*/false, FaceAttachState{},
         /*allow_region=*/false, Vec3<Speed>{}, std::vector<StructurePrimitive>{});
     EXPECT_FALSE(without_solid.supported);
 }

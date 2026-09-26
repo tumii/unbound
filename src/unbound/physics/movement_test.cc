@@ -28,50 +28,50 @@ double speedLen(Vec3<Speed> const& v) { return magnitude(v).numerical_value_in(m
 
 }  // namespace
 
-// All tests here exercise LightSuit -- the expected values below are
+// All tests here exercise the light suit -- the expected values below are
 // pinned to its constants (suit.hpp).
 
 // --- groundModeAccel: walking, standing, stiction ---
 
 TEST(GroundModeAccelTest, NoDirectionFastSpeedIsPlainFriction) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const velocity = vel(5000, 0, 0);  // 5 m/s, above the stiction threshold
 
     Vec3<Acceleration> const accel = groundModeAccel(suit, velocity, normal, Vec3<double>{});
 
-    double const coeff = perSecond(suit.groundFrictionCoeff());
+    double const coeff = perSecond(groundFrictionCoeff(suit));
     EXPECT_NEAR(inMmPerS2(accel.x), 5000.0 * -coeff, 1e-6);
     EXPECT_NEAR(inMmPerS2(accel.y), 0.0, 1e-6);
     EXPECT_NEAR(inMmPerS2(accel.z), 0.0, 1e-6);
 }
 
 TEST(GroundModeAccelTest, NoDirectionSlowSpeedAddsStiction) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const velocity = vel(1000, 0, 0);  // 1 m/s, below the 3 m/s stiction threshold
 
     Vec3<Acceleration> const accel = groundModeAccel(suit, velocity, normal, Vec3<double>{});
 
-    double const plain_friction = perSecond(suit.groundFrictionCoeff()) * 1000.0;
+    double const plain_friction = perSecond(groundFrictionCoeff(suit)) * 1000.0;
     double const extra = k_stiction_max_decel.numerical_value_in(mm / (s * s)) *
                          (1.0 - 1000.0 / k_stiction_speed.numerical_value_in(mm / s));
     EXPECT_NEAR(inMmPerS2(accel.x), -(plain_friction + extra), 1e-6);
 }
 
 TEST(GroundModeAccelTest, SuppressStictionLeavesOnlyPlainFriction) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const velocity = vel(1000, 0, 0);  // 1 m/s, below the stiction threshold
 
     Vec3<Acceleration> const accel =
         groundModeAccel(suit, velocity, normal, Vec3<double>{}, /*suppress_stiction=*/true);
 
-    EXPECT_NEAR(inMmPerS2(accel.x), -perSecond(suit.groundFrictionCoeff()) * 1000.0, 1e-6);
+    EXPECT_NEAR(inMmPerS2(accel.x), -perSecond(groundFrictionCoeff(suit)) * 1000.0, 1e-6);
 }
 
 TEST(GroundModeAccelTest, DecelerationNeverOvershootsPastZeroInOneTick) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const velocity = vel(50, 0, 0);  // tiny residual creep
 
@@ -82,24 +82,24 @@ TEST(GroundModeAccelTest, DecelerationNeverOvershootsPastZeroInOneTick) {
 }
 
 TEST(GroundModeAccelTest, NeverIncludesDriveEvenWithDirectionHeld) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
 
     // At rest, with a direction held: friction has nothing to oppose
     // (tangential_speed is 0) and drive moved out to walkDriveAccel, so
-    // this should be exactly zero -- not suit.runAccel().
+    // this should be exactly zero -- not k_run_accel.
     Vec3<Acceleration> const accel = groundModeAccel(suit, Vec3<Speed>{}, normal, direction);
 
     EXPECT_NEAR(accelLen(accel), 0.0, 1e-9);
 }
 
-// --- walkDriveAccel: full strength below suit.skiMinSpeed(),
-// fading to zero by suit.runTopSpeed(), independent of
+// --- walkDriveAccel: full strength below k_ski_min_speed,
+// fading to zero by k_run_top_speed, independent of
 // ground/ski friction mode -- see movement.hpp's doc comment for why. ---
 
 TEST(WalkDriveAccelTest, ZeroWhenNoDirectionHeld) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, Vec3<Speed>{}, normal, Vec3<double>{});
@@ -108,20 +108,20 @@ TEST(WalkDriveAccelTest, ZeroWhenNoDirectionHeld) {
 }
 
 TEST(WalkDriveAccelTest, FullStrengthBelowSkiThreshold) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
-    Vec3<Speed> const velocity = vel(suit.skiMinSpeed().numerical_value_in(mm / s) - 1.0, 0, 0);
+    Vec3<Speed> const velocity = vel(k_ski_min_speed.numerical_value_in(mm / s) - 1.0, 0, 0);
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, velocity, normal, direction);
 
-    EXPECT_QUANTITY_NEAR(suit.runAccel(), accel.x, 1e-3 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(k_run_accel, accel.x, 1e-3 * mm / (s * s));
     EXPECT_QUANTITY_NEAR(0 * mm / (s * s), accel.y, 1e-6 * mm / (s * s));
     EXPECT_QUANTITY_NEAR(0 * mm / (s * s), accel.z, 1e-6 * mm / (s * s));
 }
 
 TEST(WalkDriveAccelTest, FollowsSlopeTangent) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     // A slope tilted in x: the drive direction should pick up a z-tilt
     // to climb/descend, not stay purely horizontal.
     Vec3<double> const normal = normalized(Vec3<double>{-0.3, 0.0, 1.0});
@@ -136,24 +136,23 @@ TEST(WalkDriveAccelTest, FollowsSlopeTangent) {
 }
 
 TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
-    double const midpoint =
-        ((suit.skiMinSpeed() + suit.runTopSpeed()) / 2.0).numerical_value_in(mm / s);
+    double const midpoint = ((k_ski_min_speed + k_run_top_speed) / 2.0).numerical_value_in(mm / s);
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, vel(midpoint, 0, 0), normal, direction);
 
-    EXPECT_QUANTITY_NEAR(suit.runAccel() / 2.0, accel.x, 1e-3 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(k_run_accel / 2.0, accel.x, 1e-3 * mm / (s * s));
 }
 
 TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
 
     Vec3<Acceleration> const accel = walkDriveAccel(
-        suit, vel(suit.runTopSpeed().numerical_value_in(mm / s) + 500.0, 0, 0), normal, direction);
+        suit, vel(k_run_top_speed.numerical_value_in(mm / s) + 500.0, 0, 0), normal, direction);
 
     EXPECT_NEAR(accelLen(accel), 0.0, 1e-9);
 }
@@ -161,20 +160,20 @@ TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
 // --- Ski modes ---
 
 TEST(SkiOmnidirectionalAccelTest, OpposesTangentialVelocityWeakly) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const velocity = vel(4000, 3000, 200);  // mostly tangential, small normal component
 
     Vec3<Acceleration> const accel = skiOmnidirectionalAccel(suit, velocity, normal);
 
-    double const coeff = perSecond(suit.skiFrictionCoeff());  // normal component (z) excluded
+    double const coeff = perSecond(k_ski_friction_coeff);  // normal component (z) excluded
     EXPECT_NEAR(inMmPerS2(accel.x), 4000.0 * -coeff, 1e-6);
     EXPECT_NEAR(inMmPerS2(accel.y), 3000.0 * -coeff, 1e-6);
     EXPECT_NEAR(inMmPerS2(accel.z), 0.0, 1e-6);
 }
 
 TEST(SkiDirectionalAccelTest, MatchesOmnidirectionalWhenAlreadyAlongDirection) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
     Vec3<Speed> const velocity = vel(4000, 0, 0);  // already purely along `direction`
@@ -188,7 +187,7 @@ TEST(SkiDirectionalAccelTest, MatchesOmnidirectionalWhenAlreadyAlongDirection) {
 }
 
 TEST(SkiDirectionalAccelTest, NeverProducesAccelPerpendicularToDirection) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
     // Velocity with a large component perpendicular to `direction`.
@@ -203,7 +202,7 @@ TEST(SkiDirectionalAccelTest, NeverProducesAccelPerpendicularToDirection) {
 // not collapse when fast; unchanged at or below the reference speed. ---
 
 TEST(SkiSteerAccelTest, UnchangedAtOrBelowReferenceSpeed) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const axis = dir(0, 1, 0);  // 90 deg off the velocity: sin = 1
     Speed const ref = k_ski_carve_speed_ref;
@@ -212,11 +211,11 @@ TEST(SkiSteerAccelTest, UnchangedAtOrBelowReferenceSpeed) {
     Vec3<Acceleration> const accel = skiSteerAccel(suit, velocity, normal, axis);
 
     // Below the reference the scale floors at 1: exactly the base carve accel.
-    EXPECT_NEAR(accelLen(accel), inMmPerS2(suit.skiSteerAccel()), 1e-6);
+    EXPECT_NEAR(accelLen(accel), inMmPerS2(k_ski_steer_accel), 1e-6);
 }
 
 TEST(SkiSteerAccelTest, AuthorityGrowsAsSpeedSquaredAboveReference) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const axis = dir(0, 1, 0);
     Speed const ref = k_ski_carve_speed_ref;
@@ -225,11 +224,11 @@ TEST(SkiSteerAccelTest, AuthorityGrowsAsSpeedSquaredAboveReference) {
     Vec3<Acceleration> const accel = skiSteerAccel(suit, fast, normal, axis);
 
     // (speed/ref)^2 = 9 at three times the reference speed.
-    EXPECT_NEAR(accelLen(accel), 9.0 * inMmPerS2(suit.skiSteerAccel()), 1e-2);
+    EXPECT_NEAR(accelLen(accel), 9.0 * inMmPerS2(k_ski_steer_accel), 1e-2);
 }
 
 TEST(SkiSteerAccelTest, TurnRateDoesNotCollapseAtHighSpeed) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const axis = dir(0, 1, 0);
     Speed const ref = k_ski_carve_speed_ref;
@@ -250,29 +249,29 @@ TEST(SkiSteerAccelTest, TurnRateDoesNotCollapseAtHighSpeed) {
 // --- Jump ---
 
 TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
 
     Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, Vec3<double>{});
 
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
-    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
 }
 
 TEST(JumpImpulseTest, DirectionAddsFullBoostFromRest) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
 
     Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, direction);
 
-    EXPECT_QUANTITY_NEAR(suit.jumpDirectionalBoost(), impulse.x, 1e-6 * mm / s);
-    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(k_jump_directional_boost, impulse.x, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
 }
 
 TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
 
     Vec3<Speed> const from_unit = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(1, 0, 0));
@@ -283,7 +282,7 @@ TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {
 }
 
 TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     // A slope leaning so its normal has a positive-x lean.
     Vec3<double> const normal = normalized(Vec3<double>{0.3, 0.0, 1.0});
 
@@ -296,14 +295,14 @@ TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
 
 // --- PLAN-night10-ski-jump-exploit: the directional top-up's own class table --
 // added = clamp(cap - dot(velocity, direction), 0, boost), with cap =
-// suit.runTopSpeed() and boost = suit.jumpDirectionalBoost(). Every case below
+// k_run_top_speed and boost = k_jump_directional_boost. Every case below
 // reads both from the suit, never a literal, so the assertions stay correct
 // however cap/boost get retuned relative to each other. ---
 
 namespace {
-double expectedTopUpMmS(LightSuit const& suit, double v_d_mm_s) {
-    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
-    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+double expectedTopUpMmS(suit::SuitType suit, double v_d_mm_s) {
+    double const cap = k_run_top_speed.numerical_value_in(mm / s);
+    double const boost = k_jump_directional_boost.numerical_value_in(mm / s);
     double const raw = cap - v_d_mm_s;
     if (raw < 0.0) return 0.0;
     if (raw > boost) return boost;
@@ -315,7 +314,7 @@ double expectedTopUpMmS(LightSuit const& suit, double v_d_mm_s) {
 // just at rest. Complements the pre-existing NoDirectionIsPurelyPerpendicular
 // (which only exercises velocity == 0) by using a fast, arbitrary velocity.
 TEST(JumpImpulseTest, ZeroDirectionIgnoresVelocityEntirely) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<Speed> const moving = vel(9000, -4000, 0);
 
@@ -323,14 +322,14 @@ TEST(JumpImpulseTest, ZeroDirectionIgnoresVelocityEntirely) {
 
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
-    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
 }
 
 // v_d == 0 via a velocity that is nonzero but purely PERPENDICULAR to
 // `direction` -- distinct from the pre-existing at-rest cases, which get
 // v_d == 0 trivially because the whole velocity vector is zero.
 TEST(JumpImpulseTest, ZeroDotProductAddsFullBoostDespiteSidewaysVelocity) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
     Vec3<Speed> const velocity = vel(0, 6000, 0);  // dot(velocity, direction) == 0
@@ -343,11 +342,11 @@ TEST(JumpImpulseTest, ZeroDotProductAddsFullBoostDespiteSidewaysVelocity) {
 // 0 < v_d < cap - boost: still fully saturated at boost (the whole "from rest
 // or a walk" region the plan's design describes).
 TEST(JumpImpulseTest, SmallPositiveDotProductStillSaturatesAtFullBoost) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
-    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
-    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const cap = k_run_top_speed.numerical_value_in(mm / s);
+    double const boost = k_jump_directional_boost.numerical_value_in(mm / s);
     double const v_d = (cap - boost) / 2.0;  // strictly between 0 and cap - boost
     ASSERT_GT(v_d, 0.0);
     ASSERT_LT(v_d, cap - boost);
@@ -363,11 +362,11 @@ TEST(JumpImpulseTest, SmallPositiveDotProductStillSaturatesAtFullBoost) {
 // boost -- this is the case the old additive rule got wrong (it always added
 // the full boost here).
 TEST(JumpImpulseTest, LargeDotProductGivesPartialTopUp) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
-    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
-    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const cap = k_run_top_speed.numerical_value_in(mm / s);
+    double const boost = k_jump_directional_boost.numerical_value_in(mm / s);
     double const v_d = cap - boost / 2.0;  // strictly between cap - boost and cap
     ASSERT_GT(v_d, cap - boost);
     ASSERT_LT(v_d, cap);
@@ -385,22 +384,22 @@ TEST(JumpImpulseTest, LargeDotProductGivesPartialTopUp) {
 // already at or above the suit's own run top speed along `direction` cannot
 // mint further speed from a jump. The perpendicular part is untouched.
 TEST(JumpImpulseTest, DotProductAtCapAddsNothing) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
-    Vec3<Speed> const velocity = {suit.runTopSpeed(), 0.0 * mm / s, 0.0 * mm / s};  // v_d == cap
+    Vec3<Speed> const velocity = {k_run_top_speed, 0.0 * mm / s, 0.0 * mm / s};  // v_d == cap
 
     Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
 
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-6 * mm / s);
-    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
 }
 
 // v_d < 0 (moving backward along `direction`): the full boost still applies,
 // same as before this plan -- only a body moving WITH the jump's direction
 // can ever have its top-up reduced.
 TEST(JumpImpulseTest, NegativeDotProductAddsFullBoost) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
     Vec3<Speed> const velocity = vel(-4000, 0, 0);  // v_d < 0
@@ -408,7 +407,7 @@ TEST(JumpImpulseTest, NegativeDotProductAddsFullBoost) {
     Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
 
     EXPECT_NEAR(inMmPerS(impulse.x), expectedTopUpMmS(suit, -4000.0), 1e-6);
-    EXPECT_NEAR(inMmPerS(impulse.x), suit.jumpDirectionalBoost().numerical_value_in(mm / s), 1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.x), k_jump_directional_boost.numerical_value_in(mm / s), 1e-6);
 }
 
 // Sloped normal leaves the directional rule unchanged: the doc comment reads
@@ -418,12 +417,12 @@ TEST(JumpImpulseTest, NegativeDotProductAddsFullBoost) {
 // so the perpendicular part never projects onto x and impulse.x isolates the
 // directional top-up cleanly for both normals.
 TEST(JumpImpulseTest, SlopedNormalLeavesDirectionalRuleUnchanged) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     Vec3<double> const flat_normal = dir(0, 0, 1);
     Vec3<double> const sloped_normal = normalized(Vec3<double>{0.0, 0.3, 1.0});
     Vec3<double> const direction = dir(1, 0, 0);
-    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
-    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const cap = k_run_top_speed.numerical_value_in(mm / s);
+    double const boost = k_jump_directional_boost.numerical_value_in(mm / s);
     double const v_d = cap - boost / 2.0;  // the partial-topup region
     Vec3<Speed> const velocity = vel(v_d, 0, 0);
 

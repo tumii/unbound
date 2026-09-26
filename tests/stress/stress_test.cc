@@ -145,7 +145,7 @@ TEST(StressClient, FireProducesProjectiles) {
 // past the point jetting is available again, then jets (and empties) again.
 //
 // The "refilled" milestone is deliberately the fresh-jet INITIATE threshold
-// (physics_world.hpp's step(): `suit.energyDrainPerSecond() * (k_jet_initiate_ms
+// (physics_world.hpp's step(): `k_energy_drain_per_second * (k_jet_initiate_ms
 // / 1000)`), not the literal energy cap. This client has no local prediction:
 // it mirrors its energy from periodic snapshots and gates jet_held on that
 // lagged mirror, sent as a tick-tagged, redundantly-resent batch (see
@@ -178,7 +178,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
     // Expect: ~100 ticks to drain, then recharge past the fresh-jet threshold
     // well within 600 ticks, then empty again as jetting resumes.
     std::int32_t const jet_initiate_threshold =
-        static_cast<std::int32_t>(LightSuit::energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0));
+        static_cast<std::int32_t>(k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0));
     bool saw_empty = false;
     bool saw_refill_after_empty = false;
     bool saw_second_drain = false;

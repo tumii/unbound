@@ -33,9 +33,12 @@ static_assert(thrusterLayout(SuitType::k_heavy).size() == 5, "TablesAreConstexpr
 // "The sum of flames over the returned span is 2 * thrusterCount() of that
 // suit's own CSV thruster count."
 TEST(ThrusterLayoutTest, FlameSumIsTwiceEachSuitsOwnThrusterCount) {
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_light)), 2 * LightSuit::thrusterCount());
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_medium)), 2 * MediumSuit::thrusterCount());
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_heavy)), 2 * HeavySuit::thrusterCount());
+    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_light)),
+              2 * suit::describe(SuitType::k_light).thruster_count);
+    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_medium)),
+              2 * suit::describe(SuitType::k_medium).thruster_count);
+    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_heavy)),
+              2 * suit::describe(SuitType::k_heavy).thruster_count);
 }
 
 TEST(ThrusterLayoutTest, FirstEntryIsAlwaysTheBackThruster) {
