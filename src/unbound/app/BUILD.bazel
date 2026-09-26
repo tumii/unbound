@@ -158,6 +158,25 @@ cc_test(
     ],
 )
 
+# Relative mouse mode as a pure function of the screen state (PLAN-client-session-fixes).
+cc_library(
+    name = "mouse_mode",
+    hdrs = ["mouse_mode.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+cc_test(
+    name = "mouse_mode_test",
+    srcs = ["mouse_mode_test.cc"],
+    deps = [
+        ":mouse_mode",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # FOV action-level -> render/fov.hpp FovCommands edge detection (PLAN-add-fov): the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
@@ -898,6 +917,7 @@ cc_binary(
         ":key_picker",
         ":loadout_config",
         ":loadout_screen",
+        ":mouse_mode",
         ":mouse_sensitivity",
         ":cli_args",
         ":launch",
