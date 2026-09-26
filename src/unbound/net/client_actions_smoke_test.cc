@@ -1,0 +1,341 @@
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "src/unbound/client/game_client.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+
+// PLAN-client-actions' smoke test: a real GameHost and a GameClient joiner over a lossy,
+// jittery LoopbackLink, for each suit. The joiner switches to a projectile weapon and fires, is
+// hit by a host shot it did not predict, fires again, dashes, jumps, throws its arm item, then
+// fires with its lead forced below the one-way latency (one tick). Every server FireEvent of the
+// joiner's rounds equals the spawn it predicted, the forced-late shots come back applied late, no
+// action applies twice, and once the traffic settles a reconcile is a no-op.
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+constexpr int k_latency = 3;
+constexpr int k_jitter = 3;
+constexpr int k_lead = k_latency + k_jitter + 1;
+constexpr std::size_t k_redundant_controls = 8;
+
+struct PredictedSpawn {
+    Vec3Point<ExactLength> position;
+    Vec3<ExactSpeed> velocity;
+    WeaponType weapon = WeaponType::k_none;
+};
+
+class Joiner {
+   public:
+    Joiner(Channel& link, std::uint64_t id, GameClient client, ReliableStream stream,
+           std::int64_t now)
+        : m_link(link),
+          m_id(id),
+          m_client(std::move(client)),
+          m_stream(std::move(stream)),
+          m_now(now) {}
+
+    // Drains the link: snapshots (the newest one reconciles), loadouts, verdicts; acks back.
+    void pump(bool check_no_op) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : m_link.receive()) {
+            try {
+                m_stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            switch (messageType(dg)) {
+                case MessageType::k_snapshot: {
+                    SnapshotSections sections{};
+                    WorldState const snap = decodeSnapshot(dg, &sections);
+                    if (toNanos(snap.tick) <= m_last_applied_ns) break;
+                    m_last_applied_ns = toNanos(snap.tick);
+                    bool const full = hasSection(sections, SnapshotSections::k_projectiles);
+                    std::vector<std::byte> const before =
+                        serializeWorldState(m_client.state(), SnapshotSections::k_full);
+                    m_client.applySnapshot(snap, full);
+                    if (check_no_op) {
+                        ++no_op_checks;
+                        if (serializeWorldState(m_client.state(), SnapshotSections::k_full) !=
+                            before) {
+                            ++no_op_failures;
+                        }
+                    }
+                    break;
+                }
+                case MessageType::k_agent_loadouts:
+                    for (AgentLoadoutEntryData const& row : decodeAgentLoadouts(dg)) {
+                        m_client.setAgentLoadout(row.agent_id, row.loadout);
+                    }
+                    break;
+                case MessageType::k_action_verdicts: {
+                    std::vector<ActionVerdict> const vs = decodeActionVerdicts(dg);
+                    for (ActionVerdict const& v : vs) verdicts[v.seq].push_back(v);
+                    m_client.applyVerdicts(vs);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        for (std::vector<std::byte>& out : m_stream.drainOutgoing(++m_now)) {
+            m_link.send(std::move(out));
+        }
+    }
+
+    // Predicts one tick and sends it: a redundant controls batch raw, the actions reliably.
+    std::vector<AgentAction> step(PlayerInputState const& in) {
+        PredictedTick const p = m_client.predict(in);
+        m_recent.push_back(p.controls);
+        if (m_recent.size() > k_redundant_controls) m_recent.pop_front();
+        m_link.send(encodeInputs(std::vector<PlayerControls>(m_recent.begin(), m_recent.end())));
+        if (!p.actions.empty()) m_stream.send(encodeActions(p.actions));
+        PlayerState const* self = nullptr;
+        for (PlayerState const& a : m_client.state().agents) {
+            if (a.agent_id == m_id) self = &a;
+        }
+        for (AgentAction const& a : p.actions) {
+            if (self == nullptr || a.first_projectile_id == 0) continue;
+            std::size_t const rounds = roundsSpawnedBy(*self, a);
+            for (std::size_t i = 0; i < rounds; ++i) {
+                ProjectileState const spawn =
+                    spawnFromBasis(*self, a, i, MovementConstraint(m_client.state().slice));
+                predicted[spawn.id] = PredictedSpawn{spawn.position, spawn.velocity, spawn.weapon};
+            }
+        }
+        return p.actions;
+    }
+
+    GameClient& client() { return m_client; }
+
+    std::map<std::uint64_t, PredictedSpawn> predicted;
+    std::map<std::uint64_t, std::vector<ActionVerdict>> verdicts;
+    int no_op_checks = 0;
+    int no_op_failures = 0;
+
+   private:
+    Channel& m_link;
+    std::uint64_t m_id;
+    GameClient m_client;
+    ReliableStream m_stream;
+    std::int64_t m_now = 0;
+    std::int64_t m_last_applied_ns = -1;
+    std::deque<PlayerControls> m_recent;
+};
+
+PlayerState spawnFor(Loadout const& loadout, double x_mm) {
+    PlayerState p = makeAgent(x_mm, 0.0, 0, loadout.suit);
+    p.body.grounded = true;
+    p.loadout.weapons = loadout.weapons;
+    p.arm.weapon = armWeapon(loadout);
+    p.arm.item = armItemForWeapon(p.arm.weapon);
+    p.arm.items_ready = armCapacity(loadout.suit, p.arm.item);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        p.slots.magazine_rounds[s] = magazineRounds(loadout.weapons[s]);
+    }
+    return p;
+}
+
+std::optional<std::uint8_t> projectileSlot(Loadout const& loadout) {
+    for (std::size_t s = 1; s < k_inventory_slot_count; ++s) {
+        WeaponType const w = loadout.weapons[s];
+        if (w != WeaponType::k_none && weapon::describe(w).firing.pellets > 0 &&
+            weapon::projectile(w) != weapon::ProjectileType::k_none) {
+            return static_cast<std::uint8_t>(s);
+        }
+    }
+    return std::nullopt;
+}
+
+// Hello until welcomed, spawn requests until spawned, under loss.
+// `stream`/`now` are the joiner's own reliable stream and tick count, carried on after the join.
+std::uint64_t join(GameHost& host, LoopbackLink& link, Loadout const& loadout,
+                   ReliableStream& stream, std::int64_t& now) {
+    Channel& c = link.client();
+    std::uint64_t id = k_unspawned_agent_id;
+    bool welcomed = false;
+    for (int t = 0; t < 600 && id == k_unspawned_agent_id; ++t) {
+        if (!welcomed && t % 10 == 0) c.send(encodeHello());
+        if (welcomed && t % 10 == 0)
+            c.send(encodeSpawnRequest(SpawnRequestData{loadout, -2000, 0}));
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : c.receive()) {
+            try {
+                stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) c.send(std::move(out));
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            welcomed = true;
+            std::uint64_t const got = decodeWelcomeAgentId(dg);
+            if (got != k_unspawned_agent_id) id = got;
+        }
+    }
+    return id;
+}
+
+class ClientActionsSmokeTest : public ::testing::TestWithParam<suit::SuitType> {};
+
+TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBit) {
+    suit::SuitType const suit = GetParam();
+    Loadout const loadout = defaultLoadout(suit);
+    std::optional<std::uint8_t> const gun = projectileSlot(loadout);
+    ASSERT_TRUE(gun.has_value()) << "the default loadout has a projectile weapon";
+
+    GameMap const map = flatFloor();
+    WorldState initial;
+    PlayerState host_ego = makeAgent(3000.0, 0.0, k_ego_agent_id);
+    host_ego.body.grounded = true;
+    host_ego.loadout.weapons[2] = WeaponType::k_disc_launcher_s;
+    host_ego.slots.current = 2;
+    initial.agents = {host_ego};
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    cond.jitter_ticks = k_jitter;
+    cond.drop_probability = 0.3;
+    cond.seed = 0x5EED + static_cast<std::uint64_t>(suit);
+    LoopbackLink link(cond);
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
+
+    // The client thread's reliable stream resends every tick (resend 1).
+    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    std::int64_t now = 0;
+    std::uint64_t const id = join(host, link, loadout, stream, now);
+    ASSERT_NE(id, k_unspawned_agent_id) << "the joiner never spawned over the lossy link";
+    Joiner joiner(link.client(), id, GameClient(map, id, host.state(), 512), std::move(stream),
+                  now);
+
+    std::map<std::uint64_t, int> server_fires;  // projectile id -> FireEvents seen
+    std::map<std::uint64_t, FireEvent> server_fire_of;
+    std::set<std::uint64_t> forced_late_seqs;
+    int const k_total = 520;
+    for (int t = 1; t <= k_total; ++t) {
+        link.advance();
+        bool const settled = t > k_total - 120;
+        joiner.pump(settled && t > k_total - 60);
+
+        // The script, by phase. `stall` forces the lead below the latency (the client stops
+        // predicting while the host runs), then the joiner fires one tick ahead for ten ticks.
+        bool const stall = t > 330 && t <= 330 + k_lead;
+        bool const forced_late = t > 330 + k_lead && t <= 340 + k_lead;
+        std::int64_t const lead = forced_late ? 1 : k_lead;
+        auto input = [&](int phase_t) {
+            PlayerInputState in;
+            PlayerState const* self = nullptr;
+            for (PlayerState const& a : joiner.client().state().agents) {
+                if (a.agent_id == id) self = &a;
+            }
+            std::int64_t const x = self ? toMillimeters(self->body.position.x) : 0;
+            in.intents.aim_target = Vec3Point<ExactLength>{(x + 500) * mm, 0 * mm, 9000 * mm};
+            if (phase_t == 5) in.intents.select_slot = *gun;
+            if ((phase_t > 20 && phase_t <= 60) || (phase_t > 120 && phase_t <= 150) ||
+                forced_late) {
+                in.intents.fire_held = true;
+                in.intents.fire_pressed = phase_t % 5 == 0 || forced_late;
+            }
+            if (phase_t == 170) {
+                in.controls.jet_held = true;
+                in.controls.move_right = true;
+                in.intents.dash_pressed = true;
+            }
+            if (phase_t == 230) in.intents.jump_pressed = true;
+            if (phase_t > 250 && phase_t <= 310) in.intents.throw_held = true;
+            return in;
+        };
+        if (!stall) {
+            while (toNanos(joiner.client().state().tick) <
+                   toNanos(host.state().tick) + lead * k_physics_tick_ns) {
+                for (AgentAction const& a : joiner.step(input(t))) {
+                    if (forced_late && a.kind == ActionKind::k_fire) forced_late_seqs.insert(a.seq);
+                }
+            }
+        }
+
+        // The host shoots a disc at the joiner's feet once, which the joiner cannot predict.
+        PlayerInputState host_in;
+        if (t == 90) {
+            for (PlayerState const& a : host.state().agents) {
+                if (a.agent_id == id) {
+                    host_in.intents.fire_pressed = true;
+                    host_in.intents.fire_held = true;
+                    host_in.intents.aim_target = a.body.position;
+                }
+            }
+        }
+        host.setLocalInput(host_in);
+        host.poll();
+        host.tick();
+        for (FireEvent const& f : host.events().fires) {
+            if (f.owner != id) continue;
+            ++server_fires[f.projectile_id];
+            server_fire_of[f.projectile_id] = f;
+        }
+    }
+
+    ASSERT_FALSE(server_fires.empty()) << "the joiner's shots never reached the host";
+    for (auto const& [pid, count] : server_fires) {
+        EXPECT_EQ(count, 1) << "projectile " << pid << " was applied " << count << " times";
+        auto const it = joiner.predicted.find(pid);
+        ASSERT_NE(it, joiner.predicted.end()) << "the host spawned an unpredicted round " << pid;
+        FireEvent const& f = server_fire_of[pid];
+        EXPECT_EQ(f.position.x, it->second.position.x) << pid;
+        EXPECT_EQ(f.position.y, it->second.position.y) << pid;
+        EXPECT_EQ(f.position.z, it->second.position.z) << pid;
+        EXPECT_EQ(f.velocity.x, it->second.velocity.x) << pid;
+        EXPECT_EQ(f.velocity.y, it->second.velocity.y) << pid;
+        EXPECT_EQ(f.velocity.z, it->second.velocity.z) << pid;
+        EXPECT_EQ(f.weapon, it->second.weapon) << pid;
+    }
+    ASSERT_FALSE(forced_late_seqs.empty()) << "no shot was fired at the forced lead";
+    for (std::uint64_t const seq : forced_late_seqs) {
+        auto const it = joiner.verdicts.find(seq);
+        ASSERT_NE(it, joiner.verdicts.end()) << "no verdict for forced-late shot " << seq;
+        for (ActionVerdict const& v : it->second) {
+            EXPECT_EQ(v.kind, VerdictKind::k_applied_late)
+                << "forced-late shot seq " << seq << " reason " << static_cast<int>(v.reason);
+        }
+    }
+    EXPECT_GT(joiner.no_op_checks, 0);
+    EXPECT_EQ(joiner.no_op_failures, 0) << "a settled reconcile changed the predicted world";
+}
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, ClientActionsSmokeTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+}  // namespace
+}  // namespace unbound
