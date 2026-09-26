@@ -52,6 +52,30 @@ cc_library(
 )
 
 cc_library(
+    name = "suit",
+    hdrs = [
+        "suit/suit_description.hpp",
+        "suit/suit_type.hpp",
+        "suit/suits.hpp",
+    ],
+    deps = [
+        ":enum",
+        ":fundamental_types",
+        ":units",
+    ],
+)
+
+cc_test(
+    name = "suit_test",
+    srcs = ["suit/suits.test.cpp"],
+    deps = [
+        ":suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "weapon",
     hdrs = [
         "weapon/damage_profile.hpp",
