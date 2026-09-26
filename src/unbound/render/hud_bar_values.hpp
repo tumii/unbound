@@ -1,10 +1,15 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "unbound/common/color.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-
 // hud-editor) out of hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no
@@ -71,5 +76,22 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   other weapon. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot);
+
+/// \brief The fill colour of the arm row's live pips for arm `item` (thrown weapon `arm_weapon`):
+///   `k_grenade` the payload's own colour (`weapon::describe(weapon::payload(arm_weapon)).color`,
+///   white `Color{255, 255, 255, 255}` when the payload has none); `k_weapon`
+///   `weapon::color(k_railgun)`; `k_grapple` `weapon::color(k_grapple)`; every other item
+///   (`k_protector_turret`, `k_flag`) `weapon::color(weapon::k_default_arm_throw)`. `arm_weapon` is
+///   read only for `k_grenade`. Pure.
+/// \pre for `k_grenade`, `arm_weapon` is a valid `weapon::WeaponType`.
+[[nodiscard]] Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon);
+
+/// \brief Where the energy bar marks "enough for k dashes": `k * dash_energy_cost / energy` of
+///   `suit::describe(t)` for k = 1 .. floor(energy / dash_energy_cost), ascending.
+/// \pre `t` is a valid suit (`< suit::SuitType::k_count`).
+/// \detail Never empty (the suit table guarantees `0 < dash_energy_cost <= energy`); every value
+///   in (0, 1]; the last is 1 exactly when `energy` is a multiple of the cost. Each value is
+///   computed as `float(k * dash_energy_cost) / float(energy)`. Pure.
+[[nodiscard]] std::vector<float> dashMarkerFractions(suit::SuitType t);
 
 }  // namespace unbound::render

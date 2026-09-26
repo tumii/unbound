@@ -41,10 +41,16 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     int window_width, int window_height);
 
+/// \brief Whether the top-centre match strip has anything to show: a slice-wars front label
+///   (`!match.front_label.empty()`) or the spectator line (`match.spectating`). Ignores
+///   `match.show` and the banner fields. `drawMatchHud` draws no strip window when false. Pure.
+[[nodiscard]] bool matchStripHasContent(unbound::MatchHudView const& match);
+
 /// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
 ///   `score` HUD element, which now draws the team scores and phase clock -- PLAN-ctf-hud), a
 ///   spectator's queue strip under it, and the transient round banner lower on screen.
-/// \detail A `match.show`-false view draws nothing.
+/// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
+///   when `matchStripHasContent(match)`; the banner draws regardless.
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
 
 /// \brief The confirm button the spawn-step prompt hosts.
