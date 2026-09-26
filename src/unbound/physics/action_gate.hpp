@@ -3,20 +3,33 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 // The gates step() judges each action kind by, the LaunchBasis derivations every spawn goes
 // through, and the spawn from a basis -- one set of rules both the deciding path (intents) and
 // the applying path (authored actions) call, so the two cannot drift.
 namespace unbound {
+
+/// \brief How far an authored spawn's `basis.origin` may lie from the origin the server derives
+///   from its own stepped author state (the client correction smoother's teleport threshold).
+inline constexpr ExactLength k_action_origin_tolerance_mm = 2000 * mm;
+
+/// \brief How far an authored spawn's `basis.shooter_velocity` may differ from the server's
+///   stepped author velocity (covers a mispredicted splash knock; a tuning value).
+inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm / s);
 
 /// \brief The dash gate: some direction is asked for (any `thrust` component nonzero) and the
 ///   author's START-of-tick energy covers its suit's `dash_energy_cost`.
@@ -114,5 +127,50 @@ struct FireGateInputs {
 [[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
                                              std::size_t pellet_index,
                                              MovementConstraint const& constraint);
+
+/// \brief How many projectiles `action` spawns for `author` (its state after the step that
+///   performs it): the weapon's `pellets` in `action.slot` for a `k_fire`, 1 for a `k_arm_throw`
+///   whose arm item neither carries a flag nor places (`armPlaces`), 0 for every other action.
+[[nodiscard]] std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action);
+
+/// \brief step() of an author whose input is the action list `actions` (apply mode, see step()),
+///   with every IN-TIME spawning action (`k_fire`, `k_arm_throw`, `k_grapple_cast` whose tick is
+///   `now`) also judged against the stepped author state, in list order.
+/// \detail The server origin of a spawn is the basis the decide path derives from the stepped
+///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
+///   `fireLaunchBasis` for a fire, `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw
+///   `basis.yaw`)/`throwLaunchBasis` for a throw by the arm item it holds, `grappleLaunchBasis`
+///   for a cast. Refused: `k_implausible_origin` when `basis.origin` lies farther than
+///   `k_action_origin_tolerance_mm` from it; `k_implausible_velocity` when
+///   `basis.shooter_velocity` differs from the stepped velocity by more than
+///   `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile spawn's
+///   (`roundsSpawnedBy` > 0) `first_projectile_id` has a high half other than the author's
+///   `agent_id` or a low half below the running spawn count (`prev.projectiles_spawned`, then
+///   `max(running, low half + rounds)` after each performed spawn, late ones included). A refused
+///   spawn is dropped from the list and the step rerun without it, so it has no effect; its
+///   `RejectedAction` joins the result's `output.rejected`. Late actions are not judged here.
+[[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
+                                     std::vector<AgentAction> actions, TickPoint now,
+                                     GameMap const& map, MovementConstraint const& constraint,
+                                     std::span<StructurePrimitive const> solids,
+                                     std::uint8_t live_owned_mines_count);
+
+/// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's
+///   in-time apply path would at that tick: one entry per action, nullopt = passes.
+/// \pre `before` is the author's state at `tick - 1 tick` where `tick` is the common tick of every
+///   action in `actions`; `controls` are the author's controls for that tick; every `seq != 0` and
+///   the seqs are distinct; `actions` is non-empty.
+/// \detail `stepAuthored(before, controls, actions, tick, map, constraint, map.structures, 0)`:
+///   the author's own step() in apply mode from `before` (other agents, projectiles and
+///   deployables are not consulted), so a later action sees the effect of an earlier one (a
+///   switch then a fire judges the fire against the new slot) and a refused action has no effect
+///   on the following ones. Reasons: `k_gate_closed` when the decide path would not perform this
+///   kind in the running state (cooldown, melee lock, overcharge, spawn hold, unoccupied slot, not
+///   grounded for a jump, no charge ready for a release, rounds/arm items/energy short, a second
+///   action of a kind, ...); `k_implausible_origin`, `k_implausible_velocity` and
+///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
+[[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
+    PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
+    GameMap const& map, MovementConstraint const& constraint);
 
 }  // namespace unbound
