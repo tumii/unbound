@@ -292,7 +292,8 @@ void StressClient::processDatagrams() {
                         m_server_tick_ns = snap_ns;
                         m_tick_at_sync = m_tick;
                         if (m_client && m_client->tick() >= world.tick) {
-                            m_client->applySnapshot(world, sections == SnapshotSections::k_full);
+                            m_client->applySnapshot(world, sections == SnapshotSections::k_full,
+                                                    decodeSnapshotActionsReceived(datagram));
                         }
                     }
                     m_link.send(encodeSnapshotAck(snap_ns));

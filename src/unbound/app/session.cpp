@@ -1146,14 +1146,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // older, reordered one must never roll the prediction backwards.
             for (auto const& [from, datagram] : link->client().receive()) {
                 SnapshotSections sections{};
-                WorldState snapshot = deserializeWorldState(datagram, &sections);
+                WorldState snapshot = decodeSnapshot(datagram, &sections);
                 std::int64_t const snapshot_ns = toNanos(snapshot.tick);
                 if (snapshot_ns > last_applied_snapshot_ns) {
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
                     bool const full = (sections == SnapshotSections::k_full);
-                    client->applySnapshot(snapshot, full);
+                    client->applySnapshot(snapshot, full, decodeSnapshotActionsReceived(datagram));
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
                     if (before && after) {
                         smoother.onCorrection(*before, *after);
@@ -1204,7 +1204,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
             std::int64_t const server_tick_index = toNanos(server.state().tick) / k_tick_ns;
             if (server_tick_index % k_snapshot_period_ticks == 0) {
-                link->server().send(server.snapshot());
+                link->server().send(encodeSnapshot(server.state(), SnapshotSections::k_full,
+                                                   server.highestActionSeq(k_ego_agent_id)));
             }
         } else {
             // Host renders authoritative directly: no channel, no prediction.
@@ -1910,7 +1911,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the correction smoother, re-anchors the lead target, stores the
     // baseline, and acks the tick.
-    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections) {
+    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections,
+                                         std::uint64_t actions_received) {
         // A snapshot in flight from before an announced map change, arriving after
         // adopt_session_info dropped `client` and before the fresh k_welcome rebuilds it: there
         // is nothing to apply it to yet.
@@ -1921,7 +1923,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
-        client->applySnapshot(snapshot, full);
+        client->applySnapshot(snapshot, full, actions_received);
         auto const after = localAgentPositionMm(client->state(), local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -2084,7 +2086,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     }
                     case MessageType::k_snapshot: {
                         SnapshotSections sections{};
-                        apply_authoritative(decodeSnapshot(datagram, &sections), sections);
+                        apply_authoritative(decodeSnapshot(datagram, &sections), sections,
+                                            decodeSnapshotActionsReceived(datagram));
                         break;
                     }
                     case MessageType::k_delta_snapshot: {
@@ -2099,7 +2102,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             deserializeWorldState(
                                 decodeByteDelta(it->second, decodeDeltaSnapshotDelta(datagram)),
                                 &delta_sections),
-                            delta_sections);
+                            delta_sections, decodeDeltaSnapshotActionsReceived(datagram));
                         break;
                     }
                     case MessageType::k_roster: {

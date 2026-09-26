@@ -97,7 +97,8 @@ namespace unbound {
 ///   changes land under the same version. Bumped to 46 (PLAN-client-actions Phase 2): an input
 ///   is its controls then its intents, and the slot selection is an edge (`u8` presence, `u8`
 ///   slot) instead of a level; the rest of Phase 2's input/action layouts land under the same
-///   version.
+///   version, among them the actions-received marker (`u64`) in the k_snapshot and
+///   k_delta_snapshot headers (net/messages.hpp).
 inline constexpr std::uint8_t k_snapshot_format_version = 46;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

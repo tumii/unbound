@@ -285,8 +285,16 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
 /// \brief A k_inputs datagram: the redundant batch of the client's recent stamped controls
 ///   (oldest first), `serializePlayerControls` after the type byte.
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
+/// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
+///   highest action seq of the receiving joiner's own agent the server had taken when it produced
+///   this state, see GameServer::highestActionSeq; `k_every_action_received` when no author is
+///   concerned), then `world` serialized with `sections`.
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
-                                      SnapshotSections sections = SnapshotSections::k_full);
+                                      SnapshotSections sections = SnapshotSections::k_full,
+                                      std::uint64_t actions_received = k_every_action_received);
+/// \brief encodeSnapshot around already serialized world bytes (`serializeWorldState` output).
+std::vector<std::byte> encodeSerializedSnapshot(std::vector<std::byte> const& world_bytes,
+                                                std::uint64_t actions_received);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 /// \brief The stamp is opaque to the server (the client uses its own monotonic
 ///   clock and measures RTT when the echo returns) -- the server just echoes
@@ -301,8 +309,11 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   can never desync the two ends -- worst case the server falls back to full
 ///   snapshots.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
-std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
-                                           std::vector<std::byte> const& delta);
+/// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
+///   (as encodeSnapshot's, outside the delta body), then the byte-delta.
+std::vector<std::byte> encodeDeltaSnapshot(
+    std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
+    std::uint64_t actions_received = k_every_action_received);
 std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
 std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
@@ -428,6 +439,12 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);
+/// \brief The actions-received marker of a k_snapshot datagram (throws like decodeSnapshot on a
+///   wrong type or a cut-short header).
+std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagram);
+/// \brief The actions-received marker of a k_delta_snapshot datagram (throws on a wrong type or a
+///   cut-short header).
+std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_spawn_request datagram.
 /// \detail Also throws std::runtime_error on a suit byte >=
 /// `toUnderlying(suit::SuitType::k_count)`.

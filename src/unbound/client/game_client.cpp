@@ -125,7 +125,8 @@ void GameClient::applyMatchOverride() {
     m_world.friendly_fire = m_match_override->friendly_fire;
 }
 
-void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
+void GameClient::applySnapshot(WorldState const& authoritative, bool full,
+                               std::uint64_t actions_received) {
     // For a lean snapshot, preserve own predicted projectiles/explosions and the last-known
     // deployables so they are not erased by the agents-only update.
     std::vector<ProjectileState> saved_projectiles;
@@ -168,12 +169,25 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
         return toNanos(logged.action.tick) + k_action_late_window_ticks * k_physics_tick_ns <=
                snapshot_ns;
     });
+    std::vector<AgentAction> in_flight;
+    for (LoggedAction const& logged : m_action_log) {
+        if (!logged.applied_at.has_value() && toNanos(logged.action.tick) <= snapshot_ns &&
+            logged.action.seq > actions_received) {
+            in_flight.push_back(logged.action);
+        }
+    }
+    std::ranges::stable_sort(
+        in_flight, [](AgentAction const& a, AgentAction const& b) { return a.tick < b.tick; });
+    TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
     for (auto const& [produced_tick, controls] : m_input_log) {
         std::vector<AgentAction> actions;
         for (LoggedAction const& logged : m_action_log) {
             if (!logged.applied_at.has_value() && logged.action.tick == produced_tick) {
                 actions.push_back(logged.action);
             }
+        }
+        if (produced_tick == first_replayed) {
+            actions.insert(actions.end(), in_flight.begin(), in_flight.end());
         }
         for (LoggedAction const& logged : m_action_log) {
             if (logged.applied_at.has_value() && *logged.applied_at == produced_tick) {

@@ -72,26 +72,34 @@ class GameClient {
     /// \detail `k_rejected`: the action leaves the log and its predicted projectiles (ids
     ///   `first_projectile_id` .. `+ rounds - 1`, rounds = `roundsSpawnedBy` the local agent's
     ///   current state, or 1 when it has no body; none for `first_projectile_id` 0) are removed
-    ///   from state() now. `k_applied_late`: the action is replayed at `applied_at` (as a late
-    ///   action, with its own tick) instead of at its own tick. A verdict for a seq not in the log
-    ///   is ignored.
+    ///   from state() now; a rejected predicted placement's deployable stays until the next full
+    ///   snapshot (a lean one keeps the predicted deployables). `k_applied_late`: the action is
+    ///   replayed at `applied_at` (as a late action, with its own tick) instead of at its own
+    ///   tick. A verdict for a seq not in the log is ignored.
     void applyVerdicts(std::vector<ActionVerdict> const& verdicts);
 
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
     ///   prediction continues from corrected ground truth.
-    /// \detail Each replayed tick t gets the logged controls of t and, in this order, the logged
-    ///   actions with no verdict whose tick is t, then the logged actions with a `k_applied_late`
-    ///   verdict whose `applied_at` is t (passed with their own tick, i.e. late); remotes get
+    /// \detail `actions_received` is the snapshot's marker: the highest seq of this client's
+    ///   actions the server had taken when it produced S (`k_every_action_received`, the default,
+    ///   when every logged action counts as received). Each replayed tick t gets the logged
+    ///   controls of t and, in this order, the logged actions with no verdict whose tick is t;
+    ///   for t = S + 1 only, the logged actions with no verdict, tick at/before S and a seq above
+    ///   `actions_received` (still in flight: the server may yet apply them late), in tick order
+    ///   and passed with their own tick, i.e. late; then the logged actions with a
+    ///   `k_applied_late` verdict whose `applied_at` is t (passed late the same way); remotes get
     ///   default controls and no actions. Controls logged at/before S are dropped; a no-verdict
-    ///   action at/before S is not replayed (it is in the snapshot) and leaves the log once `S >=
-    ///   tick + k_action_late_window_ticks ticks`; an applied-late action leaves it once `S >=
+    ///   action at/before S with a seq at/below `actions_received` is not replayed (it is in the
+    ///   snapshot); a no-verdict action leaves the log once `S >= tick +
+    ///   k_action_late_window_ticks ticks`; an applied-late action leaves it once `S >=
     ///   applied_at`. A correct prediction still reconciles as a bit-identical no-op. When `full`
     ///   is true (default), the entire world is adopted including projectiles and explosions
     ///   (server-truth correction). When false (lean snapshot), projectiles, explosions and
     ///   deployables are preserved from the client's predicted state so own predicted shots
     ///   survive across lean applies.
-    void applySnapshot(WorldState const& authoritative, bool full = true);
+    void applySnapshot(WorldState const& authoritative, bool full = true,
+                       std::uint64_t actions_received = k_every_action_received);
 
     /// \brief Sticky session-constraint override: WorldState::constraint is not serialized, so
     ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before
