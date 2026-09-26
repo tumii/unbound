@@ -289,6 +289,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "round_ledger_test",
+    srcs = ["round_ledger_test.cc"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
