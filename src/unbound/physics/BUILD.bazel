@@ -601,3 +601,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-projectile-weapon-identity: the weapon is the projectile's, the blast's and the arm's
+# identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
+cc_test(
+    name = "projectile_identity_test",
+    srcs = ["projectile_identity_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
