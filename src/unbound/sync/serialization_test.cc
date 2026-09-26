@@ -811,6 +811,35 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
     EXPECT_EQ(toNanos(restored.projectiles[0].armed_remaining_ns), 1'500'000'000);
 }
 
+// PLAN-projectile-map-edge: ProjectileState::left_map_at rides the wire, empty and set alike.
+TEST(SerializationTest, ProjectileLeftMapAtRoundTripsWithAndWithoutAValue) {
+    WorldState world = makeVariedWorld();
+    ASSERT_GE(world.projectiles.size(), 2u);
+    world.projectiles[0].left_map_at = tickFromNanos(1'220'000'000);
+    world.projectiles[1].left_map_at.reset();
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
+    ASSERT_GE(restored.projectiles.size(), 2u);
+    ASSERT_TRUE(restored.projectiles[0].left_map_at.has_value());
+    EXPECT_EQ(*restored.projectiles[0].left_map_at, tickFromNanos(1'220'000'000));
+    EXPECT_FALSE(restored.projectiles[1].left_map_at.has_value());
+    EXPECT_EQ(signature(restored), signature(world));
+}
+
+// A buffer cut anywhere, the new field's presence byte and tick included, is rejected rather than
+// decoded short.
+TEST(SerializationTest, TruncationInsideProjectileLeftMapAtThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    for (ProjectileState& p : world.projectiles) p.left_map_at = tickFromNanos(1'200'000'000);
+    std::vector<std::byte> const full = serializeWorldState(world);
+    for (std::size_t n = 0; n < full.size(); ++n) {
+        std::vector<std::byte> const cut(full.begin(),
+                                         full.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)deserializeWorldState(cut), std::runtime_error) << "cut at " << n;
+    }
+}
+
 TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
