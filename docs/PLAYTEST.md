@@ -341,3 +341,16 @@ Phase 3:
 
 653. Tutorial: accept a weapon grant, then switch weapons at once. Correct: the selection sticks. Wrong: it snaps back.
 654. Host changes the map with `/map <other map>` while the joiner fires. Correct: no stray rounds or explosions from the old map appear on the new one, and remote events keep arriving. Wrong: phantom rounds, or no remote events after the change. (Known hole: `/map` to the same map, ISSUES "Client-actions leftovers" (a).)
+
+## DU. HUD findings (PLAN-hud-findings, merged 2026-09-26 `5fd677c`; pictures `/tmp/unbound_sv/hud*/`; bar values moved to the caption row (D3); the rail shot in flight and the spectator strip were never photographed)
+
+Settings: `./play`, 1080p and 720p, both backends unless stated.
+
+655. CTF on `rolling_hills` with bots: take, return and capture flags. Correct: "the flag was taken by X" with "flag" in the flag team's colour, green or red line tone as before. The score bar says "has the flag" with the tinted word.
+656. Grapple arm: pips pink like the rope. Protector and grenade arms unchanged.
+657. Fire rail and mortar side by side: two clearly different greens (rail minty). Check both 3D and the browser watch view.
+658. Minimap in 3D first person: a faint wedge between the FOV lines, lines bright at the ego and fading outward, still far stronger than the wedge.
+659. Each suit: energy bar markers (light 3, medium 2, heavy 1). Dash exactly as energy passes a marker: it works at the marker, not before.
+660. TDM/CTF as a player: no dark box under the score. As a spectator: the queue strip still shows there.
+661. Kill a bot with the pistol: the kill feed reads "Pistol" (landed on main, confirm only).
+662. Every HUD bar: the value now sits right-aligned on the caption row (vertical speed bar: inside, above km/h). Correct: readable at a glance, never covering the energy markers. Wrong: numbers overlapping the bar name on a narrow custom bar, or the speed number drifting away from km/h.

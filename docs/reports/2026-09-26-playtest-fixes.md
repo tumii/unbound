@@ -19,6 +19,19 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - O1: D3 changes the look of every HUD bar (value moves to the caption row).
 
 ## Plans
+### PLAN-hud-findings
+
+Announcer and score-bar flag lines now read "the flag ..." with "flag" tinted by team, grapple pips wear the grapple colour, the rail slug moved to blue-green, the minimap shows a fading view wedge, the energy bar shows one marker per affordable dash and the empty Match strip is gone. Review and the art critic both caught the value label hiding the dash markers; round 1 moved every bar's value to the caption row (D3) and darkened the wedge for real terrain, round 2 put the speed value back next to its unit (D5).
+
+MERGED `5fd677c`, 208/208 tests. Two fix rounds, counted; reviewer "mergeable"; art critic "mergeable".
+- STATUS: unchanged: the plan's changes are presentation; PLAYTEST and ISSUES carry them.
+- ISSUES: touched: new "HUD-findings leftovers"; closes "Status-bar numbers inside the fill" and "CTF HUD leftovers" (a).
+- PLAYTEST: touched: §DU 655-662.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved (`hud_common_test.cc` is a test).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept until removal works.
+- journals: unchanged: none.
 
 ## Points of attention
 
