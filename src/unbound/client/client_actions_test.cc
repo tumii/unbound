@@ -1,0 +1,293 @@
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/client/game_client.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+// PLAN-client-actions: GameClient's authored-action side -- predict's stamped controls and seqs,
+// remotes that never act, applyVerdicts, the apply-mode replay rule of applySnapshot, and
+// setAgentLoadout.
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+constexpr std::uint64_t k_local = 3;
+constexpr std::uint64_t k_remote = 4;
+constexpr auto k_w2 = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+
+TickPoint nextTick(TickPoint t) { return t + k_physics_tick_ns * ns; }
+
+PlayerState standing(std::uint64_t id, double x_mm) {
+    PlayerState p = makeAgent(x_mm, 0.0, id);
+    p.body.grounded = true;
+    p.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
+    p.slots.current = k_w2;
+    p.slots.previous = k_w2;
+    return p;
+}
+
+WorldState twoAgents() {
+    WorldState w;
+    w.agents = {standing(k_local, -2000.0), standing(k_remote, 2000.0)};
+    return w;
+}
+
+PlayerInputState fireInput() {
+    PlayerInputState in;
+    in.intents.fire_pressed = true;
+    in.intents.fire_held = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{-1500 * mm, 0 * mm, 9000 * mm};
+    return in;
+}
+
+bool hasRound(WorldState const& w, std::uint64_t id) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.id == id) return true;
+    }
+    return false;
+}
+
+PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+AgentAction const* firstFire(PredictedTick const& t) {
+    for (AgentAction const& a : t.actions) {
+        if (a.kind == ActionKind::k_fire) return &a;
+    }
+    return nullptr;
+}
+
+std::vector<std::byte> bytesOf(WorldState const& w) {
+    return serializeWorldState(w, SnapshotSections::k_full | SnapshotSections::k_loadouts);
+}
+
+// --- predict ---
+
+TEST(ClientActionsTest, PredictStampsTheProducedTickAndNumbersActionsFromTheFirstSeq) {
+    GameClient client(flatFloor(), k_local, twoAgents(), 256, 100);
+    EXPECT_EQ(client.nextActionSeq(), 100U);
+    PlayerInputState in = fireInput();
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    in.intents.jump_pressed = true;
+    PredictedTick const t = client.predict(in);
+    EXPECT_EQ(t.controls.tick, client.state().tick);
+    ASSERT_GE(t.actions.size(), 2U) << "a jump and a switch at least";
+    for (std::size_t i = 0; i < t.actions.size(); ++i) {
+        EXPECT_EQ(t.actions[i].seq, 100U + i);
+        EXPECT_EQ(t.actions[i].tick, t.controls.tick);
+    }
+    EXPECT_EQ(client.nextActionSeq(), 100U + t.actions.size());
+
+    PredictedTick const idle = client.predict(PlayerInputState{});
+    EXPECT_EQ(idle.controls.tick, nextTick(t.controls.tick));
+    EXPECT_TRUE(idle.actions.empty());
+    EXPECT_EQ(client.nextActionSeq(), 100U + t.actions.size());
+}
+
+TEST(ClientActionsTest, ARemoteNeverActsInPrediction) {
+    // A remote whose arm charge is past any spin-up with the throw key up: the deciding path
+    // would release it. Prediction must not.
+    WorldState w = twoAgents();
+    w.agents[1].arm.charge_ns = 3'000'000'000 * ns;
+    GameMap const map = flatFloor();
+
+    WorldState decided = w;
+    bool decide_acts = false;
+    for (int t = 0; t < 60; ++t) {
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(PlayerInputState{}), AgentInput(PlayerInputState{})};
+        WorldStepEvents events;
+        decided = stepWorld(decided, wi, map, nullptr, &events);
+        for (AgentActionRecord const& r : events.actions) decide_acts |= r.agent_id == k_remote;
+    }
+    ASSERT_TRUE(decide_acts) << "test setup: the deciding path would act for this remote";
+
+    GameClient client(map, k_local, w, 256);
+    for (int t = 0; t < 60; ++t) (void)client.predict(PlayerInputState{});
+    PlayerState const* remote = findAgent(client.state(), k_remote);
+    ASSERT_NE(remote, nullptr);
+    EXPECT_EQ(remote->arm.items_ready, w.agents[1].arm.items_ready);
+    EXPECT_EQ(remote->projectiles_spawned, w.agents[1].projectiles_spawned);
+    for (ProjectileState const& p : client.state().projectiles) EXPECT_NE(p.owner, k_remote);
+}
+
+// --- applyVerdicts ---
+
+TEST(ClientActionsTest, ARejectedShotLeavesStateNowAndIsNotReplayed) {
+    WorldState const w0 = twoAgents();
+    GameClient client(flatFloor(), k_local, w0, 256);
+    PredictedTick const shot_tick = client.predict(fireInput());
+    AgentAction const* shot = firstFire(shot_tick);
+    ASSERT_NE(shot, nullptr);
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+    ASSERT_TRUE(hasRound(client.state(), shot->first_projectile_id));
+
+    ActionVerdict v;
+    v.seq = shot->seq;
+    v.kind = VerdictKind::k_rejected;
+    v.reason = ActionRejectReason::k_gate_closed;
+    client.applyVerdicts({v});
+    EXPECT_FALSE(hasRound(client.state(), shot->first_projectile_id));
+
+    client.applySnapshot(w0);  // older than the shot: a replay from tick 0
+    EXPECT_FALSE(hasRound(client.state(), shot->first_projectile_id));
+}
+
+TEST(ClientActionsTest, AnAppliedLateShotIsReplayedAtItsAppliedTick) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = twoAgents();
+    GameClient client(map, k_local, w0, 256);
+    std::vector<PredictedTick> ticks;
+    ticks.push_back(client.predict(fireInput()));
+    for (int t = 0; t < 6; ++t) ticks.push_back(client.predict(PlayerInputState{}));
+    AgentAction const* shot = firstFire(ticks[0]);
+    ASSERT_NE(shot, nullptr);
+
+    ActionVerdict v;
+    v.seq = shot->seq;
+    v.kind = VerdictKind::k_applied_late;
+    v.applied_at = ticks[3].controls.tick;
+    client.applyVerdicts({v});
+    client.applySnapshot(w0);
+
+    // Independently: from w0, the local agent applies each tick's other actions in time and the
+    // shot late at applied_at; the remote gets default controls and no actions.
+    WorldState expected = w0;
+    for (PredictedTick const& t : ticks) {
+        std::vector<AgentAction> actions;
+        for (AgentAction const& a : t.actions) {
+            if (a.seq != shot->seq) actions.push_back(a);
+        }
+        if (t.controls.tick == v.applied_at) actions.push_back(*shot);
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(t.controls, actions),
+                           AgentInput(PlayerControls{}, std::vector<AgentAction>{})};
+        expected = stepWorld(expected, wi, map);
+    }
+    EXPECT_EQ(bytesOf(client.state()), bytesOf(expected));
+    EXPECT_TRUE(hasRound(client.state(), shot->first_projectile_id));
+}
+
+TEST(ClientActionsTest, AVerdictForAnUnknownSeqChangesNothing) {
+    GameClient client(flatFloor(), k_local, twoAgents(), 256);
+    PredictedTick const t = client.predict(fireInput());
+    ASSERT_NE(firstFire(t), nullptr);
+    std::vector<std::byte> const before = bytesOf(client.state());
+    ActionVerdict v;
+    v.seq = client.nextActionSeq() + 1000;
+    v.kind = VerdictKind::k_rejected;
+    client.applyVerdicts({v});
+    EXPECT_EQ(bytesOf(client.state()), before);
+}
+
+// --- applySnapshot ---
+
+TEST(ClientActionsTest, APerfectPredictionWithActionsReconcilesAsANoOp) {
+    GameMap const map = flatFloor();
+    GameServer server(map, Slice{}, 256);
+    std::uint64_t const id = server.addAgent(standing(0, -2000.0));
+    server.setAuthored(id);
+    GameClient client(map, id, server.state(), 256);
+    for (int t = 1; t <= 40; ++t) {
+        PlayerInputState in = t % 7 == 1 ? fireInput() : PlayerInputState{};
+        in.intents.jump_pressed = t == 12;
+        PredictedTick const p = client.predict(in);
+        server.queueControls(id, p.controls);
+        if (!p.actions.empty()) server.queueActions(id, p.actions);
+        server.tick();
+        if (t % 10 == 0) {
+            std::vector<std::byte> const before = bytesOf(client.state());
+            client.applySnapshot(deserializeWorldState(server.snapshot()));
+            EXPECT_EQ(bytesOf(client.state()), before) << "tick " << t;
+        }
+    }
+    EXPECT_TRUE(server.takeActionVerdicts().empty());
+}
+
+TEST(ClientActionsTest, ANoVerdictActionAtOrBeforeTheSnapshotIsNotReplayed) {
+    WorldState const w0 = twoAgents();
+    GameMap const map = flatFloor();
+    GameClient client(map, k_local, w0, 256);
+    PredictedTick const shot_tick = client.predict(fireInput());
+    AgentAction const* shot = firstFire(shot_tick);
+    ASSERT_NE(shot, nullptr);
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+
+    // A server that never saw the shot, two ticks in: the shot's tick is at/before its tick.
+    WorldState snapshot = w0;
+    for (int t = 0; t < 2; ++t) {
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(PlayerInputState{}), AgentInput(PlayerInputState{})};
+        snapshot = stepWorld(snapshot, wi, map);
+    }
+    ASSERT_GE(snapshot.tick, shot->tick);
+    client.applySnapshot(snapshot);
+    EXPECT_FALSE(hasRound(client.state(), shot->first_projectile_id));
+}
+
+// --- setAgentLoadout ---
+
+AgentLoadout heavyLoadout() {
+    AgentLoadout l;
+    l.weapons[1] = WeaponType::k_shotgun;
+    l.weapons[2] = WeaponType::k_mortar;
+    return l;
+}
+
+WorldState withoutLoadouts(WorldState const& w) {
+    return deserializeWorldState(serializeWorldState(w, SnapshotSections::k_full));
+}
+
+TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesFullAndLeanSnapshots) {
+    WorldState const w0 = twoAgents();
+    GameClient client(flatFloor(), k_local, w0, 256);
+    AgentLoadout const l = heavyLoadout();
+    client.setAgentLoadout(k_remote, l);
+    ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+
+    (void)client.predict(PlayerInputState{});
+    client.applySnapshot(withoutLoadouts(client.state()), true);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+    (void)client.predict(PlayerInputState{});
+    client.applySnapshot(withoutLoadouts(client.state()), false);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, l.weapons);
+}
+
+TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
+    WorldState const w0 = twoAgents();
+    GameClient client(flatFloor(), k_local, w0, 256);
+    client.setAgentLoadout(k_remote, heavyLoadout());
+
+    WorldState gone = withoutLoadouts(w0);
+    gone.agents.pop_back();
+    client.applySnapshot(gone, true);
+    ASSERT_EQ(findAgent(client.state(), k_remote), nullptr);
+
+    client.applySnapshot(withoutLoadouts(w0), true);  // re-added with the same id
+    ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->loadout.weapons, AgentLoadout{}.weapons);
+}
+
+}  // namespace
+}  // namespace unbound
