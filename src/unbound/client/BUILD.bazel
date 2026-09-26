@@ -30,6 +30,24 @@ cc_test(
     ],
 )
 
+# PLAN-client-actions: predict's seqs, remotes, applyVerdicts, the replay rule, setAgentLoadout.
+cc_test(
+    name = "client_actions_test",
+    srcs = ["client_actions_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "remote_projectile_reconstructor",
     srcs = ["remote_projectile_reconstructor.cpp"],
