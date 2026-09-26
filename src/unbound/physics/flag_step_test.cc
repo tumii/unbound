@@ -1251,7 +1251,7 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
     input.agent_inputs = {released};
 
     // The commit (release) tick starts the arm's own throw-swing cooldown; the flag actually
-    // leaves only once that swing finishes (state.hpp's own doc on throw_requested_this_tick),
+    // leaves only once that swing finishes (AgentStepOutput::throw_released's own doc),
     // some ticks later -- so poll rather than assume the very next tick.
     bool left = false;
     for (int t = 0; t < 200 && !left; ++t) {
@@ -1268,7 +1268,7 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
 // physics_world.hpp's step() doc both call out -- a throw already committed (charge reached
 // spin-up, the pouch already spent, the cooldown already started) on an earlier, not-yet-
 // overcharged tick is still mid-swing when overcharge lands before the swing's own end: the
-// release itself is suppressed (step()'s own throw_requested_this_tick forced false, so
+// release itself is suppressed (step()'s own AgentStepOutput::throw_released forced false, so
 // stepWorld's throw loop never calls launchFlag), and dropFlagsOfOverchargedCarriers -- reading
 // the POST-step state later in that SAME stepWorld tick -- picks the still-carried flag up
 // instead: dropped at the carrier's own velocity (never flagThrowSpeed()-boosted), a k_dropped

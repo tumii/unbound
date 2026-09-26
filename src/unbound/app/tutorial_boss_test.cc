@@ -356,7 +356,7 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     for (std::int32_t t = 0; t < wait1; ++t) {
         PlayerInputState const in = drive_one_tick();
         EXPECT_EQ(in.intents.select_slot, k_boss_sidearm_slot)
-            << "desired_slot follows the target immediately, even mid-wait: tick " << t;
+            << "select_slot follows the target immediately, even mid-wait: tick " << t;
         EXPECT_FALSE(in.intents.throw_held) << t;
     }
     // Shot 1 (odd parity): the behind branch's own "fire" half -- shotgun off the sidearm slot --

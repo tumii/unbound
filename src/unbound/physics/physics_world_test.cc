@@ -6239,7 +6239,7 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     EXPECT_EQ(world.agents.front().projectiles_spawned, 1u) << "tick 4 must fire normally";
 }
 
-// hold = 10ms (exactly one tick) with desired_slot pointing at a non-empty slot: the slot switch
+// hold = 10ms (exactly one tick) with select_slot naming a non-empty slot: the slot switch
 // still runs on that same held tick, even while movement/jet stay frozen.
 TEST(StepHeldBodyTest, SlotSwitchStillRunsWhileHeld) {
     GameMap const map = makeFlatTestMap();
