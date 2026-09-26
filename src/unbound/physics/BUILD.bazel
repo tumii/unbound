@@ -107,6 +107,7 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "flag_hit_volume.cpp",
         "flag_step.cpp",
         "grapple.cpp",
         "grapple_step.cpp",
@@ -120,6 +121,7 @@ cc_library(
     hdrs = [
         "action_gate.hpp",
         "deployable_step.hpp",
+        "flag_hit_volume.hpp",
         "flag_step.hpp",
         "grapple.hpp",
         "grapple_step.hpp",
