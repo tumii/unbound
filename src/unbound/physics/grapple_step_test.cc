@@ -775,7 +775,7 @@ TEST(ApplyGrappleTethersTest, PullingAFlyingFlagReAimsItsFlagProjectile) {
     EXPECT_QUANTITY_EQ(world.flags[0].velocity.z, round->velocity.z);
 }
 
-TEST(ApplyGrappleTethersTest, AFlagRoundThatCameToRestThisTickIsDraggedOnNotPlanted) {
+TEST(ApplyGrappleTethersTest, AFlagRoundThatCameToRestThisTickStaysAtRestAndIsPlanted) {
     WorldState world = stretchedFlagWorld(FlagPhase::k_flying);
     ASSERT_EQ(world.projectiles.size(), 1u);
     world.projectiles[0].motion = ProjectileMotion::k_stuck;  // landed this tick
@@ -786,12 +786,10 @@ TEST(ApplyGrappleTethersTest, AFlagRoundThatCameToRestThisTickIsDraggedOnNotPlan
 
     ProjectileState const* round = flagRoundOf(world, 0);
     ASSERT_NE(round, nullptr);
-    EXPECT_EQ(round->motion, ProjectileMotion::k_free);
-    EXPECT_LT(round->velocity.x, 0 * mm / s);
-    EXPECT_QUANTITY_EQ(world.flags[0].velocity.x, round->velocity.x);
+    EXPECT_EQ(round->motion, ProjectileMotion::k_stuck) << "the pull does not un-land it";
 
     advanceFlags(&world, GameMap{}, 10'000'000 * ns, nullptr);
-    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying) << "advanceFlags must not plant it";
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped) << "advanceFlags plants it";
 }
 
 TEST(ApplyGrappleTethersTest, HookedFlagIndexOutOfRangeDetachesTheOwner) {

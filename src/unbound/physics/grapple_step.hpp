@@ -115,9 +115,11 @@ struct TetherImpulse {
 ///   flag) receives no impulse this tick while bent (deliberate simplification: the rope is
 ///   pinned at the bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's
 ///   pulled velocity (far-end velocity plus its impulse) goes to a `k_flying` flag's `velocity` and
-///   to its flag projectile's (when present); a non-zero impulse also sets that projectile's
-///   `motion` back to `k_free`, so a flag round that came to rest this very tick is dragged on
-///   instead of being planted by `advanceFlags` (the pull lands every tick of a drag); a
+///   to its flag projectile's (when present), whose `motion` is left as it is: a flag round that
+///   came to rest this tick stays `k_stuck` and is planted by `advanceFlags` (the pull is lost),
+///   and the next tick's pull relaunches the planted flag -- a flag dragged along the ground moves
+///   every other tick, and is `k_dropped` (touchable: a defender can return it) every other tick;
+///   a
 ///   `k_dropped` flag receiving a non-zero impulse is launched with it through
 ///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
 ///   keeping the return timer. `grapple_anchor` is always rewritten to the TRUE far end's live
