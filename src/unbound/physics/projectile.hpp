@@ -618,21 +618,31 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   end-of-tick clamp had left it, not the true crossing (ISSUES.md "Fast projectiles can tunnel
 ///   past an agent above a ground hit").
 /// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
-///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. For a
-///   hitting pair (swept sphere-sphere overlap, contact parameter `hit_t` along both segments):
+///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
+///   round's segment runs from its `prev_position` to the position it enters this pass with (its
+///   `stepProjectile` end position, unless the agent pass above already moved it); its `hit_t`
+///   position is the point `hit_t` along that segment. The contact normal `n` points from the
+///   higher index toward the lower one and is the swept one, `+z` when that has zero length. For
+///   a hitting pair (swept sphere-sphere overlap, earliest contact parameter `hit_t` in [0, 1], 0
+///   when the two already overlap at tick start):
 ///   (1) exactly one `isSmall` and the other's weapon has a `weapon::Explosion`: both despawn at
-///   their `hit_t` positions. (2) Else, if either round is not `k_free` or has
-///   `armed_remaining_ns > 0`: nothing happens. (3) Else each round with
-///   `triggersOnProjectileContact(round, now)` moves to its `hit_t` position and despawns (a
-///   sticky round despawns, it never sticks to a projectile). If exactly one triggers, the other
-///   round's velocity becomes the perfectly inelastic outcome of the two along the contact
-///   normal (`resolveBodyCollision`, restitution 0, masses from the bodies). If neither triggers,
-///   both exchange velocity at the lesser restitution of the two. A round that does not trigger
-///   is NEVER moved back along its path: it keeps its position from `stepProjectile`. After the
-///   velocity step, two non-triggering rounds whose end positions overlap are pushed apart by
-///   half the overlap each along the line between their centres, `+z` for the lower index (and
-///   `-z` for the other) when the centres coincide within 1e-6 mm. A zero-length contact normal
-///   uses the same `+z` rule.
+///   their `hit_t` positions, velocities unchanged. (2) Else, if either round is not `k_free` or
+///   has `armed_remaining_ns > 0`: nothing happens. (3) Else each round with
+///   `triggersOnProjectileContact(round, now)` moves to its `hit_t` position and despawns with
+///   its velocity unchanged (a sticky round despawns, it never sticks to a projectile). Both
+///   trigger: nothing else changes. Exactly one triggers: the other round keeps the position it
+///   entered the pass with, and its velocity becomes the perfectly inelastic outcome of the two
+///   along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied only while
+///   the pair approaches along `n` (relative normal velocity below 0), else left unchanged.
+///   Neither triggers: both exchange velocity along `n` at the lesser restitution of the two
+///   (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
+///   each is placed at its `hit_t` position and advanced linearly with its new velocity for the
+///   remaining `(1 - hit_t)` of the tick, so a fast pair meets and rebounds instead of passing
+///   through; if `hit_t == 0` (overlapping at tick start) each keeps the position it entered the
+///   pass with. No round is ever moved back to its `prev_position` for a contact at tick start.
+///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
+///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
+///   for the other) when the centres coincide within 1e-6 mm.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
