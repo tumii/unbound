@@ -2503,7 +2503,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
-                                      render_world.deployables);
+                                      render_world.deployables, render_world.agents);
         }
         // Remote projectiles are the reconstructor's full-rate output; own
         // predicted shots come from GameClient.
