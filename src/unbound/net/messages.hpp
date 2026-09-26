@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -73,6 +74,8 @@ enum class MessageType : std::uint8_t {
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
     k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
+    k_actions = 37,                   ///< client -> server: one predicted tick's actions (reliable)
+    k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
     k_num_messages,                   ///< always keep unnumbered at back
 };
 
@@ -497,5 +500,27 @@ std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> co
 ///   payload (any row cut short, or the count byte missing), or a weapon byte at/past
 ///   `toUnderlying(weapon::WeaponType::k_count)`. Bytes after the last row are ignored.
 std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram);
+
+/// \brief A complete k_actions datagram: the type byte, `u8 count`, then per action `u8 kind,
+///   i64 tick_ns, u64 seq, u8 slot, u64 first_projectile_id`, the basis (`3 x i64` origin mm,
+///   `3 x i64` aim target mm, `3 x i64` shooter velocity mm/s, `u16 yaw`, `i16 pitch`) and `3 x
+///   i8` thrust, every multi-byte field little-endian.
+/// \pre `1 <= actions.size() <= k_max_actions_per_message`.
+std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions);
+/// \brief Decodes k_actions. Throws std::runtime_error on a wrong type tag, a truncated payload,
+///   a count of 0 or above `k_max_actions_per_message`, a kind byte at/past
+///   `k_action_kind_count`, a seq of 0, a slot at/past `k_inventory_slot_count`, a thrust
+///   component outside {-1, 0, 1}, or a basis pitch outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units]. Bytes after the last action are ignored.
+std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram);
+
+/// \brief A complete k_action_verdicts datagram: the type byte, `u8 count`, then per verdict
+///   `u64 seq, u8 kind, i64 applied_at_ns, u8 reason`, little-endian.
+/// \pre `verdicts.size() <= 255`.
+std::vector<std::byte> encodeActionVerdicts(std::vector<ActionVerdict> const& verdicts);
+/// \brief Decodes k_action_verdicts. Throws std::runtime_error on a wrong type tag, a truncated
+///   payload, a kind byte at/past `k_verdict_kind_count` or a reason byte at/past
+///   `k_action_reject_reason_count`. Bytes after the last verdict are ignored.
+std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound
