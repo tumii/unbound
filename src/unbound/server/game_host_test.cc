@@ -815,6 +815,34 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     for (SessionInfoData const& info : after) EXPECT_FALSE(info.slice_view_allowed);
 }
 
+TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = clampedTo(Slice{});
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.setSliceViewAllowed(false);
+    link.client().send(encodeHello());
+
+    std::vector<SessionInfoData> const clamped = collectSessionInfos(host, link, 600);
+    ASSERT_GE(clamped.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
+    for (SessionInfoData const& info : clamped) {
+        EXPECT_TRUE(info.constraint.clamped());
+        EXPECT_TRUE(info.slice_view_allowed)
+            << "a clamped session must always allow the slice view";
+    }
+
+    host.setConstraint(freeHeading());
+    std::vector<SessionInfoData> const unclamped = collectSessionInfos(host, link, 600);
+    ASSERT_FALSE(unclamped.empty()) << "host never re-broadcast session info";
+    for (SessionInfoData const& info : unclamped) {
+        EXPECT_FALSE(info.constraint.clamped());
+        EXPECT_FALSE(info.slice_view_allowed) << "unclamping must restore the set value";
+    }
+}
+
 TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
     GameMap const map = makeFlatMap();
     auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
