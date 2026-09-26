@@ -175,6 +175,28 @@ cc_test(
     ],
 )
 
+# PLAN-client-actions' smoke: a real GameHost and a predicting joiner over a lossy link, per suit.
+cc_test(
+    name = "client_actions_smoke_test",
+    srcs = ["client_actions_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":net",
+        ":reliable_stream",
+        "//src/unbound/client:game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs.
 cc_test(
     name = "action_messages_test",
