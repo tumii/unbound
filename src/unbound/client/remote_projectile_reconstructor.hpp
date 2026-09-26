@@ -44,9 +44,14 @@ class RemoteProjectileReconstructor {
     ///   (`weapon::behavior(weapon) == k_sticky`) and that has not finished makes it `k_attached`
     ///   to the event's `attached_agent` with the event's `attach_offset` and its weapon's
     ///   `weapon::Fuse::fuse_after_impact` (0 without a `Fuse`) as `armed_remaining_ns`; its
-    ///   position and velocity are left for the next `step` to carry. A `k_attach` for an untracked
-    ///   id, or for a tracked round whose weapon does not stick (only a malformed peer sends
-    ///   that), is ignored.
+    ///   position and velocity are left for the next `step` to carry. A `k_attach` never rewinds:
+    ///   the round keeps its `stepped_to` tick and is not re-stepped from `e.tick`, and its
+    ///   countdown is seeded with the full `fuse_after_impact` at ingest time regardless of how
+    ///   far `e.tick` lies behind `stepped_to` (the server's `k_explosion`/`k_despawn` still ends
+    ///   it on time). A `k_fire` and a `k_attach` for the same round in one batch leave it
+    ///   `k_attached` before its first step, so the first catch-up tick of the next `step` carries
+    ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
+    ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
     /// \detail SPAWN-TICK CONVENTION (PLAN-prenet-visual-fixes review round 1): the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE

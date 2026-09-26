@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/projectile.hpp"
 
 namespace unbound {
 
@@ -235,6 +236,10 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         auto const oy = r.i64();
         auto const oz = r.i64();
         if (!r.ok()) return {};
+        auto const offset_in_range = [](std::int64_t v) {
+            return v <= k_max_wire_attach_offset_mm && v >= -k_max_wire_attach_offset_mm;
+        };
+        if (!offset_in_range(ox) || !offset_in_range(oy) || !offset_in_range(oz)) return {};
 
         NetGameEvent ev;
         ev.kind = static_cast<NetEventKind>(kind_raw);
