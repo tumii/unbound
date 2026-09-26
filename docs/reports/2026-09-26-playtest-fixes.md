@@ -1,6 +1,6 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D8, O2
+Next: D10, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
@@ -16,6 +16,7 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D6: projectile-pair-contacts: the ground sink under a falling round (first contact bit-for-bit main's behaviour) was not made a third fix round; its test was reduced to the plan's promise (never freeze, recover the surface within a few ticks) and a grenade-under-mortar variant added, which passes; the sink is filed in ISSUES.
 - D7: flag-hit-volume-and-mass: in a pair with a flying flag where neither round triggers, the partner bounces with its own restitution (not the lesser, which is the flag's 0), as it does off a planted flag; otherwise a grenade stops dead against the cloth and drifts through it (reviewer, contradicting the plan's own "a bouncing partner separates through its own velocity").
 - D8: client/UI lane order changed: server-view-policy runs before client-session-fixes (both touch main.cpp; server-view-policy does not touch the loadout screen that loadout-weapon-cards is still being tested on).
+- D9: loadout-weapon-cards merged without a second reviewer pass: the reviewer's only must-fix was missing stat tests (now in, catching a rounding defect fixed in round 1); I judged the art round's reshoot myself (`/tmp/unbound_sv/loadout2/`).
 
 ## Open points (O)
 
@@ -74,6 +75,20 @@ MERGED `07181d0`, 210/210 tests. One fix round, counted; reviewer "mergeable as 
 - PLAYTEST: touched: §DX 670-676.
 - KEYS: unchanged: no bindings.
 - MAP: touched: physics `flag_hit_volume.hpp` (name-status: header added).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-loadout-weapon-cards
+
+The loadout screen's right column now shows a card per occupied slot, and hovering an option previews it with signed, coloured deltas. The tester's full stat check caught a rounding defect (562.5 printed as 563), fixed in round 1; the art critic's focus-frame and scroll-into-view items were fixed too.
+
+MERGED `f23b625`, 210/210 tests. One fix round, counted, plus a contract-gap round; reviewer "mergeable after tests"; art critic "mergeable"; merged without re-review (D9).
+- STATUS: touched: new "Loadout weapon cards" bullet.
+- ISSUES: touched: new "Loadout-weapon-cards leftovers"; the old "melee weapon block blank" note updated.
+- PLAYTEST: touched: §DY 677-680.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
