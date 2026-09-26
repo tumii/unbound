@@ -151,7 +151,6 @@ void expectEnvironmentEventsMatch(SuitType suit, ImpactRun const& run) {
         EXPECT_EQ(e.source, DamageSource::k_environment);
         EXPECT_EQ(e.source_owner, k_id);
         EXPECT_GT(e.amount, 0);
-        EXPECT_QUANTITY_EQ(0.0 * kg, e.impactor_mass);
         total += e.amount;
     }
     PlayerState const* a = findAgent(run.world, k_id);

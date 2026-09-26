@@ -379,7 +379,7 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other,
                                                toward_other.y.numerical_value_in(mm),
                                                toward_other.z.numerical_value_in(mm)});
     damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
-                                      target.velocity, 0.0 * kg, DamageSource::k_collision});
+                                      target.velocity, DamageSource::k_collision});
 }
 
 }  // namespace
@@ -541,7 +541,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.position,
-                                toExactSpeedVec(swing_forward * spec.knockback), 0.0 * kg,
+                                toExactSpeedVec(swing_forward * spec.knockback),
                                 DamageSource::k_melee, meleeWeapon(melee_weapon)});
             }
         }

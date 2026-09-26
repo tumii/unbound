@@ -201,7 +201,8 @@ namespace detail {
 ///   target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
 /// \pre `turret.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
-///   hostileToDeployable`; ties by lowest index. WITH a live target: the yaw turn is a
+///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
+///   target); ties by lowest index. WITH a live target: the yaw turn is a
 ///   deterministic trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates
 ///   at up to `k_protector_turn_accel_max` toward `+/- k_protector_turn_rate_max` while the
 ///   shortest signed angular error to the lead solution exceeds the current braking distance

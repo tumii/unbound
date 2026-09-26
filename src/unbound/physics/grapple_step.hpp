@@ -115,13 +115,15 @@ struct TetherImpulse {
 ///   flag) receives no impulse this tick while bent (deliberate simplification: the rope is
 ///   pinned at the bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's
 ///   pulled velocity (far-end velocity plus its impulse) goes to a `k_flying` flag's `velocity` and
-///   to its flag projectile's (when present); a `k_dropped` flag receiving a non-zero impulse is
-///   launched with it through `launchFlagProjectile` (physics/flag_step.hpp) at its `position`,
-///   owner the grappling agent, keeping the return timer.
-///   `grapple_anchor` is always rewritten to the TRUE far end's live centre regardless of bends.
-///   Positions are never written. An owner hooked by another agent and hooking one itself is
-///   handled by two independent tethers in vector order. A map with no tethers is a no-op,
-///   byte-identical to before PLAN-grapple-physics (`replay_test`).
+///   to its flag projectile's (when present); a non-zero impulse also sets that projectile's
+///   `motion` back to `k_free`, so a flag round that came to rest this very tick is dragged on
+///   instead of being planted by `advanceFlags` (the pull lands every tick of a drag); a
+///   `k_dropped` flag receiving a non-zero impulse is launched with it through
+///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
+///   keeping the return timer. `grapple_anchor` is always rewritten to the TRUE far end's live
+///   centre regardless of bends. Positions are never written. An owner hooked by another agent and
+///   hooking one itself is handled by two independent tethers in vector order. A map with no
+///   tethers is a no-op, byte-identical to before PLAN-grapple-physics (`replay_test`).
 void applyGrappleTethers(WorldState* next, SecondF64 dt,
                          std::span<StructurePrimitive const> solids);
 
