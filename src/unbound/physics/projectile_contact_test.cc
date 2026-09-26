@@ -1116,8 +1116,9 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushes
 }
 
 // AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff over
-// the k_flag body mass, with no scale and no cap -- even a push of hundreds of m/s.
-TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundUncapped) {
+// the k_flag body mass, scaled by k_flag_impulse_scale and not capped -- even a push of tens of
+// m/s.
+TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
     Explosion blast;
     blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     blast.source_weapon = WeaponType::k_disc_launcher_s;
@@ -1132,7 +1133,8 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundUncapped) {
         MomentumF64 const peak = peak_kg_mm_s * kg * mm / s;
         applyExplosionForce(blast, peak, 0.0, 3, 0, &agents, &rounds);
         double const falloff = 1.0 - (1000.0 * mm / radius).numerical_value_in(mp_units::one);
-        Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff /
+        Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
+                               k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
         EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].velocity.z}, 1.0 * mm / s) << peak_kg_mm_s;
         EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].velocity.x);

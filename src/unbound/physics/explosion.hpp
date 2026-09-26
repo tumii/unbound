@@ -83,7 +83,8 @@ struct Explosion {
 ///   without a running countdown (`armed_remaining_ns == 0`) are pushed: a stuck or attached
 ///   round, and a loose sticky round that came off its agent with its countdown running, keep
 ///   their velocity; each pushed one's mass is looked up via
-///   weapon::describe. Only velocities (and each agent's
+///   weapon::describe, and a pushed round whose body is `k_flag` receives `k_flag_impulse_scale`
+///   times the formula's velocity change (physics/flag.hpp). Only velocities (and each agent's
 ///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
 ///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent
 ///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent
