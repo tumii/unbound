@@ -34,6 +34,7 @@ namespace unbound {
 // access.
 struct PlayerState;
 struct PlayerInputState;
+struct FlagState;
 
 /// \brief CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile, on top of
 ///   PhysicsEntity's generic (mass/airDragCoeff/collisionVolume) contract.
@@ -656,11 +657,25 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `k_flag_impulse_scale` (new velocity `v + k_flag_impulse_scale * (v_rule - v)`); its
 ///   partner's outcome is not scaled. No end-of-tick separation push for a pair with a flag
 ///   round. Two flag rounds never interact.
+/// \detail Planted flags as obstacles. After the pair pass, every round that is `k_free`, not
+///   `should_despawn`, without a running countdown (`armed_remaining_ns == 0`, i.e. not a loose
+///   sticky round) and not a flag round is swept (`sweptSphereFlagHit`, its `prev_position` ->
+///   the position it holds after the pair pass) against every `flags` element with `phase ==
+///   k_dropped`, as a static volume (`base_start == base_end == flag.position`). At the earliest
+///   contact over all of them (the lower `flags` index on a tie): a round with
+///   `triggersOnProjectileContact(round, now)` moves to its contact position (`hit_t` along that
+///   segment) and despawns with its velocity unchanged; any other round moves to its contact
+///   position and, when its velocity `v` points into the contact normal `n` (`v . n < 0`), takes
+///   `v - (1 + e)(v . n) n` with `e` its own body's restitution (at `e == 0` only the into-normal
+///   component is removed); a round already moving away keeps `v`. `flags` is never modified;
+///   `k_home`, `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its
+///   round's, in the pair pass). An empty `flags` skips the pass.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false,
-                                 std::vector<AttachEvent>* attach_out = nullptr);
+                                 std::vector<AttachEvent>* attach_out = nullptr,
+                                 std::span<FlagState const> flags = {});
 
 /// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
 /// \detail For each `p` with `p.motion == k_attached`: if `agents` holds an agent with
