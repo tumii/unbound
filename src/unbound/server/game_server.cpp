@@ -80,6 +80,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_queued_controls.clear();
     m_queued_actions.clear();
     m_late_actions.clear();
+    m_highest_action_seq.clear();
     m_verdicts.clear();
 
     m_pending_loadout_changes.clear();
@@ -450,6 +451,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     }
     removeBody(agent_id);
     m_authored.erase(agent_id);
+    m_highest_action_seq.erase(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names/m_teams) stays -- only the body
     // and the input bookkeeping go. isPresent(agent_id) now reads false, matching the
     // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
@@ -466,8 +468,18 @@ void GameServer::removeBody(std::uint64_t agent_id) {
 void GameServer::dropAuthoredQueues(std::uint64_t agent_id) {
     m_controls.erase(agent_id);
     m_queued_controls.erase(agent_id);
-    m_queued_actions.erase(agent_id);
-    m_late_actions.erase(agent_id);
+    auto const queued_it = m_queued_actions.find(agent_id);
+    if (queued_it != m_queued_actions.end()) {
+        for (auto const& [tick_ns, actions] : queued_it->second) {
+            rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
+        }
+        m_queued_actions.erase(queued_it);
+    }
+    auto const late_it = m_late_actions.find(agent_id);
+    if (late_it != m_late_actions.end()) {
+        rejectAll(agent_id, late_it->second, ActionRejectReason::k_no_body);
+        m_late_actions.erase(late_it);
+    }
 }
 
 void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> const& actions,
@@ -565,6 +577,8 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
 }
 
 void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions) {
+    std::uint64_t& highest_seq = m_highest_action_seq[agent_id];
+    for (AgentAction const& action : actions) highest_seq = std::max(highest_seq, action.seq);
     if (!hasBody(agent_id)) {
         rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
         return;
@@ -578,7 +592,10 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
         auto& queue = m_queued_actions[agent_id];
         std::vector<AgentAction>& slot = queue[toNanos(tick)];
         slot.insert(slot.end(), actions.begin(), actions.end());
-        while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
+        while (queue.size() > k_max_queued_inputs_per_agent) {
+            rejectAll(agent_id, queue.begin()->second, ActionRejectReason::k_too_late);
+            queue.erase(queue.begin());
+        }
         return;
     }
     std::int64_t const lateness_ticks = toNanos(m_world.tick - tick) / k_physics_tick_ns;
@@ -658,6 +675,11 @@ AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produc
         m_late_actions.erase(late_it);
     }
     return AgentInput{controls, std::move(actions)};
+}
+
+std::uint64_t GameServer::highestActionSeq(std::uint64_t agent_id) const {
+    auto const it = m_highest_action_seq.find(agent_id);
+    return it != m_highest_action_seq.end() ? it->second : 0;
 }
 
 std::vector<std::pair<std::uint64_t, ActionVerdict>> GameServer::takeActionVerdicts() {
@@ -741,9 +763,27 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         std::erase_if(m_controls, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued_controls,
                       [&](auto const& entry) { return !is_present(entry.first); });
-        std::erase_if(m_queued_actions,
-                      [&](auto const& entry) { return !is_present(entry.first); });
-        std::erase_if(m_late_actions, [&](auto const& entry) { return !is_present(entry.first); });
+        std::vector<std::uint64_t> departed_authors;
+        for (auto const& [id, queue] : m_queued_actions) {
+            if (!is_present(id)) departed_authors.push_back(id);
+        }
+        for (auto const& [id, late] : m_late_actions) {
+            if (!is_present(id)) departed_authors.push_back(id);
+        }
+        for (std::uint64_t const id : departed_authors) {
+            auto const queued_it = m_queued_actions.find(id);
+            if (queued_it != m_queued_actions.end()) {
+                for (auto const& [tick_ns, actions] : queued_it->second) {
+                    rejectAll(id, actions, ActionRejectReason::k_no_body);
+                }
+                m_queued_actions.erase(queued_it);
+            }
+            auto const late_it = m_late_actions.find(id);
+            if (late_it != m_late_actions.end()) {
+                rejectAll(id, late_it->second, ActionRejectReason::k_no_body);
+                m_late_actions.erase(late_it);
+            }
+        }
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.

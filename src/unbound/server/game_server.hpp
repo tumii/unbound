@@ -213,25 +213,39 @@ class GameServer {
     ///   one k_actions message carries it; a list whose actions do not all share the first one's
     ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
     ///   `k_rejected`/`k_no_body` for every action.
+    ///   Whatever the outcome, the list's highest seq raises highestActionSeq(agent_id).
     ///   A future T (after the current world tick) waits for its tick, appended in arrival order
-    ///   (at most 64 ticks are kept per agent, the oldest dropped
-    ///   without a verdict). An already-produced T is late, with lateness `L = state().tick - T`
-    ///   in ticks: every action is rejected `k_too_late` when `L >= k_action_late_window_ticks`
-    ///   or the history lacks the entries at `T - 1 tick` or `T`, and `k_no_body` when the author
-    ///   had no body at `T - 1 tick`; otherwise the list is judged together by
-    ///   `checkAuthoredActions` against the history's author state at `T - 1 tick`, the author's
-    ///   controls of the history's input at `T` and the world's movement constraint: each action
-    ///   is either rejected with its reason or scheduled for the next tick() (applied there late,
-    ///   after that tick's own in-time actions) with a `k_applied_late` verdict whose `applied_at`
-    ///   is that tick. Every verdict is queued for takeActionVerdicts().
+    ///   (at most 64 ticks are kept per agent; the oldest tick's actions are dropped with
+    ///   `k_rejected`/`k_too_late` verdicts). An already-produced T is late, with lateness `L =
+    ///   state().tick - T` in ticks: every action is rejected `k_too_late` when `L >=
+    ///   k_action_late_window_ticks` or the history lacks the entries at `T - 1 tick` or `T`, and
+    ///   `k_no_body` when the author had no body at `T - 1 tick`; otherwise the list is judged
+    ///   together by `checkAuthoredActions` against the history's author state at `T - 1 tick`, the
+    ///   author's controls of the history's input at `T` and the world's movement constraint: each
+    ///   action is either rejected with its reason or scheduled for the next tick() (applied there
+    ///   late, after that tick's own in-time actions) with a `k_applied_late` verdict whose
+    ///   `applied_at` is that tick. There its resources are re-checked and every spawn's projectile
+    ///   ids judged against the running spawn count (a late spawn whose ids a later spawn already
+    ///   used is refused `k_bad_projectile_id`, see stepAuthored); a refusal there adds a
+    ///   `k_rejected` after the `k_applied_late`. Every verdict is queued for takeActionVerdicts().
     void queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions);
 
-    /// \brief Drains every verdict produced since the last call, as (agent id, verdict) pairs: the
-    ///   late verdicts from queueActions, then a `k_rejected` for every authored action tick()
-    ///   refused (with the reason stepWorld gave, including a late action whose resource ran out
-    ///   at application -- after its own `k_applied_late`), and a `k_rejected`/`k_too_late` for a
-    ///   queued action whose tick passed while its author had no body.
+    /// \brief Drains every verdict produced since the last call, as (agent id, verdict) pairs, in
+    ///   production order: the verdicts from queueActions; a `k_rejected` for every authored
+    ///   action tick() refused (with the reason stepWorld gave, including a late action whose
+    ///   resource ran out or whose projectile ids were already used at application -- after its
+    ///   own `k_applied_late`); `k_rejected`/`k_too_late` for a queued action whose tick passed
+    ///   without being applied or that the 64-tick queue bound dropped; `k_rejected`/`k_no_body`
+    ///   for every queued or accepted-late action that resetAgent, removeAgent, a
+    ///   team/spectator/elimination removal or a death dropped with its author's body.
+    ///   resetWorld drops every queued action and pending verdict without one.
     [[nodiscard]] std::vector<std::pair<std::uint64_t, ActionVerdict>> takeActionVerdicts();
+
+    /// \brief The highest action seq queueActions ever took for `agent_id` (0 when none), whatever
+    ///   its outcome. Read right after tick(), it names every action received before that tick's
+    ///   state was produced -- what a snapshot of that state tells its author.
+    /// \detail Survives resetAgent; removeAgent and resetWorld clear it.
+    [[nodiscard]] std::uint64_t highestActionSeq(std::uint64_t agent_id) const;
 
     /// \brief Tick-tagged controls that arrived too late to be applied (queueControls, and a
     ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
@@ -476,6 +490,7 @@ class GameServer {
         m_queued_actions;
     std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
     std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
+    std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
     // Forgets every buffered control and action of `agent_id` (not the authored mark).
     void dropAuthoredQueues(std::uint64_t agent_id);
     // The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged for that

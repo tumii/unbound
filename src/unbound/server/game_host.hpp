@@ -324,10 +324,11 @@ class GameHost {
     // Admits `peer` (opening a slot, or reusing the one it already holds) and
     // answers its Hello -- or refuses it when the session is full.
     void onHello(PeerId peer);
-    // Sends one joiner its own snapshot for the current tick: full (delta
-    // compressed against ITS acked baseline) or lean, on its own cadence count.
+    /// \brief Sends one joiner its own snapshot for the current tick: full (delta compressed
+    ///   against ITS acked baseline) or lean, on its own cadence count, each datagram stamped with
+    ///   the joiner's own agent's GameServer::highestActionSeq.
     void sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
-                        std::vector<std::byte> const& lean_datagram);
+                        std::vector<std::byte> const& lean_bytes);
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
