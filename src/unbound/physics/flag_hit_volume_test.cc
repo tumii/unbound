@@ -543,4 +543,222 @@ TEST(PlantedFlagSmokeTest, DiscFiredAtAPlantedFlagsPatchExplodesOnItsVolumeAndOn
     }
 }
 
+// --- Round 1 (review F1, F2): receding rounds, flag at index j, moving base, multi-tick ---
+
+TEST(PlantedFlagObstacleTest, ARoundMovingAwayWhileOverlappingKeepsPositionAndVelocity) {
+    Vec3Point<ExactLength> const base = pointMm(0, 0, 0);
+    std::vector<FlagState> const flags = {flagIn(FlagPhase::k_dropped, base)};
+    auto const h = static_cast<std::int64_t>(std::lround(mmOf(patchCentreHeight())));
+    // Starts overlapping the patch's -y face and moves further toward -y (away from it).
+    ProjectileState const g = roundOf(WeaponType::k_grenade_launcher_s, 5,
+                                      base + Vec3<ExactLength>{200 * mm, -30 * mm, h * mm},
+                                      base + Vec3<ExactLength>{200 * mm, -80 * mm, h * mm});
+    ASSERT_FALSE(triggersOnProjectileContact(g, at(0)));
+    ASSERT_TRUE(sweptSphereFlagHit(len(g.prev_position), len(g.position), radiusMm(g.weapon) * mm,
+                                   len(base), len(base))
+                    .has_value())
+        << "setup: overlapping the patch";
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> rounds = {g};
+    resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false, nullptr, flags);
+    expectUnchanged(g, rounds[0]);
+}
+
+TEST(FlagPairTest, FlagAtTheHigherIndexIsPushedByTheScaledExchangeToo) {
+    Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
+    ProjectileState const flag = flagRoundAt(base);
+    ProjectileState const bullet = crossingThePatch(WeaponType::k_chaingun_s, 5, base);
+    auto const contact = sweptSphereFlagHit(
+        len(bullet.prev_position), len(bullet.position),
+        weapon::describe(weapon::projectile(bullet.weapon)).radius, len(base), len(base));
+    ASSERT_TRUE(contact.has_value());
+
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> rounds = {bullet, flag};
+    resolveProjectileCollisions(&agents, at(0), &rounds);
+
+    EXPECT_TRUE(rounds[0].should_despawn);
+    EXPECT_FALSE(rounds[1].should_despawn);
+    Vec3<Speed> v_bullet{bullet.velocity};
+    Vec3<Speed> v_flag{flag.velocity};
+    resolveBodyCollision(&v_bullet, weapon::describe(weapon::projectile(bullet.weapon)).mass,
+                         &v_flag, weapon::describe(weapon::ProjectileType::k_flag).mass,
+                         contact->normal, 0.0);
+    Vec3<Speed> const after{rounds[1].velocity};
+    Speed const tol = 1.0 * mm / s;
+    EXPECT_QUANTITY_NEAR(v_flag.x * k_flag_impulse_scale, after.x, tol);
+    EXPECT_QUANTITY_NEAR(v_flag.y * k_flag_impulse_scale, after.y, tol);
+    EXPECT_QUANTITY_NEAR(v_flag.z * k_flag_impulse_scale, after.z, tol);
+    EXPECT_GT(after.y, 0.0 * mm / s) << "pushed along the bullet";
+}
+
+TEST(FlagPairTest, AFlagRoundWhoseBaseMovesThisTickMeetsARoundOnlyItsMotionReaches) {
+    // The flag sweeps +y from 1 m before to 1 m past a nearly still disc: neither end pose
+    // touches it, the moving volume does.
+    Vec3Point<ExactLength> const base_start = pointMm(0, -1000, 5000);
+    Vec3Point<ExactLength> const base_end = pointMm(0, 1000, 5000);
+    ProjectileState flag = flagRoundAt(base_start);
+    Vec3<ExactLength> const lift = flag.position - base_start;
+    flag.position = base_end + lift;
+    flag.velocity = Vec3<ExactSpeed>{0 * mm / s, 20'000 * mm / s, 0 * mm / s};
+    WeaponType const disc = WeaponType::k_disc_launcher_s;
+    auto const h = static_cast<std::int64_t>(std::lround(mmOf(patchCentreHeight())));
+    ProjectileState const d =
+        roundOf(disc, 5, base_start + Vec3<ExactLength>{200 * mm, 1000 * mm, h * mm},
+                base_start + Vec3<ExactLength>{250 * mm, 1000 * mm, h * mm});
+    Length const r = radiusMm(disc) * mm;
+    ASSERT_FALSE(sweptSphereFlagHit(len(d.prev_position), len(d.position), r, len(base_start),
+                                    len(base_start))
+                     .has_value());
+    ASSERT_FALSE(
+        sweptSphereFlagHit(len(d.prev_position), len(d.position), r, len(base_end), len(base_end))
+            .has_value());
+    auto const contact = sweptSphereFlagHit(len(d.prev_position), len(d.position), r,
+                                            len(base_start), len(base_end));
+    ASSERT_TRUE(contact.has_value());
+
+    for (std::size_t flag_index : {std::size_t{0}, std::size_t{1}}) {
+        std::vector<ProjectileState> rounds = flag_index == 0
+                                                  ? std::vector<ProjectileState>{flag, d}
+                                                  : std::vector<ProjectileState>{d, flag};
+        std::vector<PlayerState> agents;
+        resolveProjectileCollisions(&agents, at(0), &rounds);
+        ProjectileState const& d_after = rounds[1 - flag_index];
+        EXPECT_TRUE(d_after.should_despawn) << flag_index;
+        expectAtContact(d, d_after, contact->hit_t);
+        EXPECT_FALSE(rounds[flag_index].should_despawn) << flag_index;
+    }
+}
+
+namespace {
+
+bool overlapsVolume(ProjectileState const& p, Vec3Point<ExactLength> const& base) {
+    return sweptSphereFlagHit(len(p.position), len(p.position), radiusMm(p.weapon) * mm, len(base),
+                              len(base))
+        .has_value();
+}
+
+ProjectileState const* findRound(WorldState const& w, std::uint64_t id) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.id == id) return &p;
+    }
+    return nullptr;
+}
+
+// A round of `w` thrown +x at a planted flag's patch from 3 m: it rebounds (its x velocity turns
+// non-positive), moves every tick while free and airborne, never passes the pole axis, and ends
+// up clear of the volume.
+void expectReboundsOffAPlantedFlag(WeaponType w) {
+    GameMap const map = flatMap();
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    Vec3Point<ExactLength> const base = pointMm(0, 0, 0);
+    FlagState flag = flagIn(FlagPhase::k_dropped, base);
+    flag.return_remaining_ns = 30'000'000'000 * ns;
+    world.flags = {flag};
+    auto const h = static_cast<std::int64_t>(std::lround(mmOf(patchCentreHeight())));
+    ProjectileState p;
+    p.weapon = w;
+    p.owner = 3;
+    p.id = 800;
+    p.spawn_timestamp = world.tick;
+    p.position = base + Vec3<ExactLength>{-3000 * mm, 300 * mm, (h + 300) * mm};
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{15'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles = {p};
+    ASSERT_FALSE(triggersOnProjectileContact(p, world.tick)) << static_cast<int>(w);
+
+    double const clearance = radiusMm(w) + 5.0;
+    bool rebounded = false;
+    bool left_after_rebound = false;
+    int moving_ticks = 0;
+    for (int t = 0; t < 90; ++t) {
+        ProjectileState const* before = findRound(world, 800);
+        if (before == nullptr || before->motion != ProjectileMotion::k_free) break;
+        Vec3Point<ExactLength> const prev = before->position;
+        world = stepWorld(world, WorldInput{}, map);
+        ProjectileState const* after = findRound(world, 800);
+        if (after == nullptr || after->should_despawn ||
+            after->motion != ProjectileMotion::k_free) {
+            break;
+        }
+        if (static_cast<double>(toMillimeters(after->position.z)) <= clearance) break;
+        EXPECT_FALSE(toMillimeters(prev.x - after->position.x) == 0 &&
+                     toMillimeters(prev.y - after->position.y) == 0 &&
+                     toMillimeters(prev.z - after->position.z) == 0)
+            << "weapon " << static_cast<int>(w) << " hangs at tick " << t;
+        ++moving_ticks;
+        if (after->velocity.x <= 0 * mm / s) rebounded = true;
+        if (rebounded && !overlapsVolume(*after, base)) left_after_rebound = true;
+        EXPECT_LT(toMillimeters(after->position.x), toMillimeters(base.x))
+            << "never through the patch, weapon " << static_cast<int>(w);
+        EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    }
+    EXPECT_GT(moving_ticks, 5) << static_cast<int>(w);
+    EXPECT_TRUE(rebounded) << static_cast<int>(w);
+    EXPECT_TRUE(left_after_rebound) << static_cast<int>(w);
+}
+
+}  // namespace
+
+TEST(PlantedFlagSmokeTest, GrenadeInItsWindowReboundsOffAPlantedFlagAndLeavesIt) {
+    expectReboundsOffAPlantedFlag(WeaponType::k_grenade_launcher_s);
+}
+
+TEST(PlantedFlagSmokeTest, BallReboundsOffAPlantedFlagAndLeavesIt) {
+    expectReboundsOffAPlantedFlag(WeaponType::k_ball_launcher);
+}
+
+TEST(FlagPairSmokeTest, GrenadeInItsWindowSeparatesFromAFlyingFlagInsteadOfDriftingThrough) {
+    GameMap const map = flatMap();
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    world.flags = {FlagState{}};
+    Vec3Point<ExactLength> const launch_base = pointMm(0, 0, 20'000);
+    launchFlagProjectile(&world, 0, launch_base, Vec3<ExactSpeed>{}, 9);
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    std::uint64_t const flag_id = world.projectiles[0].id;
+    Vec3<ExactLength> const lift = world.projectiles[0].position - launch_base;
+
+    WeaponType const grenade = WeaponType::k_grenade_launcher_s;
+    auto const h = static_cast<std::int64_t>(std::lround(mmOf(patchCentreHeight())));
+    ProjectileState g;
+    g.weapon = grenade;
+    g.owner = 3;
+    g.id = 800;
+    g.spawn_timestamp = world.tick;
+    g.position = pointMm(-3000, 300, 20'000 + h);
+    g.prev_position = g.position;
+    g.velocity = Vec3<ExactSpeed>{15'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles.push_back(g);
+
+    Length const r = radiusMm(grenade) * mm;
+    int first_contact = -1;
+    bool separated = false;
+    for (int t = 0; t < 45 && !separated; ++t) {
+        world = stepWorld(world, WorldInput{}, map);
+        ProjectileState const* f = findRound(world, flag_id);
+        ProjectileState const* q = findRound(world, 800);
+        ASSERT_NE(f, nullptr);
+        ASSERT_NE(q, nullptr) << "the grenade is still in its window at tick " << t;
+        Vec3Point<ExactLength> flag_base = f->position;
+        flag_base.x -= lift.x;
+        flag_base.y -= lift.y;
+        flag_base.z -= lift.z;
+        Speed const closing = Speed{q->velocity.x} - Speed{f->velocity.x};
+        EXPECT_LT(toMillimeters(q->position.x - flag_base.x), 0)
+            << "the grenade never drifts through the patch, tick " << t;
+        bool const touching = sweptSphereFlagHit(len(q->position), len(q->position), r,
+                                                 len(flag_base), len(flag_base))
+                                  .has_value();
+        if (first_contact < 0 && (touching || closing <= 0.0 * mm / s)) first_contact = t;
+        if (first_contact >= 0 && closing <= 0.0 * mm / s) separated = true;
+        if (first_contact >= 0) {
+            EXPECT_LE(t - first_contact, 3) << "separates within a few ticks";
+        }
+    }
+    EXPECT_GE(first_contact, 0) << "setup: the grenade must reach the flag";
+    EXPECT_TRUE(separated);
+}
+
 }  // namespace unbound
