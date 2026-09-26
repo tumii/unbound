@@ -1,0 +1,48 @@
+#include "src/unbound/app/round_ledger.hpp"
+
+#include <algorithm>
+#include <set>
+
+#include "src/unbound/physics/projectile.hpp"
+
+namespace unbound {
+
+void RoundLedger::observe(WorldState const& world) {
+    std::set<std::uint64_t> present;
+    for (ProjectileState const& p : world.projectiles) {
+        if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
+        present.insert(p.id);
+    }
+    for (auto it = m_tracked.begin(); it != m_tracked.end();) {
+        if (present.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        Tracked const& t = it->second;
+        m_ended.push_back(
+            EndedRound{it->first, t.weapon, t.muzzle, t.spawn_tick, t.last_position, t.last_tick});
+        it = m_tracked.erase(it);
+    }
+    for (ProjectileState const& p : world.projectiles) {
+        if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
+        auto [it, inserted] = m_tracked.try_emplace(p.id);
+        if (inserted) {
+            it->second.weapon = p.weapon;
+            it->second.muzzle = p.prev_position;
+            it->second.spawn_tick = p.spawn_timestamp;
+        }
+        it->second.last_position = p.position;
+        it->second.last_tick = world.tick;
+    }
+    std::int64_t const now_ns = toNanos(world.tick);
+    std::erase_if(m_ended, [now_ns](EndedRound const& r) {
+        return now_ns - toNanos(r.end_tick) >= k_trail_history_retention_ns;
+    });
+}
+
+void RoundLedger::reset() {
+    m_tracked.clear();
+    m_ended.clear();
+}
+
+}  // namespace unbound

@@ -11,6 +11,19 @@ load("//tools/shaders:shader.bzl", "glsl_shader")
 # This package is the seam for "rendering is replaceable": it holds the
 # *interface* (data today; an abstract Renderer facade can join it later),
 # never any SDL/ImGui/GPU implementation.
+# A round that existed and is gone (PLAN-tracer-visibility): the app's RoundLedger fills it, both
+# renderers draw its whole path. A data leaf so :visuals (mergeEndedRound) and :api (FrameScene)
+# both name it without depending on each other.
+cc_library(
+    name = "ended_round",
+    hdrs = ["ended_round.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+    ],
+)
+
 cc_library(
     name = "api",
     hdrs = [
@@ -21,6 +34,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":ended_round",
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/core",
@@ -276,6 +290,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":ended_round",
         "//unbound/common:weapon",
         "//src/unbound/physics:types",
         "//src/unbound/world:chat",

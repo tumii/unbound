@@ -273,6 +273,21 @@ cc_test(
     ],
 )
 
+# Every round seen across the stepped worlds, and the ones that ended (PLAN-tracer-visibility): the
+# thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
+cc_library(
+    name = "round_ledger",
+    srcs = ["round_ledger.cpp"],
+    hdrs = ["round_ledger.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:ended_round",
+        "//unbound/common:weapon",
+    ],
+)
+
 # The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
