@@ -97,8 +97,8 @@ class StressClient {
     // every rebuilt client.
     std::optional<MovementConstraint> m_constraint;
     std::optional<SimRulesData> m_sim_rules;
-    // The highest map generation a k_game_events batch carried; older batches are dropped.
-    std::uint32_t m_highest_event_generation = 0;
+    // The map generation the last Welcome carried; a k_game_events batch of another is dropped.
+    std::uint32_t m_event_generation = 0;
 
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;

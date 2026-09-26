@@ -100,7 +100,8 @@ namespace unbound {
 ///   version, among them the actions-received marker (`u64`) in the k_snapshot and
 ///   k_delta_snapshot headers (net/messages.hpp). Bumped to 47 (PLAN-client-actions Phase 3): the
 ///   game events ride k_game_events, whose header carries the host's map generation (`u32`)
-///   before the event count, and k_events/k_event_ack are retired.
+///   before the event count, the Welcome carries the host's current map generation (`u32`) after
+///   the agent id, and k_events/k_event_ack are retired.
 inline constexpr std::uint8_t k_snapshot_format_version = 47;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

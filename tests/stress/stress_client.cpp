@@ -233,6 +233,7 @@ void StressClient::processDatagrams() {
             switch (messageType(datagram)) {
                 case MessageType::k_welcome: {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
+                    m_event_generation = decodeWelcomeMapGeneration(datagram);
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
@@ -345,8 +346,7 @@ void StressClient::processDatagrams() {
 
                 case MessageType::k_game_events: {
                     std::uint32_t const generation = decodeGameEventsMapGeneration(datagram);
-                    if (generation < m_highest_event_generation) break;
-                    m_highest_event_generation = generation;
+                    if (generation != m_event_generation) break;
                     std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                     m_metrics.events_received += static_cast<int>(delivered.size());
                     for (NetGameEvent const& e : delivered) {

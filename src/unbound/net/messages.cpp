@@ -37,10 +37,14 @@ void requireType(std::vector<std::byte> const& datagram, MessageType want) {
 
 std::vector<std::byte> encodeHello() { return {static_cast<std::byte>(MessageType::k_hello)}; }
 
-std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world) {
-    std::vector<std::byte> payload(8);
+std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
+                                     std::uint32_t map_generation) {
+    std::vector<std::byte> payload(8 + 4);
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
+    }
+    for (int i = 0; i < 4; ++i) {
+        payload[8 + i] = static_cast<std::byte>((map_generation >> (8 * i)) & 0xFFU);
     }
     std::vector<std::byte> const world_bytes =
         serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts);
@@ -120,7 +124,18 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram) {
 
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_welcome);
-    return deserializeWorldState(payloadOf(datagram, 1 + 8));
+    return deserializeWorldState(payloadOf(datagram, 1 + 8 + 4));
+}
+
+std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_welcome);
+    if (datagram.size() < 1 + 8 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::uint32_t generation = 0;
+    for (int i = 0; i < 4; ++i) {
+        generation |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[1 + 8 + i]))
+                      << (8 * i);
+    }
+    return generation;
 }
 
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
