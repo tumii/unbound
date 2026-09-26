@@ -68,6 +68,7 @@ static_assert(
 /// \detail The melee slot and the arm slot are always present, on every suit. `k_weapon_n` (n in
 ///   1..4) is present iff `n <= suit::weaponPositionCount(suit)` -- the numbered positions are
 ///   always the lowest ones a suit exposes.
+/// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr bool suitHasSlot(suit::SuitType suit, InventorySlot s) {
     if (s == InventorySlot::k_melee || s == InventorySlot::k_arm) return true;
     return static_cast<std::uint8_t>(s) <= suit::weaponPositionCount(suit);
@@ -79,7 +80,8 @@ static_assert(
 ///   suit's own capacity summed over classes >= c. A melee-category weapon parked in a position
 ///   always fails (a position never holds a melee weapon; the melee slot is not one of the four
 ///   positions this rule counts).
-/// \pre Every entry of `weapons` is a valid `weapon::WeaponType`.
+/// \pre Every entry of `weapons` is a valid `weapon::WeaponType`; `suit` is a valid suit (`suit <
+/// suit::SuitType::k_count`, see suit::describe).
 /// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
 ///   medium rides the large slot's own share of the capacity; three mediums: 3 <= 2 is false,
 ///   rejected. A medium suit may carry three sidearm-category weapons (a pistol in every
@@ -332,7 +334,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   `Protector::min_grenade_slots` grenade slots; an arm item or the railgun never fits any
 ///   other slot; a melee-category weapon only in `k_melee`) and, for the four numbered positions,
 ///   `capacityHolds` once `t` is placed there -- the loadout screen's live option filter.
-/// \pre `loadout.weapons`' entries and `t` are valid `weapon::WeaponType`s.
+/// \pre `loadout.weapons`' entries and `t` are valid `weapon::WeaponType`s; `loadout.suit` is a
+///   valid suit (`< suit::SuitType::k_count`, see suit::describe).
 /// \detail A slot the suit lacks never fits anything, not even `k_none` -- the caller (the
 ///   loadout screen) never draws a combo for such a slot in the first place, so this only matters
 ///   to a direct caller.
@@ -357,12 +360,13 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 
 /// \brief The server's admission rule for a loadout: whether `loadout` may be spawned as-is.
 /// \detail True iff, for every slot `i`: the weapon byte is a valid `weapon::WeaponType`; a slot
-/// the suit
-///   lacks is empty; and a non-empty slot passes `weaponFitsLoadout`'s per-slot rules (the arm slot
-///   `fitsArmSlot` plus the protector's grenade-slot minimum; an arm item or the railgun in no
-///   other slot; the melee slot melee-category). Once every slot passes,
+///   the suit lacks is empty; and a non-empty slot passes `weaponFitsLoadout`'s per-slot rules
+///   (the arm slot `fitsArmSlot` plus the protector's grenade-slot minimum; an arm item or the
+///   railgun in no other slot; the melee slot melee-category). Once every slot passes,
 ///   `capacityHolds(loadout.suit, loadout.weapons)` must hold across the four numbered positions,
 ///   and the melee slot must not be empty. An empty arm slot is valid (the default grenade). Pure.
+/// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe); an
+///   untrusted suit byte is range-checked by the wire decoder first.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
@@ -406,6 +410,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   position's own (already-decided) contents and this one's -- so the FIRST weapon that would
 ///   push a class over capacity survives and every later one that would is cleared to `k_none`
 ///   (deterministic, left to right).
+/// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr Loadout sanitizeLoadout(Loadout const& loadout) {
     Loadout result = loadout;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {

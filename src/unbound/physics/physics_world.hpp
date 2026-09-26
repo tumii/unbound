@@ -37,8 +37,13 @@ namespace unbound {
 ///   reoriented to any angle while staying internally consistent. Defaults to the original line:
 ///   through the origin, along x. UNCLAMPED (free heading) instead drives movement from the input's
 ///   quantized view_yaw and skips the slice projection -- see step()'s body. Jetting is a hard
-///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. The gate
-///   itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
+///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. A
+///   directed jet accelerates by the unit jet direction times `thrustAccel(prev.suit_type)`
+///   (physics/suit.hpp) -- in free flight additionally times the ground-effect gain
+///   (physics/jet_ground_effect.hpp), attached to a face without it; a hover or a jet hold
+///   instead cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per
+///   second (a milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
+///   INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
 ///   (`prev.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a fresh
 ///   press (`!prev.jetting`) instead needs at least `k_energy_drain_per_second * (k_jet_initiate_ms
 ///   / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of full-rate drain, so the

@@ -260,7 +260,8 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
 ///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited from
 ///   a previous life.
-/// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
+/// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
+///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
 
@@ -275,7 +276,8 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   including `last_damage` and `last_shield_block` (physics/state.hpp), starts at its
 ///   default-constructed `nullopt`: a respawned body never carries a shield-regen gate or a
 ///   shield-flash timestamp over from whatever its previous life last held.
-/// \pre `spawn_hold >= 0 ns` (assert).
+/// \pre `spawn_hold >= 0 ns` (assert); `loadout.suit` is a valid suit (`<
+/// suit::SuitType::k_count`).
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
 

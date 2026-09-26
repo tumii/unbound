@@ -101,14 +101,13 @@ struct OverviewScreenPoint {
 
 /// \brief Screen radius of an agent's minimap disc: the capsule's real radius at the view's scale
 ///   (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a readable
-///   lowercase letter
-///   (`k_overview_em_per_font * font_size_px / 2`).
+///   lowercase letter (`k_overview_em_per_font * font_size_px / 2`).
 /// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
 ///   `range` views the true-scale term is tiny and the readable floor wins; as `range` shrinks (or
 ///   the element grows) the true-scale term overtakes it and the disc reads at the capsule's actual
 ///   footprint. `view.pixels_per_mm == 0` degenerates to the floor alone.
 /// \pre `font_size_px > 0`; `view.pixels_per_mm >= 0`; `suit` is one of the three suit::SuitType
-/// values.
+///   values (not `k_count`).
 [[nodiscard]] float overviewAgentRadiusPx(suit::SuitType suit, OverviewView const& view,
                                           float font_size_px);
 

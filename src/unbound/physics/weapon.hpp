@@ -46,6 +46,7 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 ///   slot), `suit::describe(suit).grenades` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
 ///   carry "3/4/5" shots, the same pouch-sized ladder as grenades), 1 for `k_flag` (a carrier holds
 ///   exactly one flag).
+/// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr std::uint8_t armCapacity(suit::SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:

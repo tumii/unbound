@@ -73,9 +73,8 @@ struct CapacityPipRow {
 };
 
 /// \brief `loadout`'s capacity as pip rows: one row per unit of
-/// `suit::describe(loadout.suit).capacity`, in
-///   sidearm/small/medium/large order (a class with capacity 0 has no row), each carrying the
-///   weapon the pip view assigns to it.
+///   `suit::describe(loadout.suit).capacity`, in sidearm/small/medium/large order (a class with
+///   capacity 0 has no row), each carrying the weapon the pip view assigns to it.
 /// \detail The carried weapons are those in `k_weapon_1..4` that are neither `k_none` nor
 ///   melee-category. Taken in order of class descending (large first), ties by position
 ///   ascending, each takes the smallest-class row that is still free and whose class is at least
@@ -83,7 +82,8 @@ struct CapacityPipRow {
 ///   left without one (a loadout `capacityHolds` rejects) is simply absent from the result. Each
 ///   position appears at most once; `filled <= pips` on every row. The melee and arm slots are
 ///   never counted. Pure.
-/// \pre `loadout.weapons`' entries are valid `weapon::WeaponType`s.
+/// \pre `loadout.weapons`' entries are valid `weapon::WeaponType`s; `loadout.suit` is a valid
+///   suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout);
 
 /// \brief One display line for `chassis`: "<Name>: <what it does>" -- "Impact: ...",
@@ -133,9 +133,8 @@ struct LoadoutStats {
 };
 
 /// \brief `loadout`'s stats readout, read from the suit table (`suit::describe`),
-/// `weapon::k_weapons`,
-///   `physics/weapon_rating.hpp`, `physics/loadout.hpp`'s arm throwables, `physics/weapon.hpp`'s
-///   `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
+///   `weapon::k_weapons`, `physics/weapon_rating.hpp`, `physics/loadout.hpp`'s arm throwables,
+///   `physics/weapon.hpp`'s `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
 ///   `dash_energy_cost` are `suit::describe(loadout.suit)`'s `display_name`/`mass` (in kg)/`armor`/
 ///   `energy`/`energy_regen_per_second`/`thruster_count`/`dash_energy_cost`; `shield_max` is the
@@ -147,6 +146,7 @@ struct LoadoutStats {
 ///   railgun is exempt from the rating rule itself (`ratingApplies`). `arm_capacity` is
 ///   `armCapacity(loadout.suit, armItem(loadout))`; `arm_line` is per `arm_item` as documented on
 ///   the struct field itself; `arm_can_handle_flag` is `armCanHandleFlag(armItem(loadout))`. Pure.
+/// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off

@@ -18,9 +18,9 @@
 // via suitCapsule(), never restated.
 namespace unbound::render {
 
-/// \brief Runtime `suit::SuitType` -> that suit's static capsule shape, as the plain floats the
-/// render3d
-///   layer speaks.
+/// \brief Runtime `suit::SuitType` -> that suit's static capsule shape (`suitCapsule`), as the
+///   plain floats the render3d layer speaks.
+/// \pre `suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(
     unbound::suit::SuitType suit_type);
 
@@ -28,6 +28,7 @@ namespace unbound::render {
 ///   radius, mirroring EntityRenderer's own private mesh-center offset (entity_renderer.cpp) so a
 ///   caller outside the renderer -- e.g. the spawn ghost shell -- can center something on the same
 ///   point a drawn capsule actually occupies, without a getter into EntityRenderer's mesh table.
+/// \pre `suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] double capsuleCenterUpMm(unbound::suit::SuitType suit_type);
 
 /// \brief Radius of the sphere, centered at `capsuleCenterUpMm()` above the feet, that encloses
@@ -36,6 +37,7 @@ namespace unbound::render {
 /// \detail A capsule's tightest bounding sphere about its own center reaches exactly its pole tip,
 ///   i.e. `capsuleCenterUpMm()` itself -- scaled by `margin_scale` (>1) so the shell clears the
 ///   capsule surface with daylight instead of grazing it.
+/// \pre `suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] double spawnGhostShellRadiusMm(unbound::suit::SuitType suit_type,
                                              double margin_scale);
 
