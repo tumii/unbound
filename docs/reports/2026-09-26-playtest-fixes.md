@@ -64,6 +64,20 @@ MERGED `69913b5`, 209/209 tests. Two fix rounds, counted; reviewer_high "merge a
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
+### PLAN-flag-hit-volume-and-mass
+
+The flag weighs 10 kg, every push on it is scaled to a tenth, and it has a real pole-plus-cloth hit volume, so discs explode on its cloth, blasts nudge it and grenades bounce off a planted flag. Review found rounds freezing beside a planted flag after a rebound and grenades drifting through a flying flag; round 1 fixed both (D7).
+
+MERGED `07181d0`, 210/210 tests. One fix round, counted; reviewer "mergeable as is". No art critic: behaviour only.
+- STATUS: touched: new "Flag hit volume and mass" bullet.
+- ISSUES: touched: new "Flag-hit-volume-and-mass leftovers" (rail tunnelling, obstacle pass order).
+- PLAYTEST: touched: §DX 670-676.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics `flag_hit_volume.hpp` (name-status: header added).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
 ## Points of attention
 
 - A tester or reviewer spawned without isolation follows the orchestrator session's current worktree, and a coder spawned with isolation branches from it: switching into a second worktree cut off a running tester, and a coder spawned from inside a worktree branched from that branch. Spawn coders only from main; run one plan's tester/reviewer at a time.

@@ -1463,6 +1463,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   `WeaponType`); a flag release restores `armItemForWeapon(arm_weapon)`. The wire rejects an
   `arm_weapon` outside the arm slot or with a mismatched `arm_item`, a projectile weapon
   with no body and a blast source with no `weapon::Explosion`. Snapshot format 42.
+- **Flag hit volume and mass** (PLAN-flag-hit-volume-and-mass, merged 2026-09-27 `07181d0`).
+  The flag body is 10 kg and every push on it (blasts, pair exchanges, unearthing) is scaled by
+  `k_flag_impulse_scale` (0.1), so a blast nudges it instead of launching it and a thrown flag
+  flies about sqrt(2) further. `flag_hit_volume.hpp` gives it a real hit volume (pole plus cloth
+  patch): flying flags meet rounds through `sweptSphereFlagHit` in the pair pass, and planted
+  flags are obstacles that end triggering rounds and reflect bouncing ones.
 - **Projectile pair contacts** (PLAN-projectile-pair-contacts, merged 2026-09-26 `69913b5`).
   In the round-round pass a round that `triggersOnProjectileContact` (impact and sticky rounds,
   bouncy rounds past their window) ends at the contact; the other takes the inelastic push and
