@@ -579,6 +579,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview_terrain_request:
         case MessageType::k_overview_terrain:
         case MessageType::k_agent_loadouts:
+        case MessageType::k_action_verdicts:
+        case MessageType::k_actions:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:

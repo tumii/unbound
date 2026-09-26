@@ -149,6 +149,11 @@ std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 /// dropped the way a latest-wins single input would be.
 std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs);
 
+/// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
+///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach levels, thrust_z,
+///   view_yaw, view_pitch) in the layout `serializeWorldInput` uses for an agent's controls.
+std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
+
 /// Encodes the session's movement clamp announcement -- its own wire message,
 /// never part of a snapshot (see WorldState::constraint).
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint);
@@ -194,5 +199,10 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 /// @throws std::runtime_error on a bad magic/version, an implausible element
 /// count, or any read past the end of `bytes`.
 std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes);
+/// \brief Decodes `serializePlayerControls`.
+/// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
+///   a `thrust_z` outside {-1, 0, 1}, or a `view_pitch` outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units].
+std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
 
 }  // namespace unbound

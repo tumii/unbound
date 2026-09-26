@@ -39,11 +39,12 @@ using Bytes = std::vector<std::byte>;
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
 // one. Bump k_snapshot_format_version (serialization.hpp) on any wire-layout change -- dev
 // formats are unversioned across commits, so there is no backward-compat reader.
-constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
-constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
-constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
-constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
-constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
+constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;      // "FSWZ"
+constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;      // "FSIZ"
+constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;     // "FSPZ"
+constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;    // "FSBZ" (input batch)
+constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;       // "FSCZ" (session clamp)
+constexpr std::uint32_t k_player_controls_magic = 0x5A4B'5346;  // "FSKZ" (controls batch)
 
 // --- Little-endian fixed-width primitives ---
 
@@ -422,6 +423,27 @@ PlayerControls getControls(Reader& r) {
     controls.attach_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
+    return controls;
+}
+
+/// \brief Reads PlayerControls from the wire; throws on a thrust_z outside {-1, 0, 1} or a
+///   view_pitch outside the view-pitch range.
+PlayerControls getCheckedControls(Reader& r) {
+    PlayerControls controls;
+    controls.tick = getTick(r);
+    controls.move_left = r.boolean();
+    controls.move_right = r.boolean();
+    controls.move_forward = r.boolean();
+    controls.move_back = r.boolean();
+    controls.jet_held = r.boolean();
+    controls.thrust_z = r.i8();
+    if (controls.thrust_z < -1 || controls.thrust_z > 1) {
+        throw std::runtime_error("deserialize: thrust_z out of range");
+    }
+    controls.ski_held = r.boolean();
+    controls.attach_held = r.boolean();
+    controls.view_yaw = r.u16();
+    controls.view_pitch = checkedViewPitch(r, "view_pitch");
     return controls;
 }
 
@@ -1054,6 +1076,28 @@ std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const
     putU32(b, static_cast<std::uint32_t>(inputs.size()));
     for (PlayerInputState const& in : inputs) putInput(b, in);
     return b;
+}
+
+std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls) {
+    Bytes b;
+    putU32(b, k_player_controls_magic);
+    putU8(b, k_snapshot_format_version);
+    putU32(b, static_cast<std::uint32_t>(controls.size()));
+    for (PlayerControls const& entry : controls) putControls(b, entry);
+    return b;
+}
+
+std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes) {
+    Reader r(bytes);
+    if (r.u32() != k_player_controls_magic)
+        throw std::runtime_error("deserialize: bad PlayerControls magic");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
+    std::vector<PlayerControls> controls;
+    std::uint32_t const count = checkedCount(r);
+    controls.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) controls.push_back(getCheckedControls(r));
+    return controls;
 }
 
 std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes) {
