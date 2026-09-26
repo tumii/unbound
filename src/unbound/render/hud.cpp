@@ -71,15 +71,6 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
-// ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
-// arm row's own grenade pips take the payload's hue instead of the flat orange every arm item
-// used to share.
-ImU32 imColorForGrenadePayload(weapon::PayloadType payload) {
-    SDL_FColor const c = mineCoreColor(payload);
-    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
-                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
-}
-
 // PLAN-night4-weapon-pips-pistol-magazine: the pip rectangle loop the arm row's own grenade/mine
 // pouch pip drawer used before this plan, generalized so an ordinary weapon row (a magazine
 // weapon, or the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
@@ -731,17 +722,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
-    // \detail PLAN-night2-color-redesign: a live (non-crossed-out, non-dead) pip fills in
-    // `imColorForGrenadePayload(weapon::payload(snap.arm_weapon))` while `snap.arm_item ==
-    // ArmItem::k_grenade` (explosive red, kinetic orange, shock cyan), the same payload palette the
-    // world draws a thrown grenade/mine in -- protector and grapple pip rows keep the flat
-    // `imColorForWeapon(weapon::k_default_arm_throw)` they always used, since neither carries a
-    // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
-    // instead reads `imColorForWeapon(weapon::WeaponType::k_railgun)`, the beam's own bright hue,
-    // matching the active-slot outline just below (which already used it) rather than the generic
-    // arm-throw orange -- this branch is only reached once `k_weapon` with a non-railgun weapon
-    // has already returned via the ordinary `draw_row` above, so `snap.arm_item ==
-    // ArmItem::k_weapon` here always means the railgun.
+    // \detail A live (non-crossed-out, non-dead) pip fills in `render::armPipColor(snap.arm.item,
+    // snap.arm.weapon)` (PLAN-hud-findings): the payload colour for grenades, the railgun's and
+    // the grapple's own colours for those items, the default arm-throw colour for the protector.
+    // `k_weapon` is only reached here once a non-railgun weapon has already returned via the
+    // ordinary `draw_row` above, so it always means the railgun.
     // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
@@ -799,11 +784,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm.item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
-        ImU32 const pip_item_color =
-            snap.arm.item == ArmItem::k_grenade
-                ? imColorForGrenadePayload(weapon::payload(snap.arm.weapon))
-            : snap.arm.item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
-                                                 : imColorForWeapon(weapon::k_default_arm_throw);
+        Color const pip_rgba = render::armPipColor(snap.arm.item, snap.arm.weapon);
+        ImU32 const pip_item_color = IM_COL32(pip_rgba.r, pip_rgba.g, pip_rgba.b, pip_rgba.a);
         if (pip_count > 0) {
             drawPipRow(
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),

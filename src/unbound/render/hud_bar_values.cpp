@@ -124,6 +124,20 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
                       1.0f);
 }
 
+Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return weapon::describe(weapon::payload(arm_weapon))
+                .color.value_or(Color{255, 255, 255, 255});
+        case ArmItem::k_weapon:
+            return weapon::color(weapon::WeaponType::k_railgun);
+        case ArmItem::k_grapple:
+            return weapon::color(weapon::WeaponType::k_grapple);
+        default:
+            return weapon::color(weapon::k_default_arm_throw);
+    }
+}
+
 std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.loadout.weapons[slot];
     if (!hasMagazine(weapon)) return "";
