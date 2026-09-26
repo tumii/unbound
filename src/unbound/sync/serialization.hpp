@@ -21,7 +21,7 @@ namespace unbound {
 /// \detail Bumped to 21 (2026-09-07 developer playtest, PLAN-protector-arm-mines-findings finding
 ///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
 ///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
-///   slot and `PlayerState::grapple_anchor`/`grapple_remaining_ns`, landing after burst_remaining
+///   slot and `PlayerState::grapple.anchor`/`grapple.remaining_ns`, landing after burst_remaining
 ///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
 ///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
 ///   `DeployableState::lifetime_remaining_ns` -- a mine no longer carries a lifetime at all (see
@@ -30,12 +30,12 @@ namespace unbound {
 ///   `next_deployable_id` in the header, the former as an unconditional post-deployables section
 ///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
 ///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 (PLAN-grapple-physics) for
-///   `PlayerState::grapple_target`/`grapple_target_id`/`grapple_rest_length_mm`, landing right
-///   after `grapple_remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
-///   (PLAN-grapple-rope) for `PlayerState::grapple_bend_count`/`grapple_bends`/`grapple_miss`/
-///   `grapple_cast_origin`, landing right after `grapple_rest_length_mm`, in that order: `u8
-///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
-///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
+///   `PlayerState::grapple.target`/`grapple.target_id`/`grapple.rest_length_mm`, landing right
+///   after `grapple.remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
+///   (PLAN-grapple-rope) for `PlayerState::grapple.bend_count`/`grapple.bends`/`grapple.miss`/
+///   `grapple.cast_origin`, landing right after `grapple.rest_length_mm`, in that order: `u8
+///   grapple.bend_count`, both `grapple.bends` slots (each `i32 x, y, z`, always written, zeroed
+///   past `grapple.bend_count`), `u8 grapple.miss`, `grapple.cast_origin` (`i32 x, y, z`). Bumped
 ///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
 ///   `weapon::WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
 ///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
@@ -159,9 +159,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
-/// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
-/// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
-/// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
+/// `PlayerState::grapple.target` at/past `k_grapple_target_kind_count`, a negative
+/// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
+/// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
 /// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm_weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`

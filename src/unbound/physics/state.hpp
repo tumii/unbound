@@ -29,6 +29,50 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief The grappling hook's cord (PLAN-grapple-physics, PLAN-grapple-rope).
+struct AgentGrapple {
+    /// What the cord is attached to: `k_none` (no cord; `remaining_ns` alone may still draw the
+    /// 1 s miss line), `k_world` (a structure or deployable: the fixed point `anchor`, immovable),
+    /// `k_agent` (`target_id` is the hooked agent's `agent_id`; the anchor is its capsule
+    /// centre), `k_flag` (`target_id` is the index into `WorldState::flags`; the anchor is the
+    /// pole's midpoint). Set by stepWorld's cast, cleared by step()'s cut rule or
+    /// applyGrappleTethers's detach rules (physics/grapple_step.hpp).
+    GrappleTargetKind target = GrappleTargetKind::k_none;
+    /// See `target`; meaningless (and 0) while `k_none`/`k_world`.
+    std::uint64_t target_id = 0;
+    /// The band's rest length: the centre-to-anchor distance at attach, rounded to mm. Below it
+    /// the cord is slack; `grappleMaxLength(rest)` (physics/grapple_step.hpp) is the hard stop.
+    /// 0 while `k_none`.
+    std::int32_t rest_length_mm = 0;
+    /// The cast's hit point (`k_world`), the target's live centre / pole midpoint (rewritten by
+    /// `applyGrappleTethers` every tick while `k_agent`/`k_flag`), or the range end of a miss.
+    /// Meaningful while `target != k_none` or `remaining_ns > 0`; both renderers draw the cord to
+    /// it in either case (`grappleCordVisible`).
+    Vec3Point<ExactLength> anchor;
+    /// Time the post-miss cord stays drawn: set by stepWorld's cast to
+    /// `weapon::describe(k_grapple).lifetime` (1s, PLAN-grapple-rope: also the k_flying_off
+    /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
+    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
+    /// `miss` to `k_none`.
+    NanosecondI64 remaining_ns = 0 * ns;
+    /// The rope's own bend points against solids between the owner and the far end, nearest the
+    /// owner first (`bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`. Entries
+    /// at/past `bend_count` are meaningless and kept zeroed for a deterministic wire encoding.
+    std::array<Vec3Point<ExactLength>, 2> bends{};
+    /// Number of live entries in `bends`, `0..k_grapple_max_bends`. A wrap that would need a
+    /// third bend cuts the cord instead (`updateGrappleBends`).
+    std::uint8_t bend_count = 0;
+    /// The post-cast presentation while `target == k_none` and `remaining_ns > 0`:
+    /// `k_flying_off` for a `k_miss` cast, `k_retracting` for a `k_ground` cast, `k_none` once
+    /// attached, cut, or the timer has run out. See `physics/grapple_pose.hpp`'s
+    /// `grappleRopeGeometry`.
+    GrappleMissKind miss = GrappleMissKind::k_none;
+    /// The cast's own start point (the arm hand at cast time), rounded to mm -- the fixed end the
+    /// k_flying_off cord flies away from (`grappleRopeGeometry`). Meaningless while
+    /// `miss != k_flying_off`.
+    Vec3Point<ExactLength> cast_origin;
+};
+
 /// \brief The melee slot's swing state (see physics_world.hpp's melee commit rule in step()).
 /// \detail `swing_remaining_ns`: time left in the current swing, 0 = no swing out; decays by dt
 ///   each tick, reset to `meleeOf(...).swing` on a fresh commit. While positive, both the fire
@@ -258,51 +302,6 @@ struct PlayerState {
     /// items take n * armReloadNs(arm_item) in total. Authoritative, rides the wire.
     NanosecondI64 grenade_reload_remaining_ns = 0 * ns;
 
-    /// What the cord is attached to: `k_none` (no cord; `grapple_remaining_ns` alone may still
-    /// draw the 1 s miss line), `k_world` (a structure or deployable: the fixed point
-    /// `grapple_anchor`, immovable), `k_agent` (`grapple_target_id` is the hooked agent's
-    /// `agent_id`; the anchor is its capsule centre), `k_flag` (`grapple_target_id` is the index
-    /// into `WorldState::flags`; the anchor is the pole's midpoint). Set by stepWorld's cast,
-    /// cleared by step()'s cut rule or applyGrappleTethers's detach rules
-    /// (physics/grapple_step.hpp). Authoritative, rides the wire.
-    GrappleTargetKind grapple_target = GrappleTargetKind::k_none;
-    /// See `grapple_target`; meaningless (and 0) while `k_none`/`k_world`. Authoritative, rides
-    /// the wire.
-    std::uint64_t grapple_target_id = 0;
-    /// The band's rest length: the centre-to-anchor distance at attach, rounded to mm. Below it
-    /// the cord is slack; `grappleMaxLength(rest)` (physics/grapple_step.hpp) is the hard stop.
-    /// 0 while `k_none`. Authoritative, rides the wire.
-    std::int32_t grapple_rest_length_mm = 0;
-    /// The cast's hit point (`k_world`), the target's live centre / pole midpoint (rewritten by
-    /// `applyGrappleTethers` every tick while `k_agent`/`k_flag`), or the range end of a miss.
-    /// Meaningful while `grapple_target != k_none` or `grapple_remaining_ns > 0`; both renderers
-    /// draw the cord to it in either case (`grappleCordVisible`). Authoritative, rides the wire.
-    Vec3Point<ExactLength> grapple_anchor;
-    /// Time the post-miss cord stays drawn: set by stepWorld's cast to
-    /// `weapon::describe(k_grapple).lifetime` (1s, PLAN-grapple-rope: also the k_flying_off
-    /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
-    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
-    /// `grapple_miss` to `k_none`. Authoritative, rides the wire.
-    NanosecondI64 grapple_remaining_ns = 0 * ns;
-    /// The rope's own bend points against solids between the owner and the far end, nearest the
-    /// owner first (`grapple_bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`.
-    /// Entries at/past `grapple_bend_count` are meaningless and kept zeroed for a deterministic
-    /// wire encoding. Authoritative, rides the wire.
-    std::array<Vec3Point<ExactLength>, 2> grapple_bends{};
-    /// Number of live entries in `grapple_bends`, `0..k_grapple_max_bends`. A wrap that would
-    /// need a third bend cuts the cord instead (`updateGrappleBends`). Authoritative, rides the
-    /// wire.
-    std::uint8_t grapple_bend_count = 0;
-    /// The post-cast presentation while `grapple_target == k_none` and `grapple_remaining_ns >
-    /// 0`: `k_flying_off` for a `k_miss` cast, `k_retracting` for a `k_ground` cast, `k_none`
-    /// once attached, cut, or the timer has run out. See `physics/grapple_pose.hpp`'s
-    /// `grappleRopeGeometry`. Authoritative, rides the wire.
-    GrappleMissKind grapple_miss = GrappleMissKind::k_none;
-    /// The cast's own start point (the arm hand at cast time), rounded to mm -- the fixed end the
-    /// k_flying_off cord flies away from (`grappleRopeGeometry`). Meaningless while
-    /// `grapple_miss != k_flying_off`. Authoritative, rides the wire.
-    Vec3Point<ExactLength> grapple_cast_origin;
-
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
@@ -321,6 +320,7 @@ struct PlayerState {
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
+    AgentGrapple grapple;
     AgentMelee melee;
     AgentLook look;
 };
@@ -332,10 +332,10 @@ struct PlayerState {
 }
 
 /// \brief Whether either renderer draws `s`'s grapple cord this tick: attached
-///   (`s.grapple_target != k_none`) or the post-miss line still showing (`s.grapple_remaining_ns
-///   > 0`). The cord runs from the arm's hand to `s.grapple_anchor` in both cases. Pure.
+///   (`s.grapple.target != k_none`) or the post-miss line still showing (`s.grapple.remaining_ns
+///   > 0`). The cord runs from the arm's hand to `s.grapple.anchor` in both cases. Pure.
 [[nodiscard]] inline bool grappleCordVisible(PlayerState const& s) {
-    return s.grapple_target != GrappleTargetKind::k_none || s.grapple_remaining_ns > 0 * ns;
+    return s.grapple.target != GrappleTargetKind::k_none || s.grapple.remaining_ns > 0 * ns;
 }
 
 /// \brief Whether `state` is overcharged: `overcharge_remaining_ns > 0`. `step()`'s own arm gates

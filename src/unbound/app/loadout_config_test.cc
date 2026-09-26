@@ -489,7 +489,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
 // with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (desired_slot 5) and fires --
 // the resulting k_rail_slug must show up both on the host's own authoritative world and on that
 // same client's received snapshot (the wire round trip, not just local prediction). The second
-// spawns with {arm_item: grapple}; a throw-then-release cast's grapple_remaining_ns must reach the
+// spawns with {arm_item: grapple}; a throw-then-release cast's grapple.remaining_ns must reach the
 // host's authoritative world on the exact release tick.
 TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachTheHost) {
     GameMap const map = makeFlatMap();
@@ -583,7 +583,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {
                 if (a.agent_id != joiner_grapple) continue;
-                EXPECT_EQ(a.grapple_remaining_ns,
+                EXPECT_EQ(a.grapple.remaining_ns,
                           weapon::describe(weapon::WeaponType::k_grapple).lifetime)
                     << "the host's own world must carry the cast on the exact release tick";
                 release_tick_ran = true;

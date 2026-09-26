@@ -127,9 +127,9 @@ struct AgentStep {
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
 ///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live. With
-///   `prev.arm_item == k_grapple` and `prev.grapple_target != k_none`, a tick with
+///   `prev.arm_item == k_grapple` and `prev.grapple.target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
-///   `grapple_remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
+///   `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
 ///   `weapon::describe(k_grapple).cooldown`; `grenades_ready` is untouched. PLAN-impaler: every
 ///   inventory slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`)
 ///   advances via `stepMagazine` from `prev`'s own values BEFORE the fire decision, which

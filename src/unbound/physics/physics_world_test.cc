@@ -1001,7 +1001,7 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
 
     WorldState const after_press = stepWorld(world, held_input, map);
     EXPECT_FALSE(stepOutputOf(world, 0, held, map).grapple_launched);
-    EXPECT_EQ(after_press.agents[0].grapple_remaining_ns, 0 * ns);
+    EXPECT_EQ(after_press.agents[0].grapple.remaining_ns, 0 * ns);
 
     PlayerInputState released = held;
     released.throw_held = false;
@@ -1010,10 +1010,10 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     WorldState const after_release = stepWorld(after_press, released_input, map);
 
     EXPECT_TRUE(stepOutputOf(after_press, 0, released, map).grapple_launched);
-    EXPECT_EQ(after_release.agents[0].grapple_remaining_ns,
+    EXPECT_EQ(after_release.agents[0].grapple.remaining_ns,
               weapon::describe(weapon::WeaponType::k_grapple).lifetime);
     // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
-    EXPECT_GT(after_release.agents[0].grapple_anchor.x, 30000.0 * mm);
+    EXPECT_GT(after_release.agents[0].grapple.anchor.x, 30000.0 * mm);
     EXPECT_EQ(after_release.agents[0].grenades_ready, agent.grenades_ready - 1);
 }
 
@@ -8788,20 +8788,20 @@ TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
 TEST(ArmGrappleTest, GrappleRemainingDecaysToZeroAndNeverBelow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
-    state.grapple_remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
+    state.grapple.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
 
     PlayerInputState const idle;  // never touches the arm
     std::int64_t const ticks_to_expire =
         weapon::describe(weapon::WeaponType::k_grapple).lifetime.numerical_value_in(ns) /
         k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_expire; ++t) {
-        ASSERT_GE(state.grapple_remaining_ns, 0 * ns) << "tick " << t;
+        ASSERT_GE(state.grapple.remaining_ns, 0 * ns) << "tick " << t;
         state = step(state, idle, k_step_now, map).state;
     }
-    EXPECT_EQ(state.grapple_remaining_ns, 0 * ns);
+    EXPECT_EQ(state.grapple.remaining_ns, 0 * ns);
 
     state = step(state, idle, k_step_now, map).state;  // one more tick past expiry
-    EXPECT_EQ(state.grapple_remaining_ns, 0 * ns) << "must floor at 0, never negative";
+    EXPECT_EQ(state.grapple.remaining_ns, 0 * ns) << "must floor at 0, never negative";
 }
 
 TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
@@ -8841,7 +8841,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
-    ASSERT_EQ(world.agents.front().grapple_remaining_ns, 0 * ns)
+    ASSERT_EQ(world.agents.front().grapple.remaining_ns, 0 * ns)
         << "test setup: still held, must not have cast yet";
 
     PlayerInputState released = held;
@@ -8851,13 +8851,13 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     world = stepWorld(world, released_msg, map);
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents.front().grapple_remaining_ns,
+    EXPECT_EQ(world.agents.front().grapple.remaining_ns,
               weapon::describe(weapon::WeaponType::k_grapple).lifetime);
 }
 
 // ---------------------------------------------------------------------------
 // PLAN-grapple-physics: step()'s cut rule -- a throw_held tick while attached
-// (prev.arm_item == k_grapple, prev.grapple_target != k_none) cuts the cord
+// (prev.arm_item == k_grapple, prev.grapple.target != k_none) cuts the cord
 // instead of charging a new cast.
 // ---------------------------------------------------------------------------
 
@@ -8865,10 +8865,10 @@ namespace {
 
 PlayerState makeAttachedGrapplerAtOrigin() {
     PlayerState state = makeGrapplerAtOrigin();
-    state.grapple_target = GrappleTargetKind::k_world;
-    state.grapple_target_id = 0;
-    state.grapple_rest_length_mm = 5000;
-    state.grapple_anchor = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
+    state.grapple.target = GrappleTargetKind::k_world;
+    state.grapple.target_id = 0;
+    state.grapple.rest_length_mm = 5000;
+    state.grapple.anchor = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
     return state;
 }
 
@@ -8884,10 +8884,10 @@ TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCoold
     AgentStep const next_step = step(prev, input, k_step_now, map);
     PlayerState const next = next_step.state;
 
-    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_none);
-    EXPECT_EQ(next.grapple_target_id, 0u);
-    EXPECT_EQ(next.grapple_rest_length_mm, 0);
-    EXPECT_EQ(next.grapple_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.grapple.target, GrappleTargetKind::k_none);
+    EXPECT_EQ(next.grapple.target_id, 0u);
+    EXPECT_EQ(next.grapple.rest_length_mm, 0);
+    EXPECT_EQ(next.grapple.remaining_ns, 0 * ns);
     EXPECT_EQ(next.arm_charge_ns, 0 * ns);
     EXPECT_GE(next.arm_cooldown_remaining,
               weapon::describe(weapon::WeaponType::k_grapple).cooldown);
@@ -8905,7 +8905,7 @@ TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBl
     PlayerInputState input = armInput();
     input.throw_held = true;
     state = step(state, input, k_step_now, map).state;  // the cut tick itself
-    ASSERT_EQ(state.grapple_target, GrappleTargetKind::k_none) << "test setup: must have cut";
+    ASSERT_EQ(state.grapple.target, GrappleTargetKind::k_none) << "test setup: must have cut";
 
     for (int t = 0; t < 3; ++t) {
         AgentStep const state_step = step(state, input, k_step_now, map);
@@ -8930,9 +8930,9 @@ TEST(StepGrappleCutTest, AGrenadeArmWithTheSameTetherFieldsNeverCuts) {
     input.throw_held = true;
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
-    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_world) << "fields must be carried, not cut";
-    EXPECT_EQ(next.grapple_target_id, prev.grapple_target_id);
-    EXPECT_EQ(next.grapple_rest_length_mm, prev.grapple_rest_length_mm);
+    EXPECT_EQ(next.grapple.target, GrappleTargetKind::k_world) << "fields must be carried, not cut";
+    EXPECT_EQ(next.grapple.target_id, prev.grapple.target_id);
+    EXPECT_EQ(next.grapple.rest_length_mm, prev.grapple.rest_length_mm);
 }
 
 TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
@@ -8942,9 +8942,9 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
     PlayerInputState const input;  // throw_held defaults to false
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
-    EXPECT_EQ(next.grapple_target, prev.grapple_target);
-    EXPECT_EQ(next.grapple_target_id, prev.grapple_target_id);
-    EXPECT_EQ(next.grapple_rest_length_mm, prev.grapple_rest_length_mm);
+    EXPECT_EQ(next.grapple.target, prev.grapple.target);
+    EXPECT_EQ(next.grapple.target_id, prev.grapple.target_id);
+    EXPECT_EQ(next.grapple.rest_length_mm, prev.grapple.rest_length_mm);
 }
 
 // ---------------------------------------------------------------------------
@@ -9182,8 +9182,8 @@ TEST(StepArmOverchargeGateTest, AttachedGrappleIsCutTheTickItsOwnerIsOvercharged
     PlayerInputState const input;  // throw_held is false: not the ordinary cut path
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
-    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_none);
-    EXPECT_EQ(next.grapple_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.grapple.target, GrappleTargetKind::k_none);
+    EXPECT_EQ(next.grapple.remaining_ns, 0 * ns);
 }
 
 // Arm-slot (railgun) fire: refused like an empty-cooldown press -- no FireEvent-triggering flag,
@@ -9216,22 +9216,22 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
 
 TEST(GrappleCordVisibleTest, AttachedIsVisibleEvenWithNoMissTimerLeft) {
     PlayerState state;
-    state.grapple_target = GrappleTargetKind::k_world;
-    state.grapple_remaining_ns = 0 * ns;
+    state.grapple.target = GrappleTargetKind::k_world;
+    state.grapple.remaining_ns = 0 * ns;
     EXPECT_TRUE(grappleCordVisible(state));
 }
 
 TEST(GrappleCordVisibleTest, UnattachedWithTimeLeftOnTheMissLineIsVisible) {
     PlayerState state;
-    state.grapple_target = GrappleTargetKind::k_none;
-    state.grapple_remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
+    state.grapple.target = GrappleTargetKind::k_none;
+    state.grapple.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
     EXPECT_TRUE(grappleCordVisible(state));
 }
 
 TEST(GrappleCordVisibleTest, UnattachedWithNoMissTimeLeftIsNotVisible) {
     PlayerState state;
-    state.grapple_target = GrappleTargetKind::k_none;
-    state.grapple_remaining_ns = 0 * ns;
+    state.grapple.target = GrappleTargetKind::k_none;
+    state.grapple.remaining_ns = 0 * ns;
     EXPECT_FALSE(grappleCordVisible(state));
 }
 

@@ -236,48 +236,48 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple_remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
+// PlayerState::grapple.remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
 // negative on any legitimately produced state -- reject a forged/corrupt negative value here,
 // same spirit as checkedNonNegativeNanos above.
 NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
     std::int64_t const raw = r.i64();
-    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_remaining_ns");
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.remaining_ns");
     return fromNanos(raw);
 }
 
-// PlayerState::grapple_target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
+// PlayerState::grapple.target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
 // raw value at/past k_grapple_target_kind_count, same spirit as the checked* enum readers above.
 GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_grapple_target_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple_target");
+        throw std::runtime_error("deserialize: bad grapple.target");
     }
     return static_cast<GrappleTargetKind>(raw);
 }
 
-// PlayerState::grapple_rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
+// PlayerState::grapple.rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
 // distance, never negative on any legitimately produced state.
 std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     std::int32_t const raw = r.i32();
-    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_rest_length_mm");
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.rest_length_mm");
     return raw;
 }
 
-// PlayerState::grapple_bend_count (PLAN-grapple-rope) never legitimately exceeds
+// PlayerState::grapple.bend_count (PLAN-grapple-rope) never legitimately exceeds
 // k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
 // above.
 std::uint8_t checkedGrappleBendCount(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple_bend_count");
+    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple.bend_count");
     return raw;
 }
 
-// PlayerState::grapple_miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
+// PlayerState::grapple.miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
 // at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
 GrappleMissKind checkedGrappleMissKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_grapple_miss_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple_miss");
+        throw std::runtime_error("deserialize: bad grapple.miss");
     }
     return static_cast<GrappleMissKind>(raw);
 }
@@ -314,7 +314,7 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
 }
 
 // A narrower point encoding (i32 per axis, PLAN-grapple-rope's own wire spec) for
-// PlayerState::grapple_bends/grapple_cast_origin -- these never legitimately leave a map's own
+// PlayerState::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
 // +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
 // never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
@@ -440,6 +440,31 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putGrapple(Bytes& b, AgentGrapple const& grapple) {
+    putPoint(b, grapple.anchor);
+    putNanos(b, grapple.remaining_ns);
+    putU8(b, static_cast<std::uint8_t>(grapple.target));
+    putU64(b, grapple.target_id);
+    putI32(b, grapple.rest_length_mm);
+    putU8(b, grapple.bend_count);
+    for (Vec3Point<ExactLength> const& bend : grapple.bends) putI32Point(b, bend);
+    putU8(b, static_cast<std::uint8_t>(grapple.miss));
+    putI32Point(b, grapple.cast_origin);
+}
+AgentGrapple getGrapple(Reader& r) {
+    AgentGrapple grapple;
+    grapple.anchor = getPoint(r);
+    grapple.remaining_ns = checkedGrappleRemainingNs(r);
+    grapple.target = checkedGrappleTargetKind(r);
+    grapple.target_id = r.u64();
+    grapple.rest_length_mm = checkedGrappleRestLengthMm(r);
+    grapple.bend_count = checkedGrappleBendCount(r);
+    for (Vec3Point<ExactLength>& bend : grapple.bends) bend = getI32Point(r);
+    grapple.miss = checkedGrappleMissKind(r);
+    grapple.cast_origin = getI32Point(r);
+    return grapple;
+}
+
 void putMelee(Bytes& b, AgentMelee const& melee) {
     putNanos(b, melee.swing_remaining_ns);
     putNanos(b, melee.cooldown_remaining);
@@ -503,18 +528,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.arm_weapon));
     putU8(b, p.grenades_ready);
     putNanos(b, p.grenade_reload_remaining_ns);
-    putPoint(b, p.grapple_anchor);
-    putNanos(b, p.grapple_remaining_ns);
-    putU8(b, static_cast<std::uint8_t>(p.grapple_target));
-    putU64(b, p.grapple_target_id);
-    putI32(b, p.grapple_rest_length_mm);
-    putU8(b, p.grapple_bend_count);
-    for (Vec3Point<ExactLength> const& bend : p.grapple_bends) putI32Point(b, bend);
-    putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
-    putI32Point(b, p.grapple_cast_origin);
 
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
+    putGrapple(b, p.grapple);
     putMelee(b, p.melee);
     putLook(b, p.look);
 }
@@ -556,18 +573,10 @@ PlayerState getPlayer(Reader& r) {
     p.arm_weapon = checkedArmWeapon(r, p.arm_item);
     p.grenades_ready = r.u8();
     p.grenade_reload_remaining_ns = getNanos(r);
-    p.grapple_anchor = getPoint(r);
-    p.grapple_remaining_ns = checkedGrappleRemainingNs(r);
-    p.grapple_target = checkedGrappleTargetKind(r);
-    p.grapple_target_id = r.u64();
-    p.grapple_rest_length_mm = checkedGrappleRestLengthMm(r);
-    p.grapple_bend_count = checkedGrappleBendCount(r);
-    for (Vec3Point<ExactLength>& bend : p.grapple_bends) bend = getI32Point(r);
-    p.grapple_miss = checkedGrappleMissKind(r);
-    p.grapple_cast_origin = getI32Point(r);
 
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.grapple = getGrapple(r);
     p.melee = getMelee(r);
     p.look = getLook(r);
     return p;

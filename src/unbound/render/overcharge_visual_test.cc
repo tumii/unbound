@@ -135,7 +135,7 @@ TEST(OverchargeVisualTest, ResultDependsOnlyOnOverchargeAndTimestampNotOnAnyOthe
     varied.energy = -500;
     varied.last_damage = now;
     varied.suit_type = suit::SuitType::k_heavy;
-    varied.grapple_target = GrappleTargetKind::k_agent;
+    varied.grapple.target = GrappleTargetKind::k_agent;
     EXPECT_TRUE(overchargeBlinkOn(varied, now));
 }
 
