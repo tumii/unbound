@@ -36,12 +36,14 @@ namespace unbound {
 ///   `stepWorld`'s projectile step (the throw) takes its first step that tick; every later one on
 ///   the next tick. How the flag projectile meets the rest of the tick: the agent and proximity
 ///   passes skip it (a flying flag passes through agents and never hits, attaches or detonates);
-///   the projectile-pair pass and `applyExplosionForce` treat it as any `k_free` round without a
-///   countdown, with the `k_flag` body, no scale and no cap: in the pair pass it never triggers
-///   (it continues through every contact, its velocity changed by the partner) while a
-///   triggering partner such as a disc despawns at the contact; `applyExplosionForce` gives it
-///   the blast push;
-///   once it has come to rest (`k_stuck`) neither moves it. Pure over its inputs.
+///   the projectile-pair pass and `applyExplosionForce` treat it as a `k_free` round without a
+///   countdown, with the `k_flag` body, its velocity change scaled by `k_flag_impulse_scale`, no
+///   cap: in the pair pass other rounds meet its hit volume (`sweptSphereFlagHit`, pole base =
+///   centre - (0, 0, r)), it never triggers (it continues through every contact, its velocity
+///   changed by the partner) while a triggering partner such as a disc despawns at the contact;
+///   `applyExplosionForce` gives it the blast push; once it has come to rest (`k_stuck`) neither
+///   moves it. A planted flag is an obstacle (see `resolveProjectileCollisions`). Pure over its
+///   inputs.
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer = false);

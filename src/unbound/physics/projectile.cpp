@@ -9,6 +9,8 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -123,6 +125,33 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
         }
     }
     return GroundCrossing{hi, hi_plane};
+}
+
+bool isFlagRound(ProjectileState const& p) {
+    return projectileBody(p) == weapon::ProjectileType::k_flag;
+}
+
+Vec3<Length> flagRoundBase(Vec3<Length> const& centre, Length radius) {
+    return centre - Vec3<Length>{0.0 * mm, 0.0 * mm, radius};
+}
+
+Aabb flagVolumeSweptAabb(Vec3<Length> const& base_start, Vec3<Length> const& base_end) {
+    Length const half_x = std::max(Length{k_flag_patch_mm} / 2.0, Length{k_flag_pole_radius_mm});
+    Length const half_y =
+        std::max(Length{k_flag_patch_half_thickness_mm}, Length{k_flag_pole_radius_mm});
+    Length const below = k_flag_pole_radius_mm;
+    Length const above = Length{k_flag_pole_height_mm} + Length{k_flag_pole_radius_mm};
+    Vec3<Length> const lo{std::min(base_start.x, base_end.x) - half_x,
+                          std::min(base_start.y, base_end.y) - half_y,
+                          std::min(base_start.z, base_end.z) - below};
+    Vec3<Length> const hi{std::max(base_start.x, base_end.x) + half_x,
+                          std::max(base_start.y, base_end.y) + half_y,
+                          std::max(base_start.z, base_end.z) + above};
+    return Aabb{lo, hi};
+}
+
+Vec3<Speed> scaledFlagVelocity(Vec3<Speed> const& before, Vec3<Speed> const& computed) {
+    return before + (computed - before) * k_flag_impulse_scale;
 }
 
 }  // namespace
@@ -828,9 +857,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // and they come back in ascending (i, j) order -- so this resolves
     // identically to a brute-force i<j double loop, just without its O(n^2)
     // scan (see collision.hpp's sweptAabbOverlapPairs).
+    std::vector<bool> is_flag(count);
     std::vector<Aabb> boxes(count);
     for (std::size_t i = 0; i < count; ++i) {
-        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius);
+        is_flag[i] = isFlagRound((*projectiles)[i]);
+        boxes[i] = is_flag[i]
+                       ? flagVolumeSweptAabb(flagRoundBase(prev_positions[i], properties[i].radius),
+                                             flagRoundBase(positions[i], properties[i].radius))
+                       : sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius);
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
@@ -838,12 +872,30 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             isSmall(projectileBody((*projectiles)[j]))) {
             continue;
         }
+        if (is_flag[i] && is_flag[j]) continue;
+        bool const has_flag = is_flag[i] || is_flag[j];
         Vec3<double> normal{};
         Length penetration{};
         double hit_t = 0.0;
-        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius,
-                                     prev_positions[j], positions[j], properties[j].radius, &hit_t,
-                                     &normal, &penetration)) {
+        bool hit = false;
+        if (has_flag) {
+            std::size_t const flag = is_flag[i] ? i : j;
+            std::size_t const other = is_flag[i] ? j : i;
+            std::optional<FlagContact> const contact = sweptSphereFlagHit(
+                prev_positions[other], positions[other], properties[other].radius,
+                flagRoundBase(prev_positions[flag], properties[flag].radius),
+                flagRoundBase(positions[flag], properties[flag].radius));
+            if (contact.has_value()) {
+                hit = true;
+                hit_t = contact->hit_t;
+                normal = flag == j ? contact->normal : contact->normal * -1.0;
+            }
+        } else {
+            hit = sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius,
+                                           prev_positions[j], positions[j], properties[j].radius,
+                                           &hit_t, &normal, &penetration);
+        }
+        if (hit) {
             // A bullet (isSmall) striking an explosive projectile detonates it: both despawn at
             // the hit point (the explosion pass then spawns the blast, world_step.cpp), no
             // velocity exchange -- this is a general rule (a hand chaingun round gets it too, not
@@ -879,15 +931,19 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 should_despawn[j] = true;
             }
             if (i_triggers && j_triggers) continue;
+            Vec3<Speed> const before_i = velocities[i];
+            Vec3<Speed> const before_j = velocities[j];
             if (i_triggers || j_triggers) {
                 Vec3<Speed> velocity_i = velocities[i];
                 Vec3<Speed> velocity_j = velocities[j];
                 resolveBodyCollision(&velocity_i, properties[i].mass, &velocity_j,
                                      properties[j].mass, normal, 0.0);
                 if (i_triggers) {
-                    velocities[j] = velocity_j;
+                    velocities[j] =
+                        is_flag[j] ? scaledFlagVelocity(before_j, velocity_j) : velocity_j;
                 } else {
-                    velocities[i] = velocity_i;
+                    velocities[i] =
+                        is_flag[i] ? scaledFlagVelocity(before_i, velocity_i) : velocity_i;
                 }
                 continue;
             }
@@ -895,10 +951,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                  properties[j].mass, normal, combined_restitution);
+            if (is_flag[i]) velocities[i] = scaledFlagVelocity(before_i, velocities[i]);
+            if (is_flag[j]) velocities[j] = scaledFlagVelocity(before_j, velocities[j]);
             if (hit_t > 0.0) {
                 positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
                 positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
             }
+            if (has_flag) continue;
             Vec3<Length> const offset = positions[i] - positions[j];
             Length const distance = magnitude(offset);
             Length const overlap = properties[i].radius + properties[j].radius - distance;

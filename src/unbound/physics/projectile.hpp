@@ -535,9 +535,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   agent passes at all, whatever its motion: it passes through every agent capsule, deals no
 ///   damage, emits no `DamageEvent`/`AttachEvent`, is never despawned or attached by an agent and
 ///   keeps its position and velocity there. It does take part in the ball-vs-ball pass below as
-///   the large, non-exploding, non-triggering body it is (`triggersOnProjectileContact` is false
-///   for it): a `k_free` one continues through every contact with another `k_free` round without
-///   a running countdown (a bullet included), a resting (`k_stuck`) one is left untouched.
+///   the non-exploding, non-triggering body it is (`triggersOnProjectileContact` is false for it):
+///   a `k_free` one continues through every contact with another `k_free` round without a running
+///   countdown (a bullet included), a resting (`k_stuck`) one is left untouched.
 /// \detail Only rounds that were `k_free` at the start of the tick take part in the proximity and
 ///   agent passes: a round that is `k_free` here, or one with `stuck_this_tick` (it stuck at the
 ///   end of this tick's segment; it gets the direct-hit sweep below over that whole segment, but
@@ -646,6 +646,16 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
 ///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
 ///   for the other) when the centres coincide within 1e-6 mm.
+/// \detail Flag rounds in the pair pass. A flag round (body `k_flag`) meets another round through
+///   `sweptSphereFlagHit` (physics/flag_hit_volume.hpp; the other round's `prev_position` ->
+///   position segment and radius, the flag's pole base = its centre - (0, 0, r) at
+///   `prev_position` and at its position, r its body radius), not sphere-sphere; its broad-phase
+///   box encloses that hit volume at both pole bases. `hit_t` and the normal (turned to point
+///   from the higher index toward the lower one) come from that contact. The outcome follows the
+///   pair rule above, and the flag round's own velocity change is multiplied by
+///   `k_flag_impulse_scale` (new velocity `v + k_flag_impulse_scale * (v_rule - v)`); its
+///   partner's outcome is not scaled. No end-of-tick separation push for a pair with a flag
+///   round. Two flag rounds never interact.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
