@@ -131,10 +131,12 @@ class SessionViewBuilder {
     ///   `GameClient::predict`; the host, `GameHost::state()` after each tick; a joining client,
     ///   after each `GameClient::predict`, a world holding the predicted world's own rounds (owner
     ///   == the local agent) plus `RemoteProjectileReconstructor::projectiles()` stepped to that
-    ///   predicted tick. The reconstructor drops a remote round the step it hits, so a remote round
-    ///   that spawns and hits inside one reconstructor step (a point-blank remote pellet) is never
-    ///   observed and stays undrawn on a joiner; a remote round's end point is its last position
-    ///   before the hit, never a predicted overshoot.
+    ///   predicted tick. The reconstructor drops a remote round in the `step` call where it hits,
+    ///   so a remote round that spawns and hits within one `step` call, catch-up included, is never
+    ///   observed and stays undrawn on a joiner: a remote fire event arrives about one round trip
+    ///   late and a single `step` catches up over that whole gap, so this covers every remote round
+    ///   whose flight is shorter than that delay, not only a one-tick point-blank pellet; a remote
+    ///   round's end point is its last position before the hit, never a predicted overshoot.
     /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
     ///   the last `resetRounds`.
     void observeRounds(WorldState const& world);
