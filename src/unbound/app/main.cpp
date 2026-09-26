@@ -1241,6 +1241,7 @@ int main(int argc, char** argv) {
         respawn.initial_state =
             unbound::makeSpawnState(map, point.x, point.y, pending_loadout,
                                     unbound::spawnHoldFromDelay(session_respawn_delay_s()));
+        respawn.loadout = pending_loadout;
 
         if (map_edit_mode) {
             // Non-destructive: update NEXT spawn/loadout only, ego untouched.
