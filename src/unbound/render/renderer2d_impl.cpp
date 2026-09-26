@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/hud.hpp"
@@ -293,7 +294,9 @@ class Renderer2d final : public Renderer {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon});
+                trail.push_back(
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
+                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
