@@ -148,11 +148,17 @@ class GameHost {
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
     ///   reservation, last-requested spawn, snapshot delta baseline (so its next snapshot is a
-    ///   FULL) and reliable EVENT sender (a fresh seq run -- its client rebuilds its own receiver
-    ///   on the Welcome below), plus the host's own local reservation memory. Every joiner then
-    ///   receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
-    ///   unspawned sentinel) over the new, bodiless world -- so every screen lands back on the
+    ///   FULL) and pending game events (its reliable stream is kept), plus the host's own local
+    ///   reservation memory, and raises the map generation. Every joiner then receives a fresh
+    ///   k_session_info and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and
+    ///   the new map generation over the new, bodiless world -- so every screen lands back on the
     ///   spawn picker with its roster/team assignment intact.
+    /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
+    ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
+    ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
+    ///   still in flight and before the first new-map one. The two copies are identical (same world
+    ///   tick, same generation), so a client adopts whichever arrives first and ignores the other
+    ///   as stale.
     /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
     void changeMap(std::string map_name, GameMap map, WorldState initial);
 
