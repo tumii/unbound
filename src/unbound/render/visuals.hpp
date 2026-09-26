@@ -140,7 +140,8 @@ inline constexpr float k_trail_start_alpha = 0.5f;
 ///   radius while only the head sphere shrank, so the trace read as a chain of fat beads leading
 ///   an invisible bullet -- both now read this same, smaller radius (`projectileHeadRenderRadiusMm`
 ///   below).
-inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
+///   PLAN-tracer-visibility: 8 -> 12 mm (developer "bullet trails shall be thicker").
+inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 12.0 * mm;
 
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
@@ -150,6 +151,24 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
 [[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
     if (kind == weapon::ProjectileType::k_bullet_light) return k_chaingun_round_draw_radius_mm;
     return weapon::describe(kind).radius;
+}
+
+/// \brief Minimum on-screen full width, in pixels, of every non-beam projectile's head and trail
+///   in both backends (PLAN-tracer-visibility: a little bolder than the grapple line's 2.5 px).
+inline constexpr double k_projectile_trail_min_px = 3.0;
+
+/// \brief The 3D draw radius of a `kind` head/trail sample `camera_distance_mm` from the camera:
+///   `max(projectileHeadRenderRadiusMm(kind), (k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian)`, so the sample never subtends less than
+///   `k_projectile_trail_min_px` on screen. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailRadiusMm(weapon::ProjectileType kind,
+                                                           double camera_distance_mm,
+                                                           double viewport_px_per_radian) {
+    double const floor_mm =
+        (k_projectile_trail_min_px / 2.0) * camera_distance_mm / viewport_px_per_radian;
+    double const head_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
+    return (head_mm > floor_mm ? head_mm : floor_mm) * mm;
 }
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
