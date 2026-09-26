@@ -284,3 +284,17 @@ Settings: `./play --host`, a second client joins with `--connect 127.0.0.1`; pra
 628. Plain impaler at a wall: the bolt vanishes on contact (as before). Stuck bolts drawn with a wrong orientation (ex-tip) are the known polish item, not a defect.
 629. A sticky grenade already stuck on a wall: walking into it no longer sets it off; it explodes on its timer.
 630. Kill a bot carrying three or more ex-tip bolts (medium ex-tip impaler, hold fire). Correct: the loose bolts drop off the body and each explodes on its own timer, in the air or on the floor. Wrong: bolts hanging in mid-air, or one launched into the sky.
+
+## DQ. Flag as projectile (PLAN-flag-as-projectile, merged 2026-09-26 `e1e1de1`; flag round contact rule, landing, wall slide, unearth, forced drops, grapple drag, protectors and mines tested through stepWorld; stills of throw, landing and wall slide under `/tmp/unbound_sv/fap/`; joined client not photographed)
+
+
+
+631. Grab the enemy flag, throw it standing at 45°: it lands about half as far as before (roughly 8 m, was about 16 m) and plants upright. Throw it at a base wall from 5 m: it hits, drops along the wall and plants at the foot. Wrong: it passes through the wall, sticks to the wall in mid-air, or keeps bouncing.
+632. Carry the flag and jet, once as light and once as heavy: the carrier feels noticeably heavier than before (nearly twice the load) on both suits.
+633. Throw the flag and hit it in flight with a disc: it is thrown far (tens of metres). Chaingun it in flight: it drifts along the stream. Wrong: nothing happens, or the flag disappears.
+634. Let a flag plant, then fire a disc at the ground right next to it: it pops out and flies. A disc 6 m away does nothing. A direct shot at the planted pole does nothing.
+635. Kill a carrier with a shock grenade and with a kinetic grenade: the flag drops in place / flies off a few metres as before.
+636. On the joined client: the thrown flag flies, bounces off walls and plants in the same places as on the host.
+637. Grapple a dropped enemy-held flag and drag it along the ground while a defender runs onto it. Correct: the flag jerks along (moves every other tick) and the defender returns it on touch. Wrong: the defender cannot return it while the rope is taut, or it hangs in the air.
+638. Throw the flag onto your own team's mine and an enemy protector. Correct: the mine does not explode, the protector neither takes damage nor shoots at the flying flag. Wrong: a mine detonates, or the protector fires at the flag.
+Correct overall: the flag behaves like a heavy, dead-bouncing object in the world. Over-corrected: it behaves like a grenade (bounces off floors, explodes, damages players).
