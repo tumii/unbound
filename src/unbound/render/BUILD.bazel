@@ -154,7 +154,9 @@ cc_library(
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
     ],
 )
 
