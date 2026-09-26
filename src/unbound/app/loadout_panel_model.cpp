@@ -15,6 +15,7 @@ namespace unbound::app {
 
 namespace {
 
+/// \brief `value` rounded to the nearest integer and printed.
 std::string formatInt(double value) {
     return std::to_string(static_cast<long long>(std::llround(value)));
 }
@@ -90,19 +91,17 @@ std::string formatDelta(long long diff, int decimals) {
 
 /// \brief `preview`'s lines, each with a delta against the same stat's line in `current`.
 std::vector<StatLineView> diffLines(std::vector<NumericLine> const& preview,
-                                    std::vector<NumericLine> const* current) {
+                                    std::vector<NumericLine> const& current) {
     std::vector<StatLineView> out;
     for (NumericLine const& line : preview) {
         StatLineView view{line.text, std::nullopt, DeltaSense::k_neutral};
-        if (current != nullptr) {
-            for (NumericLine const& old : *current) {
-                if (old.key != line.key) continue;
-                long long const diff = line.scaled - old.scaled;
-                if (diff != 0) {
-                    view.delta = formatDelta(diff, line.decimals);
-                    view.sense = (diff > 0) == line.higher_is_better ? DeltaSense::k_better
-                                                                     : DeltaSense::k_worse;
-                }
+        for (NumericLine const& old : current) {
+            if (old.key != line.key) continue;
+            long long const diff = line.scaled - old.scaled;
+            if (diff != 0) {
+                view.delta = formatDelta(diff, line.decimals);
+                view.sense = (diff > 0) == line.higher_is_better ? DeltaSense::k_better
+                                                                 : DeltaSense::k_worse;
             }
         }
         out.push_back(std::move(view));
@@ -110,10 +109,14 @@ std::vector<StatLineView> diffLines(std::vector<NumericLine> const& preview,
     return out;
 }
 
+/// \brief `lines` as card lines without deltas (`k_neutral` sense).
 std::vector<StatLineView> plainLines(std::vector<NumericLine> const& lines) {
-    return diffLines(lines, nullptr);
+    std::vector<StatLineView> out;
+    for (NumericLine const& line : lines) out.push_back(StatLineView{line.text});
+    return out;
 }
 
+/// \brief The melee card lines of `w`: `meleeStatLines(w)` without its first (name) line.
 std::vector<StatLineView> meleeLines(weapon::WeaponType w) {
     std::vector<std::string> const text = meleeStatLines(w);
     std::vector<StatLineView> out;
@@ -121,6 +124,7 @@ std::vector<StatLineView> meleeLines(weapon::WeaponType w) {
     return out;
 }
 
+/// \brief A card title, "<label>: <display name of w>".
 std::string title(std::string const& label, weapon::WeaponType w) {
     return label + ": " + std::string(weapon::describe(w).display_name);
 }
@@ -139,6 +143,7 @@ std::array<std::string, k_inventory_slot_count> slotLabels(suit::SuitType suit) 
     return labels;
 }
 
+/// \brief The cards of `row` in slot order, per `loadoutPanelModel`'s own \detail.
 std::vector<WeaponCardView> weaponCards(LoadoutScreenRow const& row, LoadoutStats const& stats,
                                         std::optional<InventorySlot> focused_slot,
                                         std::optional<SlotPreview> preview) {
@@ -165,7 +170,7 @@ std::vector<WeaponCardView> weaponCards(LoadoutScreenRow const& row, LoadoutStat
                 std::vector<NumericLine> const lines = weaponLines(weaponStats(preview->weapon));
                 if (current.has_value()) {
                     std::vector<NumericLine> const old = weaponLines(*current);
-                    card.lines = diffLines(lines, &old);
+                    card.lines = diffLines(lines, old);
                 } else {
                     card.lines = plainLines(lines);
                 }

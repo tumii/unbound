@@ -60,7 +60,10 @@ struct LoadoutPanelModel {
     std::vector<CapacityRowView> capacity_rows;
     /// One card per occupied weapon slot, in `InventorySlot` order: the melee slot always, each
     /// numbered position whose weapon is not `k_none`, and `k_arm` only while `armItem(loadout) ==
-    /// ArmItem::k_weapon`. A preview may add or remove one card; see `loadoutPanelModel`.
+    /// ArmItem::k_weapon`. Precisely, a non-melee slot has a card exactly when its
+    /// `LoadoutStats::weapons` entry is set (a `nullopt` entry -- an empty slot, a `pellets == 0`
+    /// weapon, or a non-weapon arm item -- has none). A preview may add or remove one card; see
+    /// `loadoutPanelModel`.
     std::vector<WeaponCardView> weapon_cards;
     /// One line: `LoadoutStats::arm_line` verbatim -- always starts with "Arm: " (already reads
     /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 5 shots (middle dot) Railgun", "Arm: Pistol",
@@ -102,12 +105,12 @@ struct LoadoutPanelModel {
 ///   Deltas are set only on a non-melee preview card whose slot would have a card without
 ///   the preview: each line present for both weapons (matched by stat, not by position) gets
 ///   `delta` = the preview's displayed value minus the occupant's displayed value (both as printed
-///   at the line's precision), printed at that precision with an explicit sign ("+12", "-3",
-///   "+0.25"); when that difference is zero the line has no delta. Sense is `k_better` when the
-///   change is an increase for dps, per hit, rate, speed, splash and magazine or a decrease for
-///   reload, else `k_worse`. A line present on only one side, every line of a melee preview, and
-///   every line of a preview into an empty slot has no delta and `k_neutral` sense; a preview equal
-///   to the occupant therefore yields no deltas. Pure.
+///   at the line's precision), printed at that precision with an explicit ASCII sign, `+` or
+///   `-` ("+12", "-3", "+0.25"); when that difference is zero the line has no delta. Sense is
+///   `k_better` when the change is an increase for dps, per hit, rate, speed, splash and magazine
+///   or a decrease for reload, else `k_worse`. A line present on only one side, every line of a
+///   melee preview, and every line of a preview into an empty slot has no delta and `k_neutral`
+///   sense; a preview equal to the occupant therefore yields no deltas. Pure.
 [[nodiscard]] LoadoutPanelModel loadoutPanelModel(
     LoadoutScreenRow const& row, std::optional<InventorySlot> focused_slot,
     std::optional<SlotPreview> preview = std::nullopt);

@@ -139,13 +139,13 @@ bool drawSuitRadio(suit::SuitType* suit) {
 
 /// \brief Where a weapon-slot combo reports this frame's mouse hover (PLAN-loadout-weapon-cards).
 struct ComboHover {
-    std::optional<SlotPreview>* preview = nullptr;         ///< Set by a hovered open-list option.
-    std::optional<InventorySlot>* focused_slot = nullptr;  ///< Set by a hovered closed combo.
+    std::optional<SlotPreview>& preview;         ///< Set by a hovered open-list option.
+    std::optional<InventorySlot>& focused_slot;  ///< Set by a hovered closed combo.
 };
 
 /// \brief A weapon-slot combo over `options` for `slot`, writing the picked option to `*weapon`.
-/// \detail While the list is open, a hovered option sets `*hover.preview` to `{slot, option}`;
-///   while it is closed, hovering the combo itself sets `*hover.focused_slot` to `slot`.
+/// \detail While the list is open, a hovered option sets `hover.preview` to `{slot, option}`;
+///   while it is closed, hovering the combo itself sets `hover.focused_slot` to `slot`.
 bool drawSlotCombo(char const* combo_id, InventorySlot slot,
                    std::vector<weapon::WeaponType> const& options, weapon::WeaponType* weapon,
                    ComboHover hover) {
@@ -160,12 +160,12 @@ bool drawSlotCombo(char const* combo_id, InventorySlot slot,
                 *weapon = option;
                 changed = true;
             }
-            if (ImGui::IsItemHovered()) *hover.preview = SlotPreview{slot, option};
+            if (ImGui::IsItemHovered()) hover.preview = SlotPreview{slot, option};
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
     } else if (ImGui::IsItemHovered()) {
-        *hover.focused_slot = slot;
+        hover.focused_slot = slot;
     }
     return changed;
 }
@@ -276,7 +276,8 @@ bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
 }
 
 // The left column's selectable list of all nine rows: key, name, a red INVALID tag. Clicking a
-// row makes it screen->selected_row; does not touch focused_slot (only a combo edit does that).
+// row makes it screen->selected_row; does not touch focused_slot (only a weapon-slot combo edit or
+// a hover over a closed weapon-slot combo does that).
 void drawRowList(LoadoutScreen* screen) {
     for (int i = 1; i <= 9; ++i) {
         LoadoutScreenRow const& row = screen->rows[i - 1];
@@ -294,8 +295,8 @@ void drawRowList(LoadoutScreen* screen) {
 // The left column's editor for screen->selected_row only: name, suit, the suit's own weapon
 // positions, the arm item (plus its own weapon combo/grenade submenus), Select.
 void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& on_select,
-                           std::optional<SlotPreview>* hover) {
-    ComboHover const combo_hover{hover, &screen->focused_slot};
+                           std::optional<SlotPreview>& hover) {
+    ComboHover const combo_hover{hover, screen->focused_slot};
     int const i = screen->selected_row;
     LoadoutScreenRow& row = screen->rows[i - 1];
     ImGui::PushID(i);
@@ -522,7 +523,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     drawRowList(screen);
     ImGui::Separator();
     std::optional<SlotPreview> hover;
-    drawSelectedRowEditor(screen, on_select, &hover);
+    drawSelectedRowEditor(screen, on_select, hover);
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("##right", ImVec2(right_w, 0.0f), ImGuiChildFlags_Borders);

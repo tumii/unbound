@@ -19,7 +19,8 @@ namespace unbound::app {
 ///   copy of the nine loadouts (edited in place by `drawLoadoutScreen` -- Save commits it into a
 ///   `GameConfig` and its file, Revert discards it back to what `config` currently holds), which
 ///   row (1..9) the left column currently shows combos for (PLAN-loadout-screen-v2's two-column
-///   layout), and which slot's weapon the right column currently reads stats for, if any.
+///   layout), and which slot's weapon card the right column highlights, if any (set by the
+///   last weapon-slot combo edit or closed-combo hover; every card is drawn regardless).
 struct LoadoutScreen {
     bool open = false;
     std::array<LoadoutScreenRow, 9> rows;
