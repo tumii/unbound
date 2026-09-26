@@ -118,6 +118,11 @@ inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
 ///   planted flag (`unearthPlantedFlags`), so an unearthed flag leaves the ground instead of
 ///   landing again at once. Engineering value, PLAN-flag-physics-2 developer decision 2026-09-19.
 inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
+/// \brief Fraction of the velocity change a projectile or a blast would give a free body of the
+///   flag's mass that the flag actually receives (developer 2026-09-26, "the 10% rule"; the
+///   pre-refactor scales of PLAN-flag-physics-2). Read by `applyExplosionForce` (flying flag),
+///   `unearthPlantedFlags` (planted flag) and `resolveProjectileCollisions` (pair pass).
+inline constexpr double k_flag_impulse_scale = 0.1;
 /// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
 ///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
 ///   back".
