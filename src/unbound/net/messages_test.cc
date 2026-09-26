@@ -415,6 +415,58 @@ TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
     EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
 }
 
+TEST(MessagesTest, SessionInfoDefaultsToSliceViewAllowed) {
+    EXPECT_TRUE(SessionInfoData{}.slice_view_allowed);
+}
+
+TEST(MessagesTest, SessionInfoRoundTripsSliceViewAllowedBothWays) {
+    for (bool const allowed : {true, false}) {
+        SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/rolling_hills.fpsmap"};
+        info.slice_view_allowed = allowed;
+        SessionInfoData const decoded = decodeSessionInfo(encodeSessionInfo(info));
+        EXPECT_EQ(decoded.slice_view_allowed, allowed);
+        // The flag does not disturb its neighbours.
+        EXPECT_FALSE(decoded.constraint.clamped());
+        EXPECT_DOUBLE_EQ(decoded.respawn_delay_s, 2.5);
+        EXPECT_DOUBLE_EQ(decoded.spawn_reservation_distance_m, 7.5);
+        EXPECT_EQ(decoded.map_name, "maps/rolling_hills.fpsmap");
+    }
+}
+
+TEST(MessagesTest, SessionInfoRejectsEveryTruncation) {
+    SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/testbed.fpsmap"};
+    info.slice_view_allowed = false;
+    std::vector<std::byte> const full = encodeSessionInfo(info);
+    for (std::size_t len = 0; len < full.size(); ++len) {
+        std::vector<std::byte> const cut(full.begin(),
+                                         full.begin() + static_cast<std::ptrdiff_t>(len));
+        EXPECT_THROW(decodeSessionInfo(cut), std::runtime_error) << "prefix of length " << len;
+    }
+}
+
+TEST(MessagesTest, SessionInfoRejectsASliceViewByteOtherThanZeroOrOne) {
+    SessionInfoData on{freeHeading(), 2.5, 7.5, "maps/testbed.fpsmap"};
+    SessionInfoData off = on;
+    off.slice_view_allowed = false;
+    std::vector<std::byte> const on_dg = encodeSessionInfo(on);
+    std::vector<std::byte> const off_dg = encodeSessionInfo(off);
+    ASSERT_EQ(on_dg.size(), off_dg.size());
+    // The only differing byte is the flag.
+    std::vector<std::size_t> diffs;
+    for (std::size_t i = 0; i < on_dg.size(); ++i) {
+        if (on_dg[i] != off_dg[i]) diffs.push_back(i);
+    }
+    ASSERT_EQ(diffs.size(), 1u);
+    EXPECT_EQ(on_dg[diffs[0]], std::byte{1});
+    EXPECT_EQ(off_dg[diffs[0]], std::byte{0});
+
+    std::vector<std::byte> bad = on_dg;
+    bad[diffs[0]] = std::byte{2};
+    EXPECT_THROW(decodeSessionInfo(bad), std::runtime_error);
+    bad[diffs[0]] = std::byte{0xFF};
+    EXPECT_THROW(decodeSessionInfo(bad), std::runtime_error);
+}
+
 TEST(MessagesTest, MatchStateRoundTrips) {
     MatchStateData state;
     state.mode = ModeKind::k_duel;
