@@ -217,6 +217,7 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
         unbound::weaponBoxPoses(state, aim_dir);
@@ -225,7 +226,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::weapon::WeaponType const weapon = state.weapons[i];
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
-            unbound::chaingunSpinAngle(state, slot) + unbound::crossbowSpinAngle(state, slot);
+            unbound::chaingunSpinAngle(state, slot, now) + unbound::crossbowSpinAngle(state, slot);
         unbound::WeaponPartPoses const parts =
             unbound::weaponPartPoses(*poses[i], weapon, spin_rad);
         SDL_FColor const color = color_for_weapon(weapon);

@@ -70,8 +70,10 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   lance -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the
 ///   melee slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
 ///   nothing.
+///   `now` is the published world tick (the chaingun barrel spin reads it).
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:

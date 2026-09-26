@@ -130,9 +130,8 @@ struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
     unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
-    // The published world's own tick -- the frame's clock. A bodiless view
-    // has no `state.timestamp` (default-constructed), so anything timed off
-    // that field instead would freeze at 0.
+    // The published world's own tick -- the frame's clock (the one sim clock; a bodiless view
+    // has no agent state to time anything off).
     TickPoint world_tick = tickFromNanos(0);
     /// \brief The team the server has this player on right now
     ///   (k_spectator_team while watching or unspawned in a ladder mode) --

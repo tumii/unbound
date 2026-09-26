@@ -349,14 +349,14 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
 ///   DEPLOYABLE's own world-space shield-border blink uses (renderer.cpp's
 ///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`) -- a suit's own world-space
 ///   shield border/shell no longer blinks at all since PLAN-night9-shield-flash (it fades from a
-///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(PlayerState::timestamp /
+///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(now /
 ///   k_shield_blink_half_period_ns) % 2`, the exact constant and formula the deployable border
 ///   uses too, so this HUD bar and a deployable's in-world border pulse in sync off the
 ///   deterministic sim clock (not wall time).
-void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
-                          ImVec2 size) {
-    if (!render::shieldRegenerating(snap)) return;
-    bool const blink_on = (toNanos(snap.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
+void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
+                          ImVec2 origin, ImVec2 size) {
+    if (!render::shieldRegenerating(snap, now)) return;
+    bool const blink_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
     if (!blink_on) return;
     constexpr float k_regen_pulse_outset_px = 2.0f;
     constexpr float k_regen_pulse_thickness_px = 2.0f;
@@ -377,9 +377,9 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2
 ///   `origin`/`size` rect in `render::k_overcharge_color` at alpha 90/255, plus the same 2px/220
 ///   outline `drawShieldRegenPulse` uses, so the cue reads even where the bar underneath is nearly
 ///   empty.
-void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
-                         ImVec2 size) {
-    if (!render::overchargeBlinkOn(snap)) return;
+void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
+                         ImVec2 origin, ImVec2 size) {
+    if (!render::overchargeBlinkOn(snap, now)) return;
     ImU32 const fill_color = IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
                                       render::k_overcharge_color[2], 90);
     ImU32 const outline_color =
@@ -424,9 +424,9 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 ///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
 ///   undirected ring). Colour is `render::k_overcharge_color` while
 ///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`.
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
-                  std::optional<double> view_yaw_rad) {
-    float const ring_alpha = render::hurtRingAlpha(snap);
+void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
+                  float viewport_h, std::optional<double> view_yaw_rad) {
+    float const ring_alpha = render::hurtRingAlpha(snap, now);
     float const overcharge_alpha = render::overchargeRingAlpha(snap);
     if (ring_alpha <= 0.0f && overcharge_alpha <= 0.0f) return;
     render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
@@ -509,13 +509,15 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
     if (e.stat == render::HudBarStat::k_shield) {
-        drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+        drawShieldRegenPulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
+                             ImVec2(rect.w, rect.h));
     }
     // PLAN-overcharge-visuals: the energy bar (why the pool is stuck) and a standalone
     // `bar stat=arm` element if the layout has one (the arm row inside `weapons` gets its own
     // overlay in drawWeaponsElement below).
     if (e.stat == render::HudBarStat::k_energy || e.stat == render::HudBarStat::k_arm) {
-        drawOverchargePulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+        drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
+                            ImVec2(rect.w, rect.h));
     }
     // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
     // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
@@ -701,7 +703,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
         // ordinary weapon row is never gated by overcharge).
         if (overcharge_overlay) {
-            drawOverchargePulse(draw_list, snap, bar_origin,
+            drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
                                 ImVec2(bar_w, bar_end.y - bar_origin.y));
         }
         if (is_active) {
@@ -851,7 +853,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
         // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
         // pouch), drawn last so it reads over the pips/cook overlay above.
-        drawOverchargePulse(draw_list, snap, bar_origin, ImVec2(bar_w, bar_end.y - bar_origin.y));
+        drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
+                            ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
 
     // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
@@ -996,8 +999,8 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
-        drawHurtRing(draw_list, hud_state.snapshot, ImVec2(rect.x, rect.y), viewport_h,
-                     view_yaw_rad);
+        drawHurtRing(draw_list, hud_state.snapshot, hud_state.now, ImVec2(rect.x, rect.y),
+                     viewport_h, view_yaw_rad);
     }
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;

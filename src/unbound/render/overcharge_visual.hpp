@@ -25,8 +25,8 @@ inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
     static_cast<std::uint8_t>(k_shock_hue.g * 255.0f + 0.5f),
     static_cast<std::uint8_t>(k_shock_hue.b * 255.0f + 0.5f)};
 
-/// \brief Whether the overcharge indicator is lit for `state` right now.
-/// \detail True iff `isOvercharged(state)` (physics/state.hpp) and `state.timestamp` falls in an
+/// \brief Whether the overcharge indicator is lit for `state` at tick `now`.
+/// \detail True iff `isOvercharged(state)` (physics/state.hpp) and `now` falls in an
 ///   ODD half-period of `k_shield_blink_half_period_ns` (render/visuals.hpp) -- the HUD shield
 ///   bar's regen pulse (`shieldRegenerating` plus the same formula's EVEN half-periods, see
 ///   hud.cpp's `drawShieldRegenPulse`) lights the complementary half, so an agent whose HUD bar is
@@ -35,8 +35,8 @@ inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
 ///   complementary story; PLAN-night9-shield-flash's world-space suit shield border no longer
 ///   blinks at all (it fades from a block instead, `render::shieldFlashAlpha`), so it can draw on
 ///   the same tick as this indicator regardless of parity. Deterministic from the sim clock
-///   (`state.timestamp`), never wall time. False whenever `state` is not overcharged, regardless of
-///   timestamp, including exactly `state.timestamp == 0`.
-[[nodiscard]] bool overchargeBlinkOn(unbound::PlayerState const& state);
+///   (`now`, the published world tick), never wall time. False whenever `state` is not
+///   overcharged, regardless of `now`, including exactly `now == 0`.
+[[nodiscard]] bool overchargeBlinkOn(unbound::PlayerState const& state, unbound::TickPoint now);
 
 }  // namespace unbound::render

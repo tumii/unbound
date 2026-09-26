@@ -1268,7 +1268,7 @@ TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
         weapon::WeaponType::k_pistol;
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         10'000'000 * ns;
-    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_1), 0.0);
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_1, tickFromNanos(0)), 0.0);
 }
 
 TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
@@ -1276,7 +1276,7 @@ TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
-    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
 }
 
 TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
@@ -1285,8 +1285,8 @@ TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
         weapon::WeaponType::k_chaingun_s;
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         10'000'000 * ns;
-    state.timestamp = tickFromNanos(37'000'000);
-    double const angle = chaingunSpinAngle(state, InventorySlot::k_weapon_2);
+    double const angle =
+        chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
     EXPECT_GE(angle, 0.0);
     EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
 }
@@ -1301,11 +1301,11 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
         PlayerState state;
         state.weapons[static_cast<std::size_t>(slot)] = type;
         state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] = 10'000'000 * ns;
-        state.timestamp = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
+        TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
-        double const angle_before = chaingunSpinAngle(state, slot);
-        state.timestamp = state.timestamp + weapon::describe(type).cooldown;
-        double const angle_after = chaingunSpinAngle(state, slot);
+        double const angle_before = chaingunSpinAngle(state, slot, before);
+        double const angle_after =
+            chaingunSpinAngle(state, slot, before + weapon::describe(type).cooldown);
 
         double const two_pi = 2.0 * std::numbers::pi_v<double>;
         double const step = two_pi / chaingunBarrelCount(type);
@@ -1323,8 +1323,8 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     std::int64_t const period_ns =
         chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
-    state.timestamp = tickFromNanos(period_ns * 3);
-    EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3), 0.0, 1e-9);
+    EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
+                0.0, 1e-9);
 }
 
 // --- crossbowSpinAngle (PLAN-impaler) ---

@@ -122,11 +122,7 @@ bool GameServer::removeDeployable(std::uint64_t id) {
 std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {
     std::uint64_t const id = m_next_agent_id++;
     initial.agent_id = id;
-    // Join on the server clock: an agent stamped with its own epoch (e.g. a
-    // spawn state built with timestamp 0 mid-session) must not carry that
-    // foreign clock into the world, and its first collision sweep must not
-    // start from wherever the stamp-less default prev_position points.
-    initial.timestamp = m_world.tick;
+    // Its first collision sweep must not start from wherever the default prev_position points.
     initial.prev_position = initial.position;
     applyTeam(initial);
     m_names[id] = std::string(botDisplayName(initial.suit_type));
@@ -465,7 +461,6 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
         }
     }
     state.agent_id = agent_id;
-    state.timestamp = m_world.tick;  // same clock discipline as addAgent
     state.prev_position = state.position;
     applyTeam(state);  // the team outlives the body, like the id
     // The old life's inputs must not drive the fresh spawn (a stale held-fire

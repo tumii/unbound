@@ -668,7 +668,7 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 
 /// \brief Builds the ProjectileState a just-fired shot becomes.
 /// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
-///   `weapons` and this tick's timestamp/position/velocity) plus `input.aim_target` (the
+///   `weapons` and this tick's position/velocity) plus `input.aim_target` (the
 ///   fixed-point world-space point the crosshair is on, computed main-thread-side from
 ///   screen/camera -- see input_sampler.hpp) are almost all this needs. It first derives a
 ///   capsule-center-relative `aim_direction` from `aim_target - ego_capsule_center` (the {base,
@@ -703,8 +703,10 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 /// \pre `state.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
+///   The returned state's `spawn_timestamp` is `spawn_tick` (stepWorld passes the tick it
+///   produces).
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     MovementConstraint const& constraint,
+                                     TickPoint spawn_tick, MovementConstraint const& constraint,
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
@@ -731,7 +733,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 /// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm_weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).
+///   The returned state's `spawn_timestamp` is `spawn_tick`, as for spawnFiredProjectile.
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      MovementConstraint const& constraint);
+                                      TickPoint spawn_tick, MovementConstraint const& constraint);
 
 }  // namespace unbound

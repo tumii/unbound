@@ -50,28 +50,31 @@ struct AgentStep {
 ///   `prev.suit_type`: its row of the suit table (`suit::describe`), the shared movement constants
 ///   and the derived free functions of physics/suit.hpp (`thrustAccel`, `groundFrictionCoeff`,
 ///   `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state keeps `prev.suit_type`.
-/// \pre `prev.suit_type` is a valid suit (not `k_count`).
-/// \detail Pure function: the same (prev, input, map, constraint) quadruple always produces the
-///   same output state. This is what makes the simulation deterministically re-computable from a
-///   recorded input stream (the map and constraint are both static for a given session). The suit
-///   is a runtime value read from the state, no template and no virtual dispatch. `constraint`
-///   selects the movement mode (see MovementConstraint). CLAMPED (the default -- implicitly built
-///   from a Slice) is the 2D behavior: `slice.direction` sets which way "left/right" move, and
-///   every tick the resulting position and horizontal velocity are *projected back onto the slice
-///   line* -- not just given a preferred direction -- because the real 3D terrain's normal
-///   generally isn't symmetric about an arbitrarily chosen line, so slope/gravity interactions
-///   would otherwise drift the player off it, silently desyncing from the 2D renderer (which only
-///   ever draws the ground along the ideal line). This is what lets the playable 2D slice be
-///   reoriented to any angle while staying internally consistent. Defaults to the original line:
-///   through the origin, along x. UNCLAMPED (free heading) instead drives movement from the input's
-///   quantized view_yaw and skips the slice projection -- see step()'s body. Jetting is a hard
-///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. A
-///   directed jet accelerates by the unit jet direction times `thrustAccel(prev.suit_type)`
-///   (physics/suit.hpp) -- in free flight additionally times the ground-effect gain
-///   (physics/jet_ground_effect.hpp), attached to a face without it; a hover or a jet hold
-///   instead cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per
-///   second (a milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
-///   INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
+/// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` is the tick this step produces
+///   (the previous world tick plus one tick).
+/// \detail Pure function: the same (prev, input, now, map, constraint) always produces the
+///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
+///   `now - 1 tick` against `prev.last_damage` (and, for a never-damaged agent, against tick 0).
+///   This is what makes the simulation deterministically re-computable from a recorded input stream
+///   (the map and constraint are both static for a given session). The suit is a runtime value read
+///   from the state, no template and no virtual dispatch. `constraint` selects the movement mode
+///   (see MovementConstraint). CLAMPED (the default -- implicitly built from a Slice) is the 2D
+///   behavior: `slice.direction` sets which way "left/right" move, and every tick the resulting
+///   position and horizontal velocity are *projected back onto the slice line* -- not just given a
+///   preferred direction -- because the real 3D terrain's normal generally isn't symmetric about an
+///   arbitrarily chosen line, so slope/gravity interactions would otherwise drift the player off
+///   it, silently desyncing from the 2D renderer (which only ever draws the ground along the ideal
+///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
+///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
+///   (free heading) instead drives movement from the input's quantized view_yaw and skips the slice
+///   projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional one: every
+///   jetting branch gets full thrust or none. A directed jet accelerates by the unit jet direction
+///   times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free flight additionally times
+///   the ground-effect gain (physics/jet_ground_effect.hpp), attached to a face without it; a hover
+///   or a jet hold instead cancels gravity exactly. Every jetting tick drains
+///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain across
+///   ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already
+///   running
 ///   (`prev.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a fresh
 ///   press (`!prev.jetting`) instead needs at least `k_energy_drain_per_second * (k_jet_initiate_ms
 ///   / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of full-rate drain, so the
@@ -172,8 +175,8 @@ struct AgentStep {
 ///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
 ///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
 ///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
-AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-               MovementConstraint const& constraint = MovementConstraint{});
+AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint now,
+               GameMap const& map, MovementConstraint const& constraint = MovementConstraint{});
 
 /// \brief Same as the four-argument step, but resolves every structure push-out/support query
 ///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
@@ -189,10 +192,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap c
 ///   against the pouch exactly like an unspent slot -- ignored (default 0, no effect) for every
 ///   other arm item and for a caller with no world deployables of its own (every existing call
 ///   site but stepWorld's).
-/// \pre `prev.suit_type` is a valid suit (not `k_count`).
-AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-               MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
-               std::uint8_t live_owned_mines_count = 0);
+/// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument form.
+AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint now,
+               GameMap const& map, MovementConstraint const& constraint,
+               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count = 0);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the

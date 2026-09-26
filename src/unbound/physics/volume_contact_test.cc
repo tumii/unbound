@@ -23,6 +23,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
+
 // --- fixture geometry, named -------------------------------------------------
 
 // flatSlabWithShaft: floor / slab underside / slab top, one round shaft.
@@ -68,7 +71,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step(s, input, map, freeHeading()).state;
+    return step(s, input, k_step_now, map, freeHeading()).state;
 }
 
 ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double y_mm, double z_mm,

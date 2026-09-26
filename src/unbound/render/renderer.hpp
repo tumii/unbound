@@ -201,8 +201,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
 ///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
 ///   regardless of whether the shield border above is currently drawing.
+///   `now` is the published world tick those sim-timed cues read.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, Vec3<double> const& aim_dir,
+                PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 

@@ -26,7 +26,6 @@ namespace unbound {
 ///   alone, plus fields recomputed fresh every tick (documented per field below). Which fields ride
 ///   the network wire is documented per field; see also serialization.cpp.
 struct PlayerState {
-    TickPoint timestamp = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
     // Stable identity of this agent within the world (ego = 0; bots and,
     // later, networked players get their own). Unlike a position in the
     // agents vector, this survives add/remove -- so ProjectileState::owner
