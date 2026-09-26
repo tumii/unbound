@@ -147,12 +147,78 @@ TEST(FlagAnnouncementForTest, NameSegmentCarriesTheEventsSubjectAgentId) {
     }
 }
 
+// -- segment structure -------------------------------------------------------------------------
+
+// The documented segment order: "the ", flagWordSegment(winner_team), the verb run, the name
+// segment -- identical for every viewer relation, with the flag word the shared constructor's.
+TEST(FlagAnnouncementForTest, SegmentsAreTheFlagWordThenVerbThenNameForEveryViewer) {
+    for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
+                                MatchEventKind::k_flag_captured}) {
+        for (std::uint8_t winner : {std::uint8_t{1}, std::uint8_t{2}}) {
+            MatchEventData const event = makeEvent(kind, 7, winner);
+            for (std::uint8_t viewer : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{0},
+                                        static_cast<std::uint8_t>(k_spectator_team)}) {
+                std::optional<FlagAnnouncement> const a = flagAnnouncementFor(event, viewer, "guy");
+                ASSERT_TRUE(a.has_value());
+                ASSERT_EQ(a->segments.size(), 4u);
+                EXPECT_EQ(a->segments[0].text, "the ");
+                EXPECT_EQ(a->segments[0].agent, 0u);
+                TextSegment const expected = flagWordSegment(winner);
+                EXPECT_EQ(a->segments[1].text, expected.text);
+                EXPECT_EQ(a->segments[1].agent, expected.agent);
+                EXPECT_EQ(a->segments[1].tint, expected.tint);
+                EXPECT_EQ(a->segments[1].tint_value, expected.tint_value);
+                EXPECT_EQ(a->segments[2].agent, 0u);
+                EXPECT_EQ(a->segments[3].text, "guy");
+                EXPECT_EQ(a->segments[3].agent, 7u);
+            }
+        }
+    }
+}
+
+// A timed return (subject_agent == 0) has no name segment at all, not an empty one.
+TEST(FlagAnnouncementForTest, ReturnedWithNoSubjectAgentHasNoNameSegment) {
+    MatchEventData const event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
+    std::optional<FlagAnnouncement> const a = flagAnnouncementFor(event, 2, "guy");
+    ASSERT_TRUE(a.has_value());
+    ASSERT_EQ(a->segments.size(), 3u);
+    EXPECT_EQ(a->segments[1].tint, SegmentTint::k_team);
+    for (TextSegment const& segment : a->segments) {
+        EXPECT_EQ(segment.text.find("guy"), std::string::npos);
+    }
+}
+
+// Taken and captured keep the name segment even with subject_agent == 0 (carrying agent 0).
+TEST(FlagAnnouncementForTest, TakenAndCapturedKeepTheNameSegmentForAgentZero) {
+    for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_captured}) {
+        std::optional<FlagAnnouncement> const a =
+            flagAnnouncementFor(makeEvent(kind, 0, 2), 1, "guy");
+        ASSERT_TRUE(a.has_value());
+        ASSERT_EQ(a->segments.size(), 4u);
+        EXPECT_EQ(a->segments.back().text, "guy");
+        EXPECT_EQ(a->segments.back().agent, 0u);
+    }
+}
+
+// Spectator tone for returned/captured (the per-kind tests above assert it for taken only).
+TEST(FlagAnnouncementForTest, SpectatorToneIsNeutralForEveryFlagKind) {
+    for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
+                                MatchEventKind::k_flag_captured}) {
+        std::optional<FlagAnnouncement> const a =
+            flagAnnouncementFor(makeEvent(kind, 7, 2), k_spectator_team, "guy");
+        ASSERT_TRUE(a.has_value());
+        EXPECT_EQ(a->tone, AnnouncementTone::k_neutral);
+    }
+}
+
 // -- every other kind -------------------------------------------------------------------------
 
 TEST(FlagAnnouncementForTest, EveryNonFlagKindReturnsNullopt) {
     for (MatchEventKind kind :
          {MatchEventKind::k_round_start, MatchEventKind::k_round_end, MatchEventKind::k_match_end,
-          MatchEventKind::k_up_next, MatchEventKind::k_elimination}) {
+          MatchEventKind::k_up_next, MatchEventKind::k_elimination, MatchEventKind::k_kill,
+          MatchEventKind::k_flag_dropped, MatchEventKind::k_player_joined,
+          MatchEventKind::k_player_left, MatchEventKind::k_team_joined}) {
         MatchEventData const event = makeEvent(kind, 7, 2);
         EXPECT_FALSE(flagAnnouncementFor(event, 2, "guy").has_value()) << static_cast<int>(kind);
     }
