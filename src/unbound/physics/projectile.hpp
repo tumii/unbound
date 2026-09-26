@@ -141,7 +141,19 @@ struct ProjectileState {
     // stepWorld (world_step.cpp) attributes a round's direct-hit damage to a deployable without
     // stepProjectile itself needing to know about DeployableState.
     std::int32_t impact_solid = -1;
+    /// Transient, never serialized: true iff the stepProjectile call that produced this state
+    /// turned a `k_free` round without a running countdown into `k_stuck` (it stuck on this
+    /// tick's surface contact, at the end of its `prev_position` -> `position` segment); false
+    /// after every other call (a loose round with a running countdown that sticks included) and by
+    /// default. `resolveProjectileCollisions` still sweeps such a round against the agents.
+    bool stuck_this_tick = false;
 };
+
+/// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
+///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
+///   stream): 2^31 mm, a representational bound -- far beyond any map -- that keeps
+///   `agent.position + attach_offset` clear of overflow; both decoders reject anything larger.
+inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 31;
 
 /// \brief The body `p` flies as: `weapon::projectile(p.weapon)`.
 /// \pre `p.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
@@ -371,7 +383,7 @@ struct ContactRule {
     bool sticks = false;                        ///< a surface contact this tick sticks it (k_stuck)
     bool hovers = false;                        ///< hover-mine flight: settles by speed/backstop
     MilliMeterF64 proximity_radius = 0.0 * mm;  ///< > 0: an agent this close triggers it
-    bool hard_fuse_due = false;                 ///< the weapon's hard fuse has run out while k_free
+    bool hard_fuse_due = false;  ///< the hard fuse has run out on a free round without a countdown
 };
 
 /// \brief The contact rule of `p` at `now`, from `projectileBehavior(p)` and
@@ -382,8 +394,10 @@ struct ContactRule {
 ///   and from `age >= f->bounce_window` (only with `f`) has `proximity_radius =
 ///   f->proximity_radius`; without `f` it never has a proximity radius. `k_sticky` sticks.
 ///   `k_hover` bounces and hovers. `k_placed`/`k_none` set nothing. `hard_fuse_due` holds iff `f`
-///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free` and the behavior is not
-///   `k_hover`. Every other field keeps its default. Pure.
+///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free`,
+///   `p.armed_remaining_ns == 0` (a round that came loose from an agent with its countdown
+///   running ends by that countdown, not by the hard fuse) and the behavior is not `k_hover`.
+///   Every other field keeps its default. Pure.
 [[nodiscard]] ContactRule contactRule(ProjectileState const& p, TickPoint now);
 
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
@@ -442,7 +456,9 @@ struct ContactRule {
 ///     the round becomes `k_stuck` at the contact point with velocity zero, and
 ///     `armed_remaining_ns` is set to the weapon's `weapon::Fuse::fuse_after_impact` (0 without a
 ///     `Fuse`) unless a countdown was already running, which then continues unchanged;
-///     `should_despawn` iff the resulting countdown is 0. Else if `rule.bounces`, it reflects off
+///     `should_despawn` iff the resulting countdown is 0; `stuck_this_tick` is set iff no
+///     countdown was running (every other result, every non-free motion included, clears it).
+///     Else if `rule.bounces`, it reflects off
 ///     the surface at its body's restitution and stays live. Else `should_despawn` is set. A
 ///     `rule.hovers` round that is still flying (after any bounce this tick) becomes `k_hover`
 ///     (velocity zero, no despawn) once its post-drag speed is below `k_mine_settle_speed_mm_s` or
@@ -492,8 +508,14 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
 ///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
 ///   this function has the agents available, so agent contact has to happen here).
-/// \detail Only `k_free` rounds take part in the proximity and agent passes: a `k_stuck` or
-///   `k_attached` round sitting inside an agent's capsule neither hits nor detonates by it.
+/// \detail Only rounds that were `k_free` at the start of the tick take part in the proximity and
+///   agent passes: a round that is `k_free` here, or one with `stuck_this_tick` (it stuck at the
+///   end of this tick's segment; it gets the direct-hit sweep below over that whole segment, but
+///   no proximity check). Every other `k_stuck` or `k_attached` round sitting inside an agent's
+///   capsule neither hits nor detonates by it. An agent a `stuck_this_tick` round's segment
+///   crosses lies before the surface it stuck to, so the agent contact wins: the round is resolved
+///   exactly as a free round hitting that agent (direct hit, then attach, or despawn when the fuse
+///   is 0) and is no longer `k_stuck`.
 ///   Proximity detonation:
 ///   a `k_free` round not already despawning whose `contactRule(p, now).proximity_radius` is
 ///   positive (a bouncy fused round past its bounce window) despawns when its swept centre comes
