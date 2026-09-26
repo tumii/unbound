@@ -13,9 +13,10 @@
 // What the loadout screen (and the browser panel's own JSON mirror, PLAN-loadout-screen-v2) show
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
-// (physics/suit.hpp, physics/loadout.hpp, physics/weapon_table.hpp, physics/weapon_rating.hpp,
-// physics/projectile_properties.hpp, physics/loadout.hpp, physics/arm_item.hpp, physics/flag.hpp),
-// never duplicated here (GUIDELINES.md). Pure, renderer-free leaf.
+// (the suit table unbound/common/suit/suits.hpp, physics/loadout.hpp, physics/weapon_table.hpp,
+// physics/weapon_rating.hpp, physics/projectile_properties.hpp, physics/loadout.hpp,
+// physics/arm_item.hpp, physics/flag.hpp), never duplicated here (GUIDELINES.md). Pure,
+// renderer-free leaf.
 namespace unbound {
 
 /// \brief One weapon's readout, every number from `weapon::describe` and the rating leaf
@@ -131,11 +132,13 @@ struct LoadoutStats {
     bool arm_can_handle_flag = false;  ///< `armCanHandleFlag(armItem(loadout))`.
 };
 
-/// \brief `loadout`'s stats readout, read from `suit.hpp`, `weapon::k_weapons`,
+/// \brief `loadout`'s stats readout, read from the suit table (`suit::describe`),
+/// `weapon::k_weapons`,
 ///   `physics/weapon_rating.hpp`, `physics/loadout.hpp`'s arm throwables, `physics/weapon.hpp`'s
 ///   `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
-///   `dash_energy_cost` are `loadout.suit`'s own concrete-suit-class accessors; `shield_max` is the
+///   `dash_energy_cost` are `suit::describe(loadout.suit)`'s `display_name`/`mass` (in kg)/`armor`/
+///   `energy`/`energy_regen_per_second`/`thruster_count`/`dash_energy_cost`; `shield_max` is the
 ///   flat `k_shield_max_hitpoints`; `weapon_slot_count` is
 ///   `suit::weaponPositionCount(loadout.suit)`. `capacity_rows` is `capacityPipRows(loadout)`.
 ///   `weapons[i]` is `weaponStats(loadout.weapons[i])` unless that slot's weapon has `pellets ==
