@@ -21,6 +21,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 
 // PLAN-grapple-physics: physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
@@ -45,7 +46,7 @@ Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
 }
 
 PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
-                    SuitType suit = SuitType::k_light) {
+                    suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
     p.suit_type = suit;
@@ -55,7 +56,7 @@ PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
 }
 
 PlayerState makeGrapplerAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
-                           SuitType suit = SuitType::k_light) {
+                           suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p = agentAt(id, x_mm, y_mm, z_mm, suit);
     p.arm_item = ArmItem::k_grapple;
     return p;
@@ -63,7 +64,7 @@ PlayerState makeGrapplerAt(std::uint64_t id, double x_mm, double y_mm, double z_
 
 Vec3<Length> capsuleCenter(PlayerState const& p) {
     Vec3<Length> const feet{p.position.x, p.position.y, p.position.z};
-    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(p.suit_type) / 2.0};
+    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(p.suit_type).height / 2.0};
 }
 
 PlayerInputState aimAt(double x_mm, double y_mm, double z_mm) {
@@ -255,7 +256,7 @@ TEST(TetherImpulseTest, ExactlyAtRestYieldsZero) {
 // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force (the linear-in-L
 // shape of F(L) named by the plan's acceptance criteria) and the immovable anchor receives nothing.
 TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFullForce) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, mass);
@@ -276,7 +277,7 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFull
 // max, and the spring alone makes the pair approach, not separate) -- the hard stop never
 // triggers, so the full force applies with no additional correction.
 TEST(TetherImpulseTest, SpringWorldAnchorAtExactlyMaxWithNoVelocityAppliesOnlyTheFullForce) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, mass);
@@ -290,8 +291,8 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtExactlyMaxWithNoVelocityAppliesOnlyTh
 }
 
 TEST(TetherImpulseTest, SpringBetweenTwoBodiesConservesMomentumAndSplitsByInverseMass) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(suit::SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(suit::SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m}, Vec3<Speed>{}, m_a);
@@ -316,7 +317,7 @@ TEST(TetherImpulseTest, SpringBetweenTwoBodiesConservesMomentumAndSplitsByInvers
 // passes through untouched -- the "flying past a fixed anchor keeps its tangential speed"
 // property the design brief itself asks for.
 TEST(TetherImpulseTest, HardStopWorldAnchorZeroesTheRadialVelocityLeavingTangentialUntouched) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -335,7 +336,7 @@ TEST(TetherImpulseTest, HardStopWorldAnchorZeroesTheRadialVelocityLeavingTangent
 // Past max with zero velocity: the correction pulls inward by at least the pure Baumgarte bias
 // term (the plan's own "do not pin the sum with the spring exactly; assert >= and direction").
 TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
-    KilogramF64 const mass = LightSuit::mass();
+    KilogramF64 const mass = suit::describe(suit::SuitType::k_light).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     Length const overshoot = 0.1 * m;
@@ -356,8 +357,8 @@ TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
 }
 
 TEST(TetherImpulseTest, HardStopTwoBodiesSeparatingZeroesRelativeRadialSpeedAndConservesMomentum) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(suit::SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(suit::SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -382,8 +383,8 @@ TEST(TetherImpulseTest, HardStopTwoBodiesSeparatingZeroesRelativeRadialSpeedAndC
 // hard-stop branch at all -- the result equals the same pure-spring computation at zero relative
 // velocity (which is itself already approaching, per the spring's own pull).
 TEST(TetherImpulseTest, ApproachingPairAtExactlyMaxReceivesOnlyTheSpringTerm) {
-    KilogramF64 const m_a = LightSuit::mass();
-    KilogramF64 const m_b = HeavySuit::mass();
+    KilogramF64 const m_a = suit::describe(suit::SuitType::k_light).mass;
+    KilogramF64 const m_b = suit::describe(suit::SuitType::k_heavy).mass;
     Length const rest = 1.0 * m;
     Length const max = 2.0 * m;
     TetherEnd const a = bodyEnd(Vec3<Length>{0 * m, 0 * m, 0 * m},
@@ -585,11 +586,11 @@ TEST(ApplyGrappleTethersTest,
 TEST(ApplyGrappleTethersTest,
      HookedAgentPresentMovesBothVelocitiesConservingMomentumAndTracksTheAnchor) {
     WorldState world;
-    PlayerState owner = agentAt(1, 0.0, 0.0, 0.0, SuitType::k_light);
+    PlayerState owner = agentAt(1, 0.0, 0.0, 0.0, suit::SuitType::k_light);
     owner.grapple_target = GrappleTargetKind::k_agent;
     owner.grapple_target_id = 2;
     owner.grapple_rest_length_mm = 5000;
-    PlayerState target = agentAt(2, 6000.0, 0.0, 0.0, SuitType::k_heavy);
+    PlayerState target = agentAt(2, 6000.0, 0.0, 0.0, suit::SuitType::k_heavy);
     world.agents = {owner, target};
 
     applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
@@ -600,8 +601,8 @@ TEST(ApplyGrappleTethersTest,
     EXPECT_GT(owner_after.velocity.x, 0 * mm / s);
     EXPECT_LT(target_after.velocity.x, 0 * mm / s);
 
-    double const m_owner = LightSuit::mass().numerical_value_in(kg);
-    double const m_target = HeavySuit::mass().numerical_value_in(kg);
+    double const m_owner = suit::describe(suit::SuitType::k_light).mass.numerical_value_in(kg);
+    double const m_target = suit::describe(suit::SuitType::k_heavy).mass.numerical_value_in(kg);
     double const p_x = m_owner * owner_after.velocity.x.numerical_value_in(mm / s) +
                        m_target * target_after.velocity.x.numerical_value_in(mm / s);
     // Each end's velocity is independently rounded to the nearest whole mm/s (applyGrappleTethers'
@@ -868,8 +869,8 @@ TEST(ApplyGrappleTethersTest, TwoAgentsHookingEachOtherBothTrackTheOthersAnchorA
 // tick while bent.
 TEST(ApplyGrappleTethersTest, BentRopePullsTowardTheBendAndLeavesTheFarEndAgentUntouched) {
     WorldState world;
-    PlayerState owner = agentAt(1, 0.0, 0.0, 0.0, SuitType::k_light);
-    PlayerState target = agentAt(2, 20000.0, 0.0, 0.0, SuitType::k_light);
+    PlayerState owner = agentAt(1, 0.0, 0.0, 0.0, suit::SuitType::k_light);
+    PlayerState target = agentAt(2, 20000.0, 0.0, 0.0, suit::SuitType::k_light);
     owner.grapple_target = GrappleTargetKind::k_agent;
     owner.grapple_target_id = 2;
     owner.grapple_rest_length_mm = 25000;  // long enough that this stays a pure-spring pull below
@@ -910,7 +911,7 @@ PlayerState restSplitOwner(double owner_distance_from_bend_mm) {
     // bend at (5000,0,Z); the k_world far end (grapple_anchor) at (0,0,Z) -- a 5m tail -- owner
     // further out along +x from the bend by `owner_distance_from_bend_mm`.
     PlayerState owner =
-        agentAt(1, 5000.0 + owner_distance_from_bend_mm, 0.0, 0.0, SuitType::k_light);
+        agentAt(1, 5000.0 + owner_distance_from_bend_mm, 0.0, 0.0, suit::SuitType::k_light);
     double const z_mm = capsuleCenter(owner).z.numerical_value_in(mm);
     owner.grapple_target = GrappleTargetKind::k_world;
     owner.grapple_anchor = pointAt(0.0, 0.0, z_mm);
@@ -1052,9 +1053,10 @@ TEST(StepWorldGrappleSmokeTest,
 TEST(StepWorldGrappleSmokeTest,
      LightHookingAHeavyPullsTheHeavyAndReversesTheLightsOutwardVelocity) {
     GameMap const map = bigFlatMap();
-    PlayerState const light = makeGrapplerAt(1, 0.0, 0.0, 0.0, SuitType::k_light);
-    PlayerState const heavy = agentAt(2, 10'000.0, 0.0, 0.0, SuitType::k_heavy);
-    double const heavy_center_z_mm = suitHeightMm(SuitType::k_heavy).numerical_value_in(mm) / 2.0;
+    PlayerState const light = makeGrapplerAt(1, 0.0, 0.0, 0.0, suit::SuitType::k_light);
+    PlayerState const heavy = agentAt(2, 10'000.0, 0.0, 0.0, suit::SuitType::k_heavy);
+    double const heavy_center_z_mm =
+        suit::describe(suit::SuitType::k_heavy).height.numerical_value_in(mm) / 2.0;
 
     WorldState world;
     world.agents = {light, heavy};
@@ -1127,7 +1129,8 @@ TEST(StepWorldGrappleSmokeTest, JetStraightUpTightensASlackCordInsteadOfFreezing
     WorldState world;
     PlayerState agent = makeGrapplerAt(1, 0.0, 0.0, 0.0);
     agent.energy = 1'000'000;  // isolate the tether's own behaviour from jet-fuel exhaustion
-    double const capsule_center_z_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    double const capsule_center_z_mm =
+        suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     agent.grapple_target = GrappleTargetKind::k_world;
     agent.grapple_anchor = pointAt(4000.0, 0.0, capsule_center_z_mm);  // 4 m away, agent's height
     agent.grapple_rest_length_mm = 4000;                               // exactly the cast distance

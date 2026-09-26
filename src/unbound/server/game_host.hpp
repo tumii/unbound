@@ -17,7 +17,6 @@
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/spawn_select.hpp"

@@ -12,9 +12,11 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tests/stress/stress_client.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -22,36 +24,12 @@ namespace {
 constexpr int k_tick_ns = 10'000'000;
 constexpr int k_snapshot_period = 5;
 
-std::int32_t energyMaxFor(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return 1000;
-}
-
-std::int32_t armorMaxFor(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return 500;
-}
-
 struct TestHarness {
     std::optional<UdpChannel> host_link;
     std::unique_ptr<GameHost> host;
     std::uint16_t port = 0;
 
-    bool init(SuitType suit = SuitType::k_light) {
+    bool init(suit::SuitType suit = suit::SuitType::k_light) {
         try {
             host_link.emplace(0);
         } catch (std::exception const&) {
@@ -68,8 +46,8 @@ struct TestHarness {
         auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.energy = energyMaxFor(loadout.suit);
-            p.armor = armorMaxFor(loadout.suit);
+            p.energy = suit::describe(loadout.suit).energy;
+            p.armor = suit::describe(loadout.suit).armor;
             return p;
         };
         host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
@@ -83,7 +61,7 @@ struct TestHarness {
         return true;
     }
 
-    StressClientConfig clientConfig(SuitType suit, int index = 0) {
+    StressClientConfig clientConfig(suit::SuitType suit, int index = 0) {
         StressClientConfig cfg;
         cfg.host_address = "127.0.0.1";
         cfg.port = port;
@@ -125,9 +103,9 @@ struct TestHarness {
 
 TEST(StressClient, FireProducesProjectiles) {
     TestHarness h;
-    if (!h.init(SuitType::k_light)) GTEST_SKIP() << "no loopback UDP";
+    if (!h.init(suit::SuitType::k_light)) GTEST_SKIP() << "no loopback UDP";
 
-    StressClient client(h.clientConfig(SuitType::k_light));
+    StressClient client(h.clientConfig(suit::SuitType::k_light));
     std::atomic<bool> stop{false};
     std::thread t([&] { client.run(stop); });
 
@@ -169,7 +147,7 @@ TEST(StressClient, FireProducesProjectiles) {
 // past the point jetting is available again, then jets (and empties) again.
 //
 // The "refilled" milestone is deliberately the fresh-jet INITIATE threshold
-// (physics_world.hpp's step(): `suit.energyDrainPerSecond() * (k_jet_initiate_ms
+// (physics_world.hpp's step(): `k_energy_drain_per_second * (k_jet_initiate_ms
 // / 1000)`), not the literal energy cap. This client has no local prediction:
 // it mirrors its energy from periodic snapshots and gates jet_held on that
 // lagged mirror, sent as a tick-tagged, redundantly-resent batch (see
@@ -188,9 +166,9 @@ TEST(StressClient, FireProducesProjectiles) {
 // 0) or if the second drain never happens (jet→ski→jet broken).
 TEST(StressClient, EnergyCyclesJetSkiJet) {
     TestHarness h;
-    if (!h.init(SuitType::k_light)) GTEST_SKIP() << "no loopback UDP";
+    if (!h.init(suit::SuitType::k_light)) GTEST_SKIP() << "no loopback UDP";
 
-    StressClient client(h.clientConfig(SuitType::k_light));
+    StressClient client(h.clientConfig(suit::SuitType::k_light));
     std::atomic<bool> stop{false};
     std::thread t([&] { client.run(stop); });
 
@@ -202,7 +180,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
     // Expect: ~100 ticks to drain, then recharge past the fresh-jet threshold
     // well within 600 ticks, then empty again as jetting resumes.
     std::int32_t const jet_initiate_threshold =
-        static_cast<std::int32_t>(LightSuit::energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0));
+        static_cast<std::int32_t>(k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0));
     bool saw_empty = false;
     bool saw_refill_after_empty = false;
     bool saw_second_drain = false;
@@ -241,10 +219,10 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
 // Verify that an agent roughly maintains a circle of a given radius,
 // not spiraling outward indefinitely.
 
-class CircleMovementTest : public ::testing::TestWithParam<SuitType> {};
+class CircleMovementTest : public ::testing::TestWithParam<suit::SuitType> {};
 
 TEST_P(CircleMovementTest, AgentStaysOnCircle) {
-    SuitType const suit = GetParam();
+    suit::SuitType const suit = GetParam();
     TestHarness h;
     if (!h.init(suit)) GTEST_SKIP() << "no loopback UDP";
 
@@ -298,8 +276,8 @@ TEST_P(CircleMovementTest, AgentStaysOnCircle) {
 }
 
 INSTANTIATE_TEST_SUITE_P(AllSuits, CircleMovementTest,
-                         ::testing::Values(SuitType::k_light, SuitType::k_medium,
-                                           SuitType::k_heavy));
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
 
 // --- Original 8-client integration test ---
 
@@ -324,8 +302,8 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
         p.suit_type = loadout.suit;
-        p.energy = energyMaxFor(loadout.suit);
-        p.armor = armorMaxFor(loadout.suit);
+        p.energy = suit::describe(loadout.suit).energy;
+        p.armor = suit::describe(loadout.suit).armor;
         return p;
     };
     GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);
@@ -344,7 +322,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
         cfg.host_address = "127.0.0.1";
         cfg.port = port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);
-        cfg.suit = SuitType::k_medium;
+        cfg.suit = suit::SuitType::k_medium;
         cfg.input_seed = static_cast<std::uint32_t>(i * 1000);
         cfg.player_name = "stress_" + std::to_string(i);
         cfg.client_index = i;

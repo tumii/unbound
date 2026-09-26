@@ -18,6 +18,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -54,7 +55,7 @@ PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
                                             exactLengthFromMm(std::llround(y_mm)),
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = LightSuit::energyMax();
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
@@ -69,7 +70,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step<LightSuit>(s, input, map, LightSuit{}, freeHeading());
+    return step(s, input, map, freeHeading());
 }
 
 // The furthest a tick may legitimately move a body vertically: the motion it
@@ -77,7 +78,7 @@ PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameM
 double maxVerticalStepMm(PlayerState const& before) {
     Vec3<Speed> const v{before.velocity};
     return magnitude(v).numerical_value_in(mm / s) * k_physics_tick.numerical_value_in(s) +
-           LightSuit::collisionVolume().heightMm().numerical_value_in(mm) + 100.0;
+           suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) + 100.0;
 }
 
 bool feetInsideSolid(GameMap const& map, double x_mm, double y_mm, double z_mm) {
@@ -107,7 +108,7 @@ TEST(CavePlaytest, LeavingAShaftOverTheMountainNeverDropsTheBody) {
                     PlayerInputState hover;
                     hover.jet_held = true;
                     for (int t = 0; t < 120; ++t) {
-                        state.energy = LightSuit::energyMax();
+                        state.energy = suit::describe(suit::SuitType::k_light).energy;
                         PlayerState const before = state;
                         state = stepAgent(state, hover, map);
                         ASSERT_LE(std::abs(zMm(state) - zMm(before)), maxVerticalStepMm(before))

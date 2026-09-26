@@ -21,6 +21,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // loadoutStats reads straight off suit.hpp/weapon::k_weapons -- no duplicated numbers of its own --
 // so every assertion below compares against those same tables rather than a pinned literal.
@@ -32,13 +33,14 @@ namespace unbound {
 namespace {
 
 TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
-    Loadout const heavy = defaultLoadout(SuitType::k_heavy);
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
 
-    EXPECT_EQ(stats.suit_name, HeavySuit::name());
-    EXPECT_DOUBLE_EQ(stats.mass_kg, HeavySuit::mass().numerical_value_in(kg));
-    EXPECT_EQ(stats.energy_max, HeavySuit::energyMax());
-    EXPECT_EQ(stats.armor_max, HeavySuit::armorMax());
+    EXPECT_EQ(stats.suit_name, suit::displayName(suit::SuitType::k_heavy));
+    EXPECT_DOUBLE_EQ(stats.mass_kg,
+                     suit::describe(suit::SuitType::k_heavy).mass.numerical_value_in(kg));
+    EXPECT_EQ(stats.energy_max, suit::describe(suit::SuitType::k_heavy).energy);
+    EXPECT_EQ(stats.armor_max, suit::describe(suit::SuitType::k_heavy).armor);
 
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -62,7 +64,7 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
 
 // An empty (k_none) slot -- the light default's medium and large slots -- has no weapon stats.
 TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
-    Loadout const light = defaultLoadout(SuitType::k_light);
+    Loadout const light = defaultLoadout(suit::SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
     std::size_t const medium_index = static_cast<std::size_t>(InventorySlot::k_weapon_3);
     std::size_t const weapon_4_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
@@ -76,13 +78,13 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
 // PLAN-weapons-balance: arm_capacity/arm_line -- the arm's own line, read straight from
 // suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
-    Loadout const heavy = defaultLoadout(SuitType::k_heavy);
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
-    EXPECT_EQ(stats.arm_capacity, grenadeCountForSuit(SuitType::k_heavy));
+    EXPECT_EQ(stats.arm_capacity, suit::describe(suit::SuitType::k_heavy).grenades);
 }
 
 TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy,
                                                weapon::PayloadType::k_explosive));
     LoadoutStats const stats = loadoutStats(loadout);
@@ -90,7 +92,7 @@ TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload
 }
 
 TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
                                                weapon::PayloadType::k_impulse));
     LoadoutStats const stats = loadoutStats(loadout);
@@ -100,7 +102,7 @@ TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
 // PLAN-deployables acceptance criteria: the arm row names the protector turret, not a
 // chassis/payload pair, when arm_item selects it.
 TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_protector_turret);
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
@@ -109,11 +111,12 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
 // PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
 // line, per the struct's own field doc.
 TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     LoadoutStats const stats = loadoutStats(loadout);
-    std::string const expected_count = std::to_string(grenadeCountForSuit(SuitType::k_light));
+    std::string const expected_count =
+        std::to_string(suit::describe(suit::SuitType::k_light).grenades);
     EXPECT_NE(stats.arm_line.find(expected_count), std::string::npos);
     EXPECT_NE(stats.arm_line.find("Railgun"), std::string::npos);
 }
@@ -121,7 +124,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon
 // k_weapon with any OTHER arm weapon (not the railgun) instead reads "Arm: <weapon name>", per the
 // struct's own field doc -- distinct wording from the railgun's own dedicated line above.
 TEST(LoadoutStatsTest, ArmLineNamesTheArmWeaponWhenArmItemIsWeaponWithANonRailgunRow) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
     LoadoutStats const stats = loadoutStats(loadout);
@@ -132,11 +135,12 @@ TEST(LoadoutStatsTest, ArmLineNamesTheArmWeaponWhenArmItemIsWeaponWithANonRailgu
 // The grapple gets its own "<n> x Grapple" line, mirroring the plain grenade's own
 // "<n> x <chassis> <payload>" shape but naming the item instead of a chassis/payload pair.
 TEST(LoadoutStatsTest, ArmLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrapple) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_grapple);
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line,
-              "Arm: " + std::to_string(grenadeCountForSuit(SuitType::k_heavy)) + " x Grapple");
+    EXPECT_EQ(
+        stats.arm_line,
+        "Arm: " + std::to_string(suit::describe(suit::SuitType::k_heavy).grenades) + " x Grapple");
 }
 
 // PLAN-loadout-screen-v2 fix round 1: arm_line now starts with "Arm: " uniformly for every
@@ -145,7 +149,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrappl
 // loadout may validly request (k_flag is excluded: validateLoadout rejects it, sanitizeLoadout
 // resets it).
 TEST(LoadoutStatsTest, ArmLineAlwaysStartsWithArmColonForEveryLoadoutEligibleArmItem) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     for (ArmItem const item :
          {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
         setArmItem(loadout, item);
@@ -158,19 +162,19 @@ TEST(LoadoutStatsTest, ArmLineAlwaysStartsWithArmColonForEveryLoadoutEligibleArm
 }
 
 // arm_capacity itself is armCapacity(suit, arm_item) for every item, not just the plain grenade --
-// the railgun/grapple pouches share the same grenadeCountForSuit ladder.
+// the railgun/grapple pouches share the same suit::describe(suit).grenades ladder.
 TEST(LoadoutStatsTest, ArmCapacityForTheArmWeaponMatchesArmCapacity) {
-    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_capacity, armCapacity(SuitType::k_medium, ArmItem::k_weapon));
+    EXPECT_EQ(stats.arm_capacity, armCapacity(suit::SuitType::k_medium, ArmItem::k_weapon));
 }
 
 // PLAN-weapons-rating-baseline: a firing slot's own dps reads physics::nominalDps verbatim, per
 // loadoutStats' own \detail -- not a duplicated formula of its own.
 TEST(LoadoutStatsTest, WeaponStatsDpsEqualsNominalDpsForTheLightDefaultLoadout) {
-    Loadout const light = defaultLoadout(SuitType::k_light);
+    Loadout const light = defaultLoadout(suit::SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
     std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     std::size_t const small_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
@@ -187,7 +191,7 @@ TEST(LoadoutStatsTest, WeaponStatsDpsEqualsNominalDpsForTheLightDefaultLoadout) 
 // The arm slot's own weapon stats cover it automatically, the same as every other firing slot,
 // per loadoutStats' own \detail.
 TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     LoadoutStats const stats = loadoutStats(loadout);
@@ -199,37 +203,41 @@ TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
 }
 
 // PLAN-loadout-screen-v2: the suit block's remaining fields (shield/energy-regen/thrusters/
-// dash-energy/weapon-slot-count) each read straight off the concrete suit class or the shared
+// dash-energy/weapon-slot-count) each read straight off the suit table or the shared
 // shield constant, for every suit -- not just the two fields the pre-existing test above covers.
 TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit) {
     struct Case {
-        SuitType suit;
+        suit::SuitType suit;
         int energy_regen_per_s;
         int thruster_count;
         int dash_energy_cost;
     };
     Case const cases[] = {
-        {SuitType::k_light, LightSuit::energyRegenPerSecond(), LightSuit::thrusterCount(),
-         LightSuit::dashEnergyCost()},
-        {SuitType::k_medium, MediumSuit::energyRegenPerSecond(), MediumSuit::thrusterCount(),
-         MediumSuit::dashEnergyCost()},
-        {SuitType::k_heavy, HeavySuit::energyRegenPerSecond(), HeavySuit::thrusterCount(),
-         HeavySuit::dashEnergyCost()},
+        {suit::SuitType::k_light, suit::describe(suit::SuitType::k_light).energy_regen_per_second,
+         suit::describe(suit::SuitType::k_light).thruster_count,
+         suit::describe(suit::SuitType::k_light).dash_energy_cost},
+        {suit::SuitType::k_medium, suit::describe(suit::SuitType::k_medium).energy_regen_per_second,
+         suit::describe(suit::SuitType::k_medium).thruster_count,
+         suit::describe(suit::SuitType::k_medium).dash_energy_cost},
+        {suit::SuitType::k_heavy, suit::describe(suit::SuitType::k_heavy).energy_regen_per_second,
+         suit::describe(suit::SuitType::k_heavy).thruster_count,
+         suit::describe(suit::SuitType::k_heavy).dash_energy_cost},
     };
     for (Case const& c : cases) {
         LoadoutStats const stats = loadoutStats(defaultLoadout(c.suit));
-        EXPECT_EQ(stats.shield_max, k_shield_max_hitpoints) << suitDisplayName(c.suit);
-        EXPECT_EQ(stats.energy_regen_per_s, c.energy_regen_per_s) << suitDisplayName(c.suit);
-        EXPECT_EQ(stats.thruster_count, c.thruster_count) << suitDisplayName(c.suit);
-        EXPECT_EQ(stats.dash_energy_cost, c.dash_energy_cost) << suitDisplayName(c.suit);
-        EXPECT_EQ(stats.weapon_slot_count, suitWeaponSlotCount(c.suit)) << suitDisplayName(c.suit);
+        EXPECT_EQ(stats.shield_max, k_shield_max_hitpoints) << suit::displayName(c.suit);
+        EXPECT_EQ(stats.energy_regen_per_s, c.energy_regen_per_s) << suit::displayName(c.suit);
+        EXPECT_EQ(stats.thruster_count, c.thruster_count) << suit::displayName(c.suit);
+        EXPECT_EQ(stats.dash_energy_cost, c.dash_energy_cost) << suit::displayName(c.suit);
+        EXPECT_EQ(stats.weapon_slot_count, suit::weaponPositionCount(c.suit))
+            << suit::displayName(c.suit);
     }
 }
 
 // A heavy loadout carrying exactly one weapon of each class: every capacity row, in
 // sidearm/small/medium/large order, holds the weapon of its own class, fully filled.
 TEST(LoadoutStatsTest, CapacityRowsHoldOneOfEachClassInItsOwnRowForAHeavyLoadout) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -241,7 +249,7 @@ TEST(LoadoutStatsTest, CapacityRowsHoldOneOfEachClassInItsOwnRowForAHeavyLoadout
     ASSERT_TRUE(validateLoadout(loadout));
 
     LoadoutStats const stats = loadoutStats(loadout);
-    SuitCapacity const cap = suitCapacity(SuitType::k_heavy);
+    suit::WeaponCapacity const cap = suit::describe(suit::SuitType::k_heavy).capacity;
     std::vector<weapon::WeaponCategoryType> expected_order;
     expected_order.insert(expected_order.end(), cap.sidearm,
                           weapon::WeaponCategoryType::k_side_arm);
@@ -266,7 +274,7 @@ TEST(LoadoutStatsTest, CapacityRowsHoldOneOfEachClassInItsOwnRowForAHeavyLoadout
 // class's spare capacity, capacityHolds): the pip view puts position 1 in the medium row, fully
 // filled, and position 2 in the large row, filling only a medium's pips of it.
 TEST(LoadoutStatsTest, CapacityRowsLetASecondMediumRideTheLargeRow) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_disc_launcher_m;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -381,7 +389,8 @@ TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
 }
 
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
+    Loadout loadout =
+        defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
     for (ArmItem const item :
          {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
         setArmItem(loadout, item);
@@ -411,9 +420,10 @@ std::size_t weaponIndex(int n) {
     return static_cast<std::size_t>(InventorySlot::k_weapon_1) + static_cast<std::size_t>(n);
 }
 
-// Row categories `suitCapacity(suit)` implies: one per unit, sidearm/small/medium/large order.
-std::vector<weapon::WeaponCategoryType> expectedRowCategories(SuitType suit) {
-    SuitCapacity const cap = suitCapacity(suit);
+// Row categories `suit::describe(suit).capacity` implies: one per unit, sidearm/small/medium/large
+// order.
+std::vector<weapon::WeaponCategoryType> expectedRowCategories(suit::SuitType suit) {
+    suit::WeaponCapacity const cap = suit::describe(suit).capacity;
     std::vector<weapon::WeaponCategoryType> out;
     out.insert(out.end(), cap.sidearm, weapon::WeaponCategoryType::k_side_arm);
     out.insert(out.end(), cap.small, weapon::WeaponCategoryType::k_small);
@@ -428,7 +438,7 @@ std::vector<weapon::WeaponCategoryType> rowCategories(std::vector<CapacityPipRow
     return out;
 }
 
-Loadout clearedLoadout(SuitType suit) {
+Loadout clearedLoadout(suit::SuitType suit) {
     Loadout loadout = defaultLoadout(suit);
     for (int i = 0; i < 4; ++i) loadout.weapons[weaponIndex(i)] = weapon::WeaponType::k_none;
     return loadout;
@@ -442,12 +452,13 @@ std::size_t rowOf(std::vector<CapacityPipRow> const& rows, InventorySlot slot) {
     return rows.size();
 }
 
-constexpr std::array<SuitType, 3> k_suits = {SuitType::k_light, SuitType::k_medium,
-                                             SuitType::k_heavy};
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-// (a) An empty loadout: every row free, and the rows follow suitCapacity in class order.
-TEST(CapacityPipRowsTest, EmptyLoadoutHasAllRowsFreeInSuitCapacityOrder) {
-    for (SuitType const suit : k_suits) {
+// (a) An empty loadout: every row free, and the rows follow suit::describe(suit).capacity in class
+// order.
+TEST(CapacityPipRowsTest, EmptyLoadoutHasAllRowsFreeInWeaponCapacityOrder) {
+    for (suit::SuitType const suit : k_suits) {
         std::vector<CapacityPipRow> const rows = capacityPipRows(clearedLoadout(suit));
         EXPECT_EQ(rowCategories(rows), expectedRowCategories(suit));
         for (CapacityPipRow const& r : rows) {
@@ -460,7 +471,7 @@ TEST(CapacityPipRowsTest, EmptyLoadoutHasAllRowsFreeInSuitCapacityOrder) {
 
 // The light suit has no medium or large capacity, so no such row.
 TEST(CapacityPipRowsTest, LightSuitHasNoMediumOrLargeRow) {
-    for (CapacityPipRow const& r : capacityPipRows(defaultLoadout(SuitType::k_light))) {
+    for (CapacityPipRow const& r : capacityPipRows(defaultLoadout(suit::SuitType::k_light))) {
         EXPECT_NE(r.category, weapon::WeaponCategoryType::k_medium);
         EXPECT_NE(r.category, weapon::WeaponCategoryType::k_large);
     }
@@ -469,14 +480,14 @@ TEST(CapacityPipRowsTest, LightSuitHasNoMediumOrLargeRow) {
 // (c) A medium suit with three sidearms: they borrow the bigger rows, each filling only a
 // sidearm's pips; (d) equal classes: the lower position gets the smaller row.
 TEST(CapacityPipRowsTest, SidearmsBorrowBiggerRowsLowerPositionFirst) {
-    Loadout loadout = clearedLoadout(SuitType::k_medium);
+    Loadout loadout = clearedLoadout(suit::SuitType::k_medium);
     for (int i = 0; i < 3; ++i) loadout.weapons[weaponIndex(i)] = weapon::WeaponType::k_pistol;
     ASSERT_TRUE(capacityHolds(loadout.suit, loadout.weapons));
     ASSERT_EQ(weapon::describe(weapon::WeaponType::k_pistol).category,
               weapon::WeaponCategoryType::k_side_arm);
 
     std::vector<CapacityPipRow> const rows = capacityPipRows(loadout);
-    ASSERT_EQ(rowCategories(rows), expectedRowCategories(SuitType::k_medium));
+    ASSERT_EQ(rowCategories(rows), expectedRowCategories(suit::SuitType::k_medium));
     for (int i = 0; i < 3; ++i) {
         std::size_t const r = rowOf(rows, static_cast<InventorySlot>(weaponIndex(i)));
         ASSERT_LT(r, rows.size()) << i;
@@ -489,7 +500,7 @@ TEST(CapacityPipRowsTest, SidearmsBorrowBiggerRowsLowerPositionFirst) {
 // (e) Positions out of order: a large weapon in position 1 and a sidearm in position 4 still
 // land in their own class's rows.
 TEST(CapacityPipRowsTest, AssignmentFollowsClassNotPosition) {
-    Loadout loadout = clearedLoadout(SuitType::k_heavy);
+    Loadout loadout = clearedLoadout(suit::SuitType::k_heavy);
     loadout.weapons[weaponIndex(0)] = weapon::WeaponType::k_mortar;
     loadout.weapons[weaponIndex(3)] = weapon::WeaponType::k_pistol;
     ASSERT_TRUE(capacityHolds(loadout.suit, loadout.weapons));
@@ -506,20 +517,20 @@ TEST(CapacityPipRowsTest, AssignmentFollowsClassNotPosition) {
 // (f) A loadout capacityHolds rejects (a light with a medium): no crash, the unfit weapon absent,
 // the fitting one still placed.
 TEST(CapacityPipRowsTest, UnfitWeaponIsAbsentWhenCapacityHoldsRejects) {
-    Loadout loadout = clearedLoadout(SuitType::k_light);
+    Loadout loadout = clearedLoadout(suit::SuitType::k_light);
     loadout.weapons[weaponIndex(0)] = weapon::WeaponType::k_disc_launcher_m;
     loadout.weapons[weaponIndex(1)] = weapon::WeaponType::k_pistol;
     ASSERT_FALSE(capacityHolds(loadout.suit, loadout.weapons));
 
     std::vector<CapacityPipRow> const rows = capacityPipRows(loadout);
-    EXPECT_EQ(rowCategories(rows), expectedRowCategories(SuitType::k_light));
+    EXPECT_EQ(rowCategories(rows), expectedRowCategories(suit::SuitType::k_light));
     EXPECT_EQ(rowOf(rows, InventorySlot::k_weapon_1), rows.size());
     EXPECT_LT(rowOf(rows, InventorySlot::k_weapon_2), rows.size());
 }
 
 // The melee and arm slots are never counted, whatever they hold.
 TEST(CapacityPipRowsTest, MeleeAndArmSlotsNeverTakeARow) {
-    Loadout loadout = clearedLoadout(SuitType::k_heavy);
+    Loadout loadout = clearedLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
     for (CapacityPipRow const& r : capacityPipRows(loadout)) {
@@ -529,15 +540,15 @@ TEST(CapacityPipRowsTest, MeleeAndArmSlotsNeverTakeARow) {
 }
 
 // The per-suit sweep: every filling of the four positions from one representative weapon per
-// class (or none). Always: rows follow suitCapacity, no position twice, each occupant is a carried
-// weapon no bigger than its row, filled == its own pip count. When capacityHolds accepts: every
-// carried weapon appears.
+// class (or none). Always: rows follow suit::describe(suit).capacity, no position twice, each
+// occupant is a carried weapon no bigger than its row, filled == its own pip count. When
+// capacityHolds accepts: every carried weapon appears.
 TEST(CapacityPipRowsTest, SweepHoldsTheInvariantsForEverySuit) {
     std::array<weapon::WeaponType, 5> const picks = {
         weapon::WeaponType::k_none, weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_s,
         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_mortar};
     int accepted = 0;
-    for (SuitType const suit : k_suits) {
+    for (suit::SuitType const suit : k_suits) {
         std::vector<weapon::WeaponCategoryType> const expected = expectedRowCategories(suit);
         for (int code = 0; code < 625; ++code) {
             Loadout loadout = clearedLoadout(suit);
@@ -575,7 +586,7 @@ TEST(CapacityPipRowsTest, SweepHoldsTheInvariantsForEverySuit) {
 }
 
 TEST(CapacityPipRowsTest, LoadoutStatsCapacityRowsEqualCapacityPipRows) {
-    for (SuitType const suit : k_suits) {
+    for (suit::SuitType const suit : k_suits) {
         Loadout const loadout = defaultLoadout(suit);
         std::vector<CapacityPipRow> const expected = capacityPipRows(loadout);
         std::vector<CapacityPipRow> const actual = loadoutStats(loadout).capacity_rows;

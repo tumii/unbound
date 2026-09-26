@@ -9,61 +9,42 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {
 
-// --- suitHasSlot / suitWeaponSlotCount: per the armors CSV -- light two
+// --- suitHasSlot / suit::weaponPositionCount: per the armors CSV -- light two
 // positions, medium three, heavy four. ---
 
 TEST(SuitHasSlotTest, LightHasMeleeAndTwoWeaponPositionsOnly) {
-    EXPECT_TRUE(suitHasSlot(SuitType::k_light, InventorySlot::k_melee));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_1));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_2));
-    EXPECT_FALSE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_3));
-    EXPECT_FALSE(suitHasSlot(SuitType::k_light, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_light), 2);
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_melee));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_1));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_2));
+    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_3));
+    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_weapon_4));
+    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_light), 2);
 }
 
 TEST(SuitHasSlotTest, MediumAddsAThirdWeaponPositionOnly) {
-    EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_melee));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_1));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_2));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_3));
-    EXPECT_FALSE(suitHasSlot(SuitType::k_medium, InventorySlot::k_weapon_4));
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_medium), 3);
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_melee));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_1));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_2));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_3));
+    EXPECT_FALSE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_4));
+    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_medium), 3);
 }
 
 TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_TRUE(suitHasSlot(SuitType::k_heavy, static_cast<InventorySlot>(i)))
+        EXPECT_TRUE(suitHasSlot(suit::SuitType::k_heavy, static_cast<InventorySlot>(i)))
             << "slot index " << i;
     }
-    EXPECT_EQ(suitWeaponSlotCount(SuitType::k_heavy), 4);
+    EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_heavy), 4);
 }
 
-// --- suitCapacity / capacityHolds ---
-
-TEST(SuitCapacityTest, MatchesTheLoadoutCsvsThreeRows) {
-    SuitCapacity const light = suitCapacity(SuitType::k_light);
-    EXPECT_EQ(light.sidearm, 1);
-    EXPECT_EQ(light.small, 1);
-    EXPECT_EQ(light.medium, 0);
-    EXPECT_EQ(light.large, 0);
-
-    SuitCapacity const medium = suitCapacity(SuitType::k_medium);
-    EXPECT_EQ(medium.sidearm, 1);
-    EXPECT_EQ(medium.small, 1);
-    EXPECT_EQ(medium.medium, 1);
-    EXPECT_EQ(medium.large, 0);
-
-    SuitCapacity const heavy = suitCapacity(SuitType::k_heavy);
-    EXPECT_EQ(heavy.sidearm, 1);
-    EXPECT_EQ(heavy.small, 1);
-    EXPECT_EQ(heavy.medium, 1);
-    EXPECT_EQ(heavy.large, 1);
-}
+// --- capacityHolds ---
 
 // The plan's own accept list, exercised directly against capacityHolds (not just indirectly
 // through validateLoadout/sanitizeLoadout).
@@ -72,7 +53,7 @@ TEST(CapacityHoldsTest, HeavyAcceptsOneOfEachClass) {
         weapon::WeaponType::k_melee,           weapon::WeaponType::k_mortar,
         weapon::WeaponType::k_pistol,          weapon::WeaponType::k_chaingun_s,
         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(SuitType::k_heavy, weapons));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, weapons));
 }
 
 // Two medium-category weapons and no large one: mediums+larges = 2 <= heavy's own large+medium
@@ -85,7 +66,7 @@ TEST(CapacityHoldsTest, HeavyAcceptsTwoMediumsWithNoLargeOneRidingTheLargeSlotsS
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_none,
         weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(SuitType::k_heavy, weapons));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, weapons));
 }
 
 TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
@@ -93,7 +74,7 @@ TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_s,
         weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(SuitType::k_medium, weapons));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
 // ISSUES "a medium may carry three pistols": sidearm-category weapons stack across every
@@ -103,7 +84,7 @@ TEST(CapacityHoldsTest, MediumAcceptsThreePistolsAcrossAllThreePositions) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_pistol, weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(SuitType::k_medium, weapons));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
 TEST(CapacityHoldsTest, LightRejectsAMediumCategoryWeaponPlusASidearm) {
@@ -111,7 +92,7 @@ TEST(CapacityHoldsTest, LightRejectsAMediumCategoryWeaponPlusASidearm) {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(SuitType::k_light, weapons))
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_light, weapons))
         << "light has no medium/large capacity at all";
 }
 
@@ -123,7 +104,7 @@ TEST(CapacityHoldsTest, MediumRejectsTwoMediumCategoryWeapons) {
         weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,
         weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(SuitType::k_medium, weapons))
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_medium, weapons))
         << "medium's own medium+large capacity is 1, not 2";
 }
 
@@ -131,7 +112,7 @@ TEST(CapacityHoldsTest, HeavyRejectsTwoLargeCategoryWeapons) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee, weapon::WeaponType::k_mortar, weapon::WeaponType::k_mortar,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(SuitType::k_heavy, weapons))
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_heavy, weapons))
         << "heavy's own large capacity is 1, not 2";
 }
 
@@ -139,7 +120,8 @@ TEST(CapacityHoldsTest, AllFourPositionsEmptyIsAlwaysTrueOnEverySuit) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_none};
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         EXPECT_TRUE(capacityHolds(suit, weapons)) << static_cast<int>(suit);
     }
 }
@@ -150,7 +132,7 @@ TEST(CapacityHoldsTest, AMeleeCategoryWeaponInANumberedPositionAlwaysFails) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee, weapon::WeaponType::k_melee, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(SuitType::k_heavy, weapons));
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_heavy, weapons));
 }
 
 // The arm slot (index 5) is ignored by capacityHolds regardless of its own contents -- a railgun
@@ -161,7 +143,7 @@ TEST(CapacityHoldsTest, TheArmSlotEntryIsIgnoredEvenWhenItWouldOtherwiseOverflow
         weapon::WeaponType::k_melee, weapon::WeaponType::k_chaingun_s,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_railgun};
-    EXPECT_TRUE(capacityHolds(SuitType::k_light, weapons));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_light, weapons));
 }
 
 // PLAN-shuriken-launcher / PLAN-impaler: the new weapon families count toward capacity by their
@@ -173,13 +155,13 @@ TEST(CapacityHoldsTest, ShurikenLauncherAndImpalerWeaponsCountByTheirOwnCategory
         weapon::WeaponType::k_melee,     weapon::WeaponType::k_shuriken_launcher_l,
         weapon::WeaponType::k_impaler_m, weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_none,      weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(SuitType::k_heavy, fits));
+    EXPECT_TRUE(capacityHolds(suit::SuitType::k_heavy, fits));
 
     std::array<weapon::WeaponType, k_inventory_slot_count> const overflows = {
         weapon::WeaponType::k_melee,     weapon::WeaponType::k_impaler_l,
         weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,      weapon::WeaponType::k_none};
-    EXPECT_FALSE(capacityHolds(SuitType::k_heavy, overflows))
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_heavy, overflows))
         << "two large-category impalers exceed heavy's own large capacity of 1, same as two "
            "mortars";
 }
@@ -187,7 +169,7 @@ TEST(CapacityHoldsTest, ShurikenLauncherAndImpalerWeaponsCountByTheirOwnCategory
 // --- weaponFitsLoadout ---
 
 TEST(WeaponFitsLoadoutTest, KNoneAlwaysFitsASlotTheSuitHas) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         EXPECT_TRUE(
             weaponFitsLoadout(loadout, static_cast<InventorySlot>(i), weapon::WeaponType::k_none))
@@ -197,14 +179,14 @@ TEST(WeaponFitsLoadoutTest, KNoneAlwaysFitsASlotTheSuitHas) {
 
 // weaponFitsLoadout's own \detail: a slot the suit lacks never fits anything, not even k_none.
 TEST(WeaponFitsLoadoutTest, NeverFitsASlotTheSuitLacksNotEvenKNone) {
-    Loadout const loadout = defaultLoadout(SuitType::k_light);  // no weapon_3/weapon_4
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);  // no weapon_3/weapon_4
     EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_3, weapon::WeaponType::k_none));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_weapon_3, weapon::WeaponType::k_pistol));
 }
 
 TEST(WeaponFitsLoadoutTest, AnArmThrowFitsOnlyTheArmSlot) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
         EXPECT_EQ(weaponFitsLoadout(loadout, slot, weapon::k_default_arm_throw),
@@ -214,7 +196,7 @@ TEST(WeaponFitsLoadoutTest, AnArmThrowFitsOnlyTheArmSlot) {
 }
 
 TEST(WeaponFitsLoadoutTest, AnArmOnlyRowOnlyFitsTheArmSlot) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_railgun));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_weapon_1, weapon::WeaponType::k_railgun));
@@ -222,7 +204,7 @@ TEST(WeaponFitsLoadoutTest, AnArmOnlyRowOnlyFitsTheArmSlot) {
 }
 
 TEST(WeaponFitsLoadoutTest, AMeleeCategoryWeaponOnlyFitsTheMeleeSlot) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_melee, weapon::WeaponType::k_melee));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_weapon_1, weapon::WeaponType::k_melee));
@@ -231,7 +213,7 @@ TEST(WeaponFitsLoadoutTest, AMeleeCategoryWeaponOnlyFitsTheMeleeSlot) {
 // The arm slot's own classes are unchanged by this plan: an arm_only row, a sidearm-category row
 // or a small-category row fit; a medium- or large-category one does not, on every suit.
 TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlySidearmAndSmallButRejectsMediumAndLarge) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_railgun));
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_pistol));
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
@@ -246,7 +228,7 @@ TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlySidearmAndSmallButRejectsMedium
 TEST(WeaponFitsLoadoutTest,
      MediumInSlotOneOfAMediumSuitLeavesOnlySidearmAndSmallOptionsForSlotsTwoAndThree) {
     Loadout loadout;
-    loadout.suit = SuitType::k_medium;
+    loadout.suit = suit::SuitType::k_medium;
     loadout.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_disc_launcher_m,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
@@ -268,10 +250,11 @@ TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGr
     auto const min_slots =
         extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
     bool some_suit_fits = false;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         bool const fits = weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm,
                                             weapon::WeaponType::k_protector);
-        EXPECT_EQ(fits, grenadeCountForSuit(suit) >= min_slots) << static_cast<int>(suit);
+        EXPECT_EQ(fits, suit::describe(suit).grenades >= min_slots) << static_cast<int>(suit);
         some_suit_fits = some_suit_fits || fits;
     }
     EXPECT_TRUE(some_suit_fits);
@@ -280,26 +263,26 @@ TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGr
 // --- validateLoadout ---
 
 TEST(ValidateLoadoutTest, EveryDefaultLoadoutValidates) {
-    EXPECT_TRUE(validateLoadout(defaultLoadout(SuitType::k_light)));
-    EXPECT_TRUE(validateLoadout(defaultLoadout(SuitType::k_medium)));
-    EXPECT_TRUE(validateLoadout(defaultLoadout(SuitType::k_heavy)));
+    EXPECT_TRUE(validateLoadout(defaultLoadout(suit::SuitType::k_light)));
+    EXPECT_TRUE(validateLoadout(defaultLoadout(suit::SuitType::k_medium)));
+    EXPECT_TRUE(validateLoadout(defaultLoadout(suit::SuitType::k_heavy)));
 }
 
 TEST(ValidateLoadoutTest, LightCarryingAWeaponInASlotItLacksIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
 TEST(ValidateLoadoutTest, AnEmptyMeleeSlotIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_none;
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
 TEST(ValidateLoadoutTest, AnArmThrowOutsideTheArmSlotIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
         with_arm.weapons[i] = weapon::k_default_arm_throw;
@@ -309,7 +292,7 @@ TEST(ValidateLoadoutTest, AnArmThrowOutsideTheArmSlotIsRejected) {
 }
 
 TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_FALSE(validateLoadout(loadout));
@@ -323,7 +306,7 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
 // sanitizeLoadout repairs it.
 TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositionsValidates) {
     Loadout loadout;
-    loadout.suit = SuitType::k_medium;
+    loadout.suit = suit::SuitType::k_medium;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
@@ -340,7 +323,7 @@ TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositions
 TEST(ValidateLoadoutTest,
      AMediumSuitWithALargeCategoryWeaponInTheLargeSlotDoesNotValidateAndIsRepaired) {
     Loadout loadout;
-    loadout.suit = SuitType::k_medium;
+    loadout.suit = suit::SuitType::k_medium;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
@@ -364,22 +347,22 @@ TEST(ValidateLoadoutTest,
 // and L's own large category outranks the medium slot's capacity), the same size-ladder shape
 // already proven above for the disc launcher.
 TEST(ValidateLoadoutTest, ShurikenLauncherFitsPerSizeAgainstEachSuitLOnlyOnHeavy) {
-    Loadout light = defaultLoadout(SuitType::k_light);
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
     light.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_shuriken_launcher_s;
     EXPECT_TRUE(validateLoadout(light));
 
-    Loadout medium = defaultLoadout(SuitType::k_medium);
+    Loadout medium = defaultLoadout(suit::SuitType::k_medium);
     medium.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_shuriken_launcher_m;
     EXPECT_TRUE(validateLoadout(medium));
 
-    Loadout heavy = defaultLoadout(SuitType::k_heavy);
+    Loadout heavy = defaultLoadout(suit::SuitType::k_heavy);
     heavy.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_shuriken_launcher_l;
     EXPECT_TRUE(validateLoadout(heavy));
 
-    Loadout medium_with_l = defaultLoadout(SuitType::k_medium);
+    Loadout medium_with_l = defaultLoadout(suit::SuitType::k_medium);
     medium_with_l.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_shuriken_launcher_l;
     EXPECT_FALSE(validateLoadout(medium_with_l))
@@ -390,22 +373,22 @@ TEST(ValidateLoadoutTest, ShurikenLauncherFitsPerSizeAgainstEachSuitLOnlyOnHeavy
 // light's own small slot, M a medium suit's own medium slot, L a heavy's own large slot, and L
 // does NOT fit a medium suit at all.
 TEST(ValidateLoadoutTest, ImpalerFitsPerSizeAgainstEachSuitLOnlyOnHeavy) {
-    Loadout light = defaultLoadout(SuitType::k_light);
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
     light.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_impaler_s;
     EXPECT_TRUE(validateLoadout(light));
 
-    Loadout medium = defaultLoadout(SuitType::k_medium);
+    Loadout medium = defaultLoadout(suit::SuitType::k_medium);
     medium.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_m;
     EXPECT_TRUE(validateLoadout(medium));
 
-    Loadout heavy = defaultLoadout(SuitType::k_heavy);
+    Loadout heavy = defaultLoadout(suit::SuitType::k_heavy);
     heavy.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_impaler_l;
     EXPECT_TRUE(validateLoadout(heavy));
 
-    Loadout medium_with_l = defaultLoadout(SuitType::k_medium);
+    Loadout medium_with_l = defaultLoadout(suit::SuitType::k_medium);
     medium_with_l.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_impaler_l;
     EXPECT_FALSE(validateLoadout(medium_with_l))
@@ -418,7 +401,7 @@ TEST(ValidateLoadoutTest, ImpalerFitsPerSizeAgainstEachSuitLOnlyOnHeavy) {
 TEST(ValidateLoadoutTest, ALargeCategoryWeaponOnAMediumSuitRejectsWhicheverPositionItSitsIn) {
     for (InventorySlot const slot :
          {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3}) {
-        Loadout loadout = defaultLoadout(SuitType::k_medium);
+        Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
         loadout.weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_mortar;
         EXPECT_FALSE(validateLoadout(loadout)) << static_cast<int>(slot);
     }
@@ -427,7 +410,8 @@ TEST(ValidateLoadoutTest, ALargeCategoryWeaponOnAMediumSuitRejectsWhicheverPosit
 // Every defaultLoadout carries the plain {bouncy, explosive} grenade, per its
 // own doc comment.
 TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Loadout const loadout = defaultLoadout(suit);
         EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_bouncy);
         EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
@@ -437,7 +421,8 @@ TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
 // --- sanitizeLoadout ---
 
 TEST(SanitizeLoadoutTest, EveryDefaultLoadoutIsAlreadyClean) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Loadout const original = defaultLoadout(suit);
         Loadout const sanitized = sanitizeLoadout(original);
         EXPECT_EQ(sanitized.suit, original.suit);
@@ -448,7 +433,7 @@ TEST(SanitizeLoadoutTest, EveryDefaultLoadoutIsAlreadyClean) {
 }
 
 TEST(SanitizeLoadoutTest, LightWithAMediumSlotWeaponHasThatSlotCleared) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     Loadout const sanitized = sanitizeLoadout(loadout);
@@ -466,7 +451,7 @@ TEST(SanitizeLoadoutTest, LightWithAMediumSlotWeaponHasThatSlotCleared) {
 // reached) and clears weapon_4's mortar once the running medium+large count would exceed the
 // heavy's own capacity (2) -- not the newly-placed weapon itself.
 TEST(SanitizeLoadoutTest, ExceedingCapacityClearsTheLaterPositionNotTheEarlierOne) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_m;
     Loadout const sanitized = sanitizeLoadout(loadout);
@@ -485,7 +470,7 @@ TEST(SanitizeLoadoutTest, ExceedingCapacityClearsTheLaterPositionNotTheEarlierOn
 // the same way it clears the disc launcher L.
 TEST(SanitizeLoadoutTest, AMediumSuitWithShurikenLauncherLInTheLargeSlotIsCleared) {
     Loadout loadout;
-    loadout.suit = SuitType::k_medium;
+    loadout.suit = suit::SuitType::k_medium;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
@@ -505,7 +490,7 @@ TEST(SanitizeLoadoutTest, AMediumSuitWithShurikenLauncherLInTheLargeSlotIsCleare
 }
 
 TEST(SanitizeLoadoutTest, EmptyMeleeSlotBecomesMelee) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_none;
     Loadout const sanitized = sanitizeLoadout(loadout);
     EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
@@ -514,7 +499,7 @@ TEST(SanitizeLoadoutTest, EmptyMeleeSlotBecomesMelee) {
 }
 
 TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
@@ -533,14 +518,14 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
 // PLAN-shock-payload-flag-drop: the new k_shock payload is a perfectly valid loadout choice, not
 // merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
 TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
                                                weapon::PayloadType::k_shock));
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
 TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
                                                weapon::PayloadType::k_shock));
     Loadout const sanitized = sanitizeLoadout(loadout);
@@ -549,7 +534,7 @@ TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
 }
 
 TEST(SanitizeLoadoutTest, AnOutOfRangeWeaponByteBecomesNone) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     Loadout const sanitized = sanitizeLoadout(loadout);
@@ -563,7 +548,7 @@ TEST(SanitizeLoadoutTest, AnOutOfRangeWeaponByteBecomesNone) {
 // clears once the running large count would exceed heavy's own capacity of one.
 TEST(SanitizeLoadoutTest, HeavyWithTwoMortarsInTheFirstTwoPositionsClearsTheSecondOne) {
     Loadout loadout;
-    loadout.suit = SuitType::k_heavy;
+    loadout.suit = suit::SuitType::k_heavy;
     loadout.weapons = {weapon::WeaponType::k_melee,  weapon::WeaponType::k_mortar,
                        weapon::WeaponType::k_mortar, weapon::WeaponType::k_none,
                        weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
@@ -595,7 +580,8 @@ TEST(SanitizeLoadoutTest, IsIdempotentAndAlwaysValidatesOverASeededSampleOfPosit
     std::mt19937 rng(0xC0FFEEu);
     std::uniform_int_distribution<int> weapon_byte(
         0, static_cast<int>(toUnderlying(weapon::WeaponType::k_count)) - 1);
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (int sample = 0; sample < 2000; ++sample) {
             Loadout loadout;
             loadout.suit = suit;
@@ -622,15 +608,15 @@ TEST(SanitizeLoadoutTest, IsIdempotentAndAlwaysValidatesOverASeededSampleOfPosit
 // dropped onto a smaller one).
 TEST(SanitizeLoadoutTest, ResultAlwaysValidatesEvenForGarbageInput) {
     Loadout garbage;
-    garbage.suit = SuitType::k_light;
+    garbage.suit = suit::SuitType::k_light;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         garbage.weapons[i] =
             static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     }
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(garbage)));
 
-    Loadout mismatched = defaultLoadout(SuitType::k_heavy);
-    mismatched.suit = SuitType::k_light;  // heavy's own weapons, now on a light suit
+    Loadout mismatched = defaultLoadout(suit::SuitType::k_heavy);
+    mismatched.suit = suit::SuitType::k_light;  // heavy's own weapons, now on a light suit
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(mismatched)));
 }
 
@@ -802,24 +788,25 @@ TEST(DefaultSpawnSlotTest, AnArmThrowEntryNeverOutranksAGenuineWeaponElsewhere) 
 // biggest is the small-category disc launcher, medium's is the medium-category disc launcher,
 // heavy's is the large-category mortar.
 TEST(DefaultSpawnSlotTest, EveryDefaultLoadoutResolvesToItsOwnLargestWeaponsSlot) {
-    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_light).weapons),
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(suit::SuitType::k_light).weapons),
               static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
-    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_medium).weapons),
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(suit::SuitType::k_medium).weapons),
               static_cast<std::uint8_t>(InventorySlot::k_weapon_3));
-    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_heavy).weapons),
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(suit::SuitType::k_heavy).weapons),
               static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
 }
 
 // --- PLAN-arm-alternatives: the arm slot (InventorySlot::k_arm) -------------
 
 TEST(SuitHasSlotTest, EverySuitHasTheArmSlot) {
-    EXPECT_TRUE(suitHasSlot(SuitType::k_light, InventorySlot::k_arm));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_medium, InventorySlot::k_arm));
-    EXPECT_TRUE(suitHasSlot(SuitType::k_heavy, InventorySlot::k_arm));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_light, InventorySlot::k_arm));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_medium, InventorySlot::k_arm));
+    EXPECT_TRUE(suitHasSlot(suit::SuitType::k_heavy, InventorySlot::k_arm));
 }
 
 TEST(ValidateLoadoutTest, ARailgunInTheArmSlotValidatesOnEverySuit) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Loadout loadout = defaultLoadout(suit);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
@@ -829,7 +816,7 @@ TEST(ValidateLoadoutTest, ARailgunInTheArmSlotValidatesOnEverySuit) {
 }
 
 TEST(ValidateLoadoutTest, AnEmptyArmSlotIsValidAndThrowsTheDefaultGrenade) {
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
     ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               weapon::WeaponType::k_none);
     EXPECT_TRUE(validateLoadout(loadout));
@@ -842,10 +829,10 @@ TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
         auto const t = static_cast<weapon::WeaponType>(i);
         if (!weapon::isArmItemWeapon(t) && !weapon::isArmOnly(t)) continue;
         if (t == weapon::WeaponType::k_flag_throw) continue;
-        Loadout loadout = defaultLoadout(SuitType::k_heavy);
+        Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = t;
         EXPECT_TRUE(validateLoadout(loadout)) << weapon::name(t);
-        Loadout elsewhere = defaultLoadout(SuitType::k_heavy);
+        Loadout elsewhere = defaultLoadout(suit::SuitType::k_heavy);
         elsewhere.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = t;
         EXPECT_FALSE(validateLoadout(elsewhere)) << weapon::name(t);
     }
@@ -857,7 +844,8 @@ TEST(FitsArmSlotTest, RejectsTheFlagThrow) {
 }
 
 TEST(SanitizeLoadoutTest, FlagThrowInTheArmSlotIsEmptied) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Loadout loadout = defaultLoadout(suit);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_flag_throw;
@@ -876,12 +864,12 @@ TEST(ArmThrowBehaviorsTest, TheArmOptionListNeverOffersTheFlag) {
 }
 
 TEST(ValidateLoadoutTest, TheProtectorNeedsTheGrenadeSlotsOnlyAHeavyHas) {
-    Loadout light = defaultLoadout(SuitType::k_light);
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
     setArmItem(light, ArmItem::k_protector_turret);
     EXPECT_FALSE(validateLoadout(light));
     EXPECT_EQ(armItem(sanitizeLoadout(light)), ArmItem::k_grenade);
 
-    Loadout heavy = defaultLoadout(SuitType::k_heavy);
+    Loadout heavy = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(heavy, ArmItem::k_protector_turret);
     EXPECT_TRUE(validateLoadout(heavy));
 }
@@ -889,7 +877,7 @@ TEST(ValidateLoadoutTest, TheProtectorNeedsTheGrenadeSlotsOnlyAHeavyHas) {
 // A mortar (large category) does not fit the arm slot -- sanitizeLoadout empties the slot, which
 // throws the default grenade.
 TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGrenade) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_mortar;
     EXPECT_FALSE(validateLoadout(loadout));
 
@@ -901,7 +889,7 @@ TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGr
 TEST(ArmChoicesTest, EveryGrenadeCombinationRoundTripsThroughItsArmWeapon) {
     for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
         for (weapon::PayloadType const payload : armThrowPayloads()) {
-            Loadout loadout = defaultLoadout(SuitType::k_medium);
+            Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
             setGrenade(loadout, weapon::armThrowWeapon(behavior, payload));
             EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
             EXPECT_EQ(weapon::behavior(armWeapon(loadout)), behavior);

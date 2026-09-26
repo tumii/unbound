@@ -17,6 +17,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::app {
 namespace {
@@ -24,7 +25,8 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 PlayerState makeState(std::uint64_t agent_id, Vec3Point<ExactLength> prev_position,
-                      Vec3Point<ExactLength> position, SuitType suit = SuitType::k_light) {
+                      Vec3Point<ExactLength> position,
+                      suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState state;
     state.agent_id = agent_id;
     state.prev_position = prev_position;
@@ -207,7 +209,7 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
 // (per \brief: "a matching tag's name/colors").
 TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
     FrameSceneInput input;
-    input.bots.push_back(makeState(42, {}, {}, SuitType::k_medium));
+    input.bots.push_back(makeState(42, {}, {}, suit::SuitType::k_medium));
     PlayerTag tag;
     tag.agent_id = 42;
     tag.name = "Nova";
@@ -223,25 +225,25 @@ TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
 // table (botDisplayName) reports for every machine, unprompted.
 TEST(BuildFrameSceneTest, UnmatchedBotGetsTheTableDefaultName) {
     FrameSceneInput input;
-    input.bots.push_back(makeState(99, {}, {}, SuitType::k_heavy));
+    input.bots.push_back(makeState(99, {}, {}, suit::SuitType::k_heavy));
 
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.agents.size(), 1u);
-    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(SuitType::k_heavy)));
+    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(suit::SuitType::k_heavy)));
 }
 
 // input.roster may be entirely empty (a scene with no other players) --
 // this must not crash and must still fall back to the table default.
 TEST(BuildFrameSceneTest, EmptyRosterIsAcceptedForAnUnmatchedBot) {
     FrameSceneInput input;
-    input.bots.push_back(makeState(7, {}, {}, SuitType::k_light));
+    input.bots.push_back(makeState(7, {}, {}, suit::SuitType::k_light));
     input.roster.clear();
 
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.agents.size(), 1u);
-    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(SuitType::k_light)));
+    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(suit::SuitType::k_light)));
 }
 
 // Projectiles/explosions are named explicitly as NOT part of the

@@ -26,6 +26,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
 // servers fed identical inputs produce byte-identical snapshots every tick;
@@ -610,12 +611,12 @@ TEST(GameServerTest, RemoveAgentWithMultiplePresentTwinsFoldsIntoTheLowestAgentI
 // nameOf/isPresent for every initial agent immediately, with no tick() needed. ------------------
 TEST(GameServerTest, PreComposedWorldConstructorSeedsNameOfAndIsPresentForEveryInitialAgentAtOnce) {
     WorldState initial;
-    initial.agents = {makeAgent(0.0, 0.0, 5, SuitType::k_light),
-                      makeAgent(1000.0, 0.0, 6, SuitType::k_medium)};
+    initial.agents = {makeAgent(0.0, 0.0, 5, suit::SuitType::k_light),
+                      makeAgent(1000.0, 0.0, 6, suit::SuitType::k_medium)};
     GameServer server(makeFlatMap(), initial, 64);  // no tick() at all
 
-    EXPECT_EQ(server.nameOf(5), std::string(botDisplayName(SuitType::k_light)));
-    EXPECT_EQ(server.nameOf(6), std::string(botDisplayName(SuitType::k_medium)));
+    EXPECT_EQ(server.nameOf(5), std::string(botDisplayName(suit::SuitType::k_light)));
+    EXPECT_EQ(server.nameOf(6), std::string(botDisplayName(suit::SuitType::k_medium)));
     EXPECT_TRUE(server.isPresent(5));
     EXPECT_TRUE(server.isPresent(6));
 }
@@ -691,10 +692,10 @@ TEST(FoldStatsTest, TopSpeedMaxHoldsInBothOrders) {
 
 TEST(GameServerTest, DefaultAgentNameIsBotDisplayNameOfItsSuit) {
     GameServer server(makeFlatMap(), Slice{}, 64);
-    std::uint64_t const light = server.addAgent(makeAgent(0.0, 0.0, 0, SuitType::k_light));
-    std::uint64_t const heavy = server.addAgent(makeAgent(1000.0, 0.0, 0, SuitType::k_heavy));
-    EXPECT_EQ(server.nameOf(light), std::string(botDisplayName(SuitType::k_light)));
-    EXPECT_EQ(server.nameOf(heavy), std::string(botDisplayName(SuitType::k_heavy)));
+    std::uint64_t const light = server.addAgent(makeAgent(0.0, 0.0, 0, suit::SuitType::k_light));
+    std::uint64_t const heavy = server.addAgent(makeAgent(1000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_EQ(server.nameOf(light), std::string(botDisplayName(suit::SuitType::k_light)));
+    EXPECT_EQ(server.nameOf(heavy), std::string(botDisplayName(suit::SuitType::k_heavy)));
 }
 
 TEST(GameServerTest, SetAgentNameOverridesTheDefaultAndIgnoresAnEmptyName) {
@@ -2089,7 +2090,7 @@ TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothin
 
 TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNothing) {
     GameServer server(makeFlatMap(), Slice{}, 16);
-    PlayerState const initial = makeAgent(0.0, 0.0);  // SuitType::k_light
+    PlayerState const initial = makeAgent(0.0, 0.0);  // suit::SuitType::k_light
     std::uint64_t const id = server.addAgent(initial);
 
     // A medium-category weapon does not fit the light suit's small slot.
@@ -3108,10 +3109,10 @@ TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisab
 
 // A body at `x_mm`/`z_mm` with full armor for its suit, moving along x at `vx_mm_s` and along z
 // at `vz_mm_s`. Used on flatFloor() (16 m x 16 m) so no map edge is near.
-PlayerState impactBody(std::uint64_t id, SuitType suit, double x_mm, double z_mm,
+PlayerState impactBody(std::uint64_t id, suit::SuitType suit, double x_mm, double z_mm,
                        std::int64_t vx_mm_s, std::int64_t vz_mm_s) {
     PlayerState p = makeAgent(x_mm, z_mm, id, suit);
-    p.armor = suitArmorMax(suit);
+    p.armor = suit::describe(suit).armor;
     p.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
     return p;
 }
@@ -3135,8 +3136,8 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     constexpr std::uint64_t k_heavy = 4;
     WorldState initial;
     initial.slice = Slice{};
-    initial.agents = {impactBody(k_light, SuitType::k_light, -1500.0, 0.0, 100'000, 0),
-                      impactBody(k_heavy, SuitType::k_heavy, 0.0, 0.0, 0, 0)};
+    initial.agents = {impactBody(k_light, suit::SuitType::k_light, -1500.0, 0.0, 100'000, 0),
+                      impactBody(k_heavy, suit::SuitType::k_heavy, 0.0, 0.0, 0, 0)};
     GameServer server(flatFloor(), initial, 64);
 
     std::vector<MatchEventData> const kills = tickCollectingKills(server, 5);
@@ -3153,8 +3154,9 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     for (PlayerState const& a : server.state().agents) {
         if (a.agent_id != k_heavy) continue;
         EXPECT_GT(a.armor, 0);
-        double const heavy_lost = static_cast<double>(suitArmorMax(SuitType::k_heavy) - a.armor) /
-                                  suitArmorMax(SuitType::k_heavy);
+        double const heavy_lost =
+            static_cast<double>(suit::describe(suit::SuitType::k_heavy).armor - a.armor) /
+            suit::describe(suit::SuitType::k_heavy).armor;
         double const light_lost = 1.0;  // it died
         EXPECT_LE(heavy_lost, light_lost);
     }
@@ -3164,7 +3166,7 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     constexpr std::uint64_t k_faller = 3;
     WorldState initial;
     initial.slice = Slice{};
-    initial.agents = {impactBody(k_faller, SuitType::k_light, 0.0, 300.0, 0, -47'000)};
+    initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 300.0, 0, -47'000)};
     GameServer server(flatFloor(), initial, 64);
 
     std::vector<MatchEventData> const kills = tickCollectingKills(server, 5);

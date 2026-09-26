@@ -6,39 +6,12 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
 
 namespace {
-
-// Runtime-SuitType bridges, same call-site-dispatch pattern as hud.cpp/main.cpp/renderer.cpp:
-// suit.hpp deliberately doesn't export these, so each app-layer file keeps its own small local
-// copy.
-std::int32_t armorMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
-
-std::int32_t energyMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return LightSuit::energyMax();
-}
 
 float clampedRatio(std::int32_t value, std::int32_t max_value) {
     if (max_value <= 0) return 0.0f;
@@ -76,11 +49,11 @@ float armFillFraction(PlayerState const& snap) {
 float hudBarFraction(HudBarStat stat, PlayerState const& snap) {
     switch (stat) {
         case HudBarStat::k_health:
-            return clampedRatio(snap.armor, armorMaxForSuitType(snap.suit_type));
+            return clampedRatio(snap.armor, suit::describe(snap.suit_type).armor);
         case HudBarStat::k_shield:
             return clampedRatio(snap.shield, k_shield_max_hitpoints);
         case HudBarStat::k_energy:
-            return clampedRatio(snap.energy, energyMaxForSuitType(snap.suit_type));
+            return clampedRatio(snap.energy, suit::describe(snap.suit_type).energy);
         case HudBarStat::k_speed:
             return std::clamp(static_cast<float>(speedKph(snap) / k_hud_speed_bar_max_kph), 0.0f,
                               1.0f);
@@ -111,14 +84,14 @@ std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit 
     switch (stat) {
         case HudBarStat::k_health:
             std::snprintf(text, sizeof(text), "%d/%d", snap.armor,
-                          armorMaxForSuitType(snap.suit_type));
+                          suit::describe(snap.suit_type).armor);
             return text;
         case HudBarStat::k_shield:
             std::snprintf(text, sizeof(text), "%d/%d", snap.shield, k_shield_max_hitpoints);
             return text;
         case HudBarStat::k_energy:
             std::snprintf(text, sizeof(text), "%d/%d", snap.energy,
-                          energyMaxForSuitType(snap.suit_type));
+                          suit::describe(snap.suit_type).energy);
             return text;
         case HudBarStat::k_speed:
             std::snprintf(text, sizeof(text), "%d",

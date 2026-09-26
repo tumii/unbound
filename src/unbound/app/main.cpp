@@ -98,6 +98,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -155,24 +156,12 @@ constexpr bool k_can_hot_swap = false;
     return stands;
 }
 
-[[nodiscard]] unbound::Capsule physicsCapsuleForSuit(unbound::SuitType suit_type) {
-    switch (suit_type) {
-        case unbound::SuitType::k_light:
-            return unbound::LightSuit::collisionVolume();
-        case unbound::SuitType::k_medium:
-            return unbound::MediumSuit::collisionVolume();
-        case unbound::SuitType::k_heavy:
-            return unbound::HeavySuit::collisionVolume();
-    }
-    return unbound::LightSuit::collisionVolume();
-}
-
 // The attach-indicator arrow's own query (hud_overlays.cpp), reused here so the
 // key mapper's attach_with_direction check judges "facing a face" on the exact
 // same nearest-surface/band the sim's own fresh-attach rule uses.
 [[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
                                                                 unbound::PlayerState const& state) {
-    unbound::Capsule const capsule = physicsCapsuleForSuit(state.suit_type);
+    unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
     unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
     unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
                                                 capsule.heightMm() * 0.5};
@@ -643,9 +632,9 @@ int main(int argc, char** argv) {
     unbound::Slice active_slice;  // origin (0,0), direction +x: the original default
     // Placeholder body: every session joins bodiless (below), so this is never actually played --
     // 0 hold is irrelevant, never used as a real spawn.
-    unbound::PlayerState const initial_state =
-        unbound::makeSpawnState(map, 0.0, 0.0, unbound::defaultLoadout(unbound::SuitType::k_light),
-                                unbound::spawnHoldFromDelay(0.0));
+    unbound::PlayerState const initial_state = unbound::makeSpawnState(
+        map, 0.0, 0.0, unbound::defaultLoadout(unbound::suit::SuitType::k_light),
+        unbound::spawnHoldFromDelay(0.0));
 
     unbound::LatchedInputBuffer input_buffer;
     // Everything the session threads publish about the game this tick, as one atomic value
@@ -682,7 +671,7 @@ int main(int argc, char** argv) {
     // scoreboard falls back to it before "agent <id>". Never erased, so a
     // bot keeps its bot_<suit> name for the rest of the session, the same
     // way a human keeps theirs via the roster.
-    std::unordered_map<std::uint64_t, unbound::SuitType> bot_suit_memory;
+    std::unordered_map<std::uint64_t, unbound::suit::SuitType> bot_suit_memory;
     // Sounds are "rendered" on their own thread (like visuals): the session
     // threads push SoundEvents, this thread plays them. Started here, stopped
     // with the physics thread below.
@@ -858,7 +847,7 @@ int main(int argc, char** argv) {
     // bird's-eye flow is entered. choose_loadout sets it to whichever
     // physics/loadout.hpp Loadout the caller resolved (a saved config entry
     // via loadoutFromConfig, or the loadout screen's own working copy).
-    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
+    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::suit::SuitType::k_light);
     // The saved loadout row (1..9) `pending_loadout` last came from, if any -- unset for a
     // loadout chosen through the in-game editor (app/loadout_screen.hpp), which has no row of its
     // own. Drives the funnel panel's highlight (app/shell_panels.hpp's drawFunnelPanel), so two

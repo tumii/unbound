@@ -21,6 +21,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
+        "//unbound/common:suit",
     ],
 )
 
@@ -34,6 +35,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

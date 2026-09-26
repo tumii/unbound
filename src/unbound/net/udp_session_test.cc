@@ -19,6 +19,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The full two-endpoint path on real sockets, in one process: a GameHost and a
 // joining GameClient handshake over loopback UDP, then exchange inputs/snapshots.
@@ -67,7 +68,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
             if (id == k_unspawned_agent_id) {
                 if (!spawn_requested) {  // connected -> ask to spawn
                     client_link->send(encodeSpawnRequest(
-                        SpawnRequestData{defaultLoadout(SuitType::k_light), 3000, 0}));
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 3000, 0}));
                     spawn_requested = true;
                 }
             } else {  // spawned
@@ -188,8 +189,8 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         }
         if (connected && !queued) {
             client_stream.send(encodePlayerInfo(info));
-            client_stream.send(
-                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 2000, 0}));
+            client_stream.send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 2000, 0}));
             queued = true;
         }
         for (std::vector<std::byte>& out : client_stream.drainOutgoing(now_ticks++)) {
@@ -473,7 +474,7 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     int snapshots_after_attack = 0;
     for (int t = 0; t < 200; ++t) {
         attacker_link->send(
-            encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_heavy), 0, 0}));
+            encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_heavy), 0, 0}));
         attacker_link->send({std::byte{0x7F}, std::byte{0x00}});
         host.poll();
         host.tick();
@@ -604,7 +605,7 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
                 if (id == k_unspawned_agent_id) {
                     if (spawn_requested[i]) continue;
                     client_links[i].send(encodeSpawnRequest(
-                        SpawnRequestData{defaultLoadout(SuitType::k_light),
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
                                          1000 * static_cast<std::int64_t>(i), 0}));
                     spawn_requested[i] = true;
                 } else {

@@ -30,6 +30,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -37,37 +38,6 @@ namespace {
 
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_arc_segments = 16;
-
-// Bridges a runtime SuitType (all the renderer ever has) to each suit's own
-// static shape. Kept here rather than in suit.hpp: that header only needs
-// to support code already templated on a concrete suit type (movement.hpp,
-// physics_world.hpp); this dispatch is purely a rendering concern (main.cpp
-// has its own separate copy of this same small switch).
-Capsule capsuleForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return volumeOf<LightSuit>();
-        case SuitType::k_medium:
-            return volumeOf<MediumSuit>();
-        case SuitType::k_heavy:
-            return volumeOf<HeavySuit>();
-    }
-    return volumeOf<LightSuit>();
-}
-
-// Runtime SuitType -> that suit's max armor (health), for sizing the health
-// bar's filled fraction. Same call-site-dispatch pattern as capsuleForSuitType.
-std::int32_t armorMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
 
 SDL_FPoint worldToScreen(Camera const& camera, double world_x, double world_z) {
     SDL_FPoint p;
@@ -556,7 +526,7 @@ SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inne
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
                            double capsule_top_z, double radius_mm, PlayerState const& state,
                            char const* name) {
-    double const armor_max = static_cast<double>(armorMaxForSuitType(state.suit_type));
+    double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
     float const armor_frac =
         armor_max > 0.0 ? static_cast<float>(std::clamp(state.armor / armor_max, 0.0, 1.0)) : 0.0f;
     float const shield_frac = static_cast<float>(
@@ -1173,7 +1143,7 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 
 Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
                                         Vec3d const& aim_world_point) {
-    Capsule const capsule = capsuleForSuitType(state.suit_type);
+    Capsule const capsule = suitCapsule(state.suit_type);
     double const half_height_mm = 0.5 * capsule.heightMm().numerical_value_in(mm);
     Vec3d const capsule_center{
         static_cast<double>(state.position.x.numerical_value_in(mm)),
@@ -1379,7 +1349,7 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
                 char const* name, SDL_FColor const& effect_color) {
-    Capsule const capsule = capsuleForSuitType(state.suit_type);
+    Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const s =
@@ -1493,9 +1463,9 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type,
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, suit::SuitType suit_type,
                SDL_FColor const& color) {
-    Capsule const capsule = capsuleForSuitType(suit_type);
+    Capsule const capsule = suitCapsule(suit_type);
     // Center-anchored suit-radius tube (matching the 3D ego streak), one fixed
     // ego window for the whole trail.
     drawTrailTube(
@@ -1526,7 +1496,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
-    Capsule const capsule = capsuleForSuitType(state.suit_type);
+    Capsule const capsule = suitCapsule(state.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const center_s =
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),

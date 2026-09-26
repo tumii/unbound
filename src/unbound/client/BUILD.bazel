@@ -24,6 +24,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

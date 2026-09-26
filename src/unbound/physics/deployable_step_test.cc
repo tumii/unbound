@@ -12,6 +12,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
@@ -301,7 +302,7 @@ PlayerState makePlacer(double x_mm, double y_mm, double z_mm) {
     PlayerState placer;
     placer.agent_id = 7;
     placer.team_id = 2;
-    placer.suit_type = SuitType::k_heavy;
+    placer.suit_type = suit::SuitType::k_heavy;
     placer.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
                                              static_cast<Millimeters>(y_mm) * mm,
                                              static_cast<Millimeters>(z_mm) * mm};
@@ -441,9 +442,11 @@ TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTw
 // axis midpoint, so the closest axis point is the capsule center itself. `capsuleCenterZMm`
 // mirrors capsuleAxisEndpoints' own "feet + half the suit height" rule (deployable_step.cpp)
 // without depending on that file-local helper.
-double capsuleCenterZMm(SuitType suit) { return toMillimetersF64(suitHeightMm(suit)) * 0.5; }
+double capsuleCenterZMm(suit::SuitType suit) {
+    return toMillimetersF64(suit::describe(suit).height) * 0.5;
+}
 
-PlayerState makeAgentOfSuitAt(SuitType suit, double x_mm) {
+PlayerState makeAgentOfSuitAt(suit::SuitType suit, double x_mm) {
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = suit;
@@ -451,65 +454,68 @@ PlayerState makeAgentOfSuitAt(SuitType suit, double x_mm) {
     return agent;
 }
 
-Vec3Point<ExactLength> mineCenterLevelWith(SuitType suit, double x_mm) {
+Vec3Point<ExactLength> mineCenterLevelWith(suit::SuitType suit, double x_mm) {
     return Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm,
                                   static_cast<Millimeters>(capsuleCenterZMm(suit)) * mm};
 }
 
 TEST(MineSurfaceDistanceMmTest, BesideTheMineBeyondTheRadiusReturnsAxisDistanceMinusRadius) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 2000.0);
-    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(SuitType::k_light, 0.0);
-    std::int32_t const radius_mm =
-        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 2000.0);
+    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(suit::SuitType::k_light, 0.0);
+    std::int32_t const radius_mm = static_cast<std::int32_t>(
+        std::llround(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius)));
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 2000 - radius_mm);
 }
 
 TEST(MineSurfaceDistanceMmTest, AboveTheHeadClampsToTheCapsuleTopBeforeSubtractingTheRadius) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
-    double const top_z_mm = capsuleCenterZMm(SuitType::k_light) +
-                            0.5 * (toMillimetersF64(suitHeightMm(SuitType::k_light)) -
-                                   2.0 * toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 0.0);
+    double const top_z_mm =
+        capsuleCenterZMm(suit::SuitType::k_light) +
+        0.5 * (toMillimetersF64(suit::describe(suit::SuitType::k_light).height) -
+               2.0 * toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
     Vec3Point<ExactLength> const mine_center = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, static_cast<Millimeters>(top_z_mm + 500.0) * mm};  // 500mm above the head
-    std::int32_t const radius_mm =
-        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    std::int32_t const radius_mm = static_cast<std::int32_t>(
+        std::llround(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius)));
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 500 - radius_mm);
 }
 
 TEST(MineSurfaceDistanceMmTest, BelowTheFeetClampsToTheCapsuleBottomBeforeSubtractingTheRadius) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
-    double const bottom_z_mm = capsuleCenterZMm(SuitType::k_light) -
-                               0.5 * (toMillimetersF64(suitHeightMm(SuitType::k_light)) -
-                                      2.0 * toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 0.0);
+    double const bottom_z_mm =
+        capsuleCenterZMm(suit::SuitType::k_light) -
+        0.5 * (toMillimetersF64(suit::describe(suit::SuitType::k_light).height) -
+               2.0 * toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
     Vec3Point<ExactLength> const mine_center = Vec3Point<ExactLength>{
         0 * mm, 0 * mm,
         static_cast<Millimeters>(bottom_z_mm - 400.0) * mm};  // 400mm below the feet
-    std::int32_t const radius_mm =
-        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    std::int32_t const radius_mm = static_cast<std::int32_t>(
+        std::llround(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius)));
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 400 - radius_mm);
 }
 
 TEST(MineSurfaceDistanceMmTest, MineCenterInsideTheCapsuleReturnsZero) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
-    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(SuitType::k_light, 0.0);
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 0.0);
+    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(suit::SuitType::k_light, 0.0);
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 0);
 }
 
 TEST(MineSurfaceDistanceMmTest, MineCenterExactlyOnTheSurfaceReturnsZero) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
-    std::int32_t const radius_mm =
-        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 0.0);
+    std::int32_t const radius_mm = static_cast<std::int32_t>(
+        std::llround(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius)));
     Vec3Point<ExactLength> const mine_center =
-        mineCenterLevelWith(SuitType::k_light, static_cast<double>(radius_mm));
+        mineCenterLevelWith(suit::SuitType::k_light, static_cast<double>(radius_mm));
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 0);
 }
 
 TEST(MineSurfaceDistanceMmTest, EverySuitSubtractsItsOwnRadius) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const agent = makeAgentOfSuitAt(suit, 4000.0);
         Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(suit, 0.0);
         std::int32_t const radius_mm =
-            static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(suit))));
+            static_cast<std::int32_t>(std::llround(toMillimetersF64(suit::describe(suit).radius)));
         EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 4000 - radius_mm)
             << "suit index " << static_cast<int>(suit);
     }
@@ -520,11 +526,12 @@ TEST(MineSurfaceDistanceMmTest, EverySuitSubtractsItsOwnRadius) {
 // irrational axis distance (700*sqrt(2) ~= 989.9495mm, fractional part ~0.95) so this actually
 // exercises "rounded to the nearest mm" -- floor/trunc would report one whole mm less.
 TEST(MineSurfaceDistanceMmTest, DiagonalOffsetRoundsToTheNearestWholeMillimetre) {
-    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    PlayerState const agent = makeAgentOfSuitAt(suit::SuitType::k_light, 0.0);
     Vec3Point<ExactLength> const mine_center{
-        700 * mm, 700 * mm, static_cast<Millimeters>(capsuleCenterZMm(SuitType::k_light)) * mm};
+        700 * mm, 700 * mm,
+        static_cast<Millimeters>(capsuleCenterZMm(suit::SuitType::k_light)) * mm};
     double const true_axis_distance_mm = std::sqrt(700.0 * 700.0 + 700.0 * 700.0);
-    double const radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_light));
+    double const radius_mm = toMillimetersF64(suit::describe(suit::SuitType::k_light).radius);
     std::int32_t const expected =
         static_cast<std::int32_t>(std::llround(true_axis_distance_mm - radius_mm));
     EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), expected);
@@ -536,9 +543,9 @@ TEST(MineSurfaceDistanceMmTest, DiagonalOffsetRoundsToTheNearestWholeMillimetre)
 // arming, no friend-or-foe, an alert flag plus retreat-after-alert detonation) and its signature
 // (added `now`/`dt`); PLAN-mine-nearest-surface then moved the nearest pick, alert test and
 // retreat test from capsule-axis distance to `mineSurfaceDistanceMm` (surface distance) -- every
-// test below either derives its expectation from `mineSurfaceDistanceMm`/`suitRadiusMm` directly
-// or from a scenario the surface-distance switch does not change (the arming timer, contact,
-// friend-or-foe absence).
+// test below either derives its expectation from
+// `mineSurfaceDistanceMm`/`suit::describe(suit).radius` directly or from a scenario the
+// surface-distance switch does not change (the arming timer, contact, friend-or-foe absence).
 
 constexpr NanosecondI64 k_mine_test_dt = k_physics_tick_ns * ns;
 
@@ -563,12 +570,12 @@ DeployableState makeArmedMine(double x_mm) {
 // Feet on the mine's own z-level plane isn't required (stepMine's mine sits at z=900mm, a light
 // suit's own capsule center) -- every stepMine test below uses a light-suit agent unless it says
 // otherwise, so `mineSurfaceDistanceMm(mine.center, makeAgentAt(x))` collapses to
-// `x - suitRadiusMm(k_light)`, matching the horizontal-only geometry `MineSurfaceDistanceMmTest`
-// already pins.
+// `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
+// `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
@@ -585,7 +592,7 @@ double captureRadiusMm() {
 
 std::int32_t lightSuitRadiusMm() {
     return static_cast<std::int32_t>(
-        std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+        std::llround(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius)));
 }
 
 TEST(StepMineTest, UnarmedMineIsInertOnContactByAnyoneBeforeItsArmDelayElapses) {
@@ -725,12 +732,14 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
     DeployableState const mine = makeArmedMine(0.0);
     std::int32_t const ds_mm = 2700;
     PlayerState light =
-        makeAgentOfSuitAt(SuitType::k_light, static_cast<double>(ds_mm) +
-                                                 toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+        makeAgentOfSuitAt(suit::SuitType::k_light,
+                          static_cast<double>(ds_mm) +
+                              toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
     light.agent_id = 1;
     PlayerState heavy =
-        makeAgentOfSuitAt(SuitType::k_heavy, static_cast<double>(ds_mm) +
-                                                 toMillimetersF64(suitRadiusMm(SuitType::k_heavy)));
+        makeAgentOfSuitAt(suit::SuitType::k_heavy,
+                          static_cast<double>(ds_mm) +
+                              toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius));
     heavy.agent_id = 2;
     ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
         << "the light's own axis distance must be the nearer of the two";
@@ -744,9 +753,9 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
 // 3000mm, but the heavy's larger radius makes its surface the closer one: 2300mm < 2600mm).
 TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     DeployableState const mine = makeArmedMine(0.0);
-    PlayerState heavy = makeAgentOfSuitAt(SuitType::k_heavy, 3000.0);
+    PlayerState heavy = makeAgentOfSuitAt(suit::SuitType::k_heavy, 3000.0);
     heavy.agent_id = 1;
-    PlayerState light = makeAgentOfSuitAt(SuitType::k_light, 2900.0);
+    PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, 2900.0);
     light.agent_id = 2;
     ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
         << "the light must be the nearer of the two by axis distance";
@@ -788,18 +797,20 @@ TEST(StepMineTest, NearerStationaryAgentMasksAFartherFlyByWithoutDetonating) {
 TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {
     DeployableState const mine = makeArmedMine(0.0);
     double const heavy_contact_axis_mm =
-        toMillimetersF64(suitRadiusMm(SuitType::k_heavy)) + toMillimetersF64(k_mine_radius_mm);
+        toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius) +
+        toMillimetersF64(k_mine_radius_mm);
     double const light_non_contact_axis_mm = heavy_contact_axis_mm - 100.0;
     double const light_contact_axis_mm =
-        toMillimetersF64(suitRadiusMm(SuitType::k_light)) + toMillimetersF64(k_mine_radius_mm);
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).radius) +
+        toMillimetersF64(k_mine_radius_mm);
     ASSERT_LT(light_non_contact_axis_mm, heavy_contact_axis_mm)
         << "the light must be nearer by axis distance than the heavy";
     ASSERT_GT(light_non_contact_axis_mm, light_contact_axis_mm)
         << "the light itself must not be in contact at that axis distance";
 
-    PlayerState light = makeAgentOfSuitAt(SuitType::k_light, light_non_contact_axis_mm);
+    PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, light_non_contact_axis_mm);
     light.agent_id = 1;
-    PlayerState heavy = makeAgentOfSuitAt(SuitType::k_heavy, heavy_contact_axis_mm);
+    PlayerState heavy = makeAgentOfSuitAt(suit::SuitType::k_heavy, heavy_contact_axis_mm);
     heavy.agent_id = 2;
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
@@ -807,10 +818,11 @@ TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {
 }
 
 // Rule 3's own doc: "Mathematically identical to comparing the agent's own capsule-axis distance
-// against suitRadiusMm(agent) + k_mine_radius_mm" -- exactly at that sum detonates, one mm beyond
-// it never does, for every suit (not just the heavy/light pairing above).
+// against suit::describe(agent).radius + k_mine_radius_mm" -- exactly at that sum detonates, one mm
+// beyond it never does, for every suit (not just the heavy/light pairing above).
 TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         DeployableState mine;
         mine.kind = DeployableKind::k_mine;
         mine.hitpoints = k_mine_hitpoints;
@@ -821,7 +833,7 @@ TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
         mine.mine_armed_at = tickFromNanos(0);
 
         double const contact_axis_mm =
-            toMillimetersF64(suitRadiusMm(suit)) + toMillimetersF64(k_mine_radius_mm);
+            toMillimetersF64(suit::describe(suit).radius) + toMillimetersF64(k_mine_radius_mm);
 
         PlayerState const touching = makeAgentOfSuitAt(suit, contact_axis_mm);
         MineTick const touching_tick = stepMine(mine, {touching}, tickFromNanos(0), k_mine_test_dt);

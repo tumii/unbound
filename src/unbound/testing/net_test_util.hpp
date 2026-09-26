@@ -10,6 +10,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Shared fixtures for the netcode test suites (client, server, host, session):
 // one flat map, agent/input factories, and a compact world signature for
@@ -42,7 +43,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
 [[nodiscard]] inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,
-                                           SuitType suit = SuitType::k_light) {
+                                           suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,

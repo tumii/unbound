@@ -29,6 +29,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
@@ -1482,18 +1483,18 @@ TEST(StepWorldFlagIntegrationTest,
     flag.holder = 5;
     prev.flags = {flag};
 
-    // A shock grenade round overlapping the carrier's own capsule (LightSuit's own default
+    // A shock grenade round overlapping the carrier's own capsule (the light suit's own default
     // geometry, matching the direct-hit-sweep contact margin used throughout projectile_test.cc).
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     ProjectileState round;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
     round.weapon = weapon::WeaponType::k_grenade_impact_shock;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
-    round.position =
-        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
-                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.position = pointAt(
+        toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0,
+        0.0, toMillimetersF64(suit::describe(suit).height) / 2.0);
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     prev.projectiles = {round};
@@ -1551,10 +1552,10 @@ TEST(StepWorldFlagIntegrationTest,
     // geometry as ApplyForcedFlagDropsTest's own stepWorld cases above (aimed at half the suit's
     // own height above the carrier's ACTUAL settled feet position, clear of the ground so
     // stepProjectile's own terrain check never consumes it before the agent-sweep does).
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     double const contact_offset_mm =
-        toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0;
+        toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0;
     ProjectileState round;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
     round.weapon = weapon::WeaponType::k_grenade_impact_shock;
@@ -1563,8 +1564,8 @@ TEST(StepWorldFlagIntegrationTest,
     round.position = Vec3Point<ExactLength>{
         settled_position.x + exactLengthFromMm(static_cast<std::int64_t>(contact_offset_mm)),
         settled_position.y,
-        settled_position.z +
-            exactLengthFromMm(static_cast<std::int64_t>(toMillimetersF64(suit.heightMm()) / 2.0))};
+        settled_position.z + exactLengthFromMm(static_cast<std::int64_t>(
+                                 toMillimetersF64(suit::describe(suit).height) / 2.0))};
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     world.projectiles.push_back(round);
@@ -1598,7 +1599,7 @@ TEST(StepWorldFlagIntegrationTest,
 TEST(StepWorldFlagIntegrationTest,
      KineticOrShockHitOnASpawnHeldCarrierDropsNothingThroughStepWorld) {
     GameMap const map = flatFloor();
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
 
     for (weapon::PayloadType const payload :
@@ -1623,9 +1624,10 @@ TEST(StepWorldFlagIntegrationTest,
         round.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
-        round.position =
-            pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0,
-                    0.0, toMillimetersF64(suit.heightMm()) / 2.0);
+        round.position = pointAt(
+            toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) -
+                10.0,
+            0.0, toMillimetersF64(suit::describe(suit).height) / 2.0);
         round.prev_position = round.position;
         round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
         prev.projectiles = {round};
@@ -1654,7 +1656,7 @@ TEST(StepWorldFlagIntegrationTest,
 TEST(StepWorldFlagIntegrationTest,
      FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
 
     WorldState prev;
@@ -1674,9 +1676,9 @@ TEST(StepWorldFlagIntegrationTest,
     round.weapon = weapon::WeaponType::k_thumper;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
-    round.position =
-        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
-                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.position = pointAt(
+        toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0,
+        0.0, toMillimetersF64(suit::describe(suit).height) / 2.0);
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     prev.projectiles = {round};
@@ -2312,7 +2314,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagDroppedOntoAMineOrAProtectorLeavesItUnhu
 // grenade's own blast push on the flag.
 TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDocumentedVelocity) {
     GameMap const map = flatFloor();
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     WorldState prev;
     prev.flag_return_ns = 20'000'000'000 * ns;
@@ -2329,9 +2331,9 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse);
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
-    round.position =
-        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
-                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.position = pointAt(
+        toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0,
+        0.0, toMillimetersF64(suit::describe(suit).height) / 2.0);
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     prev.projectiles = {round};
@@ -2373,7 +2375,7 @@ WorldState taughtRopeOnAPlantedFlag() {
     world.flags = {flag};
     PlayerState grappler = agentAt(1, -2000.0, 0.0, 0.0);
     grappler.team_id = 1;
-    grappler.suit_type = SuitType::k_heavy;
+    grappler.suit_type = suit::SuitType::k_heavy;
     grappler.arm_item = ArmItem::k_grapple;
     grappler.grapple_target = GrappleTargetKind::k_flag;
     grappler.grapple_target_id = 0;

@@ -7,10 +7,10 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/match_phase.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
@@ -138,7 +138,7 @@ struct SpawnMarkerTag {
     std::uint8_t team_id = 0;
     Vec3d origin;
     Vec3d direction{1.0, 0.0, 0.0};
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
 };
 
 /// \brief The local player's last CONFIRMED hit -- their own shot damaged another agent,

@@ -8,8 +8,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -41,25 +41,26 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
     return "Grenade";
 }
 
-/// \brief How many of `item` a `suit` carries when full: `grenadeCountForSuit(suit)` for
+/// \brief How many of `item` a `suit` carries when full: `suit::describe(suit).grenades` for
 ///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade
-///   slot), `grenadeCountForSuit(suit)` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
+///   slot), `suit::describe(suit).grenades` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
 ///   carry "3/4/5" shots, the same pouch-sized ladder as grenades), 1 for `k_flag` (a carrier holds
 ///   exactly one flag).
-[[nodiscard]] constexpr std::uint8_t armCapacity(SuitType suit, ArmItem item) {
+/// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
+[[nodiscard]] constexpr std::uint8_t armCapacity(suit::SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
-            return grenadeCountForSuit(suit);
+            return suit::describe(suit).grenades;
         case ArmItem::k_protector_turret:
             return 1;
         case ArmItem::k_weapon:
-            return grenadeCountForSuit(suit);
+            return suit::describe(suit).grenades;
         case ArmItem::k_grapple:
-            return grenadeCountForSuit(suit);
+            return suit::describe(suit).grenades;
         case ArmItem::k_flag:
             return 1;
     }
-    return grenadeCountForSuit(suit);
+    return suit::describe(suit).grenades;
 }
 
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,

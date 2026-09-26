@@ -10,7 +10,7 @@
 
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // A scripted scene for tools/scene_viewer: what to render (map, suit,
 // loadout, camera, window size) and what to do to one agent, and when
@@ -121,7 +121,7 @@ struct BoxStyleOverride {
 ///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
 ///   `PlayerState`/`WorldState`.
 struct SceneAgentSpec {
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
@@ -152,7 +152,7 @@ struct SceneScript {
     /// resolved the same way the game resolves `config.map_path` (`maps/<name>.fpsmap` via
     /// `resolveRuntimePath`).
     std::string map_name;
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout
     /// (`app::loadoutFromConfig`).
     int loadout_index = 0;
@@ -298,7 +298,10 @@ struct SceneScript {
 ///   present (built from
 ///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
 ///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own
-///   default. On failure, the returned string
+///   default. `--suit <v>` and `--agent suit=<v>` accept exactly a `suit::name` value
+///   (case-sensitive, via `suit::suitFromName`: `light`/`medium`/`heavy`); any other value, e.g.
+///   `Heavy`, fails with `"unknown --suit '<v>'"` or `"--agent: unknown suit '<v>'"` respectively.
+///   On failure, the returned string
 ///   names what was wrong (e.g. `"--out is required"`, `"unknown --camera 'sideways'"`, `"switch:
 ///   slot 9 is out of range (0..4)"`, an unknown `--agent` key, an out-of-range `--agent`
 ///   `team`/`loadout`/`flag`, a `<i>:`/`aim_at` target naming an agent that doesn't exist by the

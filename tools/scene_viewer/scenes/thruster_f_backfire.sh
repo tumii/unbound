@@ -13,7 +13,7 @@
 # honest form -- jetting starts at t = 0 directly. Timing (kinematics
 # estimate only, no air drag, not run/measured by the coder -- pick whichever
 # --at frame reads closest to 1 m at the feet):
-#   HeavySuit thrustAccel = 8 * 975 N / 700 kg = 11142.857 mm/s^2;
+#   heavy suit thrustAccel = 8 * 975 N / 700 kg = 11142.857 mm/s^2;
 #     jetGroundEffectGain (physics/jet_ground_effect.hpp) is 2 at the ground
 #     and 1 + (1 - 1000/3000)^2 = 1.444 at 1 m up; averaging those two
 #     endpoints gives ~9378 mm/s^2 net upward accel over the first metre, so

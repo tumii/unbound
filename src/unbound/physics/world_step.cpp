@@ -14,11 +14,11 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/shock.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -41,52 +41,6 @@ Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
     return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
             static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
             static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
-}
-
-// Runtime SuitType -> the right monomorphic step<Suit>/spawnFiredProjectile
-// instantiation. Value dispatch (no vtable), per the CRTP PhysicsEntity
-// convention -- the same call-site switch other physics TUs keep their own
-// copies of (collisionVolumeForSuitType, etc.).
-PlayerState stepAnySuit(PlayerState const& state, PlayerInputState const& input, GameMap const& map,
-                        MovementConstraint const& constraint,
-                        std::span<StructurePrimitive const> solids,
-                        std::uint8_t live_owned_mines_count) {
-    switch (state.suit_type) {
-        case SuitType::k_light:
-            return step(state, input, map, LightSuit{}, constraint, solids, live_owned_mines_count);
-        case SuitType::k_medium:
-            return step(state, input, map, MediumSuit{}, constraint, solids,
-                        live_owned_mines_count);
-        case SuitType::k_heavy:
-            return step(state, input, map, HeavySuit{}, constraint, solids, live_owned_mines_count);
-    }
-    return step(state, input, map, LightSuit{}, constraint, solids, live_owned_mines_count);
-}
-
-ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState const& input,
-                                  MovementConstraint const& constraint, std::size_t pellet_index) {
-    switch (state.suit_type) {
-        case SuitType::k_light:
-            return spawnFiredProjectile(state, input, LightSuit{}, constraint, pellet_index);
-        case SuitType::k_medium:
-            return spawnFiredProjectile(state, input, MediumSuit{}, constraint, pellet_index);
-        case SuitType::k_heavy:
-            return spawnFiredProjectile(state, input, HeavySuit{}, constraint, pellet_index);
-    }
-    return spawnFiredProjectile(state, input, LightSuit{}, constraint, pellet_index);
-}
-
-ProjectileState spawnThrownAnySuit(PlayerState const& state, PlayerInputState const& input,
-                                   MovementConstraint const& constraint) {
-    switch (state.suit_type) {
-        case SuitType::k_light:
-            return spawnThrownProjectile(state, input, LightSuit{}, constraint);
-        case SuitType::k_medium:
-            return spawnThrownProjectile(state, input, MediumSuit{}, constraint);
-        case SuitType::k_heavy:
-            return spawnThrownProjectile(state, input, HeavySuit{}, constraint);
-    }
-    return spawnThrownProjectile(state, input, LightSuit{}, constraint);
 }
 
 /// \brief The weapon whose table row a mine blast of `payload` reads (push, payload, source
@@ -170,7 +124,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint8_t const live_owned_mines_count =
             liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
         PlayerState stepped =
-            stepAnySuit(prev.agents[i], in, map, constraint, solids, live_owned_mines_count);
+            step(prev.agents[i], in, map, constraint, solids, live_owned_mines_count);
         // Agent clocks are slaved to the world clock: a freshly (re)spawned
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
@@ -227,7 +181,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // per-agent counter) and its own FireEvent.
         std::uint8_t const pellets = weapon::describe(currentWeapon(agent)).firing.pellets;
         for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-            ProjectileState fired = spawnFiredAnySuit(agent, in, constraint, pellet);
+            ProjectileState fired = spawnFiredProjectile(agent, in, constraint, pellet);
             // Deterministic, owner-scoped id: high half is the firer's stable
             // agent id, low half its own spawn counter -- unique across owners and
             // reproducible from the input stream.
@@ -286,7 +240,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             ++next.next_deployable_id;
             continue;
         }
-        ProjectileState thrown = spawnThrownAnySuit(agent, in, constraint);
+        ProjectileState thrown = spawnThrownProjectile(agent, in, constraint);
         thrown.owner = agent.agent_id;
         thrown.owner_team = agent.team_id;
         thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;
@@ -341,7 +295,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             case GrappleCastOutcome::k_attached: {
                 Vec3<Length> const owner_center =
                     toLengthVec(agent.position) +
-                    Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(agent.suit_type) * 0.5};
+                    Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
                 Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
                 agent.grapple_rest_length_mm =
                     static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));

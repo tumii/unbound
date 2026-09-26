@@ -9,9 +9,9 @@
 
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::app {
 
@@ -148,7 +148,7 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
         }
         std::string const label = std::to_string(i) + ": " + loadoutName(config, i) + " (" +
-                                  std::string(suitDisplayName(loadout.suit)) + ")";
+                                  std::string(suit::displayName(loadout.suit)) + ")";
         ImGui::PushID(i);
         ImGui::BeginDisabled(!funnel.team.has_value() ||
                              !ui::suitAllowedForTeam(loadout.suit, funnel.team.value_or(0)));

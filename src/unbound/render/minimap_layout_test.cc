@@ -11,6 +11,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // The pure fit/projection/symbol-size math behind the `minimap` HUD element: fitOverviewView's
 // whole-map-vs-range modes, overviewToScreen's affine mapping, overviewSymbolScale's clamp and
@@ -139,7 +140,8 @@ TEST(OverviewAgentRadiusPxTest, WholeMapScaleIsTinySoTheReadableFloorWins) {
     OverviewView const view = makeViewAtScale(0.0);
     float const font_size_px = 20.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
             << "suit " << static_cast<int>(suit);
     }
@@ -147,14 +149,15 @@ TEST(OverviewAgentRadiusPxTest, WholeMapScaleIsTinySoTheReadableFloorWins) {
 
 TEST(OverviewAgentRadiusPxTest, ZoomedInScaleGivesTheCapsulesTrueScreenRadius) {
     // At 0.05 px/mm every suit's true-scale term clears the 20 px font's 5 px floor, so the result
-    // is exactly suitRadiusMm(suit) * pixels_per_mm -- read from suit.hpp's own table (the "one
-    // source of truth" for a suit's radius) rather than a duplicated mm literal per suit.
+    // is exactly suit::describe(suit).radius * pixels_per_mm -- read from suit.hpp's own table (the
+    // "one source of truth" for a suit's radius) rather than a duplicated mm literal per suit.
     double const pixels_per_mm = 0.05;
     OverviewView const view = makeViewAtScale(pixels_per_mm);
     float const font_size_px = 20.0f;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         float const expected =
-            static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * pixels_per_mm);
+            static_cast<float>(toMillimetersF64(suit::describe(suit).radius) * pixels_per_mm);
         EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), expected)
             << "suit " << static_cast<int>(suit);
     }
@@ -162,9 +165,9 @@ TEST(OverviewAgentRadiusPxTest, ZoomedInScaleGivesTheCapsulesTrueScreenRadius) {
 
 TEST(OverviewAgentRadiusPxTest, OrdersLightBelowMediumBelowHeavyWhenZoomedIn) {
     OverviewView const view = makeViewAtScale(0.05);
-    float const light = overviewAgentRadiusPx(SuitType::k_light, view, 20.0f);
-    float const medium = overviewAgentRadiusPx(SuitType::k_medium, view, 20.0f);
-    float const heavy = overviewAgentRadiusPx(SuitType::k_heavy, view, 20.0f);
+    float const light = overviewAgentRadiusPx(suit::SuitType::k_light, view, 20.0f);
+    float const medium = overviewAgentRadiusPx(suit::SuitType::k_medium, view, 20.0f);
+    float const heavy = overviewAgentRadiusPx(suit::SuitType::k_heavy, view, 20.0f);
     EXPECT_LT(light, medium);
     EXPECT_LT(medium, heavy);
 }
@@ -175,8 +178,9 @@ TEST(OverviewAgentRadiusPxTest,
     // true-scale term lands on exactly the floor too -- the crossover the max() straddles.
     float const font_size_px = 12.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const suit_radius_mm = toMillimetersF64(suit::describe(suit).radius);
         OverviewView const view = makeViewAtScale(floor_px / suit_radius_mm);
         EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
             << "suit " << static_cast<int>(suit);
@@ -191,8 +195,9 @@ TEST(OverviewAgentRadiusPxTest, JustPastTheBoundaryTrueScaleOvertakesTheFloor) {
     // ZoomedInScaleGivesTheCapsulesTrueScreenRadius.
     float const font_size_px = 12.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const suit_radius_mm = toMillimetersF64(suit::describe(suit).radius);
         double const crossover_pixels_per_mm = floor_px / suit_radius_mm;
         OverviewView const view = makeViewAtScale(crossover_pixels_per_mm * 1.1);
         EXPECT_GT(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
@@ -202,8 +207,8 @@ TEST(OverviewAgentRadiusPxTest, JustPastTheBoundaryTrueScaleOvertakesTheFloor) {
 
 TEST(OverviewAgentRadiusPxTest, FloorScalesLinearlyWithFontSize) {
     OverviewView const view = makeViewAtScale(0.0);  // true-scale term is zero, isolating the floor
-    float const at_ten = overviewAgentRadiusPx(SuitType::k_light, view, 10.0f);
-    float const at_twenty = overviewAgentRadiusPx(SuitType::k_light, view, 20.0f);
+    float const at_ten = overviewAgentRadiusPx(suit::SuitType::k_light, view, 10.0f);
+    float const at_twenty = overviewAgentRadiusPx(suit::SuitType::k_light, view, 20.0f);
     EXPECT_FLOAT_EQ(at_twenty, at_ten * 2.0f);
 }
 
@@ -300,7 +305,7 @@ TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScre
 // -- overviewSuitGlyph -----------------------------------------------------------
 
 TEST(OverviewSuitGlyphTest, LightIsADotWithNoSegmentsAtRadiusPxUngrown) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 10.0f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 10.0f, 1.0f);
     EXPECT_TRUE(glyph.has_dot);
     EXPECT_EQ(glyph.segment_count, 0);
     EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 10.0f * 0.5f);
@@ -313,7 +318,7 @@ TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
     // unaffected by the floor -- this radius_px (10) is already comfortably above the ~6.67 px
     // crossover so this is really the same case as the *Ungrown* test above, just pinned at a
     // second radius_px to show the formula holds generally, not only at exactly 10.
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 8.0f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 8.0f, 1.0f);
     EXPECT_TRUE(glyph.has_dot);
     EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 8.0f * 0.5f);
     EXPECT_FLOAT_EQ(glyph.disc_radius_px, 8.0f);
@@ -329,7 +334,7 @@ TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
 // pattern medium/heavy already use for their own legibility floors.
 
 TEST(OverviewSuitGlyphTest, LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 2.625f, 0.75f);
     EXPECT_TRUE(glyph.has_dot);
     EXPECT_TRUE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_light_dot_min_px);
@@ -344,14 +349,14 @@ TEST(OverviewSuitGlyphTest, LightAtExactlyItsOwnCrossoverIsNotGrown) {
     // convention) -- this is the continuity point either side of which the two tests above and
     // below sit, so appearance does not jump crossing it.
     float const crossover_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, crossover_r, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, crossover_r, 1.0f);
     EXPECT_FALSE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_light_dot_min_px);
     EXPECT_FLOAT_EQ(glyph.disc_radius_px, crossover_r);
 }
 
 TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtALargeRadius) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 50.0f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 50.0f, 1.0f);
     EXPECT_TRUE(glyph.has_dot);
     EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 50.0f * 0.5f);
     EXPECT_FLOAT_EQ(glyph.disc_radius_px, 50.0f);
@@ -359,7 +364,7 @@ TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtALargeRadius) {
 }
 
 TEST(OverviewSuitGlyphTest, MediumIsOneVerticalSegmentAtScaledThickness) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_medium, 10.0f, 2.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_medium, 10.0f, 2.0f);
     EXPECT_FALSE(glyph.has_dot);
     ASSERT_EQ(glyph.segment_count, 1);
     EXPECT_FLOAT_EQ(glyph.segments[0].from.x, 0.0f);
@@ -369,7 +374,7 @@ TEST(OverviewSuitGlyphTest, MediumIsOneVerticalSegmentAtScaledThickness) {
 }
 
 TEST(OverviewSuitGlyphTest, HeavyIsTwoHorizontalSegmentsAtScaledThickness) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 2.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_heavy, 10.0f, 2.0f);
     EXPECT_FALSE(glyph.has_dot);
     ASSERT_EQ(glyph.segment_count, 2);
     for (int i = 0; i < 2; ++i) {
@@ -381,8 +386,8 @@ TEST(OverviewSuitGlyphTest, HeavyIsTwoHorizontalSegmentsAtScaledThickness) {
 }
 
 TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
-    OverviewSuitGlyph const at_one = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 1.0f);
-    OverviewSuitGlyph const at_two = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 2.0f);
+    OverviewSuitGlyph const at_one = overviewSuitGlyph(suit::SuitType::k_heavy, 10.0f, 1.0f);
+    OverviewSuitGlyph const at_two = overviewSuitGlyph(suit::SuitType::k_heavy, 10.0f, 2.0f);
     EXPECT_FLOAT_EQ(at_two.segments[0].thickness_px, at_one.segments[0].thickness_px * 2.0f);
     EXPECT_FLOAT_EQ(at_two.segments[0].from.x, at_one.segments[0].from.x);
 }
@@ -393,7 +398,7 @@ TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
 // LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum test above.
 
 TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwoPxThickAndApart) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_heavy, 4.125f, 0.75f);
     EXPECT_TRUE(glyph.disc_grown);
     for (OverviewGlyphSegment const& segment : glyph.segments) {
         EXPECT_GE(segment.thickness_px, k_overview_glyph_min_bar_thickness_px);
@@ -404,7 +409,7 @@ TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwo
 }
 
 TEST(OverviewSuitGlyphTest, ADiscLargeEnoughAlreadyIsNotGrown) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 20.0f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_heavy, 20.0f, 1.0f);
     EXPECT_FALSE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(glyph.disc_radius_px, 20.0f);
 }
@@ -412,14 +417,14 @@ TEST(OverviewSuitGlyphTest, ADiscLargeEnoughAlreadyIsNotGrown) {
 // -- overviewGlyphRingPx -----------------------------------------------------------
 
 TEST(OverviewGlyphRingPxTest, UngrownDiscScalesTheRingNormally) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 20.0f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_heavy, 20.0f, 1.0f);
     ASSERT_FALSE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 2.0f),
                     k_overview_team_ring_px * 2.0f);
 }
 
 TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_heavy, 4.125f, 0.75f);
     ASSERT_TRUE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 0.75f),
                     k_overview_glyph_min_ring_px);
@@ -430,7 +435,7 @@ TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
 // its ring exactly the same way medium/heavy already do, so the ring drawn at the shipped 180 px
 // minimap's readable-em floor does not overdraw the now-larger dot.
 TEST(OverviewGlyphRingPxTest, LightGrownDiscClampsTheRingToTheMinimum) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 3.25f, 1.0f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(suit::SuitType::k_light, 3.25f, 1.0f);
     ASSERT_TRUE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 1.0f),
                     k_overview_glyph_min_ring_px);

@@ -18,31 +18,35 @@ namespace unbound {
 /// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
 [[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
 
-/// \brief Advances one agent's PlayerState by one physics tick, dispatching on `suit`'s tunables.
-/// \detail Pure function: the same (prev, input, map, suit, constraint) quintuple always produces
-///   the same output state. This is what makes the simulation deterministically re-computable from
-///   a recorded input stream (the map and constraint are both static for a given session, and
-///   `suit` is a stateless, all-constexpr value type, so neither breaks that property). Templated
-///   on the concrete suit type (LightSuit/MediumSuit/HeavySuit, see suit.hpp) -- no virtual
-///   dispatch, per this project's CRTP PhysicsEntity convention (entity.hpp). A runtime suit choice
-///   (e.g. the loadout screen's suit combo, or a saved loadout's own suit field) bridges to this
-///   via a plain value switch at the call site, choosing which already-compiled monomorphic
-///   instantiation to call -- see main.cpp's RunPhysicsThread. `constraint` selects the movement
-///   mode (see MovementConstraint). CLAMPED (the default -- implicitly built from a Slice) is the
-///   2D behavior: `slice.direction` sets which way "left/right" move, and every tick the resulting
-///   position and horizontal velocity are *projected back onto the slice line* -- not just given a
-///   preferred direction -- because the real 3D terrain's normal generally isn't symmetric about an
-///   arbitrarily chosen line, so slope/gravity interactions would otherwise drift the player off
-///   it, silently desyncing from the 2D renderer (which only ever draws the ground along the ideal
-///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
-///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
-///   (free heading) instead drives movement from the input's quantized view_yaw and skips the
-///   slice projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional
-///   one: every jetting branch gets full thrust or none. The gate itself is an INITIATE/CONTINUE
-///   split, not a bare `energy > 0`: a burn already running (`prev.jetting`, state.hpp) only
-///   needs `energy > 0` to continue, down to exactly 0; a fresh press (`!prev.jetting`) instead
-///   needs at least `suit.energyDrainPerSecond() * (k_jet_initiate_ms / 1000)` banked -- enough
-///   for `k_jet_initiate_ms` (constants.hpp) of full-rate drain at THIS suit's own rate, so the
+/// \brief Advances one agent's PlayerState by one physics tick with the tunables of
+///   `prev.suit_type`: its row of the suit table (`suit::describe`), the shared movement constants
+///   and the derived free functions of physics/suit.hpp (`thrustAccel`, `groundFrictionCoeff`,
+///   `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state keeps `prev.suit_type`.
+/// \pre `prev.suit_type` is a valid suit (not `k_count`).
+/// \detail Pure function: the same (prev, input, map, constraint) quadruple always produces the
+///   same output state. This is what makes the simulation deterministically re-computable from a
+///   recorded input stream (the map and constraint are both static for a given session). The suit
+///   is a runtime value read from the state, no template and no virtual dispatch. `constraint`
+///   selects the movement mode (see MovementConstraint). CLAMPED (the default -- implicitly built
+///   from a Slice) is the 2D behavior: `slice.direction` sets which way "left/right" move, and
+///   every tick the resulting position and horizontal velocity are *projected back onto the slice
+///   line* -- not just given a preferred direction -- because the real 3D terrain's normal
+///   generally isn't symmetric about an arbitrarily chosen line, so slope/gravity interactions
+///   would otherwise drift the player off it, silently desyncing from the 2D renderer (which only
+///   ever draws the ground along the ideal line). This is what lets the playable 2D slice be
+///   reoriented to any angle while staying internally consistent. Defaults to the original line:
+///   through the origin, along x. UNCLAMPED (free heading) instead drives movement from the input's
+///   quantized view_yaw and skips the slice projection -- see step()'s body. Jetting is a hard
+///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. A
+///   directed jet accelerates by the unit jet direction times `thrustAccel(prev.suit_type)`
+///   (physics/suit.hpp) -- in free flight additionally times the ground-effect gain
+///   (physics/jet_ground_effect.hpp), attached to a face without it; a hover or a jet hold
+///   instead cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per
+///   second (a milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
+///   INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
+///   (`prev.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a fresh
+///   press (`!prev.jetting`) instead needs at least `k_energy_drain_per_second * (k_jet_initiate_ms
+///   / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of full-rate drain, so the
 ///   spin-up feels the same length across armors. Without the split, a held jet at an empty pool
 ///   would re-fire at full thrust the instant one regen tick nudged the pool back above 0,
 ///   delivering full thrust at a partial duty cycle indefinitely instead of the intended one
@@ -50,13 +54,13 @@ namespace unbound {
 ///   describes the original bug in full). Jump (not jetting, `!jetting && grounded`) commits on
 ///   `input.jump_pressed` AND `prev.jump_cooldown_remaining` (decayed by this tick's `dt` first) at
 ///   or below 0 -- a press while the cooldown is still running is silently ignored, not queued, the
-///   same shape as the melee gate below. A commit adds `jumpImpulse(suit, new_v, normal0,
+///   same shape as the melee gate below. A commit adds `jumpImpulse(prev.suit_type, new_v, normal0,
 ///   walk_direction)` (movement.hpp) to this tick's velocity and resets the cooldown to
-///   `suit.jumpMinIntervalNs()` (physics/suit.hpp); every other tick it only decays toward 0
+///   `k_jump_min_interval` (physics/suit.hpp); every other tick it only decays toward 0
 ///   (including airborne or held). PLAN-night10-ski-jump-exploit fix round 2 (developer decision
 ///   2026-09-21): closes a second, independent source of the ski+direction+jump-spam speed exploit
 ///   the directional top-up alone left open -- see physics_world.cpp's own jump-impulse comment and
-///   suit.hpp's `k_shared_jump_min_interval_ns` for the mechanism and measurement, including why
+///   suit.hpp's `k_jump_min_interval` for the mechanism and measurement, including why
 ///   the chosen interval exceeds one jump's own ~940 ms hang time -- it therefore also withholds a
 ///   normal player's immediate next jump for a short window after ANY hop lands, not only a
 ///   spammed one, and can gate the second hop of a wall-to-wall corridor chain faster than the
@@ -69,11 +73,11 @@ namespace unbound {
 ///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
 ///   `prev.energy`, the START-of-tick pool, never this same tick's own regenerated/drained value;
 ///   a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this tick's own
-///   regen/drain and its own `std::clamp(..., 0, suit.energyMax())` have already run (re-clamped
-///   the same way), whether or not the swing goes on to hit anything (0 for the blade, a no-op
-///   either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)` below), an
-///   overcharged agent can still commit a melee swing and pay its cost -- overcharge suspends
-///   energy regen and freezes the arm only, never the melee gate. A commit resets
+///   regen/drain and its own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)` have
+///   already run (re-clamped the same way), whether or not the swing goes on to hit anything (0 for
+///   the blade, a no-op either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)`
+///   below), an overcharged agent can still commit a melee swing and pay its cost -- overcharge
+///   suspends energy regen and freezes the arm only, never the melee gate. A commit resets
 ///   `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
 ///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
@@ -127,26 +131,26 @@ namespace unbound {
 ///   schedule regardless, so the reload still completes on time, but no
 ///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
 ///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.energy >=
-///   suit.dashEnergyCost()`) deducts exactly `suit.dashEnergyCost()` from this tick's energy. The
+///   suit::describe(prev.suit_type).dash_energy_cost`) deducts exactly that `dash_energy_cost` from
+///   this tick's energy. The
 ///   dash tick itself still regenerates exactly as any tick whose `prev` is not overcharged would,
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
-///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
-///   PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a structure,
-///   deployable or region-boundary face including a ski grab, the pinch clip, the ceiling and the
-///   ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp) to a tick sum,
-///   and `out.impact_hitpoints_this_tick = impactHitpoints(suit.armorMax(), sum)` -- 0 on a tick
-///   with no impact and on every held (spawn-hold) tick. Nothing else (face rotation, grip brake,
-///   friction, drag, carve bleed) contributes. step() never touches armor itself: stepWorld
-///   applies the demand.
-template <SuitEntityType Suit>
+///   `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
+///   running. PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a
+///   structure, deployable or region-boundary face including a ski grab, the pinch clip, the
+///   ceiling and the ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp)
+///   to a tick sum, and `out.impact_hitpoints_this_tick =
+///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
+///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
+///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
+                 MovementConstraint const& constraint = MovementConstraint{});
 
-/// \brief Same as the five-argument step, but resolves every structure push-out/support query
+/// \brief Same as the four-argument step, but resolves every structure push-out/support query
 ///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
 ///   directly, so a deployable past `map.structures.size()` in `solids` blocks/supports the agent
-///   exactly like a map structure. The five-argument form forwards to this one with
+///   exactly like a map structure. The four-argument form forwards to this one with
 ///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
 ///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
 /// \detail `live_owned_mines_count` (2026-09-07 developer finding "do not regenerate mines that
@@ -157,10 +161,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 ///   against the pouch exactly like an unspent slot -- ignored (default 0, no effect) for every
 ///   other arm item and for a caller with no world deployables of its own (every existing call
 ///   site but stepWorld's).
-template <SuitEntityType Suit>
+/// \pre `prev.suit_type` is a valid suit (not `k_count`).
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 Suit const& suit, MovementConstraint const& constraint,
-                 std::span<StructurePrimitive const> solids,
+                 MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
                  std::uint8_t live_owned_mines_count = 0);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
@@ -399,12 +402,12 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
 ///   along the normal conserved). Each side X hit by the other side O then, only when
 ///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
-///   impactHitpoints(suitArmorMax(X.suit_type), e_X), now)` (a before b); when that removed > 0
-///   hitpoints, X's hurt direction is recorded toward O's capsule centre (`recordDamageDirection`)
-///   and `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after the
-///   exchange), DamageSource::k_collision}` is appended to `*damage_out`. The physical
-///   exchange happens whether or not damage lands (friendly fire off between teammates: they
-///   bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
+///   impactHitpoints(suit::describe(X.suit_type).armor, e_X), now)` (a before b); when that removed
+///   > 0 hitpoints, X's hurt direction is recorded toward O's capsule centre
+///   (`recordDamageDirection`) and `DamageEvent{O.agent_id, X.agent_id, removed, X.position,
+///   X.velocity (after the exchange), DamageSource::k_collision}` is appended to `*damage_out`. The
+///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
+///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). Closing speed at or below `k_impact_safe_speed` damages neither
 ///   side under either split. Positions are nudged directly here; step()'s projectOntoSlice
 ///   re-snaps any tiny off-slice drift on the following tick. Pure over its arguments.
@@ -431,7 +434,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      in-plane direction is meaningless); otherwise `dot(f, v_p) >= spec.half_angle_cos *
 ///      |v_p|`.
 ///   3. Thickness: `|dot(n, v)| <= t`'s capsule half height + `a`'s capsule radius, where a
-///      capsule's "half height" is `collisionVolumeForSuitType(suit_type).heightMm() / 2` -- the
+///      capsule's "half height" is `suitCapsule(suit_type).heightMm() / 2` -- the
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
 ///      changes vs. the old always-horizontal fan's vertical band.
 ///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`

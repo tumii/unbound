@@ -5,9 +5,9 @@
 #include <array>
 #include <cstdint>
 
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/layer_style.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
@@ -105,8 +105,8 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   remote, which has no view yaw on the wire) -- the map-select screen has no override and always
 ///   uses the velocity-derived heading.
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
-                             SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
-                             float heading_dy);
+                             suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
+                             float heading_dx, float heading_dy);
 
 /// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
 /// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --

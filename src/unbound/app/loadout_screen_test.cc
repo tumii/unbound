@@ -9,6 +9,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // LoadoutScreen/openLoadoutScreen/loadoutRowValid/weaponOptionsForSlot -- drawLoadoutScreen is an
 // ImGui window and is exercised by playtest instead (see the plan's Test contract).
@@ -41,7 +42,7 @@ TEST(OpenLoadoutScreenTest, SeedsAllNineRowsFromConfigAndOpensClean) {
 
     LoadoutScreenRow const& ambusher = screen.rows[4];
     EXPECT_EQ(ambusher.name, "Ambusher");
-    EXPECT_EQ(ambusher.loadout.suit, SuitType::k_heavy);
+    EXPECT_EQ(ambusher.loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(ambusher.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_mortar);
 }
@@ -49,14 +50,14 @@ TEST(OpenLoadoutScreenTest, SeedsAllNineRowsFromConfigAndOpensClean) {
 // --- loadoutRowValid ---
 
 TEST(LoadoutRowValidTest, ADefaultLoadoutRowIsValid) {
-    LoadoutScreenRow row{"Heavy", defaultLoadout(SuitType::k_heavy)};
+    LoadoutScreenRow row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     EXPECT_TRUE(loadoutRowValid(row));
 }
 
 // A hand-built row with a weapon in a slot the suit lacks (light has no large
 // slot) fails validateLoadout, so the screen's INVALID tag must read false.
 TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
-    Loadout invalid = defaultLoadout(SuitType::k_light);
+    Loadout invalid = defaultLoadout(suit::SuitType::k_light);
     invalid.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_mortar;
     LoadoutScreenRow row{"Broken", invalid};
@@ -68,7 +69,7 @@ TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
 TEST(WeaponOptionsForSlotTest,
      MediumSlotOnAMediumSuitIncludesPistolChainguSAndDiscMButExcludesMortar) {
     std::vector<weapon::WeaponType> const options =
-        weaponOptionsForSlot(defaultLoadout(SuitType::k_medium), InventorySlot::k_weapon_3);
+        weaponOptionsForSlot(defaultLoadout(suit::SuitType::k_medium), InventorySlot::k_weapon_3);
     auto const has = [&](weapon::WeaponType w) {
         return std::find(options.begin(), options.end(), w) != options.end();
     };
@@ -85,14 +86,15 @@ TEST(WeaponOptionsForSlotTest,
 // doc comment), no fitting weapon at all.
 TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
     std::vector<weapon::WeaponType> const options =
-        weaponOptionsForSlot(defaultLoadout(SuitType::k_light), InventorySlot::k_weapon_3);
+        weaponOptionsForSlot(defaultLoadout(suit::SuitType::k_light), InventorySlot::k_weapon_3);
     EXPECT_EQ(options, std::vector<weapon::WeaponType>{weapon::WeaponType::k_none});
 }
 
 // Neither melee nor the arm-throw sentinel is ever a listed option -- not
 // even for the melee slot itself, which the screen never draws a combo for.
 TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
@@ -108,7 +110,8 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
 // row -- k_melee/k_shock_lance today" -- the second melee-category row is excluded from every
 // numbered position's own combo exactly like the blade already is above.
 TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
@@ -123,7 +126,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
 // medium-category weapon in either of the other two positions (capacityHolds: medium's own share
 // is exhausted), even though sidearm-category options (a distinct class) stay unaffected.
 TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecondMediumElsewhere) {
-    Loadout loadout{SuitType::k_medium};
+    Loadout loadout{suit::SuitType::k_medium};
     loadout.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_disc_launcher_m,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
@@ -150,12 +153,13 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 // weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
 // today k_melee then k_shock_lance".
 TEST(MeleeOptionsForLoadoutTest, ListsMeleeThenShockLanceInTableOrderWithNoNoneEntry) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::vector<weapon::WeaponType> const options =
             meleeOptionsForLoadout(defaultLoadout(suit));
         std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_melee,
                                                           weapon::WeaponType::k_shock_lance};
-        EXPECT_EQ(options, expected) << suitDisplayName(suit);
+        EXPECT_EQ(options, expected) << suit::displayName(suit);
     }
 }
 

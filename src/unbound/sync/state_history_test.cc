@@ -12,6 +12,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // StateHistory is the rollback/rewind substrate: it must (a) bound its memory
 // to `capacity`, and (b) let a rewind to any retained tick re-simulate forward
@@ -43,8 +44,8 @@ WorldInput egoInput(int t, std::size_t agent_count) {
 WorldState makeInitialWorld() {
     WorldState w;
     w.slice = Slice{};
-    w.agents.push_back(makeAgent(0.0, 5000.0, 0, SuitType::k_light));      // ego
-    w.agents.push_back(makeAgent(3000.0, 5000.0, 1, SuitType::k_medium));  // bot
+    w.agents.push_back(makeAgent(0.0, 5000.0, 0, suit::SuitType::k_light));      // ego
+    w.agents.push_back(makeAgent(3000.0, 5000.0, 1, suit::SuitType::k_medium));  // bot
     return w;
 }
 

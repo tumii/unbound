@@ -9,13 +9,13 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -176,7 +176,7 @@ struct SpawnMarkerData {
     std::int64_t y_mm = 0;
     std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
     std::int32_t dir_y_milli = 0;     // unit direction y * 1000
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
 };
 
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
@@ -409,6 +409,9 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);
+/// \brief Decodes a k_spawn_request datagram.
+/// \detail Also throws std::runtime_error on a suit byte >=
+/// `toUnderlying(suit::SuitType::k_count)`.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
@@ -439,10 +442,10 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview datagram.
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a count above its
 ///   cap (k_overview_agent_cap/k_overview_shot_cap/k_overview_blast_cap/k_overview_flag_cap),
-///   `suit >= k_suit_type_count`, `team_id > k_max_teams` (agents and flags), a shot's or a
-///   blast's `kind >= toUnderlying(weapon::ProjectileType::k_count)` (the same range check applies
-///   to both), or a flag's `at_home` byte other than 0/1. Round-trip identity holds for any frame
-///   within the caps.
+///   `suit >= toUnderlying(suit::SuitType::k_count)`, `team_id > k_max_teams` (agents and flags), a
+///   shot's or a blast's `kind >= toUnderlying(weapon::ProjectileType::k_count)` (the same range
+///   check applies to both), or a flag's `at_home` byte other than 0/1. Round-trip identity holds
+///   for any frame within the caps.
 OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview_terrain datagram.
 /// \detail Throws std::runtime_error on a wrong tag, cols or rows outside [1, 128], or a payload
@@ -470,7 +473,9 @@ std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 /// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: the server's
 ///   broadcast of the known reservation set (capped at 255 rows, one datagram) -- filled from each
 ///   client's own k_spawn_request, never a separate client -> server marker message.
-/// \detail Bounds-checked on decode.
+/// \detail Bounds-checked on decode: `decodeSpawnMarkers` throws std::runtime_error on a wrong type
+///   tag, a truncated payload, or a marker whose suit byte is `>= toUnderlying(suit::SuitType::
+///   k_count)` (the same range check the snapshot and spawn-request decoders apply).
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
 

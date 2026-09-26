@@ -27,6 +27,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace {
 
@@ -50,7 +51,6 @@ using unbound::k_inventory_slot_count;
 using unbound::Loadout;
 using unbound::PlayerState;
 using unbound::ProjectileState;
-using unbound::SuitType;
 using unbound::tickFromNanos;
 using unbound::toMillimeters;
 using unbound::validateLoadout;
@@ -148,7 +148,7 @@ TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
 TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
     SceneScript script;
     script.agents.resize(2);
-    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_light;
     std::array<WeaponType, k_inventory_slot_count> bad_weapons{};
     bad_weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_mortar;
     script.agents[1].weapons = bad_weapons;
@@ -168,7 +168,7 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
 TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
     PlayerState agent;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = unbound::suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
@@ -181,8 +181,8 @@ TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
 TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     SceneScript script;
     script.agents.resize(2);
-    script.agents[0].suit = SuitType::k_light;
-    script.agents[1].suit = SuitType::k_medium;
+    script.agents[0].suit = unbound::suit::SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_medium;
     script.agents[1].y_mm = 6000.0;
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
@@ -331,12 +331,12 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
 TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
     SceneScript script;
     script.agents.resize(2);
-    script.agents[0].suit = SuitType::k_light;
+    script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
         WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
-    script.agents[1].suit = SuitType::k_medium;
+    script.agents[1].suit = unbound::suit::SuitType::k_medium;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 6000.0;
     script.actions.push_back(SceneAction{

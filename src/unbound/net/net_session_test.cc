@@ -28,6 +28,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
@@ -630,7 +631,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     PlayerState heavy = makeAgent(0.0, 5000.0);
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     heavy.suit_type = loadout.suit;
     heavy.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(heavy);
@@ -1167,7 +1168,7 @@ TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDroppe
     link.advance();
     host.poll();
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     link.advance();
     host.poll();
     ASSERT_EQ(host.clientIds().size(), 1u);
@@ -1238,8 +1239,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                observer_link.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                observer_link.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
             } else {
                 observer_id = id;
             }
@@ -1275,8 +1276,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                link.client().send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                link.client().send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
             } else {
                 joiner_id = id;
             }
@@ -1355,7 +1356,7 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     link.advance();
     host.poll();
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     link.advance();
     host.poll();
     ASSERT_EQ(host.clientIds().size(), 1U);
@@ -1414,8 +1415,8 @@ std::uint64_t handshakeJoiner(GameHost& host, LoopbackLink& link, Channel& clien
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
             if (welcomed == k_unspawned_agent_id) {
-                client.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                client.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
             } else {
                 id = welcomed;
             }
@@ -1498,7 +1499,8 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     host.tick();
     (void)b_link.receive();  // the initial (unspawned) Welcome -- expected, and never repeats
     b_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
-    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    b_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
         link.advance();
@@ -1595,7 +1597,8 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.tick();
     (void)a_link.receive();
     a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
-    a_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    a_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && a_id == k_unspawned_agent_id; ++t) {
         link.advance();
@@ -1619,7 +1622,8 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     host.tick();
     (void)b_link.receive();
     b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
-    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+    b_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     std::uint64_t b_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
         if (t % 10 == 0) {
@@ -1677,7 +1681,8 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.tick();
     (void)a_link.receive();
     a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
-    a_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    a_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t a_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && a_id == k_unspawned_agent_id; ++t) {
         link.advance();
@@ -1707,7 +1712,8 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     host.tick();
     (void)b_link.receive();
     b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
-    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    b_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     bool found_player_left_for_a = false;
     std::uint64_t b_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
@@ -1842,7 +1848,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     (void)old_link.receive();
     if (teams) old_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     old_link.send(encodePlayerInfo(identity));
-    old_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    old_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t old_id = k_unspawned_agent_id;
     for (int t = 0; t < k_stale_takeover_ticks && old_id == k_unspawned_agent_id; ++t) {
         step();
@@ -1917,7 +1924,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     drain_new_client(nullptr);
     if (teams) new_link->send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     if (cell.order == IdentityOrder::k_identity_first) new_link->send(encodePlayerInfo(identity));
-    new_link->send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    new_link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     std::uint64_t new_id = k_unspawned_agent_id;
     for (int t = 0; t < k_stale_takeover_ticks && new_id == k_unspawned_agent_id; ++t) {
         step();
@@ -2017,7 +2025,8 @@ std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& clien
     (void)client.receive();
     if (team) client.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
     client.send(encodePlayerInfo(identity));
-    client.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), x_mm, 0}));
+    client.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), x_mm, 0}));
     for (int t = 0; t < k_stale_takeover_ticks; ++t) {
         tickKeepingAlive(host, link, keep_alive);
         for (auto const& [from, dg] : client.receive()) {
@@ -2121,7 +2130,7 @@ TEST(NetSessionTest, TdmJoinerSwitchingTeamAndRespawningKeepsAPresentRow) {
     tickKeepingAlive(host, link, alive);
     ASSERT_FALSE(hostHasBody(host, joiner_id)) << "test setup: a team switch takes the body";
     joiner_link.send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     tickKeepingAlive(host, link, alive);
     ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
 
@@ -2157,7 +2166,7 @@ TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
     ASSERT_FALSE(hostHasBody(host, joiner_id)) << "test setup: spectating takes the body";
     joiner_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 0}));
     joiner_link.send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     tickKeepingAlive(host, link, alive);
     ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
 
@@ -2234,7 +2243,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
 
     // A fresh spawn request on the new map still works, for the id it kept.
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     bool respawned = false;
     for (int t = 0; t < 40 && !respawned; ++t) {
         link.advance();

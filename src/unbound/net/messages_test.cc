@@ -1,6 +1,8 @@
 #include "src/unbound/net/messages.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
@@ -84,11 +87,11 @@ TEST(MessagesTest, SnapshotRoundTrips) {
 }
 
 TEST(MessagesTest, SpawnRequestRoundTrips) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 3000, -1500});
     EXPECT_EQ(messageType(dg), MessageType::k_spawn_request);
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(got.loadout.suit, SuitType::k_heavy);
+    EXPECT_EQ(got.loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
     EXPECT_EQ(got.x_mm, 3000);
     EXPECT_EQ(got.y_mm, -1500);
@@ -100,7 +103,7 @@ TEST(MessagesTest, SpawnRequestRoundTrips) {
 // PLAN-spawn-funnel: the drag heading and the M-while-alive reserve-only flag
 // ride the same request.
 TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
     SpawnRequestData request{loadout, -2000, 4500};
     request.dir_x_milli = -707;
     request.dir_y_milli = 707;
@@ -117,7 +120,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
 // PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
-    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
                                                weapon::PayloadType::k_impulse));
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
@@ -129,7 +132,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
 // PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
     Loadout loadout =
-        defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
+        defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
     setArmItem(loadout, ArmItem::k_protector_turret);
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
@@ -139,7 +142,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
 // PLAN-arm-alternatives: the sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
 // payload as the other five -- a railgun in InventorySlot::k_arm with arm_item == k_weapon.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     ASSERT_TRUE(validateLoadout(loadout));
@@ -631,11 +634,11 @@ TEST(MessagesTest, ReliableAckCarriesTheCumulativeSeq) {
 }
 
 TEST(MessagesTest, SpawnMarkersRoundTrip) {
-    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, SuitType::k_heavy};
+    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, suit::SuitType::k_heavy};
     std::vector<SpawnMarkerEntryData> const entries = {
         SpawnMarkerEntryData{0, /*team_id=*/1, marker},
         SpawnMarkerEntryData{42, /*team_id=*/2,
-                             SpawnMarkerData{10, -20, 0, -1000, SuitType::k_medium}}};
+                             SpawnMarkerData{10, -20, 0, -1000, suit::SuitType::k_medium}}};
     std::vector<std::byte> const list = encodeSpawnMarkers(entries);
     EXPECT_EQ(messageType(list), MessageType::k_spawn_markers);
     std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(list);
@@ -648,7 +651,7 @@ TEST(MessagesTest, SpawnMarkersRoundTrip) {
     EXPECT_EQ(decoded[1].agent_id, 42u);
     EXPECT_EQ(decoded[1].team_id, 2u);
     EXPECT_EQ(decoded[1].marker.dir_y_milli, -1000);
-    EXPECT_EQ(decoded[1].marker.suit, SuitType::k_medium);
+    EXPECT_EQ(decoded[1].marker.suit, suit::SuitType::k_medium);
 
     // Cross-type decode is rejected, and a truncated body throws rather than
     // reading past the datagram.
@@ -855,7 +858,7 @@ OverviewAgent makeOverviewAgent(std::uint64_t id, bool is_viewer) {
     a.heading_milli_x = 600;
     a.heading_milli_y = 800;
     a.team_id = 2;
-    a.suit = SuitType::k_medium;
+    a.suit = suit::SuitType::k_medium;
     a.is_viewer = is_viewer;
     return a;
 }
@@ -1024,17 +1027,87 @@ TEST(MessagesTest, OverviewDecodeRejectsAnAgentCountByteAboveTheCap) {
 
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeSuitByte) {
     std::vector<std::byte> bad_suit = overviewHeader(1);
-    appendU64LE(bad_suit, 1);                                       // agent_id
-    appendI32LE(bad_suit, 0);                                       // x_mm
-    appendI32LE(bad_suit, 0);                                       // y_mm
-    appendI16LE(bad_suit, 0);                                       // heading_milli_x
-    appendI16LE(bad_suit, 0);                                       // heading_milli_y
-    bad_suit.push_back(std::byte{0});                               // team_id
-    bad_suit.push_back(static_cast<std::byte>(k_suit_type_count));  // suit: out of range
-    bad_suit.push_back(std::byte{0});                               // is_viewer
-    bad_suit.push_back(std::byte{0});                               // shot_count
-    bad_suit.push_back(std::byte{0});                               // blast_count
+    appendU64LE(bad_suit, 1);          // agent_id
+    appendI32LE(bad_suit, 0);          // x_mm
+    appendI32LE(bad_suit, 0);          // y_mm
+    appendI16LE(bad_suit, 0);          // heading_milli_x
+    appendI16LE(bad_suit, 0);          // heading_milli_y
+    bad_suit.push_back(std::byte{0});  // team_id
+    bad_suit.push_back(
+        static_cast<std::byte>(toUnderlying(suit::SuitType::k_count)));  // suit: out of range
+    bad_suit.push_back(std::byte{0});                                    // is_viewer
+    bad_suit.push_back(std::byte{0});                                    // shot_count
+    bad_suit.push_back(std::byte{0});                                    // blast_count
     EXPECT_THROW(decodeOverview(bad_suit), std::runtime_error);
+}
+
+// Locates the one wire byte that differs between two encodings that differ only in their suit,
+// so the k_count boundary can be probed without restating the wire layout.
+std::optional<std::size_t> onlyDifferingByte(std::vector<std::byte> const& a,
+                                             std::vector<std::byte> const& b) {
+    if (a.size() != b.size()) return std::nullopt;
+    std::optional<std::size_t> found;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i] == b[i]) continue;
+        if (found) return std::nullopt;
+        found = i;
+    }
+    return found;
+}
+
+std::byte const k_suit_count_byte = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count));
+std::byte const k_last_suit_byte =
+    static_cast<std::byte>(toUnderlying(suit::SuitType::k_count) - 1);
+
+TEST(MessagesTest, SpawnRequestDecodeRejectsSuitCountAndAcceptsTheLastSuit) {
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
+    Loadout medium = light;
+    medium.suit = suit::SuitType::k_medium;
+    std::vector<std::byte> const a = encodeSpawnRequest(SpawnRequestData{light, 0, 0});
+    std::vector<std::byte> const b = encodeSpawnRequest(SpawnRequestData{medium, 0, 0});
+    std::optional<std::size_t> const at = onlyDifferingByte(a, b);
+    ASSERT_TRUE(at.has_value()) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = a;
+    bad[*at] = k_suit_count_byte;
+    EXPECT_THROW(decodeSpawnRequest(bad), std::runtime_error);
+
+    std::vector<std::byte> last = a;
+    last[*at] = k_last_suit_byte;
+    EXPECT_EQ(decodeSpawnRequest(last).loadout.suit,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
+}
+
+TEST(MessagesTest, SpawnMarkersDecodeRejectsSuitCountAndAcceptsTheLastSuit) {
+    SpawnMarkerEntryData light{1, 0, SpawnMarkerData{10, -20, 0, -1000, suit::SuitType::k_light}};
+    SpawnMarkerEntryData medium = light;
+    medium.marker.suit = suit::SuitType::k_medium;
+    std::vector<std::byte> const a = encodeSpawnMarkers({light});
+    std::vector<std::byte> const b = encodeSpawnMarkers({medium});
+    std::optional<std::size_t> const at = onlyDifferingByte(a, b);
+    ASSERT_TRUE(at.has_value()) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = a;
+    bad[*at] = k_suit_count_byte;
+    EXPECT_THROW(decodeSpawnMarkers(bad), std::runtime_error);
+
+    std::vector<std::byte> last = a;
+    last[*at] = k_last_suit_byte;
+    std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(last);
+    ASSERT_EQ(decoded.size(), 1u);
+    EXPECT_EQ(decoded[0].marker.suit,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
+}
+
+// The boundary below the rejected k_count byte: the last valid suit decodes.
+TEST(MessagesTest, OverviewDecodeAcceptsTheLastValidSuitByte) {
+    OverviewFrame frame;
+    frame.map_width_mm = 1000;
+    frame.map_depth_mm = 1000;
+    OverviewAgent agent = makeOverviewAgent(1, false);
+    agent.suit = static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1);
+    frame.agents = {agent};
+    EXPECT_EQ(decodeOverview(encodeOverview(frame)), frame);
 }
 
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeTeamIdByte) {

@@ -17,6 +17,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
@@ -82,8 +83,7 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
         PlayerInputState input;
         input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
-        ProjectileState const thrown =
-            spawnThrownProjectile(state, input, LightSuit{}, MovementConstraint{});
+        ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
         EXPECT_EQ(thrown.weapon, state.arm_weapon) << weapon::name(w);
     }
 }
@@ -240,7 +240,7 @@ TEST(ArmThrowFromNamesTest, ABehaviorNoThrowableHasReadsAsBouncy) {
 // --- setArmChoices / setGrenade: the default throwable's canonical form ---
 
 TEST(ArmChoicesTest, TheDefaultThrowableIsStoredAsAnEmptyArmSlot) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmChoices(loadout, ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
                   weapon::PayloadType::k_explosive, weapon::WeaponType::k_railgun);
     ASSERT_NE(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
@@ -260,7 +260,7 @@ TEST(ArmChoicesTest, TheDefaultThrowableIsStoredAsAnEmptyArmSlot) {
 TEST(ArmChoicesTest, EveryOtherThrowableIsStoredInTheArmSlot) {
     for (weapon::WeaponType const w : armThrowables()) {
         if (w == weapon::k_default_arm_throw) continue;
-        Loadout loadout = defaultLoadout(SuitType::k_medium);
+        Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
         setGrenade(loadout, w);
         EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], w)
             << weapon::name(w);

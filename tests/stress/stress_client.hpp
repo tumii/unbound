@@ -12,8 +12,8 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -21,7 +21,7 @@ struct StressClientConfig {
     std::string host_address = "127.0.0.1";
     std::uint16_t port = 7777;
     std::uint8_t team_id = 1;
-    SuitType suit = SuitType::k_medium;
+    suit::SuitType suit = suit::SuitType::k_medium;
     int artificial_ping_ms = 0;
     int artificial_jitter_ms = 0;
     double artificial_loss_pct = 0.0;
@@ -46,7 +46,7 @@ struct StressClientMetrics {
 
 // The weapon defaultLoadout(suit) carries in its small inventory slot -- every suit has one, so
 // this is what a StressClient always fires.
-weapon::WeaponType weaponForSuit(SuitType suit);
+weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 

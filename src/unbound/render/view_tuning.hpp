@@ -172,7 +172,7 @@ constexpr float k_chat_panel_width_px = 520.0f;
 //     to read as an exaggerated pull-back.
 //   * Minimum distance is the hard floor the arm can shrink to even wedged
 //     into a tight corner -- clears the heaviest suit's capsule radius
-//     (physics/suit.hpp HeavySuit, 700 mm) with margin, so the eye never sits
+//     (the heavy suit's row of the suit table, 700 mm) with margin, so the eye never sits
 //     inside the ego's own body.
 //   * Step is the coarse marching increment (bisection-refined on a hit, see
 //     k_camera_arm_refine_iterations) -- well under the smallest feature the

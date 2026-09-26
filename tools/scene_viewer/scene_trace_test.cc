@@ -22,6 +22,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // PLAN-scene-trajectories: the plan's own smoke scenario, built directly through the runner
 // library the sandbox-runnable `scene_trace` binary wraps -- exercises the whole feature (N-agent
@@ -39,7 +40,6 @@ using unbound::GameConfig;
 using unbound::k_inventory_slot_count;
 using unbound::k_mine_arm_delay_ns;
 using unbound::k_test_tick_ns;
-using unbound::SuitType;
 using unbound::toMillimeters;
 using unbound::toNanos;
 using unbound::WorldState;
@@ -60,12 +60,12 @@ using unbound::weapon::WeaponType;
 TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterministic) {
     SceneScript script;
     script.agents.resize(2);
-    script.agents[0].suit = SuitType::k_light;
+    script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
         WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
-    script.agents[1].suit = SuitType::k_medium;
+    script.agents[1].suit = unbound::suit::SuitType::k_medium;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 6000.0;
     script.actions.push_back(SceneAction{
@@ -129,7 +129,7 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
     // The ego's (agents[0]) own suit/weapons are resolved through resolveLoadout off the
     // SceneScript's TOP-LEVEL suit/weapons fields (its own doc comment), not agents[0]'s own --
     // those only carry team/placement/yaw for the ego; agents[1] (i >= 1) uses its own fields.
-    script.suit = SuitType::k_heavy;
+    script.suit = unbound::suit::SuitType::k_heavy;
     script.weapons =
         std::array<WeaponType, k_inventory_slot_count>{WeaponType::k_melee,
                                                        WeaponType::k_pistol,
@@ -139,7 +139,7 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
                                                        WeaponType::k_none};
     script.agents.resize(2);
     script.agents[0].team = 1;
-    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 15000.0;
     script.actions.push_back(SceneAction{
@@ -206,13 +206,13 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
 // fire_hold itself ends (150 ticks after it starts), no second burst at all over the whole run.
 TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumentedBurstWindow) {
     SceneScript script;
-    script.suit = SuitType::k_medium;
+    script.suit = unbound::suit::SuitType::k_medium;
     script.ego_team = 1;
     script.weapons = std::array<WeaponType, k_inventory_slot_count>{
         WeaponType::k_melee,     WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_impaler_m, WeaponType::k_none,   WeaponType::k_none};
     script.agents.resize(2);
-    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 12000.0;
     script.actions.push_back(SceneAction{
@@ -286,12 +286,12 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
 // a matching FlagEvent fires, for either payload.
 SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType payload) {
     SceneScript script;
-    script.suit = SuitType::k_light;
+    script.suit = unbound::suit::SuitType::k_light;
     script.grenade =
         unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_impact, payload);
     script.agents.resize(2);
     script.agents[0].team = 1;
-    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 4000.0;
     script.agents[1].flag_team = 1;
@@ -381,12 +381,12 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
 // detonates it exactly like anyone else.
 TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
     SceneScript script;
-    script.suit = SuitType::k_heavy;
+    script.suit = unbound::suit::SuitType::k_heavy;
     script.grenade = unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_placed,
                                                      unbound::weapon::PayloadType::k_explosive);
     script.agents.resize(2);
     script.agents[0].team = 1;
-    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 1;  // no friend-or-foe: same team as the placer
     script.agents[1].x_mm = 8000.0;
     script.actions.push_back(SceneAction{

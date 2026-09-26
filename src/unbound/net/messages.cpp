@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -738,7 +739,10 @@ SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t*
     m.dir_x_milli = get_i32();
     m.dir_y_milli = get_i32();
     if (*pos + 1 > bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
-    m.suit = static_cast<SuitType>(static_cast<std::uint8_t>(bytes[(*pos)++]));
+    std::uint8_t const suit_byte = static_cast<std::uint8_t>(bytes[(*pos)++]);
+    if (suit_byte >= toUnderlying(suit::SuitType::k_count))
+        throw std::runtime_error("net message: bad suit");
+    m.suit = static_cast<suit::SuitType>(suit_byte);
     return m;
 }
 
@@ -784,8 +788,9 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     if (datagram.size() < header_bytes) throw std::runtime_error("net message: truncated spawn");
     SpawnRequestData request;
     std::uint8_t const suit_byte = static_cast<std::uint8_t>(datagram[1]);
-    if (suit_byte >= k_suit_type_count) throw std::runtime_error("net message: bad suit");
-    request.loadout.suit = static_cast<SuitType>(suit_byte);
+    if (suit_byte >= toUnderlying(suit::SuitType::k_count))
+        throw std::runtime_error("net message: bad suit");
+    request.loadout.suit = static_cast<suit::SuitType>(suit_byte);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[2 + i]);
         if (weapon_byte >= toUnderlying(weapon::WeaponType::k_count))
@@ -900,9 +905,9 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
         agent.team_id = getU8(datagram, &pos);
         if (agent.team_id > k_max_teams) throw std::runtime_error("net message: overview bad team");
         std::uint8_t const suit_byte = getU8(datagram, &pos);
-        if (suit_byte >= k_suit_type_count)
+        if (suit_byte >= toUnderlying(suit::SuitType::k_count))
             throw std::runtime_error("net message: overview bad suit");
-        agent.suit = static_cast<SuitType>(suit_byte);
+        agent.suit = static_cast<suit::SuitType>(suit_byte);
         agent.is_viewer = getU8(datagram, &pos) != 0;
         frame.agents.push_back(agent);
     }

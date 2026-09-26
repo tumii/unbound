@@ -11,8 +11,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::app {
 
@@ -164,8 +164,9 @@ std::optional<ui::TutorialPopup> popupForPhase(tutorial::Phase phase,
         std::string body =
             "Your suit's arm throws grenades. Hold {throw} to charge, release to throw. You carry "
             "{N}; they regrow one at a time, {R} s each.";
-        body = replaceAll(std::move(body), "{N}",
-                          std::to_string(static_cast<int>(grenadeCountForSuit(SuitType::k_light))));
+        body = replaceAll(
+            std::move(body), "{N}",
+            std::to_string(static_cast<int>(suit::describe(suit::SuitType::k_light).grenades)));
         body =
             replaceAll(std::move(body), "{R}", std::to_string(wholeSeconds(k_grenade_reload_ns)));
         return ui::TutorialPopup{ui::TutorialPopupKind::k_grenades, "GRENADES",
@@ -255,7 +256,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         server.assignSpectator(tutorial::k_tutor_agent_id);
         (void)server.assignTeam(0, 0);
         PlayerState const spawn = spawnBodyAtAnchor(
-            Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
+            Loadout{suit::SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
         server.resetAgent(0, spawn);
         m_fresh_ego_slot = spawn.current_slot;
         for (std::size_t g = 0; g < tutorial::k_blocker_group_count; ++g) {
@@ -277,7 +278,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
         if (m_respawn_ticks_remaining <= 0) {
             PlayerState const spawn = spawnBodyAtAnchor(
-                Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
+                Loadout{suit::SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
             server.resetAgent(0, spawn);
             m_fresh_ego_slot = spawn.current_slot;
             m_ego_dead = false;

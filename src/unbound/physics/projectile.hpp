@@ -14,7 +14,6 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -272,7 +271,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // for the falloff formula. Tuned deliberately high for the rocket-jump
     // maneuver (a self-inflicted ground shot, landing well short of
     // distance 0 in practice). No test compares this splash with
-    // suit.dashImpulse() (suit.hpp) any more.
+    // dashImpulse() (suit.hpp) any more.
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
@@ -408,22 +407,19 @@ struct ContactRule {
 
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
-/// \detail Pure function of (prev, map, now, constraint), like step() for the player -- but unlike
-///   step(), NOT templated on a compile-time entity type: the body of prev.weapon
-///   (`projectileBody(prev)`) selects which entity's properties apply, via a runtime lookup
-///   (weapon::describe et al.), because a std::vector<ProjectileState> can hold a live mix of
-///   every weapon at once (fire
-///   a chaingun burst, then switch to grenades -- both coexist), so a single compile-time template
-///   parameter can't describe it the way step()'s single Suit parameter can for the
-///   always-single-typed ego. This is a real trade (a runtime branch table per element per tick
-///   instead of one monomorphized body per fixed type) made deliberately, not virtual/inheritance
-///   dispatch (no vtable). The ball's own ground/wall bounce reuses
-///   ResolveImpactVelocity/ResolveWallImpact -- the same formulas the suit's landing uses -- just
-///   parameterized with the projectile's own restitution. Whether a contact bounces, sticks or
-///   despawns is `contactRule(prev, now)`'s alone (see the per-motion rules below). Doesn't know
-///   about other projectiles or the agents; that's resolved separately, once per tick, across every
-///   body at once -- see resolveProjectileCollisions (also where proximity detonation and agent
-///   contact live, since only that function has the agents available).
+/// \detail Pure function of (prev, map, now, constraint), like step() for the player, and like
+///   step() (which reads `prev.suit_type`) NOT templated on a compile-time entity type: the body of
+///   prev.weapon (`projectileBody(prev)`) selects which entity's properties apply, via a runtime
+///   lookup (weapon::describe et al.), because a std::vector<ProjectileState> can hold a live mix
+///   of every weapon at once (fire a chaingun burst, then switch to grenades -- both coexist). A
+///   runtime table lookup per element per tick, not virtual/inheritance dispatch (no vtable). The
+///   ball's own ground/wall bounce reuses ResolveImpactVelocity/ResolveWallImpact -- the same
+///   formulas the suit's landing uses -- just parameterized with the projectile's own restitution.
+///   Whether a contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone (see the
+///   per-motion rules below). Doesn't know about other projectiles or the agents; that's resolved
+///   separately, once per tick, across every body at once -- see resolveProjectileCollisions (also
+///   where proximity detonation and agent contact live, since only that function has the agents
+///   available).
 /// \detail A ground/ceiling hit (the terrain/layer face classifyVolumeContact reports, as opposed
 ///   to a map-edge wall, a region boundary or a free-standing structure -- each of those already
 ///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
@@ -705,10 +701,10 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   `flat_hit_damage`. Called by runPhysicsThread/stepWorld exactly when
 ///   PlayerState::fire_requested_this_tick is set by step(), once per
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
-/// \pre pellet_index < weapon::describe(currentWeapon(state)).firing.pellets.
-template <SuitEntityType Suit>
+/// \pre `state.suit_type` valid (see suit::describe); pellet_index <
+///   weapon::describe(currentWeapon(state)).firing.pellets.
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint,
+                                     MovementConstraint const& constraint,
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
@@ -734,9 +730,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   flies).
 /// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm_weapon`'s legal set
-///   guarantees it whenever `arm_item == k_grenade`).
-template <SuitEntityType Suit>
+///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      Suit const& suit, MovementConstraint const& constraint);
+                                      MovementConstraint const& constraint);
 
 }  // namespace unbound
