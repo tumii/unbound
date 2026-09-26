@@ -266,9 +266,11 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
     ImGui::End();
 }
 
-void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
-    if (!match.show) return;
+namespace {
 
+/// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
+///   queue line, auto-sized under the `score` element.
+void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (PLAN-ctf-hud moved the team
     // scores/phase clock there): the top-left corner belongs to the fps/ping readout and the
     // chat stack under it, the bottom-left to the ego status bars, and the top-right to the
@@ -300,6 +302,17 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
         }
     }
     ImGui::End();
+}
+
+}  // namespace
+
+bool matchStripHasContent(unbound::MatchHudView const& match) {
+    return !match.front_label.empty() || match.spectating;
+}
+
+void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
+    if (!match.show) return;
+    if (matchStripHasContent(match)) drawMatchStrip(match, window_width);
 
     if (match.banner_alpha <= 0.0f || match.banner_text.empty()) return;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
