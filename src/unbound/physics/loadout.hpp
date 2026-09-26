@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "src/unbound/physics/arm_item.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/suit/suits.hpp"
