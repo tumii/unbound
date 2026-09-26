@@ -637,8 +637,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   the two along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied
 ///   only while the pair approaches along `n` (relative normal velocity below 0), else left
 ///   unchanged. Neither triggers: both exchange velocity along `n` at the lesser restitution of the
-///   two
-///   (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
+///   two (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
 ///   each is placed at its `hit_t` position (a point on the path `stepProjectile` already checked
 ///   against terrain, structures and map edges) with its new velocity and is not advanced further
 ///   this tick, so a fast pair meets and rebounds instead of passing through; if `hit_t == 0`
