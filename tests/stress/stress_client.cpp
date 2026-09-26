@@ -342,6 +342,17 @@ void StressClient::processDatagrams() {
                     }
                     break;
 
+                case MessageType::k_game_events: {
+                    std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
+                    m_metrics.events_received += static_cast<int>(delivered.size());
+                    for (NetGameEvent const& e : delivered) {
+                        if (e.kind == NetEventKind::k_fire && e.owner == m_agent_id) {
+                            m_last_fire_ack_tick = m_tick;
+                        }
+                    }
+                    break;
+                }
+
                 case MessageType::k_events: {
                     auto const delivered = decodeDeliveredEvents(datagram, &m_event_receiver);
                     m_metrics.events_received += static_cast<int>(delivered.size());

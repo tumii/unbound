@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -294,11 +294,13 @@ class GameHost {
         int snapshots_sent = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
-        // Reliable event channel: accumulates game events each tick and streams
-        // them to this client, included-until-acked, on the snapshot cadence.
-        ReliableEventSender event_sender;
+        // Game events (fires, attaches, explosions, despawns) accumulated since the last snapshot
+        // cadence tick; sent then through `reliable` as k_game_events (at most 255 per message)
+        // and cleared.
+        std::vector<NetGameEvent> pending_events;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
-        // datagram must not lose (hit confirms, chat, match events).
+        // datagram must not lose (hit confirms, chat, match events, action verdicts, game
+        // events). Resends on the snapshot cadence (set by onHello).
         ReliableStream reliable;
     };
 

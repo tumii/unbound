@@ -1,0 +1,63 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+namespace unbound {
+
+/// Wire-neutral event taxonomy -- one enum for all game events the server
+/// reliably streams to each client.
+enum class NetEventKind : std::uint8_t {
+    k_fire = 0,
+    k_explosion = 1,
+    k_despawn = 2,
+    k_attach = 3,
+};
+
+/// \brief A single game event in its wire-neutral form.
+/// \detail velocity is meaningful only for k_fire (launch velocity); zero
+///   otherwise. `attached_agent`/`attach_offset` are meaningful only for `k_attach` (the
+///   `AttachEvent`'s `agent_id`/`offset`) and zero otherwise; a `k_attach` carries `k_none` as
+///   its `weapon` and a zero `position`/`velocity`. Every field is encoded for every kind.
+struct NetGameEvent {
+    NetEventKind kind = NetEventKind::k_fire;
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    /// \brief The weapon that fired the round, or whose blast a `k_explosion` is; its body is
+    ///   `weapon::projectile(weapon)`, a blast's payload `weapon::payload(weapon)`.
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    Vec3Point<ExactLength> position;
+    Vec3<ExactSpeed> velocity;
+    std::uint64_t attached_agent = 0;
+    Vec3<ExactLength> attach_offset{};
+};
+
+/// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
+///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
+[[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
+
+/// \brief The most events one k_game_events message carries (its count is one byte).
+inline constexpr std::size_t k_max_game_events_per_message = 255;
+
+/// \brief A complete k_game_events datagram: the type byte, `u8 count`, then per event `u8 kind,
+///   i64 tick_ns, u64 owner, u64 projectile_id, u8 weapon, 3 x i64 position mm, 3 x i64 velocity
+///   mm/s, u64 attached_agent, 3 x i64 attach_offset mm` (106 bytes), every multi-byte field
+///   little-endian.
+/// \pre `events.size() <= k_max_game_events_per_message`.
+[[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events);
+
+/// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
+///   payload (the count byte missing or any event cut short), a kind byte past `k_attach`, a
+///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or an `attach_offset`
+///   component whose magnitude exceeds `k_max_wire_attach_offset_mm`. `attached_agent` is taken as
+///   sent for every kind. Bytes after the last event are ignored.
+[[nodiscard]] std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagram);
+
+}  // namespace unbound

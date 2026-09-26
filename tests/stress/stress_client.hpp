@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"

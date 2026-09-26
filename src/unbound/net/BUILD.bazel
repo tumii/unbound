@@ -146,6 +146,21 @@ cc_test(
     ],
 )
 
+# The game events every joiner receives (fires, attaches, explosions, despawns): the wire-neutral
+# event form and the k_game_events datagram that carries a batch through the reliable stream.
+cc_library(
+    name = "game_events",
+    srcs = ["game_events.cpp"],
+    hdrs = ["game_events.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+    ],
+)
+
 # Reliable game-event delivery: sender ring, receiver dedup/ordering, and
 # wire serialization for the included-until-acked event channel.
 cc_library(
@@ -155,6 +170,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:weapon",
+        ":game_events",
         ":messages",
         "//src/unbound/core",
         "//src/unbound/physics:types",

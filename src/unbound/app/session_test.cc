@@ -19,9 +19,10 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -46,6 +47,27 @@
 // glue.
 namespace unbound {
 namespace {
+
+/// \brief The game events `stream` delivers from every datagram `channel` received (each
+///   through the stream, which owes the acks), with the stream's outgoing datagrams sent back out
+///   through `channel` at stream time `now_ticks` -- a joining client's k_game_events path.
+std::vector<NetGameEvent> receiveGameEvents(Channel& channel, ReliableStream& stream,
+                                            std::int64_t now_ticks) {
+    std::vector<std::vector<std::byte>> inner;
+    for (auto& [from, dg] : channel.receive()) {
+        if (!dg.empty()) stream.unwrap(std::move(dg), &inner);
+    }
+    std::vector<NetGameEvent> delivered;
+    for (std::vector<std::byte> const& dg : inner) {
+        if (messageType(dg) != MessageType::k_game_events) continue;
+        std::vector<NetGameEvent> const events = decodeGameEvents(dg);
+        delivered.insert(delivered.end(), events.begin(), events.end());
+    }
+    for (std::vector<std::byte>& out : stream.drainOutgoing(now_ticks)) {
+        channel.send(std::move(out));
+    }
+    return delivered;
+}
 
 /// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
 ///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
@@ -1316,8 +1338,9 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
 // THE regression for "Projectiles are not rendered on a CLIENT" (ISSUES.md):
 // a real GameHost serving two real joiners over a LoopbackLink. Joiner A
 // fires; joiner B -- who never fires -- must reconstruct A's shot as a remote
-// projectile through decodeDeliveredEvents, the EXACT function
-// runClientThread calls for a k_events datagram. The original bug fed
+// projectile through its reliable stream and decodeGameEvents, the EXACT path
+// runClientThread takes for a k_game_events datagram. The original bug (on the retired
+// k_events channel) fed
 // decodeEvents the datagram WITH its leading MessageType byte still attached
 // (decodeEvents itself expects that byte already stripped), which desynced
 // the wire-format parse and made every k_events batch silently decode to
@@ -1350,7 +1373,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
     ASSERT_NE(b_id, k_unspawned_agent_id);
     ASSERT_NE(a_id, b_id);
 
-    ReliableEventReceiver b_event_receiver;
+    ReliableStream b_stream;
     RemoteProjectileReconstructor b_reconstructor(b_id);
     bool b_ever_saw_a_remote_projectile = false;
 
@@ -1377,21 +1400,15 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         host.tick();
 
         // B's own view of the wire -- exactly what runClientThread does for
-        // every arriving datagram: dispatch by type, and for k_events, hand
-        // the raw (still tagged) datagram to decodeDeliveredEvents.
-        for (auto const& [from, dg] : second_link.receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            std::vector<NetGameEvent> const delivered =
-                decodeDeliveredEvents(dg, &b_event_receiver);
-            b_reconstructor.ingest(delivered, MovementConstraint{});
-            second_link.send(encodeEventAck(b_event_receiver.ackSeq()));
-        }
+        // every arriving datagram: unwrap it through its reliable stream, and
+        // for k_game_events, hand the decoded events to the reconstructor.
+        b_reconstructor.ingest(receiveGameEvents(second_link, b_stream, t), MovementConstraint{});
         b_reconstructor.step(host.state().tick, map, MovementConstraint{}, {}, {});
         if (!b_reconstructor.projectiles().empty()) b_ever_saw_a_remote_projectile = true;
     }
 
     EXPECT_TRUE(b_ever_saw_a_remote_projectile)
-        << "B never reconstructed A's shot -- the k_events wire path is broken again";
+        << "B never reconstructed A's shot -- the k_game_events wire path is broken again";
 }
 
 // A joiner that spawns a body and gives GameHost's spawn factory below.
@@ -1447,7 +1464,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     }
     ASSERT_TRUE(spectate_sent);
 
-    ReliableEventReceiver spectator_receiver;
+    ReliableStream spectator_stream;
     bool spectator_saw_a_fire_event = false;
     std::int64_t const base_ns = toNanos(host.state().tick);
     GameClient shooter_client(map, shooter_id, host.state(), 256);
@@ -1468,11 +1485,8 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         host.poll();
         host.tick();
 
-        for (auto const& [from, dg] : spectator_link.receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            for (NetGameEvent const& e : decodeDeliveredEvents(dg, &spectator_receiver)) {
-                if (e.kind == NetEventKind::k_fire) spectator_saw_a_fire_event = true;
-            }
+        for (NetGameEvent const& e : receiveGameEvents(spectator_link, spectator_stream, t)) {
+            if (e.kind == NetEventKind::k_fire) spectator_saw_a_fire_event = true;
         }
     }
 
@@ -1517,7 +1531,8 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
 }
 
 // Playtest 2026-08-10, "remote shots ... read as being re-inserted over and
-// over": app/session.cpp used to rebuild ReliableEventReceiver (and
+// over" (found on the retired k_events receiver, kept for the reliable stream that now carries
+// the game events): app/session.cpp used to rebuild ReliableEventReceiver (and
 // RemoteProjectileReconstructor) on EVERY adopted Welcome, not just a
 // reconnect -- but an ordinary respawn also sends a fresh Welcome (same agent
 // id, server/game_host.cpp's k_spawn_request case), and the host's
@@ -1532,7 +1547,7 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
 // respawn (the old, buggy behavior) never delivers another event again, even
 // though the server keeps sending non-empty batches; a receiver kept across
 // the respawn (the fix) keeps receiving normally.
-TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
+TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
     GameMap const map = makeFlatMap();
     WorldState initial;  // two pure joiners: a shooter and a watcher
     LoopbackLink link;
@@ -1544,7 +1559,8 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
     ASSERT_NE(shooter_id, k_unspawned_agent_id);
     ASSERT_NE(watcher_id, k_unspawned_agent_id);
 
-    ReliableEventReceiver kept_receiver;  // never reset -- the fix under test
+    ReliableStream kept_stream;  // never reset -- the fix under test
+    std::int64_t stream_ticks = 0;
     std::int64_t const base_ns = toNanos(host.state().tick);
     GameClient shooter_client(map, shooter_id, host.state(), 256);
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
@@ -1568,7 +1584,6 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         host.tick();
         ++t;
     };
-    auto const send_event_ack = [&](std::uint64_t seq) { watcher_link.send(encodeEventAck(seq)); };
 
     // Phase 1: the shooter fires; the watcher ingests and ACKs every batch --
     // acking is what lets the host prune its ring (ReliableEventSender::
@@ -1582,14 +1597,11 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
     // bottom would pass FOR THE WRONG REASON.
     for (int i = 0; i < 400; ++i) {
         fire_one_tick();
-        for (auto const& [from, dg] : watcher_link.receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            (void)decodeDeliveredEvents(dg, &kept_receiver);
-            send_event_ack(kept_receiver.ackSeq());
-        }
+        (void)receiveGameEvents(watcher_link, kept_stream, ++stream_ticks);
     }
-    ASSERT_GT(kept_receiver.ackSeq(), 20u)
-        << "test setup: too few events delivered before the respawn to stress the ring";
+    ASSERT_GT(kept_stream.deliveredSeq(), 20u)
+        << "test setup: too few game-event messages delivered before the respawn to stress the "
+           "stream";
 
     // Phase 2: the watcher suicides and respawns -- a SECOND Welcome, same
     // agent id, an ordinary in-session respawn (not a reconnect).
@@ -1597,13 +1609,16 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
     bool respawned = false;
     for (int i = 0; i < 50 && !respawned; ++i) {
         fire_one_tick();
-        for (auto const& [from, dg] : watcher_link.receive()) {
-            if (dg.empty()) continue;
-            if (messageType(dg) == MessageType::k_events) {
-                (void)decodeDeliveredEvents(dg, &kept_receiver);
-                send_event_ack(kept_receiver.ackSeq());
-            } else if (messageType(dg) == MessageType::k_welcome &&
-                       decodeWelcomeAgentId(dg) == watcher_id) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : watcher_link.receive()) {
+            if (!dg.empty()) kept_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte>& out : kept_stream.drainOutgoing(++stream_ticks)) {
+            watcher_link.send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_welcome &&
+                decodeWelcomeAgentId(dg) == watcher_id) {
                 respawned = true;
             }
         }
@@ -1614,98 +1629,39 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
     }
     ASSERT_TRUE(respawned) << "test setup: the watcher never got a second (respawn) Welcome";
 
-    // The old, buggy behavior mirrored: a receiver freshly reset at the exact
+    // The old, buggy behavior mirrored: a stream freshly reset at the exact
     // moment of that second Welcome.
-    ReliableEventReceiver reset_at_respawn_receiver;
+    ReliableStream reset_at_respawn_stream;
 
     // Phase 3: the shooter keeps firing; feed BOTH receivers the same
     // subsequent datagrams.
-    std::uint64_t const kept_seq_before = kept_receiver.ackSeq();
-    bool reset_receiver_ever_delivered_again = false;
+    std::uint64_t const kept_seq_before = kept_stream.deliveredSeq();
+    bool reset_stream_ever_delivered_again = false;
     for (int i = 0; i < 150; ++i) {
         fire_one_tick();
-        for (auto const& [from, dg] : watcher_link.receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            (void)decodeDeliveredEvents(dg, &kept_receiver);
-            send_event_ack(kept_receiver.ackSeq());
-            if (!decodeDeliveredEvents(dg, &reset_at_respawn_receiver).empty()) {
-                reset_receiver_ever_delivered_again = true;
+        std::vector<std::vector<std::byte>> kept_inner;
+        std::vector<std::vector<std::byte>> reset_inner;
+        for (auto& [from, dg] : watcher_link.receive()) {
+            if (dg.empty()) continue;
+            reset_at_respawn_stream.unwrap(dg, &reset_inner);
+            kept_stream.unwrap(std::move(dg), &kept_inner);
+        }
+        for (std::vector<std::byte>& out : kept_stream.drainOutgoing(++stream_ticks)) {
+            watcher_link.send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : reset_inner) {
+            if (messageType(dg) == MessageType::k_game_events) {
+                reset_stream_ever_delivered_again = true;
             }
         }
     }
 
-    EXPECT_GT(kept_receiver.ackSeq(), kept_seq_before)
-        << "the fix: a receiver kept across an ordinary respawn must keep receiving events";
-    EXPECT_FALSE(reset_receiver_ever_delivered_again)
-        << "a receiver reset at respawn should stay stuck (proves the desync this fix addresses "
-           "is real) -- if this now fails, the ring-pruning setup above no longer reproduces it "
+    EXPECT_GT(kept_stream.deliveredSeq(), kept_seq_before)
+        << "the fix: a stream kept across an ordinary respawn must keep receiving events";
+    EXPECT_FALSE(reset_stream_ever_delivered_again)
+        << "a stream reset at respawn should stay stuck (proves the desync this fix addresses "
+           "is real) -- if this now fails, the acked-outbox setup above no longer reproduces it "
            "and this differential check should be revisited";
-}
-
-// Playtest 2026-08-10, "remote projectiles stutter ... re-inserted over and
-// over": the client's ACK for the reliable event stream never reached the
-// host. app/session.cpp's runClientThread sends it as
-// `link.send(encodeEventAck(seq))` -- and encodeEventAck used to return a
-// TAG-FREE payload, so the datagram's leading byte was the low byte of `seq`
-// instead of MessageType::k_event_ack. GameHost switches on that byte, so the
-// ack never reached ReliableEventSender::onAck (and was occasionally misrouted
-// into k_hello / k_suicide_request / k_chat / ... instead). With no ack ever
-// landing, the host's ring never prunes and `unacked(256)` keeps re-sending
-// the SAME oldest 256 events every snapshot: past that cap the client never
-// sees another new event, so remote projectiles stop arriving at all.
-// Every prior test prepended the type byte by hand, which is exactly why the
-// suite stayed green -- this one acks the way production does, verbatim.
-TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
-    GameMap const map = makeFlatMap();
-    WorldState initial;  // two pure joiners: a shooter and a watcher
-    LoopbackLink link;
-    Channel& watcher_link = link.addClient();
-    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
-
-    std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
-    std::uint64_t const watcher_id = handshakeOn(host, link, watcher_link);
-    ASSERT_NE(shooter_id, k_unspawned_agent_id);
-    ASSERT_NE(watcher_id, k_unspawned_agent_id);
-
-    // What the host caps each outgoing batch at (server/game_host.cpp).
-    constexpr std::uint64_t k_host_batch_cap = 256;
-    ReliableEventReceiver receiver;
-    std::size_t largest_batch = 0;
-    std::int64_t const base_ns = toNanos(host.state().tick);
-    GameClient shooter_client(map, shooter_id, host.state(), 256);
-    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
-    for (int t = 1; t <= 1200; ++t) {
-        link.advance();
-        PlayerInputState shooter_in;
-        shooter_in.controls.tick =
-            tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.intents.fire_held = true;
-        shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
-                                                 // automatic and only reads fire_held, but setting
-                                                 // the edge too is harmless here.
-        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        sendPredicted(shooter_client, shooter_in, link.client());
-
-        host.poll();
-        host.tick();
-
-        for (auto const& [from, dg] : watcher_link.receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            largest_batch =
-                std::max(largest_batch,
-                         decodeEvents(std::vector<std::byte>(dg.begin() + 1, dg.end())).size());
-            (void)decodeDeliveredEvents(dg, &receiver);
-            // VERBATIM the expression app/session.cpp's k_events case uses.
-            watcher_link.send(encodeEventAck(receiver.ackSeq()));
-        }
-    }
-
-    EXPECT_GT(receiver.ackSeq(), k_host_batch_cap)
-        << "the event stream stalled at the host's unacked-batch cap -- the client's ack never "
-           "routed, so the ring never pruned";
-    EXPECT_LT(largest_batch, static_cast<std::size_t>(k_host_batch_cap))
-        << "batches grew to the cap: the host is re-sending events the client already acked";
 }
 
 // PLAN-session-view smoke test: a real runClientThread against a real GameHost over loopback

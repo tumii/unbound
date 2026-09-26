@@ -76,6 +76,7 @@ enum class MessageType : std::uint8_t {
     k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
     k_actions = 37,                   ///< client -> server: one predicted tick's actions (reliable)
     k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
+    k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
     k_num_messages,                   ///< always keep unnumbered at back
 };
 

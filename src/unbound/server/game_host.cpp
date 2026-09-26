@@ -286,7 +286,10 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.last_acked_ns.reset();
         joiner.sent_snapshots.clear();
         joiner.snapshots_sent = 0;
-        joiner.event_sender.reset();
+        // The event backlog restarts with the new world: nothing from the old map is delivered.
+        // The joiner resets its own stream on this map change's Welcome, in lockstep.
+        joiner.pending_events.clear();
+        joiner.reliable.reset();
     }
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
@@ -346,6 +349,8 @@ void GameHost::onHello(PeerId peer) {
         }
         Joiner fresh;
         fresh.peer = peer;
+        fresh.reliable =
+            ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
     }
@@ -354,7 +359,7 @@ void GameHost::onHello(PeerId peer) {
     // out full. Everything reset here is that client's alone.
     joiner->last_acked_ns.reset();
     joiner->sent_snapshots.clear();
-    joiner->event_sender.reset();
+    joiner->pending_events.clear();
     joiner->reliable.reset();
     joiner->snapshots_sent = 0;
     // Register the connection; do NOT spawn a body -- the client chooses a
@@ -560,8 +565,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             break;
         }
         case MessageType::k_event_ack:
-            joiner->event_sender.onAck(decodeEventAck(datagram));
-            break;
+            break;  // the retired event channel's ack: game events ride the reliable stream
         case MessageType::k_hello:
         case MessageType::k_welcome:
         case MessageType::k_snapshot:
@@ -575,6 +579,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_hit_confirm:
         case MessageType::k_spawn_markers:
         case MessageType::k_events:
+        case MessageType::k_game_events:
         case MessageType::k_match_state:
         case MessageType::k_sim_rules:
         case MessageType::k_chat_line:
@@ -811,13 +816,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 }
             }
         }
-        // Feed this tick's events into EVERY joiner's reliable event sender --
+        // Feed this tick's events into EVERY joiner's event backlog --
         // including a bodiless spectator (no agent_id yet, e.g. one that chose
         // to watch before ever spawning): it has no shots of its own, but this
         // is the only channel it has for reconstructing OTHER agents'
         // projectiles/explosions client-side. Gating this on agent_id left such
         // a spectator's stream empty forever (playtest 2026-08-10).
-        joiner.event_sender.pushStepEvents(m_server.events());
+        std::vector<NetGameEvent> const events = toNetEvents(m_server.events());
+        joiner.pending_events.insert(joiner.pending_events.end(), events.begin(), events.end());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
         // Serialized once per tick, then handed to every joiner: the full bytes
@@ -829,19 +835,19 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             m_server.state(), SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, full_bytes, lean_datagram);
-            // Reliable event batch on the snapshot cadence
-            // (included-until-acked), per client: acks differ, so the batches
-            // do too. Skipped when this client has no events pending -- NOT
-            // gated on agent_id (a bodiless spectator's event_sender is fed
-            // above just like anyone else's, and needs this send site too).
-            auto batch = joiner.event_sender.unacked(256);
-            if (batch.empty()) continue;
-            std::vector<std::byte> payload = encodeEvents(batch);
-            std::vector<std::byte> dg;
-            dg.reserve(payload.size() + 1);
-            dg.push_back(static_cast<std::byte>(MessageType::k_events));
-            dg.insert(dg.end(), payload.begin(), payload.end());
-            m_link->sendTo(joiner.peer, std::move(dg));
+            // The accumulated game events on the snapshot cadence, through this client's
+            // reliable stream (at most 255 per k_game_events message). NOT gated on agent_id: a
+            // bodiless spectator's backlog is fed above just like anyone else's.
+            std::vector<NetGameEvent>& pending = joiner.pending_events;
+            for (std::size_t first = 0; first < pending.size();
+                 first += k_max_game_events_per_message) {
+                std::size_t const last =
+                    std::min(first + k_max_game_events_per_message, pending.size());
+                joiner.reliable.send(encodeGameEvents(std::vector<NetGameEvent>(
+                    pending.begin() + static_cast<std::ptrdiff_t>(first),
+                    pending.begin() + static_cast<std::ptrdiff_t>(last))));
+            }
+            pending.clear();
         }
     }
     // Roster: on change immediately, plus a slow re-broadcast so a lost
