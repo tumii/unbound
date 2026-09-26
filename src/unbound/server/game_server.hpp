@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -395,6 +396,14 @@ class GameServer {
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
                            std::vector<AgentDebugSample>* debug_out = nullptr);
 
+    /// \brief Every loadout change since the previous tick() and during it -- `addAgent`,
+    ///   `resetAgent`, `setAgentWeapons`, and every agent of a `resetWorld`'s fresh world -- one
+    ///   row per agent (ascending agent id) holding its latest loadout; rebuilt by each tick(),
+    ///   empty after a tick with no change. What `GameHost` broadcasts as k_agent_loadouts.
+    [[nodiscard]] std::vector<AgentLoadoutEntryData> const& loadoutChanges() const {
+        return m_loadout_changes;
+    }
+
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
 
@@ -429,6 +438,12 @@ class GameServer {
     // tick() (see both functions' own doc) -- never survives more than one tick() call.
     std::unordered_map<std::uint64_t, std::uint8_t> m_pending_slot_grant;
     std::int64_t m_late_inputs_dropped = 0;
+    // Loadout changes since the last tick() (agent id -> latest loadout), drained into
+    // m_loadout_changes at the end of the next tick(); see loadoutChanges().
+    std::map<std::uint64_t, AgentLoadout> m_pending_loadout_changes;
+    std::vector<AgentLoadoutEntryData> m_loadout_changes;
+    // Queues `loadout` as `agent_id`'s latest change for the next loadoutChanges() list.
+    void recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout);
     std::unordered_map<std::uint64_t, PlayerStats> m_stats;
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
     // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops

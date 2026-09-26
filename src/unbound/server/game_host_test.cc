@@ -38,14 +38,32 @@ namespace {
 // Drives ONE client's Hello -> Welcome -> SpawnRequest -> spawned Welcome and
 // returns the agent id it was given (k_unspawned_agent_id on timeout). The host
 // keeps ticking for everyone, so other clients' streams run alongside.
-std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
+// `reliable`, when given, is the joiner's own reliable stream: every datagram of the handshake
+// is unwrapped through it (so the host's join-time reliable messages, e.g. the new body's
+// k_agent_loadouts row, are delivered to it like to a real client) and its acks go back out.
+std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client,
+                          ReliableStream* reliable = nullptr) {
     client.send(encodeHello());
     std::uint64_t my_id = k_unspawned_agent_id;
+    std::int64_t reliable_ticks = 0;
     for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
         link.advance();
         host.poll();
         host.tick();
-        for (auto const& [from, dg] : client.receive()) {
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : client.receive()) {
+            if (reliable != nullptr) {
+                reliable->unwrap(std::move(dg), &datagrams);
+            } else {
+                datagrams.push_back(std::move(dg));
+            }
+        }
+        if (reliable != nullptr) {
+            for (std::vector<std::byte>& out : reliable->drainOutgoing(++reliable_ticks)) {
+                client.send(std::move(out));
+            }
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
@@ -59,8 +77,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
     return my_id;
 }
 
-std::uint64_t handshake(GameHost& host, LoopbackLink& link) {
-    return handshakeOn(host, link, link.client());
+std::uint64_t handshake(GameHost& host, LoopbackLink& link, ReliableStream* reliable = nullptr) {
+    return handshakeOn(host, link, link.client(), reliable);
 }
 
 // Like handshakeOn, but with an explicit (reliable) team pick sent right
@@ -1694,11 +1712,12 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
     // in game_server_test.cc, and beside the point here.
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
 
-    std::uint64_t const my_id = handshake(host, link);
+    // One stream for the whole test, like the team-request test above -- from the Hello on, as a
+    // real client's.
+    ReliableStream peer_stream;
+    std::uint64_t const my_id = handshake(host, link, &peer_stream);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
-    // One stream for the whole test, like the team-request test above.
-    ReliableStream peer_stream;
     std::int64_t peer_now_ticks = 0;
     std::vector<ChatLine> peer_lines;
     auto const pump = [&] {
@@ -2185,10 +2204,10 @@ TEST(GameHostTest, EmptyChatFromAJoinerReachesNoPeerAndNeverEntersTheBacklog) {
     LoopbackLink link;
     GameHost host = makeHost(map, initial, link);
 
-    std::uint64_t const my_id = handshake(host, link);
+    ReliableStream peer_stream;
+    std::uint64_t const my_id = handshake(host, link, &peer_stream);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
-    ReliableStream peer_stream;
     std::int64_t peer_now_ticks = 0;
     std::vector<ChatLine> peer_lines;
     auto const pump = [&] {

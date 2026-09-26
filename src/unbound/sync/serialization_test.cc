@@ -38,6 +38,10 @@
 namespace unbound {
 namespace {
 
+// Every snapshot section plus the loadouts (what the Welcome carries).
+constexpr SnapshotSections k_with_loadouts =
+    SnapshotSections::k_full | SnapshotSections::k_loadouts;
+
 // Fingerprints of the *serialized* fields, as exact integers (doubles bit-cast)
 // so equality is unambiguous.
 void appendOptTick(std::vector<std::int64_t>& sig, std::optional<TickPoint> const& o) {
@@ -198,7 +202,7 @@ WorldState makeVariedWorld() {
 
 TEST(SerializationTest, WorldStateRoundTrips) {
     WorldState const original = makeVariedWorld();
-    std::vector<std::byte> const bytes = serializeWorldState(original);
+    std::vector<std::byte> const bytes = serializeWorldState(original, k_with_loadouts);
     WorldState const restored = deserializeWorldState(bytes);
     EXPECT_EQ(signature(restored), signature(original));
 }
@@ -315,9 +319,9 @@ TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
     EXPECT_TRUE(lean_restored.explosions.empty());
 
     SnapshotSections full_sections{};
-    std::vector<std::byte> const full = serializeWorldState(original, SnapshotSections::k_full);
+    std::vector<std::byte> const full = serializeWorldState(original, k_with_loadouts);
     WorldState const full_restored = deserializeWorldState(full, &full_sections);
-    EXPECT_EQ(full_sections, SnapshotSections::k_full);
+    EXPECT_EQ(full_sections, k_with_loadouts);
     EXPECT_EQ(signature(full_restored), signature(original));
 
     // The lean encoding is smaller -- it carries no projectile/explosion bodies.
@@ -523,12 +527,15 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].loadout.weapons[0] = weapon::k_default_arm_throw;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
+                  .agents[0]
+                  .loadout.weapons[0],
               weapon::k_default_arm_throw);
 
     world.agents[0].loadout.weapons[0] = static_cast<weapon::WeaponType>(
         toUnderlying(weapon::WeaponType::k_count));  // one past k_none
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world, k_with_loadouts)),
+                 std::runtime_error);
 }
 
 // PLAN-shuriken-launcher: k_none (the last legal weapon::WeaponType byte,
@@ -539,12 +546,15 @@ TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].loadout.weapons[0] = weapon::WeaponType::k_none;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
+                  .agents[0]
+                  .loadout.weapons[0],
               weapon::WeaponType::k_none);
 
     world.agents[0].loadout.weapons[0] =
         static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world, k_with_loadouts)),
+                 std::runtime_error);
 }
 
 // A the shuriken projectile fired from a k_shuriken_launcher_l round-trips its weapon, and with it
@@ -567,7 +577,7 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
     world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_shuriken_launcher_l;
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(
         restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
@@ -581,7 +591,9 @@ TEST(SerializationTest, WeaponByteAcceptsShockLance) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].loadout.weapons[0] = weapon::WeaponType::k_shock_lance;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].loadout.weapons[0],
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
+                  .agents[0]
+                  .loadout.weapons[0],
               weapon::WeaponType::k_shock_lance);
 }
 
@@ -591,7 +603,7 @@ TEST(SerializationTest, LoadoutWithShockLanceInTheMeleeSlotRoundTrips) {
     world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_shock_lance);
@@ -856,7 +868,7 @@ TEST(SerializationTest, AttachedProjectileRoundTrips) {
     p.attach_offset = Vec3<ExactLength>{-120 * mm, 35 * mm, 880 * mm};
     p.armed_remaining_ns = 300'000'000 * ns;
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.projectiles.empty());
     ProjectileState const& r = restored.projectiles[0];
     EXPECT_EQ(r.motion, ProjectileMotion::k_attached);
@@ -1550,7 +1562,7 @@ TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
     world.agents[0].grapple.anchor = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
     world.agents[0].grapple.remaining_ns = 123 * ns;
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.agents.empty());
     PlayerState const& agent = restored.agents.front();
     EXPECT_EQ(agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
@@ -1965,7 +1977,7 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_impaler_l;
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(
         restored.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
@@ -2013,7 +2025,7 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
     ASSERT_FALSE(world.agents.empty());
     ASSERT_FALSE(world.explosions.empty());
 
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     EXPECT_EQ(signature(restored), signature(world));
     ASSERT_EQ(restored.agents.size(), world.agents.size());
     for (std::size_t i = 0; i < world.agents.size(); ++i) {

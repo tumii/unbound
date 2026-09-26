@@ -72,6 +72,7 @@ enum class MessageType : std::uint8_t {
     k_overview = 33,          ///< server -> querier: OverviewFrame (never latches)
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
+    k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
     k_num_messages,                   ///< always keep unnumbered at back
 };
 
@@ -179,6 +180,12 @@ struct SpawnMarkerData {
     suit::SuitType suit = suit::SuitType::k_light;
 };
 
+/// \brief One k_agent_loadouts row: `agent_id`'s current loadout.
+struct AgentLoadoutEntryData {
+    std::uint64_t agent_id = 0;
+    AgentLoadout loadout;
+};
+
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
 ///   receiving client compares against its own picking team to decide whether to draw an
 ///   exclusion ring around it (server/spawn_select.hpp's sameSide).
@@ -267,6 +274,8 @@ struct TeamAssignedData {
 /// Encoders for the message set above -- each builds one complete, tagged
 /// datagram from its payload struct/args, ready for Channel::send/sendTo.
 std::vector<std::byte> encodeHello();
+/// \brief The Welcome: `agent_id` then `world` serialized with `SnapshotSections::k_full |
+///   SnapshotSections::k_loadouts` -- the one snapshot that carries every agent's loadout.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
@@ -478,5 +487,15 @@ std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 ///   k_count)` (the same range check the snapshot and spawn-request decoders apply).
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
+
+/// \brief Encodes a k_agent_loadouts datagram: the type byte, `u8 count`, then per row
+///   `u64 agent_id` (little-endian) and `k_inventory_slot_count x u8` weapon (the loadout's
+///   `weapons`, slot order).
+/// \pre `entries.size() <= 255`.
+std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> const& entries);
+/// \brief Decodes k_agent_loadouts. Throws std::runtime_error on a wrong type tag, a truncated
+///   payload (any row cut short, or the count byte missing), or a weapon byte at/past
+///   `toUnderlying(weapon::WeaponType::k_count)`. Bytes after the last row are ignored.
+std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

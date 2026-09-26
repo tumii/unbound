@@ -97,14 +97,19 @@ namespace unbound {
 ///   changes land under the same version.
 inline constexpr std::uint8_t k_snapshot_format_version = 45;
 
-/// Section bitmask controlling which optional bodies a snapshot carries.
-/// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
+/// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
+///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
+///   `AgentLoadout` follows its state. Without it, decoded agents carry a value-initialised
+///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
+///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
+///   later changes).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
-    k_projectiles = 0b001,
-    k_explosions = 0b010,
-    k_deployables = 0b100,
-    k_full = 0b111,
+    k_projectiles = 0b0001,
+    k_explosions = 0b0010,
+    k_deployables = 0b0100,
+    k_full = 0b0111,
+    k_loadouts = 0b1000,
 };
 
 /// Bitwise union of two section masks.

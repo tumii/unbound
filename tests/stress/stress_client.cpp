@@ -289,6 +289,10 @@ void StressClient::processDatagrams() {
                     ++m_metrics.delta_snapshots_received;
                     break;
 
+                case MessageType::k_agent_loadouts:
+                    (void)decodeAgentLoadouts(datagram);  // no prediction, nothing to store
+                    break;
+
                 case MessageType::k_events: {
                     auto const delivered = decodeDeliveredEvents(datagram, &m_event_receiver);
                     m_metrics.events_received += static_cast<int>(delivered.size());

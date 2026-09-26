@@ -595,12 +595,13 @@ AgentLook getLook(Reader& r) {
     return look;
 }
 
-void putPlayer(Bytes& b, PlayerState const& p) {
+/// \brief Writes `p`; its loadout only when `with_loadout` (SnapshotSections::k_loadouts).
+void putPlayer(Bytes& b, PlayerState const& p, bool with_loadout) {
     putU64(b, p.agent_id);
     putU64(b, p.projectiles_spawned);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
-    putLoadout(b, p.loadout);
+    if (with_loadout) putLoadout(b, p.loadout);
     putBody(b, p.body);
     putVitals(b, p.vitals);
     putSlots(b, p.slots);
@@ -609,13 +610,14 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putMelee(b, p.melee);
     putLook(b, p.look);
 }
-PlayerState getPlayer(Reader& r) {
+/// \brief Reads an agent; its loadout only when `with_loadout`, else `AgentLoadout{}`.
+PlayerState getPlayer(Reader& r, bool with_loadout) {
     PlayerState p;
     p.agent_id = r.u64();
     p.projectiles_spawned = r.u64();
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
-    p.loadout = getLoadout(r);
+    if (with_loadout) p.loadout = getLoadout(r);
     p.body = getBody(r);
     p.vitals = getVitals(r);
     p.slots = getSlots(r);
@@ -846,7 +848,8 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     putNanos(b, state.flag_return_ns);
     putSlice(b, state.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
-    for (PlayerState const& a : state.agents) putPlayer(b, a);
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    for (PlayerState const& a : state.agents) putPlayer(b, a, with_loadouts);
     if (hasSection(sections, SnapshotSections::k_projectiles)) {
         putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
         for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
@@ -892,7 +895,10 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     state.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
-    for (std::uint32_t i = 0; i < agent_count; ++i) state.agents.push_back(getPlayer(r));
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    for (std::uint32_t i = 0; i < agent_count; ++i) {
+        state.agents.push_back(getPlayer(r, with_loadouts));
+    }
     std::uint32_t const projectile_count = checkedCount(r);
     state.projectiles.reserve(projectile_count);
     for (std::uint32_t i = 0; i < projectile_count; ++i)

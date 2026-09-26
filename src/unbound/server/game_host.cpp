@@ -578,6 +578,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview:
         case MessageType::k_overview_terrain_request:
         case MessageType::k_overview_terrain:
+        case MessageType::k_agent_loadouts:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
@@ -726,6 +727,17 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
+    // Loadouts no longer ride snapshots (only the Welcome carries them): every change this tick
+    // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
+    std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
+    for (std::size_t first = 0; first < loadout_changes.size(); first += 255) {
+        std::size_t const last = std::min(first + 255, loadout_changes.size());
+        std::vector<std::byte> const message =
+            encodeAgentLoadouts(std::vector<AgentLoadoutEntryData>(
+                loadout_changes.begin() + static_cast<std::ptrdiff_t>(first),
+                loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
+        for (Joiner& joiner : m_joiners) joiner.reliable.send(message);
+    }
     // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
     // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.
     for (Joiner& joiner : m_joiners) {

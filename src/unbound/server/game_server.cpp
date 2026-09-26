@@ -75,6 +75,9 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_inputs.clear();
     m_queued.clear();
     m_pending_slot_grant.clear();
+    m_pending_loadout_changes.clear();
+    for (PlayerState const& agent : m_world.agents)
+        recordLoadoutChange(agent.agent_id, agent.loadout);
     m_late_inputs_dropped = 0;
     m_stats.clear();
     for (std::uint64_t const departed_id : m_departed) {
@@ -126,6 +129,7 @@ std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {
     initial.body.prev_position = initial.body.position;
     applyTeam(initial);
     m_names[id] = std::string(botDisplayName(initial.suit_type));
+    recordLoadoutChange(id, initial.loadout);
     m_world.agents.push_back(std::move(initial));
     setAgentUid(id, uid);
     return id;
@@ -468,6 +472,7 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
     m_pending_slot_grant.erase(agent_id);
+    recordLoadoutChange(agent_id, state.loadout);
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id == agent_id) {
             agent = std::move(state);
@@ -493,6 +498,7 @@ bool GameServer::setAgentWeapons(
         }
         agent.slots.magazine_reload_remaining.fill(0 * ns);
         m_pending_slot_grant[agent_id] = current_slot;
+        recordLoadoutChange(agent_id, agent.loadout);
         return true;
     }
     return false;
@@ -626,7 +632,16 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
     m_last_events = std::move(events);
+    m_loadout_changes.clear();
+    for (auto const& [id, loadout] : m_pending_loadout_changes) {
+        m_loadout_changes.push_back(AgentLoadoutEntryData{id, loadout});
+    }
+    m_pending_loadout_changes.clear();
     return m_world;
+}
+
+void GameServer::recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout) {
+    m_pending_loadout_changes[agent_id] = loadout;
 }
 
 void GameServer::setModeRules(ModeRules const& rules) {
