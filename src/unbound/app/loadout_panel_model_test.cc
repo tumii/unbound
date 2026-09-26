@@ -1,6 +1,7 @@
 #include "src/unbound/app/loadout_panel_model.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <optional>
@@ -11,6 +12,7 @@
 #include "src/unbound/app/loadout_screen_row.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // loadoutPanelModel is a pure text-line builder over physics/loadout_stats.hpp's LoadoutStats --
@@ -206,6 +208,300 @@ TEST(LoadoutPanelModelTest, HeavyWithTwoMediumsLabelsMediumAndLargeRowsByPositio
     EXPECT_EQ(l->filled, medium);
     EXPECT_NE(find("- sidearm"), model.capacity_rows.end());
     EXPECT_NE(find("- small"), model.capacity_rows.end());
+}
+
+// -- weapon_cards: presence, order, titles, focus ---------------------------------------------
+
+std::vector<InventorySlot> expectedCardSlots(Loadout const& loadout) {
+    std::vector<InventorySlot> slots{InventorySlot::k_melee};
+    for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                  InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (loadout.weapons[static_cast<std::size_t>(s)] != weapon::WeaponType::k_none) {
+            slots.push_back(s);
+        }
+    }
+    if (armItem(loadout) == ArmItem::k_weapon) slots.push_back(InventorySlot::k_arm);
+    return slots;
+}
+
+std::vector<InventorySlot> cardSlots(LoadoutPanelModel const& model) {
+    std::vector<InventorySlot> slots;
+    for (WeaponCardView const& card : model.weapon_cards) slots.push_back(card.slot);
+    return slots;
+}
+
+std::string cardName(weapon::WeaponType w) { return std::string(weapon::describe(w).display_name); }
+
+TEST(LoadoutPanelModelTest, OneCardPerOccupiedSlotInSlotOrderForEverySuitDefault) {
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Loadout const loadout = defaultLoadout(s);
+        LoadoutPanelModel const model = loadoutPanelModel({"Suit", loadout}, std::nullopt);
+        EXPECT_EQ(cardSlots(model), expectedCardSlots(loadout)) << static_cast<int>(s);
+    }
+}
+
+TEST(LoadoutPanelModelTest, ArmCardAppearsOnlyWhileTheArmItemIsAWeapon) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(loadout, ArmItem::k_grapple);
+    EXPECT_EQ(cardFor(loadoutPanelModel({"Heavy", loadout}, std::nullopt), InventorySlot::k_arm),
+              nullptr);
+    setArmItem(loadout, ArmItem::k_weapon);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
+    WeaponCardView const* arm = cardFor(model, InventorySlot::k_arm);
+    ASSERT_NE(arm, nullptr);
+    EXPECT_EQ(arm->title, "Arm: " + cardName(weapon::WeaponType::k_railgun));
+    EXPECT_EQ(model.weapon_cards.back().slot, InventorySlot::k_arm);
+}
+
+TEST(LoadoutPanelModelTest, CardTitlesUseMeleeLabelAndPositionNumbers) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
+    for (WeaponCardView const& card : model.weapon_cards) {
+        std::string const name = cardName(loadout.weapons[static_cast<std::size_t>(card.slot)]);
+        std::string label;
+        if (card.slot == InventorySlot::k_melee) {
+            label = "Melee";
+        } else if (card.slot == InventorySlot::k_arm) {
+            label = "Arm";
+        } else {
+            label = std::to_string(static_cast<int>(card.slot) -
+                                   static_cast<int>(InventorySlot::k_weapon_1) + 1);
+        }
+        EXPECT_EQ(card.title, label + ": " + name);
+        EXPECT_FALSE(card.preview);
+    }
+}
+
+TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
+    std::vector<std::string> const order{"dps ",    "per hit ",  "rate ",  "speed ",
+                                         "splash ", "magazine ", "reload "};
+    for (WeaponCardView const& card : model.weapon_cards) {
+        if (card.slot == InventorySlot::k_melee) continue;
+        std::size_t next = 0;
+        for (StatLineView const& line : card.lines) {
+            while (next < order.size() && !line.text.starts_with(order[next])) ++next;
+            ASSERT_LT(next, order.size()) << card.title << ": " << line.text;
+            EXPECT_FALSE(line.delta.has_value());
+            EXPECT_EQ(line.sense, DeltaSense::k_neutral);
+        }
+        ASSERT_GE(card.lines.size(), 4u);
+        EXPECT_TRUE(card.lines[0].text.starts_with("dps "));
+        EXPECT_TRUE(card.lines[3].text.starts_with("speed "));
+        bool const has_mag = anyLineContains(cardTexts(card), "magazine ");
+        EXPECT_EQ(has_mag, anyLineContains(cardTexts(card), "reload ")) << card.title;
+    }
+}
+
+TEST(LoadoutPanelModelTest, OnlyTheFocusedSlotsCardIsFocused) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_1);
+    for (WeaponCardView const& card : model.weapon_cards) {
+        EXPECT_EQ(card.focused, card.slot == InventorySlot::k_weapon_1) << card.title;
+    }
+    for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
+        EXPECT_FALSE(card.focused) << card.title;
+    }
+}
+
+TEST(LoadoutPanelModelTest, FocusingASlotWithoutACardFocusesNothing) {
+    Loadout const light = defaultLoadout(suit::SuitType::k_light);
+    ASSERT_EQ(light.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
+              weapon::WeaponType::k_none);
+    LoadoutPanelModel const model = loadoutPanelModel({"Light", light}, InventorySlot::k_weapon_3);
+    for (WeaponCardView const& card : model.weapon_cards) EXPECT_FALSE(card.focused);
+}
+
+// -- weapon_cards: preview and deltas -------------------------------------------------------------
+
+// Every non-melee weapon that the live option filter offers for `slot`, other than `k_none`.
+std::vector<weapon::WeaponType> offeredWeapons(Loadout const& loadout, InventorySlot slot) {
+    std::vector<weapon::WeaponType> out;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (w == weapon::WeaponType::k_none) continue;
+        if (weaponFitsLoadout(loadout, slot, w)) out.push_back(w);
+    }
+    return out;
+}
+
+std::string statKey(std::string const& text) {
+    std::size_t const last_space_before_number = text.find_first_of("0123456789+-");
+    return text.substr(0, last_space_before_number);
+}
+
+double statValue(std::string const& text) {
+    return std::stod(text.substr(text.find_first_of("0123456789")));
+}
+
+StatLineView const* lineWithKey(WeaponCardView const& card, std::string const& key) {
+    for (StatLineView const& line : card.lines) {
+        if (statKey(line.text) == key) return &line;
+    }
+    return nullptr;
+}
+
+TEST(LoadoutPanelModelTest, PreviewingTheCurrentWeaponMarksThePreviewButGivesNoDeltas) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    weapon::WeaponType const current =
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)];
+    LoadoutScreenRow const row{"Heavy", loadout};
+    LoadoutPanelModel const plain = loadoutPanelModel(row, std::nullopt);
+    LoadoutPanelModel const model =
+        loadoutPanelModel(row, std::nullopt, SlotPreview{InventorySlot::k_weapon_4, current});
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_4);
+    WeaponCardView const* before = cardFor(plain, InventorySlot::k_weapon_4);
+    ASSERT_NE(card, nullptr);
+    ASSERT_NE(before, nullptr);
+    EXPECT_TRUE(card->preview);
+    EXPECT_EQ(card->title, before->title + " (preview)");
+    EXPECT_EQ(cardTexts(*card), cardTexts(*before));
+    for (StatLineView const& line : card->lines) {
+        EXPECT_FALSE(line.delta.has_value()) << line.text;
+        EXPECT_EQ(line.sense, DeltaSense::k_neutral) << line.text;
+    }
+    EXPECT_EQ(cardSlots(model), cardSlots(plain));
+}
+
+// For every offered replacement of an occupied position: the preview card shows the hovered
+// weapon, and each line's delta is the signed difference of the displayed values, ASCII sign,
+// with the documented better/worse direction (reload inverted).
+TEST(LoadoutPanelModelTest, PreviewDeltasAreSignedDifferencesOfDisplayedValuesWithDirection) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutScreenRow const row{"Heavy", loadout};
+    LoadoutPanelModel const plain = loadoutPanelModel(row, std::nullopt);
+    bool saw_better = false;
+    bool saw_worse = false;
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_4}) {
+        WeaponCardView const* before = cardFor(plain, slot);
+        ASSERT_NE(before, nullptr);
+        for (weapon::WeaponType const w : offeredWeapons(loadout, slot)) {
+            LoadoutPanelModel const model =
+                loadoutPanelModel(row, std::nullopt, SlotPreview{slot, w});
+            WeaponCardView const* card = cardFor(model, slot);
+            ASSERT_NE(card, nullptr);
+            EXPECT_TRUE(card->preview);
+            EXPECT_TRUE(card->title.ends_with(cardName(w) + " (preview)")) << card->title;
+            for (StatLineView const& line : card->lines) {
+                EXPECT_EQ(line.sense == DeltaSense::k_neutral, !line.delta.has_value())
+                    << line.text;
+                StatLineView const* old = lineWithKey(*before, statKey(line.text));
+                if (old == nullptr) {
+                    EXPECT_FALSE(line.delta.has_value()) << card->title << " " << line.text;
+                    continue;
+                }
+                double const diff = statValue(line.text) - statValue(old->text);
+                if (std::abs(diff) < 1e-9) {
+                    EXPECT_FALSE(line.delta.has_value()) << card->title << " " << line.text;
+                    continue;
+                }
+                ASSERT_TRUE(line.delta.has_value()) << card->title << " " << line.text;
+                std::string const& d = *line.delta;
+                ASSERT_FALSE(d.empty());
+                EXPECT_EQ(d[0], diff > 0 ? '+' : '-') << d;
+                for (char const c : d) EXPECT_TRUE(static_cast<unsigned char>(c) < 0x80) << d;
+                EXPECT_NEAR(std::stod(d), diff, 1e-6) << card->title << " " << line.text;
+                bool const lower_is_better = line.text.starts_with("reload ");
+                DeltaSense const want =
+                    (diff > 0) != lower_is_better ? DeltaSense::k_better : DeltaSense::k_worse;
+                EXPECT_EQ(line.sense, want) << card->title << " " << line.text << " " << d;
+                saw_better = saw_better || line.sense == DeltaSense::k_better;
+                saw_worse = saw_worse || line.sense == DeltaSense::k_worse;
+            }
+        }
+    }
+    EXPECT_TRUE(saw_better);
+    EXPECT_TRUE(saw_worse);
+}
+
+TEST(LoadoutPanelModelTest, PreviewDoesNotChangeOtherCardsOrBlocks) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutScreenRow const row{"Heavy", loadout};
+    std::vector<weapon::WeaponType> const offered =
+        offeredWeapons(loadout, InventorySlot::k_weapon_4);
+    ASSERT_FALSE(offered.empty());
+    LoadoutPanelModel const plain = loadoutPanelModel(row, InventorySlot::k_weapon_1);
+    LoadoutPanelModel const model = loadoutPanelModel(
+        row, InventorySlot::k_weapon_1, SlotPreview{InventorySlot::k_weapon_4, offered.front()});
+    EXPECT_EQ(model.suit_lines, plain.suit_lines);
+    EXPECT_EQ(model.arm_lines, plain.arm_lines);
+    EXPECT_EQ(model.grenade_lines, plain.grenade_lines);
+    EXPECT_EQ(model.warning, plain.warning);
+    ASSERT_EQ(model.capacity_rows.size(), plain.capacity_rows.size());
+    for (std::size_t i = 0; i < model.capacity_rows.size(); ++i) {
+        EXPECT_EQ(model.capacity_rows[i].label, plain.capacity_rows[i].label);
+        EXPECT_EQ(model.capacity_rows[i].filled, plain.capacity_rows[i].filled);
+    }
+    ASSERT_EQ(cardSlots(model), cardSlots(plain));
+    for (std::size_t i = 0; i < model.weapon_cards.size(); ++i) {
+        if (model.weapon_cards[i].slot == InventorySlot::k_weapon_4) continue;
+        EXPECT_EQ(model.weapon_cards[i].title, plain.weapon_cards[i].title);
+        EXPECT_EQ(cardTexts(model.weapon_cards[i]), cardTexts(plain.weapon_cards[i]));
+        EXPECT_EQ(model.weapon_cards[i].focused, plain.weapon_cards[i].focused);
+    }
+}
+
+TEST(LoadoutPanelModelTest, PreviewingNoneRemovesThatSlotsCard) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutScreenRow const row{"Heavy", loadout};
+    ASSERT_NE(cardFor(loadoutPanelModel(row, std::nullopt), InventorySlot::k_weapon_1), nullptr);
+    LoadoutPanelModel const model = loadoutPanelModel(
+        row, std::nullopt, SlotPreview{InventorySlot::k_weapon_1, weapon::WeaponType::k_none});
+    EXPECT_EQ(cardFor(model, InventorySlot::k_weapon_1), nullptr);
+    std::vector<InventorySlot> expected = expectedCardSlots(loadout);
+    std::erase(expected, InventorySlot::k_weapon_1);
+    EXPECT_EQ(cardSlots(model), expected);
+}
+
+TEST(LoadoutPanelModelTest, PreviewIntoAnEmptySlotInsertsACardInSlotOrderWithoutDeltas) {
+    Loadout empty_first = defaultLoadout(suit::SuitType::k_heavy);
+    empty_first.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_none;
+    std::vector<weapon::WeaponType> const offered =
+        offeredWeapons(empty_first, InventorySlot::k_weapon_1);
+    ASSERT_FALSE(offered.empty());
+    LoadoutScreenRow const row{"Heavy", empty_first};
+    for (weapon::WeaponType const w : offered) {
+        LoadoutPanelModel const model =
+            loadoutPanelModel(row, std::nullopt, SlotPreview{InventorySlot::k_weapon_1, w});
+        Loadout with = empty_first;
+        with.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+        EXPECT_EQ(cardSlots(model), expectedCardSlots(with));
+        WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_1);
+        ASSERT_NE(card, nullptr);
+        EXPECT_TRUE(card->preview);
+        EXPECT_EQ(card->title, "1: " + cardName(w) + " (preview)");
+        EXPECT_FALSE(card->lines.empty());
+        for (StatLineView const& line : card->lines) {
+            EXPECT_FALSE(line.delta.has_value()) << line.text;
+            EXPECT_EQ(line.sense, DeltaSense::k_neutral) << line.text;
+        }
+    }
+}
+
+TEST(LoadoutPanelModelTest, MeleePreviewShowsTheHoveredMeleeWithoutDeltas) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    ASSERT_TRUE(
+        weaponFitsLoadout(loadout, InventorySlot::k_melee, weapon::WeaponType::k_shock_lance));
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Heavy", loadout}, InventorySlot::k_melee,
+                          SlotPreview{InventorySlot::k_melee, weapon::WeaponType::k_shock_lance});
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+    ASSERT_NE(card, nullptr);
+    EXPECT_TRUE(card->preview);
+    EXPECT_TRUE(card->focused);
+    EXPECT_EQ(card->title, "Melee: " + cardName(weapon::WeaponType::k_shock_lance) + " (preview)");
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    ASSERT_FALSE(expected.empty());
+    expected.erase(expected.begin());
+    EXPECT_EQ(cardTexts(*card), expected);
+    for (StatLineView const& line : card->lines) {
+        EXPECT_FALSE(line.delta.has_value());
+        EXPECT_EQ(line.sense, DeltaSense::k_neutral);
+    }
 }
 
 // -- grenade_lines --------------------------------------------------------------------------------
