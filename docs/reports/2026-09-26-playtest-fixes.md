@@ -1,6 +1,6 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D10, O2
+Next: D13, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
@@ -17,6 +17,9 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D7: flag-hit-volume-and-mass: in a pair with a flying flag where neither round triggers, the partner bounces with its own restitution (not the lesser, which is the flag's 0), as it does off a planted flag; otherwise a grenade stops dead against the cloth and drifts through it (reviewer, contradicting the plan's own "a bouncing partner separates through its own velocity").
 - D8: client/UI lane order changed: server-view-policy runs before client-session-fixes (both touch main.cpp; server-view-policy does not touch the loadout screen that loadout-weapon-cards is still being tested on).
 - D9: loadout-weapon-cards merged without a second reviewer pass: the reviewer's only must-fix was missing stat tests (now in, catching a rounding defect fixed in round 1); I judged the art round's reshoot myself (`/tmp/unbound_sv/loadout2/`).
+- D10: projectile-map-edge: a round that crosses the map edge this tick still gets the direct-hit agent sweep over its whole segment (the plan said stamped rounds skip every pass); literal reading made agents near the edge immune to fast outgoing rounds and broke four SliceWars tests. Rounds stamped on earlier ticks skip everything. Proximity, pair and planted-flag passes stay skipped on the crossing tick (filed).
+- D11: client-session-fixes merged without an art critic: its only visible change is the loadout window's title text, and the Escape and cursor behaviour cannot be driven in the scene viewer (menus take no input there); PLAYTEST 692-694 carry it.
+- D12: tracer-visibility: on a joining client the round ledger must not take remote rounds from the predicted world (they fly on past a server-side hit until the next full snapshot, so trails overshoot the target); remote rounds come from what the renderer draws (the reconstructor), or, if that is not cheap, a joiner ledgers only its own rounds and a remote point-blank pellet stays undrawn for joiners (filed). The plan assumed the predicted world carries remote rounds as the renderer sees them.
 
 ## Open points (O)
 
@@ -107,6 +110,34 @@ MERGED `4563c69`, 211/211 tests. One fix round, counted; reviewer "mergeable". N
 - PLAYTEST: touched: §DZ 681-683.
 - KEYS: touched: X row notes no_slice.
 - MAP: touched: app `view_policy` (name-status: header added).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-projectile-map-edge
+
+Rounds other than the flag now fly past the map edge and fade out over one second instead of exploding on it; the flag still stays in. Review found a round resting or rolling at the edge frozen there until its fuse (round 1 lets it cross) and accepted the coder's crossing-tick agent sweep (D10); the art critic's third batch showed the fade reading as "leaving" from the player's eye.
+
+MERGED `58069d1`, 212/212 tests. One fix round, counted; reviewer "mergeable as is"; art critic "mergeable as is" (three batches, `/tmp/unbound_sv/mapedge*/`).
+- STATUS: touched: new "Projectile map edge" bullet.
+- ISSUES: touched: new "Projectile-map-edge leftovers".
+- PLAYTEST: touched: §EA 684-690.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved (`projectile_map_edge_test.cc` is a test).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-client-session-fixes
+
+A joiner now spawns with the arm item it picked, the mouse capture follows whichever screen owns the mouse (so the cursor is back on the spawn screen after a map change), and Escape closes the loadout screen. Review found Escape doing nothing with a combo open, because ImGui ignores it without keyboard nav (a wrong plan assumption), and the client-thread wiring untested; round 1 fixed both.
+
+MERGED `f0f87f1`, 213/213 tests. One fix round, counted; reviewer "mergeable as is"; no art critic (D11).
+- STATUS: touched: new "Client session fixes" bullet.
+- ISSUES: touched: new "Client-session-fixes leftovers".
+- PLAYTEST: touched: §EB 691-694.
+- KEYS: touched: Escape closes the loadout screen.
+- MAP: touched: app `mouse_mode` (name-status: header added).
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.

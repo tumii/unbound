@@ -38,6 +38,7 @@
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/player_config.hpp"
@@ -752,7 +753,6 @@ int main(int argc, char** argv) {
     bool tutorial_name_dialog_seeded = false;
     std::optional<unbound::app::NameDialogResult> tutorial_name_confirmed;
     bool tutorial_popup_dismissed = false;
-    bool tutorial_dialog_was_open = false;
     // The config set the name dialog installed (its slug), where the key walkthrough and the
     // completion write save; unset until the install succeeds.
     std::optional<std::string> tutorial_config_name;
@@ -828,7 +828,10 @@ int main(int argc, char** argv) {
     if (app_mode == unbound::AppMode::k_birds_eye_select_spawn) renderer->resetMapView();
     // The in-game settings menu (bind_open_menu, default Escape): modal --
     // gameplay input and mouselook capture are suppressed while open (see
-    // apply_mouse_mode and the input-sampling block below).
+    // wantsRelativeMouse and the input-sampling block below).
+    // The relative mouse mode last handed to SDL; nullopt forces the next frame to re-apply
+    // (startup and every renderer re-creation).
+    std::optional<bool> applied_relative_mouse;
     unbound::app::ConfigMenuState config_menu;
     // The in-game loadout screen (bind_loadout_screen, default N): modal, same as the settings
     // menu -- gameplay input and mouselook capture are suppressed while open (simInputLive's
@@ -1042,31 +1045,6 @@ int main(int argc, char** argv) {
         constraint_buffer.publish(
             unbound::ConstraintRequest{next_constraint_request_id++, constraint});
     };
-    // One owner for SDL relative mouse mode: mouselook (third person, while
-    // actually playing -- map-select/respawn release the cursor back into a
-    // pointer) or the debug fly camera. Called at every transition that
-    // changes an input; the drain keeps deltas accumulated while unowned from
-    // snapping the view on entry.
-    auto const apply_mouse_mode = [&] {
-        // The config menu (and, the same way, the loadout screen) is one more
-        // owner of "release the mouse": modal, so it always wins over
-        // fly/mouselook while open (restored on close via the call sites
-        // below).
-        // The spectator's follow camera is a third owner: it looks around with
-        // the mouse exactly as a mouselook view does, whatever view_mode says.
-        // An open chat field releases the mouse for the same reason the menu
-        // does: a text field owns the keyboard, and the cursor must be usable.
-        // The map/spawn screen is the last owner: it is cursor-driven, so NO
-        // camera holds the mouse there -- including the fly camera a spectator
-        // left running when it opened the picker to rejoin.
-        bool const want_relative =
-            !config_menu.open && !loadout_screen.open && !chat_input_open &&
-            !unbound::app::keyPickerOpen(key_picker) && !tutorial_shell.dialogOpen() &&
-            app_mode == unbound::AppMode::k_playing &&
-            (fly_active || view_mode != unbound::ViewMode::k_side || spectate.following);
-        SDL_SetWindowRelativeMouseMode(window, want_relative);
-        SDL_GetRelativeMouseState(nullptr, nullptr);
-    };
     // Every transition into the map/spawn screen resets its zoom/pan to the whole-map fit --
     // opening the screen always starts fully zoomed out, never wherever a previous visit left it.
     auto const reset_map_view = [&] { renderer->resetMapView(); };
@@ -1080,7 +1058,6 @@ int main(int argc, char** argv) {
         look_heading_yaw = std::atan2(active_slice.direction.y, active_slice.direction.x);
         look_view_pitch = 0.0;
         publish_constraint(unbound::freeHeading());
-        apply_mouse_mode();
     };
     // Third <-> first: same constraint, same shared look state, so this only
     // swaps which camera shows -- deliberately no re-seed and no snap. The two
@@ -1106,7 +1083,6 @@ int main(int argc, char** argv) {
             renderer->onSliceChanged(active_slice);
         }
         publish_constraint(unbound::clampedTo(active_slice));
-        apply_mouse_mode();
     };
     // Entering a mouselook view needs a free-heading session (a clamped one
     // locks the heading, so mouselook has nothing to steer) AND a mouselook-
@@ -1178,12 +1154,10 @@ int main(int argc, char** argv) {
         chat_input_open = true;
         chat_scope = scope;
         chat_draft.fill('\0');
-        apply_mouse_mode();
     };
     auto const close_chat_input = [&] {
         chat_input_open = false;
         chat_draft.fill('\0');
-        apply_mouse_mode();
     };
     auto const send_chat_line = [&] {
         std::string_view const text(chat_draft.data(), std::strlen(chat_draft.data()));
@@ -1241,6 +1215,7 @@ int main(int argc, char** argv) {
         respawn.initial_state =
             unbound::makeSpawnState(map, point.x, point.y, pending_loadout,
                                     unbound::spawnHoldFromDelay(session_respawn_delay_s()));
+        respawn.loadout = pending_loadout;
 
         if (map_edit_mode) {
             // Non-destructive: update NEXT spawn/loadout only, ego untouched.
@@ -1248,7 +1223,6 @@ int main(int argc, char** argv) {
             respawn_buffer.publish(respawn);
             map_edit_mode = false;
             app_mode = unbound::AppMode::k_playing;
-            apply_mouse_mode();
             return;
         }
 
@@ -1274,7 +1248,6 @@ int main(int argc, char** argv) {
             look_heading_yaw = std::atan2(direction.y, direction.x);
             look_view_pitch = 0.0;
         }
-        apply_mouse_mode();  // playing again: mouselook may re-grab
     };
 
     // bind_respawn (K) and bind_map (M) share this tail: reopen the map/spawn
@@ -1292,7 +1265,6 @@ int main(int argc, char** argv) {
         map_pan_active = false;
         map_edit_mode = reopen.preserve_body;
         app_mode = unbound::AppMode::k_birds_eye_select_spawn;
-        apply_mouse_mode();  // map select is cursor-driven: release mouselook
         reset_map_view();
     };
 
@@ -1368,9 +1340,7 @@ int main(int argc, char** argv) {
             }
             if (renderer != nullptr) {
                 render3d = want_3d;
-                if (render3d) {
-                    apply_mouse_mode();  // grab the mouse if we entered mouselook
-                } else {
+                if (!render3d) {
                     // 2D has no mouselook/fly/follow camera: force the side view
                     // (which re-clamps the local sim onto the slice) and drop
                     // fly + spectator follow.
@@ -1392,6 +1362,7 @@ int main(int argc, char** argv) {
                 fly_active = false;
                 leave_mouselook();
             }
+            applied_relative_mouse.reset();
         }
 
         // Window-mode change: F11/Alt+Enter (below) and a config-menu edit both write straight
@@ -1455,7 +1426,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
             }
-            apply_mouse_mode();
+            applied_relative_mouse.reset();
             std::map<unbound::ConfigSection, std::string> const active_graphics =
                 unbound::readActiveSelection(config_dir);
             auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
@@ -1490,6 +1461,7 @@ int main(int argc, char** argv) {
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
+                    applied_relative_mouse.reset();
                     map_changed = true;
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
@@ -1600,7 +1572,6 @@ int main(int argc, char** argv) {
             }
             if (actions.open_key_picker) {
                 unbound::app::keyPickerBegin(&key_picker);
-                apply_mouse_mode();
             }
             if (actions.save_keys) {
                 apply_bindings();
@@ -1614,7 +1585,6 @@ int main(int argc, char** argv) {
                         "[tutorial] no config of your own -- keys apply for this session "
                         "only\n");
                 }
-                apply_mouse_mode();
             }
             if (actions.write_completion) {
                 config.tutorial_completed = 1;
@@ -1623,11 +1593,6 @@ int main(int argc, char** argv) {
                                                    *tutorial_config_name, config);
                 }
                 std::printf("[tutorial] complete -- free play unlocked\n");
-            }
-            bool const dialog_open = tutorial_shell.dialogOpen();
-            if (dialog_open != tutorial_dialog_was_open) {
-                tutorial_dialog_was_open = dialog_open;
-                apply_mouse_mode();
             }
         }
 
@@ -1693,6 +1658,18 @@ int main(int argc, char** argv) {
                     apply_bindings();
                 continue;
             }
+            // Escape closes the open loadout screen exactly as N does (working copy kept) and never
+            // reaches the settings toggle below. When an ImGui popup (a weapon combo's list) or a
+            // text field (the loadout name) was open last frame, the press is left to ImGui: the
+            // loadout screen closes its own combo on Escape, InputText leaves the field, and the
+            // screen stays open. Key repeats of a held Escape are swallowed here.
+            if (!unbound::app::keyPickerOpen(key_picker) && loadout_screen.open &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
+                bool const imgui_owns_escape = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) ||
+                                               ImGui::GetIO().WantTextInput;
+                if (!event.key.repeat && !imgui_owns_escape) loadout_screen.open = false;
+                continue;
+            }
             // Escape closes the map/spawn screen instead of opening the settings menu, but only
             // when there is a screen to close for a reason Escape can honestly cancel: alive
             // re-pick (map_edit_mode, opened via M) or a deliberate spectator's own screen
@@ -1706,22 +1683,21 @@ int main(int argc, char** argv) {
                 have_live_pick = false;
                 map_edit_mode = false;
                 app_mode = unbound::AppMode::k_playing;
-                apply_mouse_mode();
                 continue;
             }
             // bind_open_menu (default Escape): toggles the modal settings
             // menu. Opening seeds it from disk; closing (here or via the
             // window's X) restores mouselook capture below. Blocked while the
             // loadout screen owns the modal, same as every other non-sim key
-            // below is blocked while the settings menu does.
+            // below is blocked while the settings menu does. Key repeats are
+            // ignored, so a held Escape that closed another screen never opens it.
             if (!unbound::app::keyPickerOpen(key_picker) && !loadout_screen.open &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                 matchesBinding(event.key.scancode, open_menu_keys)) {
                 config_menu.open = !config_menu.open;
                 if (config_menu.open) {
                     unbound::app::openConfigMenu(&config_menu, config_dir);
                 }
-                apply_mouse_mode();
             }
             // bind_loadout_screen (default N): toggles the modal loadout screen. Opening seeds
             // its working copy from `config`; closing (here or via the window's X) restores
@@ -1733,7 +1709,6 @@ int main(int argc, char** argv) {
                 if (loadout_screen.open) {
                     unbound::app::openLoadoutScreen(&loadout_screen, config);
                 }
-                apply_mouse_mode();
             }
             // Keys 1-9 while the loadout screen is open select that row -- the exact same
             // choose_loadout the screen's own Select button drives, from the row's CURRENT
@@ -1821,7 +1796,7 @@ int main(int argc, char** argv) {
             // above ever fires for them -- without this third arm, M would open
             // the map screen and never close again except by picking a team
             // (the right-click cancel is the only other way back). Mirrors that
-            // cancel: same app_mode/apply_mouse_mode tail, no map_edit_mode to
+            // cancel: same app_mode tail, no map_edit_mode to
             // clear (it was never set).
             if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
@@ -1835,13 +1810,12 @@ int main(int argc, char** argv) {
                 } else if (join_funnel.watching &&
                            app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
                     app_mode = unbound::AppMode::k_playing;
-                    apply_mouse_mode();
                 }
             }
             // F5 toggles the debug fly camera (3D backend only); relative mouse
-            // mode grabs the cursor for look while active (owned by
-            // apply_mouse_mode, which also drains accumulated deltas so
-            // entering doesn't snap the view). Fly overrides third-person
+            // mode grabs the cursor for look while active (owned by the
+            // per-frame wantsRelativeMouse reconciliation, which also drains
+            // accumulated deltas so entering doesn't snap the view). Fly overrides third-person
             // mouselook while active. The camera itself + its WASD/mouse
             // integration live in the 3D backend (fed fly_active via FrameScene).
             // F5 is ALSO the map-screen auto-join key (below), but the
@@ -1854,7 +1828,6 @@ int main(int argc, char** argv) {
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
-                apply_mouse_mode();
             }
             // F6 / F7, spectators only: F6 swaps between following a live agent
             // and the free-fly camera (F5's), F7 steps to the next agent and
@@ -2094,14 +2067,37 @@ int main(int argc, char** argv) {
             }
         }
 
+        // Relative mouse mode is a function of the screen state (PLAN-client-session-fixes):
+        // evaluated once per frame, after every event and before the first delta read, and
+        // applied only on change, so no transition (a server map change included) can forget
+        // it. The drain keeps deltas accumulated while unowned from snapping the view on entry.
+        {
+            unbound::app::MouseOwners owners;
+            owners.config_menu_open = config_menu.open;
+            owners.loadout_screen_open = loadout_screen.open;
+            owners.chat_open = chat_input_open;
+            owners.key_picker_open = unbound::app::keyPickerOpen(key_picker);
+            owners.tutorial_dialog_open = tutorial_shell.dialogOpen();
+            owners.fly_active = fly_active;
+            owners.spectate_following = spectate.following;
+            owners.app_mode = app_mode;
+            owners.view_mode = view_mode;
+            bool const want_relative = unbound::app::wantsRelativeMouse(owners);
+            if (applied_relative_mouse != want_relative) {
+                SDL_SetWindowRelativeMouseMode(window, want_relative);
+                SDL_GetRelativeMouseState(nullptr, nullptr);
+                applied_relative_mouse = want_relative;
+            }
+        }
+
         // Third-person mouselook: consume the relative mouse deltas into the
         // heading + camera pitch. Skipped while the fly camera is active (F5
         // overrides -- the 3D backend consumes the deltas for the fly camera
         // then), outside play (map select releases the cursor), and while the
-        // config menu or loadout screen is open -- apply_mouse_mode already
+        // config menu or loadout screen is open -- wantsRelativeMouse already
         // released the OS capture then, but without this gate the camera kept
         // spinning under the menu as the cursor moved to click its widgets
-        // (the accumulated delta is drained by apply_mouse_mode on close
+        // (the accumulated delta is drained by the reconciliation on close
         // instead, so no snap on re-entry). Pitch is view/aim only -- the sim
         // never consumes it. A following spectator steers the same look
         // state, so the pitch clamp follows the camera actually on screen.
@@ -2265,7 +2261,6 @@ int main(int argc, char** argv) {
                 map_edit_mode = false;
                 app_mode = unbound::AppMode::k_playing;
             }
-            apply_mouse_mode();
         }
         // Spectator camera: F6 attaches/detaches, F7 steps to the next live
         // agent, and a target that died or left is replaced by the next one --
@@ -2287,7 +2282,6 @@ int main(int argc, char** argv) {
             }
             if (fly_active == spectate.following) {
                 fly_active = !spectate.following;
-                apply_mouse_mode();  // the other camera takes the mouse over
             }
         }
         // The K suicide is confirmed the moment the body is actually gone.
@@ -2302,7 +2296,6 @@ int main(int argc, char** argv) {
             // request by a tick locally and by a round trip on a client.
             if (app_mode != unbound::AppMode::k_playing && !map_edit_mode && !awaiting_suicide) {
                 app_mode = unbound::AppMode::k_playing;
-                apply_mouse_mode();
             }
         } else if (!tutorial_active && app_mode == unbound::AppMode::k_playing &&
                    !awaiting_respawn && !join_funnel.watching) {
@@ -2313,7 +2306,6 @@ int main(int argc, char** argv) {
             map_edit_mode = false;
             map_pan_active = false;
             app_mode = unbound::AppMode::k_birds_eye_select_spawn;
-            apply_mouse_mode();  // died: the respawn picker needs the cursor back
             reset_map_view();
         }
         // Track the ego's last live position -- the anchor for the re-clamp
@@ -2381,12 +2373,10 @@ int main(int argc, char** argv) {
 
         // The modal settings menu, drawn before the HUD so it always sits on
         // top. A domain LOAD that touches `input` re-applies bindings
-        // immediately, same as a capture-widget rebind above; closing via
-        // the window's X (menu_was_open flips false here, not via the
-        // bind_open_menu handler) still needs apply_mouse_mode to restore
-        // mouselook capture.
+        // immediately, same as a capture-widget rebind above. Closing it (X
+        // or key) restores mouselook capture through next frame's
+        // wantsRelativeMouse reconciliation.
         if (config_menu.open) unbound::app::drawModalDim();
-        bool const menu_was_open = config_menu.open;
         bool open_hud_browser = false;
         bool open_loadout_screen_from_menu = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
@@ -2396,11 +2386,9 @@ int main(int argc, char** argv) {
         // The loadouts section's "Open loadout screen" button (PLAN-loadout-screen-v2): close
         // this menu and open the loadout screen the same way bind_loadout_screen (N) does.
         if (open_loadout_screen_from_menu) config_menu.open = false;
-        if (menu_was_open && !config_menu.open) apply_mouse_mode();
         if (open_loadout_screen_from_menu) {
             loadout_screen.open = true;
             unbound::app::openLoadoutScreen(&loadout_screen, config);
-            apply_mouse_mode();
         }
         if (open_hud_browser) {
             std::optional<std::uint64_t> const pid = unbound::platform::spawnSelf(
@@ -2460,14 +2448,12 @@ int main(int argc, char** argv) {
 
         // The modal loadout screen, same dim-backdrop-then-window pattern as the settings menu
         // above. Select applies the row's own (possibly unsaved) Loadout through the same
-        // choose_loadout the funnel keys/panel use; closing via the window's X still needs
-        // apply_mouse_mode to restore mouselook capture.
+        // choose_loadout the funnel keys/panel use; closing it restores mouselook capture through
+        // next frame's wantsRelativeMouse reconciliation.
         if (loadout_screen.open) unbound::app::drawModalDim();
-        bool const loadout_screen_was_open = loadout_screen.open;
         unbound::app::drawLoadoutScreen(
             &loadout_screen, &config, config_dir,
             [&](int index, unbound::Loadout const& loadout) { choose_loadout(index, loadout); });
-        if (loadout_screen_was_open && !loadout_screen.open) apply_mouse_mode();
 
         // Chat overlay (top-left, stacked under the fps/ping readout so it
         // never competes with the bottom-left status bars): the recent lines
