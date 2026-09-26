@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/player_debug.hpp"
@@ -28,7 +29,18 @@ namespace unbound {
 ///   `grapple_launched`: the arm launched the grapple this tick (`stepWorld` casts the hook).
 ///   `melee_committed`: a new melee swing was committed this tick (`resolveMeleeHits` resolves its
 ///   arc). `impact_hitpoints` is the armor demand of this tick's surface impacts (0 when none).
-///   `attach_refused` is true when a ski grab was refused as too hard to hold.
+///   `attach_refused` is true when a ski grab was refused as too hard to hold. `actions` lists
+///   every action performed this tick in step()'s evaluation order (dash, jump, slot switch, melee
+///   swing, reload, fire, grapple cut, arm commit, arm release or grapple cast, arm throw), each
+///   with `tick` = `now` and `seq` 0: `k_dash`/`k_jump` carry `thrust` = (move_x, move_f, thrust_z)
+///   of the controls, each in {-1, 0, 1}; `k_slot_switch` the new slot; `k_reload`/`k_fire` the
+///   equipped slot; `k_melee_swing` `basis.origin` = the returned position and `basis.yaw`/`pitch`
+///   = the swing's latched view. step() leaves the spawn bases (`k_fire`, `k_arm_throw`,
+///   `k_grapple_cast`) and `first_projectile_id` empty; stepWorld fills them before it spawns.
+///   `k_reload` is only a manual reload (the reload key started it); `k_grapple_cut` only a cut the
+///   throw key made (an overcharge cut is no action); `k_arm_commit` the tick the arm's charge
+///   starts; `k_arm_release` a throw item's launch (`k_grapple_cast` the grapple's);
+///   `k_arm_throw` the tick `throw_released` is set.
 struct AgentStepOutput {
     bool fire_requested = false;
     weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
@@ -37,6 +49,7 @@ struct AgentStepOutput {
     bool melee_committed = false;
     std::int32_t impact_hitpoints = 0;
     bool attach_refused = false;
+    std::vector<AgentAction> actions;
 };
 
 /// \brief step()'s result: the agent's next state, this tick's outputs and the step's force
@@ -53,7 +66,9 @@ struct AgentStep {
 ///   `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state keeps `prev.suit_type`.
 /// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` is the tick this step produces
 ///   (the previous world tick plus one tick).
-/// \detail Pure function: the same (prev, input, now, map, constraint) always produces the
+/// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything
+///   below); `input` holding an action list is stepped with its controls and no intents.
+///   Pure function: the same (prev, input, now, map, constraint) always produces the
 ///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
 ///   `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged agent, against tick
 ///   0). This is what makes the simulation deterministically re-computable from a recorded input
@@ -177,8 +192,8 @@ struct AgentStep {
 ///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
 ///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
 ///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
-AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint now,
-               GameMap const& map, MovementConstraint const& constraint = MovementConstraint{});
+AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
+               MovementConstraint const& constraint = MovementConstraint{});
 
 /// \brief Same as the four-argument step, but resolves every structure push-out/support query
 ///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
@@ -195,9 +210,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint
 ///   other arm item and for a caller with no world deployables of its own (every existing call
 ///   site but stepWorld's).
 /// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument form.
-AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint now,
-               GameMap const& map, MovementConstraint const& constraint,
-               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count = 0);
+AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
+               MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
+               std::uint8_t live_owned_mines_count = 0);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the

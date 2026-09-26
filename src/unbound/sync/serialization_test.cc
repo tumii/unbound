@@ -8,6 +8,7 @@
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -354,8 +355,11 @@ TEST(SerializationTest, WorldInputRoundTrips) {
 
     ASSERT_EQ(restored.agent_inputs.size(), original.agent_inputs.size());
     for (std::size_t i = 0; i < original.agent_inputs.size(); ++i) {
-        PlayerInputState const& a = original.agent_inputs[i];
-        PlayerInputState const& b = restored.agent_inputs[i];
+        PlayerInputState const a{original.agent_inputs[i].controls,
+                                 std::get<PlayerIntents>(original.agent_inputs[i].decisions)};
+        ASSERT_TRUE(std::holds_alternative<PlayerIntents>(restored.agent_inputs[i].decisions));
+        PlayerInputState const b{restored.agent_inputs[i].controls,
+                                 std::get<PlayerIntents>(restored.agent_inputs[i].decisions)};
         EXPECT_EQ(toNanos(a.controls.tick), toNanos(b.controls.tick));
         EXPECT_EQ(a.controls.move_left, b.controls.move_left);
         EXPECT_EQ(a.controls.move_right, b.controls.move_right);

@@ -666,7 +666,18 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   back through the wielder.
 inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 
-/// \brief Builds the ProjectileState a just-fired shot becomes.
+/// \brief The capsule-centre-relative aim direction a spawn of `state` toward `aim_target` places
+///   its muzzle/throw origin along and falls back to: normalize(aim_target - capsule centre), or,
+///   when the aim point sits on the capsule centre (within 1e-6 mm), the clamped plane's direction
+///   (`constraint.clamped()`) or the heading of `view_yaw` (unclamped).
+[[nodiscard]] Vec3<double> spawnAimDirection(PlayerState const& state,
+                                             Vec3Point<ExactLength> aim_target,
+                                             std::uint16_t view_yaw,
+                                             MovementConstraint const& constraint);
+
+/// \brief Builds the ProjectileState a just-fired shot becomes: `spawnFromBasis`
+///   (physics/action_gate.hpp) of a `k_fire` from `state`'s current slot with basis
+///   `fireLaunchBasis` toward `input.intents.aim_target`, `state` taking the input's view angles.
 /// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
 ///   `weapons` and this tick's position/velocity) plus `input.aim_target` (the
 ///   fixed-point world-space point the crosshair is on, computed main-thread-side from
@@ -683,8 +694,10 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   through the crosshair target despite leaving from the offset muzzle rather than the eye
 ///   line; it falls back to `aim_direction` only when `aim_target` is degenerate relative to the
 ///   spawn position -- see `k_degenerate_aim_from_spawn_mm`'s own doc comment for the exact
-///   epsilon and its measure. Launch velocity along that direction is added on top of the ego's
-///   own. Sets the returned state's damage_percent from
+///   epsilon and its measure. The spawn position is rounded to mm before the launch direction is
+///   derived from it (the basis every spawn goes through carries integer millimetres). Launch
+///   velocity along that direction is added on top of the ego's own. Sets the returned state's
+///   damage_percent from
 ///   damagePercent(currentWeapon(state)); for `pellet_index > 0`, rotates the
 ///   corrected launch direction by weapon_table.hpp's k_shotgun_pattern[pellet_index] (a
 ///   trig-free right/up mix) before deriving the launch velocity ONLY -- the spawn position
@@ -693,7 +706,7 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   what every weapon but the shotgun ever passes. Stamps the returned state's `owner_team` from
 ///   `state.team_id` (the firer's own team at spawn, carried forward unchanged by every later
 ///   stepProjectile call -- see ProjectileState::owner_team's own comment). Also sets the returned
-///   state's `weapon` to
+///   state's `owner` to `state.agent_id`, its `id` to `pellet_index`, and its `weapon` to
 ///   `currentWeapon(state)` -- the round's whole identity: its body, behavior and payload are that
 ///   weapon's row (a thumper round flies as an impact/impulse grenade, a grenade launcher round as
 ///   a bouncy/impulse one; neither is configurable from the loadout screen, unlike the arm's own
@@ -711,7 +724,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
 ///   `state.arm.weapon` (so its body is `weapon::projectile(state.arm.weapon)` -- `k_grenade` for a
-///   grenade, `k_mine` for a hover mine).
+///   grenade, `k_mine` for a hover mine); `spawnFromBasis` of a `k_arm_throw` with basis
+///   `throwLaunchBasis` toward `input.intents.aim_target`, `state` taking the input's view angles.
 /// \detail Identical aim derivation (including the spawn-position-relative launch direction
 ///   correction -- see spawnFiredProjectile's own doc comment) and velocity inheritance as
 ///   spawnFiredProjectile, but firing through `weapon::describe(state.arm.weapon)` (fire
@@ -722,7 +736,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   than spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from; the
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
 ///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
-///   same as spawnFiredProjectile. The returned state's `damage_percent` is
+///   same as spawnFiredProjectile, and its `owner` from `state.agent_id` (id 0). The returned
+///   state's `damage_percent` is
 ///   `damagePercent(state.arm.weapon)` -- the table's own, already halved for a `k_impulse`
 ///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
 ///   damage see the halved value; a `k_shock` throwable's own damage rule

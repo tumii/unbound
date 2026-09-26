@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -83,10 +84,10 @@ struct WorldState {
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
-/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held) input
-///   -- e.g. the uncontrolled bots.
+/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held,
+///   deciding) input -- e.g. the uncontrolled bots.
 struct WorldInput {
-    std::vector<PlayerInputState> agent_inputs;
+    std::vector<AgentInput> agent_inputs;
 };
 
 /// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
@@ -177,6 +178,19 @@ struct WorldStepTiming {
 ///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
 ///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
 ///   the `damageLands` rule this follows from).
+/// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
+///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
+///   in its action: a `k_fire` takes `fireLaunchBasis` of the post-step agent toward
+///   `intents.aim_target` and `first_projectile_id = (agent_id << 32) | projectiles_spawned`, and
+///   spawns `pellets` rounds with `spawnFromBasis` (FireEvent tick = the action's tick); a
+///   projectile `k_arm_throw` takes `throwLaunchBasis` and the next id; a flag `k_arm_throw` takes
+///   `flagThrowLaunchBasis` (no projectile id: the flag round's id is `flagProjectileId`); a
+///   placement `k_arm_throw` takes `placementLaunchBasis` with the agent's view yaw (centre =
+///   `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes `grappleLaunchBasis` and casts
+///   from `basis.origin` along `basisViewAimDirection`. After a spawn `projectiles_spawned =
+///   low32(first_projectile_id) + rounds spawned`. `events_out->actions` receives every performed
+///   action (bases and ids filled), per agent in agent order. An agent whose `AgentInput` holds
+///   an action list is stepped with its controls only and performs no action.
 /// \detail `debug_out` (optional): when non-null it receives one `AgentDebugSample` per agent of
 ///   the returned world (every agent that survived this tick's death prune), in agent order, each
 ///   the force breakdown of that agent's own step() this tick; its previous contents are

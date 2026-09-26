@@ -325,7 +325,8 @@ TEST(DeployPlacementTest, AimFiveMetersAheadReachesTheMaxReachAlongTheAim) {
     PlayerInputState input;
     input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     Vec3Point<ExactLength> const center =
-        deployPlacement(placer, input, map, DeployableKind::k_protector_turret);
+        deployPlacement(placer, input.intents.aim_target, input.controls.view_yaw, map,
+                        DeployableKind::k_protector_turret);
     EXPECT_EQ(toMillimeters(center.x), 2000);
     EXPECT_EQ(toMillimeters(center.y), 0);
     // Ground at z=0, protector half-height 500mm.
@@ -338,8 +339,8 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
     PlayerInputState input;
     input.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
     input.controls.view_yaw = yawToQuantum(0.0);                                    // world +x
-    Vec3Point<ExactLength> const center =
-        deployPlacement(placer, input, map, DeployableKind::k_mine);
+    Vec3Point<ExactLength> const center = deployPlacement(
+        placer, input.intents.aim_target, input.controls.view_yaw, map, DeployableKind::k_mine);
     EXPECT_GT(toMillimeters(center.x), 0);
     EXPECT_NEAR(static_cast<double>(toMillimeters(center.y)), 0.0, 1.0);
 }
@@ -353,7 +354,8 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerInputState input;
     input.controls.view_yaw = 1234;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
-    DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
+    DeployableState const d =
+        placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
 
     EXPECT_EQ(d.id, 42u);
     EXPECT_EQ(d.owner, placer.agent_id);
@@ -378,8 +380,8 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{0 * mm, 0 * mm, 0 * mm};
-    DeployableState const d =
-        placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 9);
+    DeployableState const d = placedDeployable(DeployableKind::k_protector_turret, placer,
+                                               input.controls.view_yaw, center, 9);
 
     EXPECT_EQ(d.kind, DeployableKind::k_protector_turret);
     EXPECT_EQ(d.hitpoints,
@@ -425,7 +427,8 @@ TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
     placer.team_id = 0;
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
-    DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
+    DeployableState const d =
+        placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
     EXPECT_EQ(d.team_id, 0);
 }
 
@@ -439,8 +442,8 @@ TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTw
     for (std::uint8_t const placer_team : {std::uint8_t{0}, std::uint8_t{2}}) {
         PlayerState placer = makePlacer(0.0, 0.0, 0.0);
         placer.team_id = placer_team;
-        DeployableState const turret =
-            placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 1);
+        DeployableState const turret = placedDeployable(DeployableKind::k_protector_turret, placer,
+                                                        input.controls.view_yaw, center, 1);
         EXPECT_EQ(turret.team_id, placer_team) << "placer_team=" << static_cast<int>(placer_team);
     }
 }

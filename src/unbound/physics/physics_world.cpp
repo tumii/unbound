@@ -5,8 +5,10 @@
 #include <cmath>
 #include <cstddef>
 #include <utility>
+#include <variant>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
@@ -590,12 +592,12 @@ PlayerInputState heldInput(PlayerInputState const& input) {
     return held;
 }
 
-AgentStep step(PlayerState const& prev, PlayerInputState const& input, TickPoint now,
-               GameMap const& map, MovementConstraint const& constraint) {
+AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
+               MovementConstraint const& constraint) {
     return step(prev, input, now, map, constraint, map.structures);
 }
 
-AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickPoint now,
+AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
                std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count) {
     suit::SuitDescription const& suit_row = suit::describe(prev.suit_type);
@@ -604,8 +606,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // unchanged either way, so the freeze is one substitution here rather than a condition on
     // every movement/jet/fire/melee/throw branch.
     bool const held = prev.vitals.spawn_hold_remaining_ns > 0 * ns;
-    PlayerInputState const held_input_storage = heldInput(raw_input);
-    PlayerInputState const& input = held ? held_input_storage : raw_input;
+    PlayerIntents const* const deciding = std::get_if<PlayerIntents>(&agent_input.decisions);
+    PlayerInputState const raw_input{agent_input.controls,
+                                     deciding != nullptr ? *deciding : PlayerIntents{}};
+    PlayerInputState const input = held ? heldInput(raw_input) : raw_input;
 
     // Unwrapped once here, used throughout: velocity/position/energy
     // aren't quantity-typed yet, so the rest of this function stays in
@@ -763,9 +767,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
     // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
     // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
-    bool const dash_triggered = input.intents.dash_pressed &&
-                                (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
-                                prev.vitals.energy >= suit_row.dash_energy_cost;
+    std::array<std::int8_t, 3> const thrust{static_cast<std::int8_t>(dir_x),
+                                            static_cast<std::int8_t>(dir_f),
+                                            static_cast<std::int8_t>(dir_z)};
+    bool const dash_triggered = input.intents.dash_pressed && dashGate(prev, thrust);
 
     // Overcharge gate (PLAN-overcharge-state): read once, from `prev`, so this whole tick is
     // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
@@ -880,7 +885,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         // PLAN-night10-ski-jump-exploit fix round 2: a press while the cooldown is still running is
         // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
         // elsewhere in this function.
-        jump_rising_edge = input.intents.jump_pressed && decayed_jump_cooldown <= 0 * ns;
+        jump_rising_edge = input.intents.jump_pressed && jumpGate(true, decayed_jump_cooldown);
 
         // The k_ski_min_speed gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
@@ -1507,9 +1512,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
     std::uint8_t new_current_slot = prev.slots.current;
-    if (input.intents.select_slot.has_value() && *input.intents.select_slot != prev.slots.current &&
-        *input.intents.select_slot < k_inventory_slot_count &&
-        prev.loadout.weapons[*input.intents.select_slot] != weapon::WeaponType::k_none) {
+    if (input.intents.select_slot.has_value() && slotSwitchGate(prev, *input.intents.select_slot)) {
         new_current_slot = *input.intents.select_slot;
     }
     // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
@@ -1542,8 +1545,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         input.intents.melee_pressed ||
         (input.intents.fire_pressed &&
          new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
-    bool const melee_commits = melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns &&
-                               prev.vitals.energy >= melee_spec.energy_cost;
+    bool const melee_commits = melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown);
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? meleeCooldown(melee_weapon) : decayed_melee_cooldown;
@@ -1587,6 +1589,15 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
                          input.intents.reload_pressed, tick_dt);
     }
 
+    bool const manual_reload_started =
+        input.intents.reload_pressed &&
+        magazine_ticks[new_current_slot].reload_remaining !=
+            stepMagazine(weapon::describe(prev.loadout.weapons[new_current_slot]),
+                         prev.slots.magazine_rounds[new_current_slot],
+                         prev.slots.magazine_reload_remaining[new_current_slot], true,
+                         new_current_slot != prev.slots.current, false, tick_dt)
+                .reload_remaining;
+
     // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
     // every tick fire_held is true, cooldown permitting) or semi-auto (only fires on fire_held's
     // rising edge, mirroring the jump/jet rising-edge pattern above -- holding the mouse down on a
@@ -1611,11 +1622,14 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         new_current_weapon != weapon::WeaponType::k_railgun || prev.arm.items_ready > 0;
     bool const arm_slot_overcharge_blocked =
         overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
+    FireGateInputs fire_gate;
+    fire_gate.melee_locks_weapons = melee_locks_other_weapons;
+    fire_gate.arm_slot_overcharge_blocked = arm_slot_overcharge_blocked;
+    fire_gate.slot_cooldown = new_cooldowns[new_current_slot];
+    fire_gate.railgun_has_ammo = railgun_has_ammo;
+    fire_gate.magazine_can_fire = magazine_ticks[new_current_slot].can_fire;
     bool const fire_requested =
-        !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
-        (is_automatic_weapon ? input.intents.fire_held : fire_rising_edge) &&
-        new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo &&
-        magazine_ticks[new_current_slot].can_fire;
+        (is_automatic_weapon ? input.intents.fire_held : fire_rising_edge) && fireGate(fire_gate);
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
@@ -1694,8 +1708,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
     // the old one.
-    bool const grapple_attached =
-        prev.arm.item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
+    bool const grapple_attached = grappleCutGate(prev);
     bool const grapple_cut = grapple_attached && (input.intents.throw_held || overcharged);
     bool const arm_held =
         !grapple_cut && !overcharged && input.intents.throw_held && armUsesThrowKey(prev.arm.item);
@@ -1730,11 +1743,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // regardless, so the reload still completes on time and the arm is free for a genuinely new
     // charge once cooldown reaches 0 AND overcharge has ended -- the missed release is simply
     // never recovered, no projectile ever spawns for it.
-    NanosecondI64 const arm_release_threshold_ns = arm_reload_ns - k_arm_throw_swing_ns;
-    bool const arm_releases_this_tick = prev.arm.item != ArmItem::k_grapple &&
-                                        prev.arm.cooldown_remaining > arm_release_threshold_ns &&
-                                        arm_tick.cooldown <= arm_release_threshold_ns &&
-                                        arm_tick.cooldown > 0 * ns && !overcharged;
+    bool const arm_releases_this_tick = armThrowGate(prev, arm_tick.cooldown);
 
     PlayerState out;
     // Identity/bookkeeping the physics never touches but that must survive
@@ -1850,6 +1859,30 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         0 * ns, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
 
     AgentStepOutput output;
+    auto const record = [&](ActionKind kind) -> AgentAction& {
+        AgentAction action;
+        action.kind = kind;
+        action.tick = now;
+        output.actions.push_back(action);
+        return output.actions.back();
+    };
+    if (dash_triggered) record(ActionKind::k_dash).thrust = thrust;
+    if (jump_rising_edge) record(ActionKind::k_jump).thrust = thrust;
+    if (slot_switch_triggered) record(ActionKind::k_slot_switch).slot = new_current_slot;
+    if (melee_commits) {
+        AgentAction& swing = record(ActionKind::k_melee_swing);
+        swing.basis.origin = out.body.position;
+        swing.basis.yaw = new_melee_swing_yaw;
+        swing.basis.pitch = new_melee_swing_pitch;
+    }
+    if (manual_reload_started) record(ActionKind::k_reload).slot = new_current_slot;
+    if (fire_requested) record(ActionKind::k_fire).slot = new_current_slot;
+    if (grapple_attached && input.intents.throw_held) record(ActionKind::k_grapple_cut);
+    if (arm_charge_input == 0 * ns && arm_tick.charge > 0 * ns) record(ActionKind::k_arm_commit);
+    if (arm_tick.launch) {
+        record(arm_launches_grapple ? ActionKind::k_grapple_cast : ActionKind::k_arm_release);
+    }
+    if (arm_releases_this_tick) record(ActionKind::k_arm_throw);
     output.fire_requested = fire_requested;
     output.fired_weapon = fire_requested ? new_current_weapon : weapon::WeaponType::k_none;
     output.throw_released = arm_releases_this_tick;

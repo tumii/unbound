@@ -10,8 +10,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -462,6 +465,70 @@ PlayerInputState getInput(Reader& r) {
     in.controls = getControls(r);
     in.intents = getIntents(r);
     return in;
+}
+
+void putAction(Bytes& b, AgentAction const& action) {
+    putU8(b, static_cast<std::uint8_t>(action.kind));
+    putTick(b, action.tick);
+    putU64(b, action.seq);
+    putU8(b, action.slot);
+    putU64(b, action.first_projectile_id);
+    putPoint(b, action.basis.origin);
+    putPoint(b, action.basis.aim_target);
+    putVel(b, action.basis.shooter_velocity);
+    putU16(b, action.basis.yaw);
+    putI16(b, action.basis.pitch);
+    for (std::int8_t const component : action.thrust) putI8(b, component);
+}
+/// \brief Reads one AgentAction; throws on a kind at/past k_action_kind_count, a slot at/past
+///   k_inventory_slot_count, a basis pitch outside the view-pitch range or a thrust component
+///   outside {-1, 0, 1}.
+AgentAction getAction(Reader& r) {
+    AgentAction action;
+    std::uint8_t const kind = r.u8();
+    if (kind >= k_action_kind_count) throw std::runtime_error("deserialize: bad action kind");
+    action.kind = static_cast<ActionKind>(kind);
+    action.tick = getTick(r);
+    action.seq = r.u64();
+    action.slot = checkedInventorySlot(r);
+    action.first_projectile_id = r.u64();
+    action.basis.origin = getPoint(r);
+    action.basis.aim_target = getPoint(r);
+    action.basis.shooter_velocity = getVel(r);
+    action.basis.yaw = r.u16();
+    action.basis.pitch = checkedViewPitch(r, "action pitch");
+    for (std::int8_t& component : action.thrust) {
+        component = r.i8();
+        if (component < -1 || component > 1) {
+            throw std::runtime_error("deserialize: action thrust out of range");
+        }
+    }
+    return action;
+}
+
+void putAgentInput(Bytes& b, AgentInput const& in) {
+    putControls(b, in.controls);
+    if (PlayerIntents const* intents = std::get_if<PlayerIntents>(&in.decisions)) {
+        putU8(b, 0);
+        putIntents(b, *intents);
+        return;
+    }
+    std::vector<AgentAction> const& actions = std::get<std::vector<AgentAction>>(in.decisions);
+    putU8(b, 1);
+    putU32(b, static_cast<std::uint32_t>(actions.size()));
+    for (AgentAction const& action : actions) putAction(b, action);
+}
+/// \brief Reads one AgentInput; throws on a decisions tag other than 0 (intents) or 1 (actions).
+AgentInput getAgentInput(Reader& r) {
+    PlayerControls const controls = getControls(r);
+    std::uint8_t const tag = r.u8();
+    if (tag == 0) return AgentInput{PlayerInputState{controls, getIntents(r)}};
+    if (tag != 1) throw std::runtime_error("deserialize: bad AgentInput tag");
+    std::uint32_t const count = checkedCount(r);
+    std::vector<AgentAction> actions;
+    actions.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) actions.push_back(getAction(r));
+    return AgentInput{controls, std::move(actions)};
 }
 
 void putLoadout(Bytes& b, AgentLoadout const& loadout) {
@@ -946,7 +1013,7 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input) {
     putU32(b, k_world_input_magic);
     putU8(b, k_snapshot_format_version);
     putU32(b, static_cast<std::uint32_t>(input.agent_inputs.size()));
-    for (PlayerInputState const& in : input.agent_inputs) putInput(b, in);
+    for (AgentInput const& in : input.agent_inputs) putAgentInput(b, in);
     return b;
 }
 
@@ -959,7 +1026,7 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
     WorldInput input;
     std::uint32_t const count = checkedCount(r);
     input.agent_inputs.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getInput(r));
+    for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getAgentInput(r));
     return input;
 }
 

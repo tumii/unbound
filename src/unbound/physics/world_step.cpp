@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <variant>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -37,12 +39,6 @@ constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 // convention as projectile.cpp/physics_world.cpp/grapple.cpp's own.
 Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
-Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
-    return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
-}
-
 /// \brief The weapon whose table row a mine blast of `payload` reads (push, payload, source
 ///   weapon of the event): the hover mine of that payload, `weapon::armThrowWeapon(k_hover,
 ///   payload)`, for placed (ground) and hover mines alike.
@@ -63,7 +59,21 @@ std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
         .count();
 }
 
-PlayerInputState const k_default_input{};
+AgentInput const k_default_input{};
+
+/// \brief The first action of `kind` in `actions`, or nullptr.
+AgentAction* findAction(std::vector<AgentAction>& actions, ActionKind kind) {
+    for (AgentAction& action : actions) {
+        if (action.kind == kind) return &action;
+    }
+    return nullptr;
+}
+
+/// \brief The intents agent `i` decides from, or nullptr when its input is an action list.
+PlayerIntents const* decidingIntents(WorldInput const& input, std::size_t i) {
+    AgentInput const& in = i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+    return std::get_if<PlayerIntents>(&in.decisions);
+}
 
 }  // namespace
 
@@ -126,14 +136,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::vector<AgentDebugSample> debug_samples;
     if (debug_out != nullptr) debug_samples.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
-        PlayerInputState const& in =
+        AgentInput const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         std::uint8_t const live_owned_mines_count =
             liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
         AgentStep step_result =
             step(prev.agents[i], in, next.tick, map, constraint, solids, live_owned_mines_count);
         PlayerState stepped = std::move(step_result.state);
-        AgentStepOutput const& output = step_result.output;
+        AgentStepOutput& output = step_result.output;
         if (output.impact_hitpoints > 0) {
             std::int32_t const removed =
                 applyArmorDamage(stepped, output.impact_hitpoints, next.tick);
@@ -155,7 +165,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             debug_samples.push_back(AgentDebugSample{stepped.agent_id, step_result.debug});
         }
         next.agents.push_back(std::move(stepped));
-        outputs.push_back(output);
+        outputs.push_back(std::move(output));
     }
     std::int64_t const agents_step_us = microsSince(agents_start);
 
@@ -186,31 +196,29 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!outputs[i].fire_requested) continue;
-        PlayerInputState const& in =
-            i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        // One fire request spawns weapon::describe(currentWeapon(agent)).firing.pellets projectiles
-        // (1 for every weapon but the shotgun's 6) -- each its own id (consecutive, off the same
-        // per-agent counter) and its own FireEvent.
-        std::uint8_t const pellets = weapon::describe(currentWeapon(agent)).firing.pellets;
+        AgentAction* const fire = findAction(outputs[i].actions, ActionKind::k_fire);
+        if (fire == nullptr) continue;
+        if (PlayerIntents const* intents = decidingIntents(input, i)) {
+            fire->basis = fireLaunchBasis(agent, intents->aim_target, constraint);
+            fire->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
+        }
+        // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every weapon
+        // but the shotgun's 6) from the action's basis -- each its own id (consecutive from the
+        // action's first id: high half the firer's stable agent id, low half its own spawn
+        // counter) and its own FireEvent carrying the muzzle state before this tick's own
+        // stepProjectile.
+        std::uint8_t const pellets =
+            weapon::describe(agent.loadout.weapons[fire->slot]).firing.pellets;
         for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-            ProjectileState fired = spawnFiredProjectile(agent, in, next.tick, constraint, pellet);
-            // Deterministic, owner-scoped id: high half is the firer's stable
-            // agent id, low half its own spawn counter -- unique across owners and
-            // reproducible from the input stream.
-            fired.owner = agent.agent_id;
-            fired.owner_team = agent.team_id;
-            fired.id = (agent.agent_id << 32) | agent.projectiles_spawned;
-            ++agent.projectiles_spawned;
-            // A fire event carries the muzzle state (before this tick's own
-            // stepProjectile), enough to reconstruct + sound the shot.
+            ProjectileState const fired = spawnFromBasis(agent, *fire, pellet, constraint);
             if (events_out != nullptr) {
-                events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id,
+                events_out->fires.push_back(FireEvent{fire->tick, fired.owner, fired.id,
                                                       fired.weapon, fired.position,
                                                       fired.velocity});
             }
             next.projectiles.push_back(fired);
         }
+        agent.projectiles_spawned = (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets;
     }
     // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
@@ -223,11 +231,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // skipped by every one of them once hitpoints <= 0.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!outputs[i].throw_released) continue;
-        PlayerInputState const& in =
-            i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+        AgentAction* const thrown_action = findAction(outputs[i].actions, ActionKind::k_arm_throw);
+        if (thrown_action == nullptr) continue;
+        PlayerIntents const* const intents = decidingIntents(input, i);
         if (agent.arm.item == ArmItem::k_flag) {
-            launchFlag(&next, agent, in, events_out);
+            if (intents != nullptr) {
+                thrown_action->basis = flagThrowLaunchBasis(agent, intents->aim_target);
+            }
+            launchFlag(&next, agent, thrown_action->basis, events_out);
             continue;
         }
         if (armPlaces(agent.arm.item, agent.arm.weapon)) {
@@ -247,20 +258,25 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     }
                 }
             }
-            Vec3Point<ExactLength> const center = deployPlacement(agent, in, map, kind);
-            next.deployables.push_back(
-                placedDeployable(kind, agent, in, center, next.next_deployable_id));
+            if (intents != nullptr) {
+                thrown_action->basis = placementLaunchBasis(agent, intents->aim_target,
+                                                            agent.look.view_yaw, map, kind);
+            }
+            next.deployables.push_back(placedDeployable(kind, agent, thrown_action->basis.yaw,
+                                                        thrown_action->basis.origin,
+                                                        next.next_deployable_id));
             ++next.next_deployable_id;
             continue;
         }
-        ProjectileState thrown = spawnThrownProjectile(agent, in, next.tick, constraint);
-        thrown.owner = agent.agent_id;
-        thrown.owner_team = agent.team_id;
-        thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;
-        ++agent.projectiles_spawned;
+        if (intents != nullptr) {
+            thrown_action->basis = throwLaunchBasis(agent, intents->aim_target, constraint);
+            thrown_action->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
+        }
+        ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0, constraint);
+        agent.projectiles_spawned = (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1;
         if (events_out != nullptr) {
-            events_out->fires.push_back(FireEvent{next.tick, thrown.owner, thrown.id, thrown.weapon,
-                                                  thrown.position, thrown.velocity});
+            events_out->fires.push_back(FireEvent{thrown_action->tick, thrown.owner, thrown.id,
+                                                  thrown.weapon, thrown.position, thrown.velocity});
         }
         next.projectiles.push_back(thrown);
     }
@@ -289,18 +305,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // reads the latter for the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!outputs[i].grapple_launched) continue;
-        PlayerInputState const& in =
-            i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        Vec3<double> const view_aim_dir = aimDirFromViewAngles(agent);
-        Vec3<Length> const origin = grappleMuzzlePoint(agent, view_aim_dir);
-        Vec3<Length> const to_aim = toLengthVec(in.intents.aim_target) - origin;
-        Vec3<double> const aim_dir =
-            magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);
-        GrappleHit const hit =
-            grappleCast(toExactLengthPoint(origin), aim_dir,
-                        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, map,
-                        solids, next.agents, agent.agent_id, next.flags);
+        AgentAction* const cast = findAction(outputs[i].actions, ActionKind::k_grapple_cast);
+        if (cast == nullptr) continue;
+        if (PlayerIntents const* intents = decidingIntents(input, i)) {
+            cast->basis = grappleLaunchBasis(agent, intents->aim_target);
+        }
+        Vec3Point<ExactLength> const origin = cast->basis.origin;
+        Vec3<double> const aim_dir = basisViewAimDirection(cast->basis);
+        GrappleHit const hit = grappleCast(
+            origin, aim_dir, extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, map,
+            solids, next.agents, agent.agent_id, next.flags);
         agent.grapple.target = hit.kind;
         agent.grapple.target_id = hit.target_id;
         agent.grapple.anchor = hit.anchor;
@@ -321,15 +335,22 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 agent.grapple.remaining_ns =
                     extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
                 agent.grapple.miss = GrappleMissKind::k_retracting;
-                agent.grapple.cast_origin = toExactLengthPoint(origin);
+                agent.grapple.cast_origin = origin;
                 break;
             case GrappleCastOutcome::k_miss:
                 agent.grapple.rest_length_mm = 0;
                 agent.grapple.remaining_ns =
                     weapon::describe(weapon::WeaponType::k_grapple).lifetime;
                 agent.grapple.miss = GrappleMissKind::k_flying_off;
-                agent.grapple.cast_origin = toExactLengthPoint(origin);
+                agent.grapple.cast_origin = origin;
                 break;
+        }
+    }
+    if (events_out != nullptr) {
+        for (std::size_t i = 0; i < next.agents.size(); ++i) {
+            for (AgentAction const& action : outputs[i].actions) {
+                events_out->actions.push_back(AgentActionRecord{next.agents[i].agent_id, action});
+            }
         }
     }
 

@@ -37,6 +37,7 @@ cc_library(
         "loadout_stats.cpp",
     ],
     hdrs = [
+        "agent_action.hpp",
         "agent_input.hpp",
         "arm_item.hpp",
         "arm_pose.hpp",
@@ -101,6 +102,7 @@ cc_library(
 cc_library(
     name = "sim",
     srcs = [
+        "action_gate.cpp",
         "collision.cpp",
         "deployable_step.cpp",
         "entity.cpp",
@@ -116,6 +118,7 @@ cc_library(
         "world_step.cpp",
     ],
     hdrs = [
+        "action_gate.hpp",
         "deployable_step.hpp",
         "flag_step.hpp",
         "grapple.hpp",

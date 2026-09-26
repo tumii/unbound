@@ -8,6 +8,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
@@ -194,7 +195,9 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     ASSERT_EQ(input.agent_inputs.size(), 2u);
 
     Vec3Point<ExactLength> const expected_centre = agentCapsuleCentre(setup.world.agents[1]);
-    unbound::PlayerInputState const& aimer_input = input.agent_inputs[0];
+    unbound::PlayerInputState const aimer_input{
+        input.agent_inputs[0].controls,
+        std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
     EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.intents.aim_target.x);
     EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.intents.aim_target.y);
     EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.intents.aim_target.z);
@@ -211,7 +214,9 @@ TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
     ASSERT_EQ(input.agent_inputs.size(), 1u);
 
     PlayerState const& agent = setup.world.agents[0];
-    unbound::PlayerInputState const& agent_input = input.agent_inputs[0];
+    unbound::PlayerInputState const agent_input{
+        input.agent_inputs[0].controls,
+        std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
     Vec3Point<ExactLength> const expected =
         aimTargetFor(agent, agent_input.controls.view_yaw, agent_input.controls.view_pitch);
     EXPECT_QUANTITY_EQ(expected.x, agent_input.intents.aim_target.x);

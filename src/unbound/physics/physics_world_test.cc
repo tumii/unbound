@@ -49,8 +49,8 @@ using namespace mp_units::si::unit_symbols;
 // The step() outputs stepWorld's own agent pass gets for `world.agents[index]` under `input` on
 // the tick after `world`: the world's own movement constraint, its solids (map structures plus
 // deployables) and the agent's live mine count, exactly as stepWorld builds them.
-AgentStepOutput stepOutputOf(WorldState const& world, std::size_t index,
-                             PlayerInputState const& input, GameMap const& map) {
+AgentStepOutput stepOutputOf(WorldState const& world, std::size_t index, AgentInput const& input,
+                             GameMap const& map) {
     MovementConstraint const constraint =
         world.constraint.clamped() ? clampedTo(world.slice) : freeHeading();
     std::vector<StructurePrimitive> const solids = worldSolids(map, world.deployables);

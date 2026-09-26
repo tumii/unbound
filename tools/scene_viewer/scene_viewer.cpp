@@ -747,9 +747,12 @@ int main(int argc, char** argv) {
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         unbound::WorldInput const world_input =
             unbound::tools::sceneInputsForTick(script, world, tick);
-        unbound::PlayerInputState const ego_input = world_input.agent_inputs.empty()
-                                                        ? unbound::PlayerInputState{}
-                                                        : world_input.agent_inputs.front();
+        unbound::PlayerInputState const ego_input =
+            world_input.agent_inputs.empty()
+                ? unbound::PlayerInputState{}
+                : unbound::PlayerInputState{
+                      world_input.agent_inputs.front().controls,
+                      std::get<unbound::PlayerIntents>(world_input.agent_inputs.front().decisions)};
         world = unbound::stepWorld(world, world_input, map, nullptr, nullptr, &agent_debug);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
