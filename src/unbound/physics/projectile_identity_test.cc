@@ -84,7 +84,7 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
         state.arm.weapon = w;
         state.arm.item = armItemForWeapon(w);
         PlayerInputState input;
-        input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
+        input.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
         ProjectileState const thrown =
             spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});

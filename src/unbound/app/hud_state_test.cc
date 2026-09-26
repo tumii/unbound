@@ -140,19 +140,21 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
         char const* label;
     };
     std::vector<Case> const cases = {
-        {[](PlayerInputState& s) { s.move_left = true; }, HudKeyLevels{.move_left = true},
+        {[](PlayerInputState& s) { s.controls.move_left = true; }, HudKeyLevels{.move_left = true},
          "move_left"},
-        {[](PlayerInputState& s) { s.move_right = true; }, HudKeyLevels{.move_right = true},
-         "move_right"},
-        {[](PlayerInputState& s) { s.move_forward = true; }, HudKeyLevels{.move_forward = true},
-         "move_forward"},
-        {[](PlayerInputState& s) { s.move_back = true; }, HudKeyLevels{.move_back = true},
+        {[](PlayerInputState& s) { s.controls.move_right = true; },
+         HudKeyLevels{.move_right = true}, "move_right"},
+        {[](PlayerInputState& s) { s.controls.move_forward = true; },
+         HudKeyLevels{.move_forward = true}, "move_forward"},
+        {[](PlayerInputState& s) { s.controls.move_back = true; }, HudKeyLevels{.move_back = true},
          "move_back"},
-        {[](PlayerInputState& s) { s.jump_pressed = true; }, HudKeyLevels{.jump = true},
+        {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, HudKeyLevels{.jump = true},
          "jump_pressed"},
-        {[](PlayerInputState& s) { s.ski_held = true; }, HudKeyLevels{.ski = true}, "ski_held"},
-        {[](PlayerInputState& s) { s.jet_held = true; }, HudKeyLevels{.jet = true}, "jet_held"},
-        {[](PlayerInputState& s) { s.attach_held = true; }, HudKeyLevels{.attach = true},
+        {[](PlayerInputState& s) { s.controls.ski_held = true; }, HudKeyLevels{.ski = true},
+         "ski_held"},
+        {[](PlayerInputState& s) { s.controls.jet_held = true; }, HudKeyLevels{.jet = true},
+         "jet_held"},
+        {[](PlayerInputState& s) { s.controls.attach_held = true; }, HudKeyLevels{.attach = true},
          "attach_held"},
     };
     for (Case const& c : cases) {
@@ -165,8 +167,8 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
 
 TEST(HudKeyLevelsFromInputTest, ThrustZAndDashPressedHaveNoKeyCapAndAreIgnored) {
     PlayerInputState input;
-    input.thrust_z = 1;
-    input.dash_pressed = true;
+    input.controls.thrust_z = 1;
+    input.intents.dash_pressed = true;
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
 }
 

@@ -166,13 +166,10 @@ class GameServer {
     ///   `weapons[current_slot] != weapon::WeaponType::k_none`; a violation returns false and
     ///   changes nothing.
     /// \detail Returns false when `agent_id` has no body. The change reaches a predicting client
-    ///   on its next snapshot like any authoritative overwrite. Also arms a one-tick override
-    ///   (consumed by the very next tick()) forcing that tick's input to carry `desired_slot ==
-    ///   current_slot` for this agent: the caller's own already-buffered/about-to-be-set input for
-    ///   this tick was necessarily built before this call (it cannot know the grant happened yet),
-    ///   so without the override stepWorld's ordinary "input.desired_slot names an occupied slot
-    ///   other than current_slot" rule would read that stale input as an explicit switch and
-    ///   revert the grant one tick after it was made.
+    ///   on its next snapshot like any authoritative overwrite (and the loadout through
+    ///   `loadoutChanges`). No input carries a slot level (`select_slot` is an edge), so no input
+    ///   of the agent can undo the grant: `slots.current` stays the granted slot until the agent
+    ///   itself selects another.
     [[nodiscard]] bool setAgentWeapons(
         std::uint64_t agent_id,
         std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
@@ -386,11 +383,7 @@ class GameServer {
     ///   input) and records the result to history.
     /// \detail `timing_out`, if non-null, receives the per-phase step cost. An agent with no input
     ///   on record (its very first tick, or the tick right after `resetAgent` erases the old
-    ///   life's) steps on an otherwise-neutral `PlayerInputState` whose `desired_slot` is seeded to
-    ///   that agent's own `current_slot` -- never the struct's own default 0, which would read as
-    ///   an unwanted switch to slot 0 (melee) the instant `current_slot` is anything else. An
-    ///   agent with a pending grant (see setAgentWeapons) has this tick's `desired_slot` forced to
-    ///   the granted slot regardless of what input is on record, once, then the override is spent.
+    ///   life's) steps on a default `PlayerInputState` (no command, no slot selection).
     ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
     ///   stepWorld's `debug_out`).
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
@@ -434,9 +427,7 @@ class GameServer {
     // Tick-tagged future inputs per agent (tag ns -> input, ascending), fed by
     // queueInput and consumed by tick() at exactly their tagged tick.
     std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
-    // agent_id -> the slot setAgentWeapons just moved current_slot to, spent by the very next
-    // tick() (see both functions' own doc) -- never survives more than one tick() call.
-    std::unordered_map<std::uint64_t, std::uint8_t> m_pending_slot_grant;
+
     std::int64_t m_late_inputs_dropped = 0;
     // Loadout changes since the last tick() (agent id -> latest loadout), drained into
     // m_loadout_changes at the end of the next tick(); see loadoutChanges().

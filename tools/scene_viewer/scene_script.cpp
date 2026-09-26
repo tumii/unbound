@@ -598,7 +598,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
 
 PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::int64_t tick) {
     PlayerInputState input;
-    input.timestamp = tickFromNanos(tick * k_physics_tick_ns);
+    input.controls.tick = tickFromNanos(tick * k_physics_tick_ns);
 
     std::int64_t const tick_ms = tick * k_tick_ms;
     std::int64_t best_switch_ms = -1;
@@ -611,51 +611,53 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
         switch (action.kind) {
             case SceneAction::Kind::k_fire:
                 if (tick == start_tick) {
-                    input.fire_pressed = true;
-                    input.fire_held = true;
+                    input.intents.fire_pressed = true;
+                    input.intents.fire_held = true;
                 }
                 break;
             case SceneAction::Kind::k_fire_hold:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
-                    input.fire_held = true;
-                if (tick == start_tick) input.fire_pressed = true;
+                    input.intents.fire_held = true;
+                if (tick == start_tick) input.intents.fire_pressed = true;
                 break;
             case SceneAction::Kind::k_switch:
                 if (action.at_ms <= tick_ms && action.at_ms >= best_switch_ms) {
                     best_switch_ms = action.at_ms;
-                    input.desired_slot = static_cast<std::uint8_t>(action.slot);
+                    input.intents.select_slot = static_cast<std::uint8_t>(action.slot);
                 }
                 break;
             case SceneAction::Kind::k_throw:
-                if (tick == start_tick) input.throw_held = true;
+                if (tick == start_tick) input.intents.throw_held = true;
                 break;
             case SceneAction::Kind::k_throw_hold:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
-                    input.throw_held = true;
+                    input.intents.throw_held = true;
                 break;
             case SceneAction::Kind::k_jet:
-                if (tick >= start_tick && tick < start_tick + duration_ticks) input.jet_held = true;
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.controls.jet_held = true;
                 break;
             case SceneAction::Kind::k_jump:
-                if (tick == start_tick) input.jump_pressed = true;
+                if (tick == start_tick) input.intents.jump_pressed = true;
                 break;
             case SceneAction::Kind::k_ski:
-                if (tick >= start_tick && tick < start_tick + duration_ticks) input.ski_held = true;
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.controls.ski_held = true;
                 break;
             case SceneAction::Kind::k_move:
                 if (tick >= start_tick && tick < start_tick + duration_ticks) {
                     switch (action.move_dir) {
                         case 'f':
-                            input.move_forward = true;
+                            input.controls.move_forward = true;
                             break;
                         case 'b':
-                            input.move_back = true;
+                            input.controls.move_back = true;
                             break;
                         case 'l':
-                            input.move_left = true;
+                            input.controls.move_left = true;
                             break;
                         case 'r':
-                            input.move_right = true;
+                            input.controls.move_right = true;
                             break;
                         default:
                             break;
@@ -663,21 +665,24 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
                 }
                 break;
             case SceneAction::Kind::k_dash:
-                if (tick == start_tick) input.dash_pressed = true;
+                if (tick == start_tick) input.intents.dash_pressed = true;
                 break;
             case SceneAction::Kind::k_reload:
-                if (tick == start_tick) input.reload_pressed = true;
+                if (tick == start_tick) input.intents.reload_pressed = true;
                 break;
             case SceneAction::Kind::k_thrust_z:
                 if (tick >= start_tick && tick < start_tick + duration_ticks) {
-                    input.thrust_z = action.move_dir == 'u' ? std::int8_t{1} : std::int8_t{-1};
+                    input.controls.thrust_z =
+                        action.move_dir == 'u' ? std::int8_t{1} : std::int8_t{-1};
                 }
                 break;
             case SceneAction::Kind::k_look:
                 if (action.at_ms <= tick_ms && action.at_ms >= best_look_ms) {
                     best_look_ms = action.at_ms;
-                    input.view_yaw = yawToQuantum(action.yaw_deg * std::numbers::pi / 180.0);
-                    input.view_pitch = pitchToQuantum(action.pitch_deg * std::numbers::pi / 180.0);
+                    input.controls.view_yaw =
+                        yawToQuantum(action.yaw_deg * std::numbers::pi / 180.0);
+                    input.controls.view_pitch =
+                        pitchToQuantum(action.pitch_deg * std::numbers::pi / 180.0);
                 }
                 break;
             case SceneAction::Kind::k_aim_at:

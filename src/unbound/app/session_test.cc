@@ -146,25 +146,25 @@ TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition)
     agents[2].slots.current = 4;
 
     PlayerInputState ego_input;
-    ego_input.fire_held = true;
-    ego_input.desired_slot = 3;
-    ego_input.view_yaw = 1234;
+    ego_input.intents.fire_held = true;
+    ego_input.intents.select_slot = 3;
+    ego_input.controls.view_yaw = 1234;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
-    EXPECT_TRUE(result.agent_inputs[1].fire_held);
-    EXPECT_EQ(result.agent_inputs[1].desired_slot, 3);
-    EXPECT_EQ(result.agent_inputs[1].view_yaw, 1234);
+    EXPECT_TRUE(result.agent_inputs[1].intents.fire_held);
+    EXPECT_EQ(result.agent_inputs[1].intents.select_slot, 3);
+    EXPECT_EQ(result.agent_inputs[1].controls.view_yaw, 1234);
 
-    // Every other agent gets an otherwise no-op input, except desired_slot: seeded from that
-    // agent's own current_slot (never 0 outright), so it never reads as a switch-to-slot-0.
-    EXPECT_FALSE(result.agent_inputs[0].fire_held);
-    EXPECT_EQ(result.agent_inputs[0].desired_slot, 2);
-    EXPECT_EQ(result.agent_inputs[0].view_yaw, 0);
-    EXPECT_FALSE(result.agent_inputs[2].fire_held);
-    EXPECT_EQ(result.agent_inputs[2].desired_slot, 4);
-    EXPECT_EQ(result.agent_inputs[2].view_yaw, 0);
+    // Every other agent gets a no-op input: no command and no slot selection, so it never
+    // switches.
+    EXPECT_FALSE(result.agent_inputs[0].intents.fire_held);
+    EXPECT_FALSE(result.agent_inputs[0].intents.select_slot.has_value());
+    EXPECT_EQ(result.agent_inputs[0].controls.view_yaw, 0);
+    EXPECT_FALSE(result.agent_inputs[2].intents.fire_held);
+    EXPECT_FALSE(result.agent_inputs[2].intents.select_slot.has_value());
+    EXPECT_EQ(result.agent_inputs[2].controls.view_yaw, 0);
 }
 
 TEST(HeldInputForEgoTest, ResultSizeAlwaysEqualsTheAgentSpanSize) {
@@ -184,15 +184,15 @@ TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
     agents[2].agent_id = 3;
 
     PlayerInputState ego_input;
-    ego_input.fire_held = true;
-    ego_input.desired_slot = 7;
+    ego_input.intents.fire_held = true;
+    ego_input.intents.select_slot = 7;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/99, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
     for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
-        EXPECT_FALSE(result.agent_inputs[i].fire_held) << "index " << i;
-        EXPECT_EQ(result.agent_inputs[i].desired_slot, 0) << "index " << i;
+        EXPECT_FALSE(result.agent_inputs[i].intents.fire_held) << "index " << i;
+        EXPECT_FALSE(result.agent_inputs[i].intents.select_slot.has_value()) << "index " << i;
     }
 }
 
@@ -919,11 +919,8 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
 // Root-cause regression for "we still spawn with melee equipped, always" (PLAN-tutorial-
 // playtest-findings finding 1): nothing is ever published to input_buffer, mirroring a render
 // thread that has not run a single frame since the spawn -- so the input runPhysicsThread
-// consumes on the spawn's own tick is LatchedInputBuffer's untouched default, whose desired_slot
-// is 0 (the struct default, also EgoContext's own "bodiless" value). Without the fix, stepWorld
-// reads that as an explicit switch to melee the instant the loadout's own default slot is
-// anything else; app/session.cpp forces that one tick's desired_slot to the fresh spawn's own
-// slot instead.
+// consumes on the spawn's own tick is LatchedInputBuffer's untouched default. Its select_slot is
+// an empty edge (PLAN-client-actions), so it can never read as a switch to melee.
 TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -1128,12 +1125,11 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
            "ego, not the first spawn's slot nor melee";
 }
 
-// Same root cause, on a REMOTE joiner's own predicted ego: runClientThread's client->predict
-// path (app/session.cpp, ~line 2135) had no ego_slot_override guard at all, so a --connect
-// client's very first stamped input after its spawning Welcome still mirrored input_buffer's
-// untouched (never-published-to) default, desired_slot 0 -- exactly the "always melee" bug, this
-// time over a real UDP socket. Drives the REAL runClientThread against a REAL GameHost (over
-// loopback UDP, like net/udp_session_test.cc), with input_buffer never touched.
+// Same root cause, on a REMOTE joiner's own predicted ego: a --connect client's very first stamped
+// input after its spawning Welcome is input_buffer's untouched (never-published-to) default --
+// the input that used to carry slot 0 as a level and so re-equipped melee, this time over a real
+// UDP socket; now its select_slot is empty. Drives the REAL runClientThread against a REAL GameHost
+// (over loopback UDP, like net/udp_session_test.cc), with input_buffer never touched.
 TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     std::optional<UdpChannel> host_link;
     try {
@@ -1352,14 +1348,14 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         // A fires continuously (a chaingun held down); B sends nothing -- it
         // only ever watches.
         PlayerInputState a_in;
-        a_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        a_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        a_in.fire_held = true;
-        a_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is automatic
-                                   // and only reads fire_held, but setting the edge too is
-                                   // harmless and keeps this input shape uniform with the
-                                   // semi-auto fixtures below.
-        a_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        a_in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        a_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        a_in.intents.fire_held = true;
+        a_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is automatic
+                                           // and only reads fire_held, but setting the edge too is
+                                           // harmless and keeps this input shape uniform with the
+                                           // semi-auto fixtures below.
+        a_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({a_in}));
 
         host.poll();
@@ -1443,13 +1439,14 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     for (int t = 1; t <= 100 && !spectator_saw_a_fire_event; ++t) {
         link.advance();
         PlayerInputState shooter_in;
-        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.fire_held = true;
-        shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
-                                         // automatic and only reads fire_held, but setting
-                                         // the edge too is harmless here.
-        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.controls.tick =
+            tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        shooter_in.intents.fire_held = true;
+        shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
+                                                 // automatic and only reads fire_held, but setting
+                                                 // the edge too is harmless here.
+        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
 
         host.poll();
@@ -1541,13 +1538,14 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
     auto const fire_one_tick = [&] {
         link.advance();
         PlayerInputState shooter_in;
-        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.fire_held = true;
-        shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
-                                         // automatic and only reads fire_held, but setting
-                                         // the edge too is harmless here.
-        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.controls.tick =
+            tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        shooter_in.intents.fire_held = true;
+        shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
+                                                 // automatic and only reads fire_held, but setting
+                                                 // the edge too is harmless here.
+        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
         host.poll();
         host.tick();
@@ -1661,13 +1659,14 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
     for (int t = 1; t <= 1200; ++t) {
         link.advance();
         PlayerInputState shooter_in;
-        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.fire_held = true;
-        shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
-                                         // automatic and only reads fire_held, but setting
-                                         // the edge too is harmless here.
-        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.controls.tick =
+            tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        shooter_in.intents.fire_held = true;
+        shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
+                                                 // automatic and only reads fire_held, but setting
+                                                 // the edge too is harmless here.
+        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
 
         host.poll();

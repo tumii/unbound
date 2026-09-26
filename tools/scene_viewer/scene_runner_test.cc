@@ -195,11 +195,11 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
 
     Vec3Point<ExactLength> const expected_centre = agentCapsuleCentre(setup.world.agents[1]);
     unbound::PlayerInputState const& aimer_input = input.agent_inputs[0];
-    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.aim_target.z);
+    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.intents.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.intents.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.intents.aim_target.z);
     // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
-    EXPECT_EQ(aimer_input.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
 
 TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
@@ -213,10 +213,10 @@ TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
     PlayerState const& agent = setup.world.agents[0];
     unbound::PlayerInputState const& agent_input = input.agent_inputs[0];
     Vec3Point<ExactLength> const expected =
-        aimTargetFor(agent, agent_input.view_yaw, agent_input.view_pitch);
-    EXPECT_QUANTITY_EQ(expected.x, agent_input.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected.y, agent_input.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected.z, agent_input.aim_target.z);
+        aimTargetFor(agent, agent_input.controls.view_yaw, agent_input.controls.view_pitch);
+    EXPECT_QUANTITY_EQ(expected.x, agent_input.intents.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected.y, agent_input.intents.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected.z, agent_input.intents.aim_target.z);
 }
 
 // -- appendTrace --------------------------------------------------------------------------------

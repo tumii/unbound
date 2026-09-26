@@ -67,8 +67,8 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
 ///   shot): target in front (`delta.x <= 0`, matching the no-target fallback direction) runs the
 ///   documented `k_boss_volley_slots` order unchanged (never throws or melees in this branch);
 ///   target behind (`delta.x > 0`) alternates the arm's grenade throw (shot parity 0, 2) with the
-///   sidearm (shotgun, shot parity 1, 3) -- `desired_slot` pinned to `k_boss_sidearm_slot`
-///   throughout so the arm throw (which ignores `desired_slot`) is never blocked by an
+///   sidearm (shotgun, shot parity 1, 3) -- `select_slot` pinned to `k_boss_sidearm_slot`
+///   throughout so the arm throw (which ignores `select_slot`) is never blocked by an
 ///   accidental melee switch. A throw shot sets `throw_held` for exactly one tick (stepArm starts
 ///   charging and auto-launches `k_arm_spinup_ns` later, since `throw_held` reverts to false the
 ///   very next tick) and waits `k_arm_spinup_ns` (in ticks) + `k_boss_volley_gap_ticks`; a fire
@@ -80,7 +80,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
                                                 std::optional<Vec3Point<ExactLength>> const& target,
                                                 TickPoint now, BossScript* script) {
     PlayerInputState input;
-    input.timestamp = now;
+    input.controls.tick = now;
 
     Vec3Point<ExactLength> const aim_target = target.value_or(
         boss.body.position +
@@ -88,18 +88,18 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     Vec3<ExactLength> const delta = aim_target - boss.body.position;
     double const dx = static_cast<double>(toMillimeters(delta.x));
     double const dy = static_cast<double>(toMillimeters(delta.y));
-    input.view_yaw = yawToQuantum(std::atan2(dy, dx));
-    input.view_pitch = 0;
-    input.aim_target = aim_target;
+    input.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+    input.controls.view_pitch = 0;
+    input.intents.aim_target = aim_target;
 
     if (script->stage == BossStage::k_launch && script->stage_ticks >= k_boss_launch_ticks) {
         script->stage = BossStage::k_fall;
         script->stage_ticks = 0;
     }
     if (script->stage == BossStage::k_launch) {
-        if (script->stage_ticks == 0) input.jump_pressed = true;
-        input.jet_held = true;
-        input.thrust_z = 1;
+        if (script->stage_ticks == 0) input.intents.jump_pressed = true;
+        input.controls.jet_held = true;
+        input.controls.thrust_z = 1;
         script->stage_ticks += 1;
         return input;
     }
@@ -112,19 +112,20 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     }
 
     bool const target_behind = dx > 0.0;
-    input.desired_slot = target_behind ? k_boss_sidearm_slot : k_boss_volley_slots[script->shot];
+    input.intents.select_slot =
+        target_behind ? k_boss_sidearm_slot : k_boss_volley_slots[script->shot];
     if (script->wait_ticks > 0) {
         --script->wait_ticks;
         return input;
     }
     NanosecondI64 action_cooldown;
     if (target_behind && (script->shot % 2) == 0) {
-        input.throw_held = true;
+        input.intents.throw_held = true;
         action_cooldown = k_arm_spinup_ns;
     } else {
-        input.fire_pressed = true;
-        input.fire_held = true;
-        weapon::WeaponType const weapon = boss.loadout.weapons[input.desired_slot];
+        input.intents.fire_pressed = true;
+        input.intents.fire_held = true;
+        weapon::WeaponType const weapon = boss.loadout.weapons[*input.intents.select_slot];
         action_cooldown = weapon::describe(weapon).cooldown;
     }
     auto const cooldown_ticks =

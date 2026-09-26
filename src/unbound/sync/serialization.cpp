@@ -122,8 +122,8 @@ weapon::WeaponType checkedWeapon(Reader& r) {
         throw std::runtime_error("deserialize: bad weapon::WeaponType");
     return static_cast<weapon::WeaponType>(raw);
 }
-// An inventory-slot index off the wire (PlayerState::slots.current, PlayerInputState::
-// desired_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
+// An inventory-slot index off the wire (PlayerState::slots.current, PlayerIntents::
+// select_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
 // anything at or past it, the same as every other index byte this module decodes.
 std::uint8_t checkedInventorySlot(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -393,50 +393,74 @@ Slice getSlice(Reader& r) {
     return s;
 }
 
+void putControls(Bytes& b, PlayerControls const& controls) {
+    putTick(b, controls.tick);
+    putBool(b, controls.move_left);
+    putBool(b, controls.move_right);
+    putBool(b, controls.move_forward);
+    putBool(b, controls.move_back);
+    putBool(b, controls.jet_held);
+    putI8(b, controls.thrust_z);
+    putBool(b, controls.ski_held);
+    putBool(b, controls.attach_held);
+    putU16(b, controls.view_yaw);
+    putI16(b, controls.view_pitch);
+}
+PlayerControls getControls(Reader& r) {
+    PlayerControls controls;
+    controls.tick = getTick(r);
+    controls.move_left = r.boolean();
+    controls.move_right = r.boolean();
+    controls.move_forward = r.boolean();
+    controls.move_back = r.boolean();
+    controls.jet_held = r.boolean();
+    controls.thrust_z = r.i8();
+    controls.ski_held = r.boolean();
+    controls.attach_held = r.boolean();
+    controls.view_yaw = r.u16();
+    controls.view_pitch = r.i16();
+    return controls;
+}
+
+void putIntents(Bytes& b, PlayerIntents const& intents) {
+    putBool(b, intents.jump_pressed);
+    putBool(b, intents.dash_pressed);
+    putBool(b, intents.fire_held);
+    putBool(b, intents.fire_pressed);
+    putBool(b, intents.melee_pressed);
+    putBool(b, intents.reload_pressed);
+    putBool(b, intents.throw_held);
+    putBool(b, intents.select_slot.has_value());
+    putU8(b, intents.select_slot.value_or(0));
+    putPoint(b, intents.aim_target);
+}
+/// \brief Reads PlayerIntents; throws on a select-slot presence byte other than 0/1 or a present
+///   slot at/past k_inventory_slot_count.
+PlayerIntents getIntents(Reader& r) {
+    PlayerIntents intents;
+    intents.jump_pressed = r.boolean();
+    intents.dash_pressed = r.boolean();
+    intents.fire_held = r.boolean();
+    intents.fire_pressed = r.boolean();
+    intents.melee_pressed = r.boolean();
+    intents.reload_pressed = r.boolean();
+    intents.throw_held = r.boolean();
+    std::uint8_t const has_select = r.u8();
+    if (has_select > 1) throw std::runtime_error("deserialize: bad select_slot flag");
+    std::uint8_t const select = checkedInventorySlot(r);
+    if (has_select == 1) intents.select_slot = select;
+    intents.aim_target = getPoint(r);
+    return intents;
+}
+
 void putInput(Bytes& b, PlayerInputState const& in) {
-    putTick(b, in.timestamp);
-    putBool(b, in.move_left);
-    putBool(b, in.move_right);
-    putBool(b, in.move_forward);
-    putBool(b, in.move_back);
-    putBool(b, in.jet_held);
-    putI8(b, in.thrust_z);
-    putBool(b, in.jump_pressed);
-    putBool(b, in.ski_held);
-    putBool(b, in.attach_held);
-    putBool(b, in.dash_pressed);
-    putPoint(b, in.aim_target);
-    putBool(b, in.fire_held);
-    putBool(b, in.fire_pressed);
-    putBool(b, in.melee_pressed);
-    putBool(b, in.throw_held);
-    putU8(b, in.desired_slot);
-    putBool(b, in.reload_pressed);
-    putU16(b, in.view_yaw);
-    putI16(b, in.view_pitch);
+    putControls(b, in.controls);
+    putIntents(b, in.intents);
 }
 PlayerInputState getInput(Reader& r) {
     PlayerInputState in;
-    in.timestamp = getTick(r);
-    in.move_left = r.boolean();
-    in.move_right = r.boolean();
-    in.move_forward = r.boolean();
-    in.move_back = r.boolean();
-    in.jet_held = r.boolean();
-    in.thrust_z = r.i8();
-    in.jump_pressed = r.boolean();
-    in.ski_held = r.boolean();
-    in.attach_held = r.boolean();
-    in.dash_pressed = r.boolean();
-    in.aim_target = getPoint(r);
-    in.fire_held = r.boolean();
-    in.fire_pressed = r.boolean();
-    in.melee_pressed = r.boolean();
-    in.throw_held = r.boolean();
-    in.desired_slot = checkedInventorySlot(r);
-    in.reload_pressed = r.boolean();
-    in.view_yaw = r.u16();
-    in.view_pitch = r.i16();
+    in.controls = getControls(r);
+    in.intents = getIntents(r);
     return in;
 }
 

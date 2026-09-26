@@ -585,15 +585,15 @@ TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {
     SceneScript script;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100});
 
-    EXPECT_FALSE(inputForTick(script, 9).fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 9).fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).intents.fire_pressed);
+    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
 
     PlayerInputState const at_tick = inputForTick(script, 10);
-    EXPECT_TRUE(at_tick.fire_pressed);
-    EXPECT_TRUE(at_tick.fire_held);
+    EXPECT_TRUE(at_tick.intents.fire_pressed);
+    EXPECT_TRUE(at_tick.intents.fire_held);
 
-    EXPECT_FALSE(inputForTick(script, 11).fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 11).fire_held);
+    EXPECT_FALSE(inputForTick(script, 11).intents.fire_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).intents.fire_held);
 }
 
 TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
@@ -601,13 +601,13 @@ TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 100, .duration_ms = 300});
 
-    EXPECT_FALSE(inputForTick(script, 9).fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
     for (std::int64_t tick = 10; tick <= 39; ++tick) {
         SCOPED_TRACE(tick);
-        EXPECT_TRUE(inputForTick(script, tick).fire_held);
-        EXPECT_EQ(inputForTick(script, tick).fire_pressed, tick == 10);
+        EXPECT_TRUE(inputForTick(script, tick).intents.fire_held);
+        EXPECT_EQ(inputForTick(script, tick).intents.fire_pressed, tick == 10);
     }
-    EXPECT_FALSE(inputForTick(script, 40).fire_held);
+    EXPECT_FALSE(inputForTick(script, 40).intents.fire_held);
 }
 
 TEST(InputForTickTest, JetHeldCoversItsDuration) {
@@ -615,12 +615,12 @@ TEST(InputForTickTest, JetHeldCoversItsDuration) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_jet, .at_ms = 50, .duration_ms = 200});
 
-    EXPECT_FALSE(inputForTick(script, 4).jet_held);
+    EXPECT_FALSE(inputForTick(script, 4).controls.jet_held);
     for (std::int64_t tick = 5; tick <= 24; ++tick) {
         SCOPED_TRACE(tick);
-        EXPECT_TRUE(inputForTick(script, tick).jet_held);
+        EXPECT_TRUE(inputForTick(script, tick).controls.jet_held);
     }
-    EXPECT_FALSE(inputForTick(script, 25).jet_held);
+    EXPECT_FALSE(inputForTick(script, 25).controls.jet_held);
 }
 
 // PLAN-jetpack-blast Phase B: k_dash is instantaneous (dash_pressed), same
@@ -629,9 +629,9 @@ TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {
     SceneScript script;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_dash, .at_ms = 100});
 
-    EXPECT_FALSE(inputForTick(script, 9).dash_pressed);
-    EXPECT_TRUE(inputForTick(script, 10).dash_pressed);
-    EXPECT_FALSE(inputForTick(script, 11).dash_pressed);
+    EXPECT_FALSE(inputForTick(script, 9).intents.dash_pressed);
+    EXPECT_TRUE(inputForTick(script, 10).intents.dash_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).intents.dash_pressed);
 }
 
 // PLAN-impaler: k_reload is instantaneous (reload_pressed), same shape as k_dash's own
@@ -640,9 +640,9 @@ TEST(InputForTickTest, ReloadIsAnEdgeOnItsTickOnly) {
     SceneScript script;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_reload, .at_ms = 100});
 
-    EXPECT_FALSE(inputForTick(script, 9).reload_pressed);
-    EXPECT_TRUE(inputForTick(script, 10).reload_pressed);
-    EXPECT_FALSE(inputForTick(script, 11).reload_pressed);
+    EXPECT_FALSE(inputForTick(script, 9).intents.reload_pressed);
+    EXPECT_TRUE(inputForTick(script, 10).intents.reload_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).intents.reload_pressed);
 }
 
 // k_thrust_z is held: thrust_z is +1 for 'u' across the whole covered tick
@@ -652,12 +652,12 @@ TEST(InputForTickTest, ThrustZUpHoldsPositiveForItsDuration) {
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_thrust_z, .at_ms = 50, .duration_ms = 200, .move_dir = 'u'});
 
-    EXPECT_EQ(inputForTick(script, 4).thrust_z, 0);
+    EXPECT_EQ(inputForTick(script, 4).controls.thrust_z, 0);
     for (std::int64_t tick = 5; tick <= 24; ++tick) {
         SCOPED_TRACE(tick);
-        EXPECT_EQ(inputForTick(script, tick).thrust_z, 1);
+        EXPECT_EQ(inputForTick(script, tick).controls.thrust_z, 1);
     }
-    EXPECT_EQ(inputForTick(script, 25).thrust_z, 0);
+    EXPECT_EQ(inputForTick(script, 25).controls.thrust_z, 0);
 }
 
 // 'd' is the mirror image: -1 while held.
@@ -666,9 +666,9 @@ TEST(InputForTickTest, ThrustZDownHoldsNegativeForItsDuration) {
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_thrust_z, .at_ms = 50, .duration_ms = 200, .move_dir = 'd'});
 
-    EXPECT_EQ(inputForTick(script, 4).thrust_z, 0);
-    EXPECT_EQ(inputForTick(script, 10).thrust_z, -1);
-    EXPECT_EQ(inputForTick(script, 25).thrust_z, 0);
+    EXPECT_EQ(inputForTick(script, 4).controls.thrust_z, 0);
+    EXPECT_EQ(inputForTick(script, 10).controls.thrust_z, -1);
+    EXPECT_EQ(inputForTick(script, 25).controls.thrust_z, 0);
 }
 
 TEST(InputForTickTest, LookSetsViewYawFromItsTickOnward) {
@@ -676,8 +676,8 @@ TEST(InputForTickTest, LookSetsViewYawFromItsTickOnward) {
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_look, .at_ms = 0, .yaw_deg = 90.0, .pitch_deg = 0.0});
 
-    EXPECT_EQ(inputForTick(script, 0).view_yaw, 16384);
-    EXPECT_EQ(inputForTick(script, 1000).view_yaw, 16384);
+    EXPECT_EQ(inputForTick(script, 0).controls.view_yaw, 16384);
+    EXPECT_EQ(inputForTick(script, 1000).controls.view_yaw, 16384);
 }
 
 TEST(InputForTickTest, SwitchSetsDesiredSlotFromItsTickOnward) {
@@ -685,8 +685,8 @@ TEST(InputForTickTest, SwitchSetsDesiredSlotFromItsTickOnward) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 2});
 
-    EXPECT_EQ(inputForTick(script, 0).desired_slot, 2);
-    EXPECT_EQ(inputForTick(script, 1000).desired_slot, 2);
+    EXPECT_EQ(inputForTick(script, 0).intents.select_slot, 2);
+    EXPECT_EQ(inputForTick(script, 1000).intents.select_slot, 2);
 }
 
 // The greatest at_ms <= tick*10 wins, regardless of the actions' order in
@@ -698,9 +698,9 @@ TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 1});
 
-    EXPECT_EQ(inputForTick(script, 0).desired_slot, 1);
-    EXPECT_EQ(inputForTick(script, 49).desired_slot, 1);
-    EXPECT_EQ(inputForTick(script, 50).desired_slot, 3);
+    EXPECT_EQ(inputForTick(script, 0).intents.select_slot, 1);
+    EXPECT_EQ(inputForTick(script, 49).intents.select_slot, 1);
+    EXPECT_EQ(inputForTick(script, 50).intents.select_slot, 3);
 }
 
 // -- --agent / --do prefix / aim_at (PLAN-scene-trajectories) ----------------------------------
@@ -921,8 +921,8 @@ TEST(InputForTickTest, PerAgentActionsDoNotLeakToOtherAgents) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100, .agent = 1});
 
-    EXPECT_FALSE(inputForTick(script, 0, 10).fire_pressed);
-    EXPECT_TRUE(inputForTick(script, 1, 10).fire_pressed);
+    EXPECT_FALSE(inputForTick(script, 0, 10).intents.fire_pressed);
+    EXPECT_TRUE(inputForTick(script, 1, 10).intents.fire_pressed);
 }
 
 TEST(InputForTickTest, SingleAgentOverloadEqualsIndexZero) {
@@ -931,7 +931,8 @@ TEST(InputForTickTest, SingleAgentOverloadEqualsIndexZero) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 2});
 
-    EXPECT_EQ(inputForTick(script, 10).desired_slot, inputForTick(script, 0, 10).desired_slot);
+    EXPECT_EQ(inputForTick(script, 10).intents.select_slot,
+              inputForTick(script, 0, 10).intents.select_slot);
 }
 
 // -- aimAtTargetForTick -------------------------------------------------------------------------

@@ -110,7 +110,7 @@ TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNe
 
     PlayerInputState const out =
         mapper.map(levels, ego, KeymapSettings{}, tickFromNanos(0), Vec3d{}, MouseLookAngles{});
-    EXPECT_EQ(out.desired_slot, 2);  // the next occupied slot after sidearm (1) is small (2)
+    EXPECT_EQ(out.intents.select_slot, 2);  // the next occupied slot after sidearm (1) is small (2)
 }
 
 }  // namespace

@@ -315,8 +315,8 @@ TEST(VolumeContactStep, JettingBodyBonksItsHeadOnTheSlabUnderside) {
     GameMap const map = flatSlabWithShaft();
     PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_floor_mm);
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
 
     double const head_room_mm = k_slab_ceiling_mm - lightHeight().numerical_value_in(mm);
     double highest_mm = zMm(state);
@@ -334,8 +334,8 @@ TEST(VolumeContactStep, JettingUpTheShaftIsNotBlocked) {
     GameMap const map = flatSlabWithShaft();
     PlayerState state = makeAgent(0.0, 0.0, k_slab_floor_mm);
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
     double highest_mm = zMm(state);
     for (int t = 0; t < 200; ++t) {
         state = stepAgent(state, input, map);
@@ -356,7 +356,7 @@ TEST(VolumeContactBoundary, LateralMotionOutOfTheShaftIsBlockedAtEverySpeed) {
         PlayerState state = makeAgent(0.0, 0.0, k_slab_ceiling_mm + 500.0);
         setVelocity(state, speed, 0.0, 0.0);
         PlayerInputState hover;
-        hover.jet_held = true;
+        hover.controls.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
             state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
@@ -377,7 +377,7 @@ TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
         PlayerState state = makeAgent(0.0, 0.0, k_slab_ceiling_mm + 500.0);
         setVelocity(state, std::cos(angle) * 30'000.0, std::sin(angle) * 30'000.0, 0.0);
         PlayerInputState hover;
-        hover.jet_held = true;
+        hover.controls.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
             state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
@@ -414,8 +414,8 @@ TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
     // rule -- a body already touching a face at rest never latches on its own.
     setVelocity(state, 1000.0, 0.0, 0.0);
     PlayerInputState ski;
-    ski.ski_held = true;
-    ski.attach_held = true;
+    ski.controls.ski_held = true;
+    ski.controls.attach_held = true;
 
     state = stepAgent(state, ski, map);
     EXPECT_TRUE(state.body.wall_supported);
@@ -435,8 +435,8 @@ TEST(VolumeContactBoundary, GroundUnderfootOutranksABoundaryBesideIt) {
     GameMap const map = flatSlabWithShaft();
     PlayerState state = makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_floor_mm);
     PlayerInputState ski;
-    ski.ski_held = true;
-    ski.attach_held = true;
+    ski.controls.ski_held = true;
+    ski.controls.attach_held = true;
     state = stepAgent(state, ski, map);
     EXPECT_FALSE(state.body.wall_supported);
     EXPECT_TRUE(state.body.grounded);
@@ -541,8 +541,8 @@ TEST(VolumeContactProperty, AConvergingCavernEnclosesAndNeverLiftsAtAnySpeed) {
     GameMap const map = convergingGap();
     double const pinch_x_mm = convergingPinchXMm(lightHeight().numerical_value_in(mm));
     PlayerInputState ski;
-    ski.ski_held = true;
-    ski.attach_held = true;
+    ski.controls.ski_held = true;
+    ski.controls.attach_held = true;
     for (double const speed : {4000.0, 30'000.0, 200'000.0, 900'000.0}) {
         PlayerState state = makeAgent(-7000.0, 0.0, 0.0);
         setVelocity(state, speed, 0.0, 0.0);
@@ -803,9 +803,9 @@ TEST(VolumeContactProperty, HighSpeedFlightsNeverEndInsideSolid) {
             setVelocity(state, std::cos(angle) * speed, std::sin(angle) * speed,
                         (next() * 2.0 - 1.0) * speed);
             PlayerInputState input;
-            input.jet_held = next() > 0.5;
-            input.ski_held = next() > 0.5;
-            input.attach_held = next() > 0.5;
+            input.controls.jet_held = next() > 0.5;
+            input.controls.ski_held = next() > 0.5;
+            input.controls.attach_held = next() > 0.5;
             for (int t = 0; t < 40; ++t) {
                 state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                 PlayerState const before = state;
@@ -883,7 +883,7 @@ TEST(VolumeContactProperty, LeavingAVoidRegionLaterallyNeverTunnelsOrTeleports) 
                         }
                         setVelocity(state, std::cos(angle) * speed, std::sin(angle) * speed, 0.0);
                         PlayerInputState hover;
-                        hover.jet_held = true;
+                        hover.controls.jet_held = true;
                         for (int t = 0; t < 60; ++t) {
                             state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                             PlayerState const before = state;
@@ -921,9 +921,9 @@ TEST(VolumeContactProperty, SkiingTheSurfaceAboveACavernNeverTouchesTheVoid) {
     PlayerState state = makeAgent(start_x_mm, start_y_mm, top_mm);
     setVelocity(state, 20'000.0, 0.0, 0.0);
     PlayerInputState ski;
-    ski.ski_held = true;
-    ski.attach_held = true;
-    ski.move_forward = true;
+    ski.controls.ski_held = true;
+    ski.controls.attach_held = true;
+    ski.controls.move_forward = true;
 
     for (int t = 0; t < 200; ++t) {
         state = stepAgent(state, ski, map);

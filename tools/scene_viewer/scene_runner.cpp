@@ -290,11 +290,12 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
                 static_cast<double>(toMillimeters(point.z) - toMillimeters(agent.body.position.z));
             double const yaw = std::atan2(dy, dx);
             double const pitch = std::atan2(dz, std::hypot(dx, dy));
-            input.view_yaw = yawToQuantum(yaw);
-            input.view_pitch = pitchToQuantum(pitch);
-            input.aim_target = point;
+            input.controls.view_yaw = yawToQuantum(yaw);
+            input.controls.view_pitch = pitchToQuantum(pitch);
+            input.intents.aim_target = point;
         } else {
-            input.aim_target = aimTargetFor(agent, input.view_yaw, input.view_pitch);
+            input.intents.aim_target =
+                aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);
         }
         world_input.agent_inputs.push_back(input);
     }

@@ -268,8 +268,8 @@ TEST(StepWorldTest, FlagCarrierClimbsSlowerThanANonCarrierUnderTheSameJetInput) 
     world.agents = {carrier, non_carrier};
 
     PlayerInputState jet_up;
-    jet_up.jet_held = true;
-    jet_up.thrust_z = 1;
+    jet_up.controls.jet_held = true;
+    jet_up.controls.thrust_z = 1;
     WorldInput input;
     input.agent_inputs = {jet_up, jet_up};
 
@@ -335,9 +335,9 @@ TEST(StepWorldTest, NonFlagArmItemsNeverReceiveTheFlagCarryCorrectionRegardlessO
     }
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     WorldInput input;
     input.agent_inputs.assign(non_flag_items.size(), dash_input);
 
@@ -411,8 +411,8 @@ TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
     WorldState world;
     world.agents = {carrier};
     PlayerInputState jet_up;
-    jet_up.jet_held = true;
-    jet_up.thrust_z = 1;
+    jet_up.controls.jet_held = true;
+    jet_up.controls.thrust_z = 1;
     WorldInput input;
     input.agent_inputs = {jet_up};
 
@@ -458,9 +458,9 @@ TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
     world.agents = {carrier, non_carrier};
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     WorldInput input;
     input.agent_inputs = {dash_input, dash_input};
 
@@ -500,8 +500,8 @@ std::int64_t deployableArmSwingTicksAfterCommit() {
 WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, int ticks,
                                    WorldStepEvents* events_out) {
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    held.intents.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -511,7 +511,7 @@ WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, 
     }
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
     world = stepWorld(world, released_input, map);
@@ -751,14 +751,14 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     world.agents.push_back(agent);
 
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+    held.intents.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
     world = stepWorld(world, released_input, map);  // commits the throw
@@ -1001,14 +1001,14 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     world.agents.push_back(agent);
 
     PlayerInputState held;
-    held.throw_held = true;
+    held.intents.throw_held = true;
     // Level with the cast origin (throwOrigin, near the shoulder) rather than at a fixed low
     // z: PLAN-arm-kinematics moved the grapple's cast origin from the drawn hand to throwOrigin
     // (physics/world_step.cpp), which sits higher, so an aim tilted down at a fixed low target
     // now crosses the ground within
     // Grapple::range -- a k_ground cast, not the
     // open-air miss this test means to exercise.
-    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
+    held.intents.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -1017,7 +1017,7 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     EXPECT_EQ(after_press.agents[0].grapple.remaining_ns, 0 * ns);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
     WorldState const after_release = stepWorld(after_press, released_input, map);
@@ -1041,8 +1041,8 @@ TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
     world.agents.push_back(agent);
 
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
+    held.intents.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -1053,7 +1053,7 @@ TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
     }
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
     EXPECT_TRUE(stepOutputOf(w, 0, released, map).grapple_launched);
@@ -1191,7 +1191,7 @@ TEST(StepTest, RunningFollowsSliceDirection) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
-    input.move_right = true;
+    input.controls.move_right = true;
 
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};  // "right" now means world +y
 
@@ -1245,12 +1245,12 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
     PlayerState uphill = freshAgent();
     uphill.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState run_uphill;
-    run_uphill.move_right = true;  // along +slice.direction == +x == uphill
+    run_uphill.controls.move_right = true;  // along +slice.direction == +x == uphill
 
     PlayerState downhill = freshAgent();
     downhill.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState run_downhill;
-    run_downhill.move_left = true;  // -x == downhill
+    run_downhill.controls.move_left = true;  // -x == downhill
 
     for (int i = 0; i < 150; ++i) {
         uphill = step(uphill, run_uphill, k_step_now, map, slice).state;
@@ -1272,8 +1272,8 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
-    input.ski_held = true;  // omnidirectional: no movement key held
-    input.attach_held = true;
+    input.controls.ski_held = true;  // omnidirectional: no movement key held
+    input.controls.attach_held = true;
 
     for (int i = 0; i < 300; ++i) {
         state = step(state, input, k_step_now, map).state;
@@ -1308,8 +1308,8 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     state.body.position = Vec3Point<ExactLength>{
         start_x_mm * mm, 0 * mm, static_cast<Millimeters>(start_height_m * 1000.0) * mm};
     PlayerInputState input;
-    input.ski_held = true;  // omnidirectional: no movement key held
-    input.attach_held = true;
+    input.controls.ski_held = true;  // omnidirectional: no movement key held
+    input.controls.attach_held = true;
 
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
 
@@ -1430,12 +1430,13 @@ TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
         static_cast<int>(std::llround(30.0 / k_physics_tick.numerical_value_in(s)));
 
     PlayerInputState ski_only;
-    ski_only.ski_held = true;
-    ski_only.attach_held = true;
-    ski_only.move_right = true;
+    ski_only.controls.ski_held = true;
+    ski_only.controls.attach_held = true;
+    ski_only.controls.move_right = true;
 
     PlayerInputState ski_and_jump_spam = ski_only;
-    ski_and_jump_spam.jump_pressed = true;  // accepted (and re-fires) every tick it's grounded
+    ski_and_jump_spam.intents.jump_pressed =
+        true;  // accepted (and re-fires) every tick it's grounded
 
     auto const check = [&](suit::SuitType suit, char const* name) {
         double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_30s);
@@ -1473,12 +1474,13 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
         static_cast<int>(std::llround(5.0 / k_physics_tick.numerical_value_in(s)));
 
     PlayerInputState ski_only;
-    ski_only.ski_held = true;
-    ski_only.attach_held = true;
-    ski_only.move_left = true;  // -x == downhill, per makeDownhillTestMap20Deg's own comment
+    ski_only.controls.ski_held = true;
+    ski_only.controls.attach_held = true;
+    ski_only.controls.move_left =
+        true;  // -x == downhill, per makeDownhillTestMap20Deg's own comment
 
     PlayerInputState ski_and_jump_spam = ski_only;
-    ski_and_jump_spam.jump_pressed = true;
+    ski_and_jump_spam.intents.jump_pressed = true;
 
     suit::SuitType const suit = suit::SuitType::k_light;
     double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_5s);
@@ -1511,7 +1513,7 @@ TEST(StepTest, JumpOnFirstAcceptedTickCommitsImmediately) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ASSERT_EQ(state.body.jump_cooldown_remaining, 0 * ns) << "test setup: a fresh state is ready";
     PlayerInputState input;
-    input.jump_pressed = true;
+    input.intents.jump_pressed = true;
 
     PlayerState const jumped = step(state, input, k_step_now, map).state;
 
@@ -1523,7 +1525,7 @@ TEST(StepTest, JumpOnFirstAcceptedTickCommitsImmediately) {
 TEST(StepTest, JumpTriggerSetsCooldownToSuitInterval) {
     GameMap const map = makeFlatTestMap();
     PlayerInputState input;
-    input.jump_pressed = true;
+    input.intents.jump_pressed = true;
 
     auto const check = [&](suit::SuitType suit, char const* name) {
         PlayerState state = freshAgent();
@@ -1570,7 +1572,7 @@ TEST(StepTest, PressWhileCooldownRunningFiresNoJumpAndCooldownJustDecays) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.body.jump_cooldown_remaining = k_jump_min_interval;
     PlayerInputState pressed;
-    pressed.jump_pressed = true;
+    pressed.intents.jump_pressed = true;
 
     PlayerState const next = step(state, pressed, k_step_now, map).state;
 
@@ -1594,7 +1596,7 @@ TEST(StepTest, HeldPressRefiresOnTheExactTickCooldownClears) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.body.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
     PlayerInputState held;
-    held.jump_pressed = true;
+    held.intents.jump_pressed = true;
 
     PlayerState const one_tick_early = step(state, held, k_step_now, map).state;
     EXPECT_LT(one_tick_early.body.velocity.z, 0.5 * k_jump_impulse)
@@ -1616,9 +1618,9 @@ TEST(StepTest, BlockedPressReleasedBeforeCooldownClearsNeverFires) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.body.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
     PlayerInputState pressed_once;
-    pressed_once.jump_pressed = true;
+    pressed_once.intents.jump_pressed = true;
     PlayerInputState released;
-    released.jump_pressed = false;
+    released.intents.jump_pressed = false;
 
     state = step(state, pressed_once, k_step_now, map).state;  // ignored: cooldown still running
     ASSERT_EQ(state.body.jump_cooldown_remaining, k_physics_tick_ns * ns);
@@ -1643,7 +1645,7 @@ TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
         state.suit_type = suit;
         state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         PlayerInputState pressed;
-        pressed.jump_pressed = true;
+        pressed.intents.jump_pressed = true;
         state = step(state, pressed, k_step_now, map).state;  // the one real press
         ASSERT_GT(state.body.velocity.z, 0.5 * k_jump_impulse) << "test setup: the jump must fire";
         PlayerInputState released;  // released; must never re-trigger on its own
@@ -1681,9 +1683,9 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // grounded
 
     PlayerInputState input;
-    input.jet_held = true;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.controls.jet_held = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
 
     PlayerState const next = step(state, input, k_step_now, map).state;
 
@@ -1704,7 +1706,7 @@ TEST(WeaponSwitchTest, SwitchesToDesiredSlotWhenOccupied) {
     ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_melee);  // the default (slot 0)
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(currentWeapon(state), weapon::WeaponType::k_pistol);
@@ -1719,7 +1721,7 @@ TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
         weapon::WeaponType::k_none;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(currentWeapon(state), weapon::WeaponType::k_melee);  // unchanged
@@ -1741,7 +1743,7 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTic
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     TickPoint const switch_tick = k_step_now;
     state = step(state, input, switch_tick, map).state;
 
@@ -1768,7 +1770,7 @@ TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
         weapon::WeaponType::k_none;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(state.slots.current, 0);
@@ -1787,7 +1789,7 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState to_small;
-    to_small.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    to_small.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     TickPoint const first_switch = k_step_now;
     TickPoint const one_tick_in = first_switch + k_physics_tick_ns * ns;
     TickPoint const back_tick = one_tick_in + k_physics_tick_ns * ns;
@@ -1796,7 +1798,7 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     ASSERT_LT(slotSwitchProgress(state, one_tick_in), 1.0);
 
     PlayerInputState back_to_sidearm;
-    back_to_sidearm.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    back_to_sidearm.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state = step(state, back_to_sidearm, back_tick, map).state;
 
     EXPECT_EQ(state.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
@@ -1816,8 +1818,8 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
-    input.fire_held = true;
-    input.desired_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.select_slot = state.slots.current;
 
     int fire_count = 0;
     for (int i = 0; i < 30; ++i) {
@@ -1844,8 +1846,8 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
-    input.fire_held = true;
-    input.desired_slot = 0;
+    input.intents.fire_held = true;
+    input.intents.select_slot = 0;
 
     int fire_count = 0;
     for (int i = 0; i < 10; ++i) {
@@ -1876,15 +1878,15 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
-    pressed_input.fire_held = true;
-    pressed_input.fire_pressed = true;
-    pressed_input.desired_slot = state.slots.current;
+    pressed_input.intents.fire_held = true;
+    pressed_input.intents.fire_pressed = true;
+    pressed_input.intents.select_slot = state.slots.current;
     AgentStep const state_step = step(state, pressed_input, k_step_now, map);
     state = state_step.state;
     ASSERT_TRUE(state_step.output.fire_requested);
 
     PlayerInputState held_input = pressed_input;
-    held_input.fire_pressed = false;
+    held_input.intents.fire_pressed = false;
     for (int i = 0; i < 20; ++i) {
         AgentStep const state_step_2 = step(state, held_input, k_step_now, map);
         state = state_step_2.state;
@@ -1913,16 +1915,16 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;  // the rising edge, tick 0 only
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;  // the rising edge, tick 0 only
 
     int fire_count = 0;
     for (int i = 0; i < 10; ++i) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) ++fire_count;
-        input.fire_pressed = false;  // held, but no further press
+        input.intents.fire_pressed = false;  // held, but no further press
     }
 
     EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
@@ -1946,11 +1948,11 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
         << "test setup: the cooldown must be an exact multiple of the tick for a clean boundary";
 
     PlayerInputState pressed;
-    pressed.desired_slot = state.slots.current;
-    pressed.fire_held = true;
-    pressed.fire_pressed = true;
+    pressed.intents.select_slot = state.slots.current;
+    pressed.intents.fire_held = true;
+    pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
-    idle.fire_pressed = false;
+    idle.intents.fire_pressed = false;
 
     AgentStep const state_step = step(state, pressed, k_step_now, map);
     state = state_step.state;
@@ -1995,8 +1997,8 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
 
     std::vector<int> fire_ticks;
     for (int t = 1; t <= 21; ++t) {
@@ -2020,8 +2022,8 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
 
     std::vector<int> fire_ticks;
     for (int t = 1; t <= 29; ++t) {
@@ -2050,9 +2052,9 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_mortar).cooldown;
     ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
@@ -2086,9 +2088,9 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_thumper).cooldown;
     ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
@@ -2129,7 +2131,7 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
         200'000'000 * ns;
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;  // no switch this tick
+    input.intents.select_slot = state.slots.current;  // no switch this tick
 
     PlayerState const next = step(state, input, k_step_now, map).state;
 
@@ -2370,8 +2372,8 @@ TEST(StepMagazineIntegrationTest,
         magazineRounds(spec.type);  // as if freshly spawned/reloaded
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
 
     std::vector<int> fire_ticks;
     std::int64_t const total_ticks =
@@ -2415,8 +2417,8 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
         magazineRounds(spec.type);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
 
     // Fire until the round that empties the magazine (magazine 2: the SECOND fire).
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
@@ -2461,7 +2463,7 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
         magazineRounds(spec.type) - 1;
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
+    input.intents.select_slot = state.slots.current;
 
     std::int64_t const off_hand_reload_ticks =
         2 * toNanos(magazineReload(spec.type)) / 10'000'000 + 5;
@@ -2494,7 +2496,7 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
         magazineRounds(spec.type) - 1;
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
+    input.intents.select_slot = state.slots.current;
 
     std::int64_t const off_hand_reload_ticks =
         2 * toNanos(magazineReload(spec.type)) / 10'000'000 + 5;
@@ -2527,11 +2529,11 @@ TEST(StepMagazineIntegrationTest,
         magazineRounds(spec.type);  // fresh, as if just spawned/reloaded
 
     PlayerInputState pressed;
-    pressed.desired_slot = state.slots.current;
-    pressed.fire_held = true;
-    pressed.fire_pressed = true;
+    pressed.intents.select_slot = state.slots.current;
+    pressed.intents.fire_held = true;
+    pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
-    idle.fire_pressed = false;
+    idle.intents.fire_pressed = false;
 
     for (std::uint8_t shot = 0; shot < magazineRounds(spec.type); ++shot) {
         AgentStep const state_step = step(state, pressed, k_step_now, map);
@@ -2577,8 +2579,8 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
         magazineRounds(spec.type) - 1;
 
     PlayerInputState reload_input;
-    reload_input.desired_slot = state.slots.current;
-    reload_input.reload_pressed = true;
+    reload_input.intents.select_slot = state.slots.current;
+    reload_input.intents.reload_pressed = true;
 
     PlayerState const reloading = step(state, reload_input, k_step_now, map).state;
     EXPECT_EQ(reloading.slots
@@ -2621,12 +2623,12 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
     state.slots.magazine_rounds[slot] = magazineRounds(spec.type);
 
     PlayerInputState pressed;
-    pressed.desired_slot = static_cast<std::uint8_t>(slot);
-    pressed.fire_held = true;
-    pressed.fire_pressed = true;
+    pressed.intents.select_slot = static_cast<std::uint8_t>(slot);
+    pressed.intents.fire_held = true;
+    pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
-    idle.fire_held = false;
-    idle.fire_pressed = false;
+    idle.intents.fire_held = false;
+    idle.intents.fire_pressed = false;
 
     AgentStep const state_step = step(state, pressed, k_step_now, map);
     state = state_step.state;
@@ -2636,7 +2638,7 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
     ASSERT_LT(partial, magazineRounds(spec.type));
 
     PlayerInputState away = idle;
-    away.desired_slot = static_cast<std::uint8_t>(other);
+    away.intents.select_slot = static_cast<std::uint8_t>(other);
     for (int guard = 0; guard < 50 && state.slots.magazine_reload_remaining[slot] == 0 * ns;
          ++guard)
         state = step(state, away, k_step_now, map).state;
@@ -2685,15 +2687,15 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
     state.slots.magazine_rounds[slot] = partial;
 
     PlayerInputState reload;
-    reload.desired_slot = state.slots.current;
-    reload.reload_pressed = true;
+    reload.intents.select_slot = state.slots.current;
+    reload.intents.reload_pressed = true;
     state = step(state, reload, k_step_now, map).state;
     ASSERT_EQ(state.slots.magazine_reload_remaining[slot], magazineReload(spec.type));
 
     PlayerInputState stay;
-    stay.desired_slot = state.slots.current;
-    stay.fire_held = true;
-    stay.fire_pressed = true;
+    stay.intents.select_slot = state.slots.current;
+    stay.intents.fire_held = true;
+    stay.intents.fire_pressed = true;
     NanosecondI64 const tick = k_physics_tick_ns * ns;
     while (state.slots.magazine_reload_remaining[slot] > tick) {
         NanosecondI64 const before = state.slots.magazine_reload_remaining[slot];
@@ -2705,7 +2707,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
     }
     // The refill tick may fire at once; no fire input keeps the round count readable.
     PlayerInputState no_fire;
-    no_fire.desired_slot = state.slots.current;
+    no_fire.intents.select_slot = state.slots.current;
     state = step(state, no_fire, k_step_now, map).state;
     EXPECT_EQ(state.slots.magazine_reload_remaining[slot], 0 * ns);
     EXPECT_EQ(state.slots.magazine_rounds[slot], magazineRounds(spec.type));
@@ -2723,8 +2725,8 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
 
     for (int t = 0; t < 60; ++t) {
         state = step(state, input, k_step_now, map).state;
@@ -2861,13 +2863,13 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.slots.current;
-    in.fire_held = true;
-    in.fire_pressed = true;
+    in.intents.select_slot = agent.slots.current;
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
     // Far enough ahead that the capsule's own height offset from `position`
     // (unspecified here) is negligible next to the distance -- the aim
     // direction is effectively +x for every pellet.
-    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -2919,10 +2921,10 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.slots.current;
-    in.fire_held = true;
-    in.fire_pressed = true;
-    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.intents.select_slot = agent.slots.current;
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -2951,10 +2953,10 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.slots.current;
-    in.fire_held = true;
-    in.fire_pressed = true;
-    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.intents.select_slot = agent.slots.current;
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -3180,8 +3182,8 @@ TEST(StepTest, OverchargeSuppressesEnergyRegenUntilItDecaysToZeroThenRegenResume
 TEST(StepTest, OverchargeNeverBlocksJetDrain) {
     GameMap const map = makeFlatTestMap();
     PlayerInputState in;
-    in.jet_held = true;
-    in.thrust_z = 1;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
 
     PlayerState baseline = freshAgent();
     baseline.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -3246,9 +3248,9 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     ASSERT_EQ(state.vitals.overcharge_remaining_ns, 0 * ns);
 
     PlayerInputState input;
-    input.jet_held = true;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.controls.jet_held = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
 
     EXPECT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9)
@@ -3265,9 +3267,9 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
         suit::describe(suit::SuitType::k_light).dash_energy_cost - 1;  // just short of the cost
 
     PlayerInputState input;
-    input.jet_held = true;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.controls.jet_held = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
 
     EXPECT_LT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.5)
@@ -3284,9 +3286,9 @@ TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
     state.vitals.overcharge_remaining_ns = 1 * ns;  // about to expire
 
     PlayerInputState input;
-    input.jet_held = true;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.controls.jet_held = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
@@ -3307,8 +3309,8 @@ PlayerState airborneAtRestWithFullEnergy(suit::SuitType suit) {
 
 PlayerInputState dashRightInput() {
     PlayerInputState input;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
     return input;
 }
 
@@ -4181,11 +4183,11 @@ double rideSpeedDelta(bool move_left, bool move_right) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_left = move_left;
-    in.move_right = move_right;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_left = move_left;
+    in.controls.move_right = move_right;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     double const speed0 = rideSpeedMmS(a);
     for (int t = 0; t < 30; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
@@ -4204,9 +4206,9 @@ TEST(WallRideSteeringTest, NoDirectionRideParksOnAPlumbWall) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(3000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     Millimeters const y0 = a.body.position.y.numerical_value_in(mm);
     Millimeters const z0 = a.body.position.z.numerical_value_in(mm);
     std::int32_t const energy0 = a.vitals.energy;
@@ -4236,9 +4238,9 @@ ParkRun parkFromVy(double vy_mm_s, int ticks) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(vy_mm_s);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     double const y0 = a.body.position.y.numerical_value_in(mm);
     double const z0 = a.body.position.z.numerical_value_in(mm);
     double const settle_speed = 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s);
@@ -4283,9 +4285,9 @@ TEST(WallRideSteeringTest, RestingRideHoldsPositionAndDrainsEnergyEveryTick) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(0.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     double const z0 = a.body.position.z.numerical_value_in(mm);
     for (int t = 0; t < 100; ++t) {
         std::int32_t const energy_before = a.vitals.energy;
@@ -4305,9 +4307,9 @@ TEST(WallRideSteeringTest, RestingRideEmptiesThenDrifts) {
     PlayerState a = attachedWallRider(0.0);
     a.vitals.energy = 50;  // a small pool, so it drains within the run
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
 
     double const dt = k_physics_tick.numerical_value_in(s);
     double const regen_per_tick =
@@ -4348,9 +4350,9 @@ TEST(WallRideSteeringTest, ZeroEnergyNeverGripsAndFallsUnderTangentialGravity) {
     PlayerState a = attachedWallRider(3000.0);
     a.vitals.energy = 0;
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     double const z0 = a.body.position.z.numerical_value_in(mm);
     int const ticks = 40;
     for (int t = 0; t < ticks; ++t) {
@@ -4392,8 +4394,8 @@ TEST(WallRideSteeringTest, SubVerticalFaceIsAFreeSkiSlide) {
     a.body.prev_position = a.body.position;
     a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
 
     for (int t = 0; t < 30; ++t) {  // settle onto the ramp
         a = step(a, in, k_step_now, map, freeHeading()).state;
@@ -4416,9 +4418,9 @@ TEST(WallRideSteeringTest, GripBrakeParkIsDeterministic) {
         GameMap const map = makeWallMap();
         PlayerState a = attachedWallRider(16000.0);
         PlayerInputState in;
-        in.ski_held = true;
-        in.attach_held = true;
-        in.view_yaw = k_yaw_plus_y_wall;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.view_yaw = k_yaw_plus_y_wall;
         for (int t = 0; t < 100; ++t) {
             a = step(a, in, k_step_now, map, freeHeading()).state;
         }
@@ -4456,10 +4458,10 @@ TEST(WallRideSteeringTest, ForwardKeyAloneHoldsAltitudeOnAVerticalWall) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;  // W only -- no left/right
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;  // W only -- no left/right
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     Millimeters const z0 = a.body.position.z.numerical_value_in(mm);
     for (int t = 0; t < 100; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
@@ -4498,9 +4500,9 @@ TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     for (int t = 0; t < 30; ++t) {  // ride "forward" (no steering key) first
         a = step(a, in, k_step_now, map, freeHeading()).state;
         ASSERT_TRUE(a.body.structure_supported);
@@ -4508,7 +4510,7 @@ TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
     double const speed_before_switch =
         magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
 
-    in.move_right = true;  // switch onto forward-right
+    in.controls.move_right = true;  // switch onto forward-right
     for (int t = 0; t < 5; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
         ASSERT_TRUE(a.body.structure_supported);
@@ -4552,10 +4554,10 @@ double terrainCarveSpeedLoss(double vx, std::uint16_t yaw, int ticks) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(vx);
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;  // walk_direction = heading forward => the steer axis
-    in.view_yaw = yaw;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;  // walk_direction = heading forward => the steer axis
+    in.controls.view_yaw = yaw;
     double const speed0 = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
     for (int t = 0; t < ticks; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
@@ -4569,10 +4571,10 @@ TEST(CarveGuardrailTest, RateLimitCapsPerTickRotationUnderExtremeDemand) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(60000.0);  // 60 m/s: (speed/ref)^2 = 36, a huge carve force
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
 
     double const theta_max =
         (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
@@ -4608,8 +4610,8 @@ TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(40000.0);  // 40 m/s, well above the reference
     PlayerInputState in;
-    in.ski_held = true;  // skiing, but NO movement/steer key held
-    in.attach_held = true;
+    in.controls.ski_held = true;  // skiing, but NO movement/steer key held
+    in.controls.attach_held = true;
     for (int t = 0; t < 30; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
         EXPECT_EQ(a.body.velocity.y.numerical_value_in(mm / s), 0) << "lateral drift at tick " << t;
@@ -4631,10 +4633,10 @@ TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
     a.body.structure_supported = true;
     a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;  // horizontal ride line
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;  // horizontal ride line
+    in.controls.view_yaw = k_yaw_plus_y_wall;
 
     int level_tick = -1;
     for (int t = 0; t < 90 && level_tick < 0; ++t) {
@@ -4663,11 +4665,11 @@ int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
     PlayerState a = attachedWallRider(9000.0);
     a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = move_forward;
-    in.move_right = move_right;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = move_forward;
+    in.controls.move_right = move_right;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     for (int t = 0; t < ticks; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
     }
@@ -4724,10 +4726,10 @@ TEST(EdgeHoldEnergyTest, PlumbWallHoldDepletesThePoolThenTheRideSinks) {
     PlayerState a = attachedWallRider(9000.0);
     a.vitals.energy = 120;  // a small pool, so it empties within the run
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     bool depleted = false;
     for (int t = 0; t < 120; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
@@ -4754,10 +4756,10 @@ TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) 
     a.body.structure_supported = true;
     a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
 
     Speed vz_after_three{};
     int deep_sink_ticks = 0;  // ticks still falling faster than half the arrival speed
@@ -4787,9 +4789,9 @@ TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
     a.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     a.vitals.energy = 100;
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
     for (int t = 0; t < 50; ++t) {
         a = step(a, in, k_step_now, map).state;
     }
@@ -4822,11 +4824,11 @@ Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
     PlayerState a = divingWallRider(9000.0, -4000.0);
     a.vitals.energy = energy;
     PlayerInputState in;
-    in.ski_held = ski;
-    in.attach_held = ski;
-    in.jet_held = jet;
-    in.move_forward = true;  // horizontal line
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = ski;
+    in.controls.attach_held = ski;
+    in.controls.jet_held = jet;
+    in.controls.move_forward = true;  // horizontal line
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     for (int t = 0; t < ticks; ++t) {
         a = step(a, in, k_step_now, map, freeHeading()).state;
     }
@@ -4854,11 +4856,11 @@ TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
         PlayerState a = divingWallRider(9000.0, -4000.0);
         a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
         PlayerInputState in;
-        in.ski_held = true;
-        in.attach_held = true;
-        in.jet_held = jet;
-        in.move_forward = true;
-        in.view_yaw = k_yaw_plus_y_wall;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.jet_held = jet;
+        in.controls.move_forward = true;
+        in.controls.view_yaw = k_yaw_plus_y_wall;
         for (int t = 0; t < ticks; ++t) {
             a = step(a, in, k_step_now, map, freeHeading()).state;
         }
@@ -4887,15 +4889,15 @@ TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
 TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
     GameMap const map = makeWallMap();
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = k_yaw_plus_y_wall;
     auto one_step = [&](bool jet) {
         PlayerState a = divingWallRider(9000.0, -4000.0);
         a.vitals.energy = 0;  // empty: the jetting gate is closed
         PlayerInputState i = in;
-        i.jet_held = jet;
+        i.controls.jet_held = jet;
         return step(a, i, k_step_now, map, freeHeading()).state;
     };
     PlayerState const with_jet = one_step(/*jet=*/true);
@@ -4917,11 +4919,11 @@ TEST(JetHoldTest, ThrustZOffFaceRoutesToSurfaceThrustManeuverNotTheHold) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(0.0);  // resting on the wall
     PlayerInputState in;
-    in.attach_held = true;
-    in.jet_held = true;
-    in.thrust_z = 1;
-    in.move_right = true;  // view +x makes right the tangential -y direction
-    in.view_yaw = 0;
+    in.controls.attach_held = true;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    in.controls.move_right = true;  // view +x makes right the tangential -y direction
+    in.controls.view_yaw = 0;
     a = step(a, in, k_step_now, map, freeHeading()).state;
     ASSERT_TRUE(a.body.structure_supported);
     // The surface-frame thrust drove the resting body along the face; the
@@ -5000,8 +5002,8 @@ TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxe
     Vec3<Speed> const start_velocity_twin{world.agents[1].body.velocity};
 
     PlayerInputState jet_up;
-    jet_up.jet_held = true;
-    jet_up.thrust_z = 1;  // a direction held -- not a bare hover
+    jet_up.controls.jet_held = true;
+    jet_up.controls.thrust_z = 1;  // a direction held -- not a bare hover
     WorldInput input;
     input.agent_inputs = {jet_up, jet_up};
 
@@ -5045,7 +5047,7 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
     WorldState world;
     world.agents = {carrier, twin};
     PlayerInputState hover_input;
-    hover_input.jet_held = true;  // no direction at all: thrust_z stays 0, no move key
+    hover_input.controls.jet_held = true;  // no direction at all: thrust_z stays 0, no move key
     WorldInput input;
     input.agent_inputs = {hover_input, hover_input};
 
@@ -5080,11 +5082,11 @@ TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) 
     PlayerState const twin = attachedWallRider(9000.0);
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.jet_held = true;
-    in.move_forward = true;  // horizontal ride line -- jet_hold's own fixture
-    in.view_yaw = k_yaw_plus_y_wall;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.jet_held = true;
+    in.controls.move_forward = true;  // horizontal ride line -- jet_hold's own fixture
+    in.controls.view_yaw = k_yaw_plus_y_wall;
 
     Vec3<Speed> const start_velocity{carrier.body.velocity};  // both start identical
     PlayerState const carrier_next = step(carrier, in, k_step_now, map, freeHeading()).state;
@@ -5511,9 +5513,9 @@ TEST(SmokeTest, StepWorldParksAFundedRiderAndDriftsAnUnfundedOne) {
     };
     auto tick_once = [&](WorldState const& world) {
         PlayerInputState in;
-        in.ski_held = true;
-        in.attach_held = true;
-        in.view_yaw = k_yaw_plus_y_wall;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.view_yaw = k_yaw_plus_y_wall;
         WorldInput input;
         input.agent_inputs.push_back(in);
         return stepWorld(world, input, map);
@@ -5551,8 +5553,8 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     jetting.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::int32_t const initial_energy = jetting.vitals.energy;
     PlayerInputState jet_input;
-    jet_input.jet_held = true;
-    jet_input.thrust_z = 1;
+    jet_input.controls.jet_held = true;
+    jet_input.controls.thrust_z = 1;
     for (int i = 0; i < 30; ++i) jetting = step(jetting, jet_input, k_step_now, map).state;
     EXPECT_GT(jetting.body.position.z, 0 * mm);
     EXPECT_LT(jetting.vitals.energy, initial_energy);
@@ -5561,7 +5563,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState grounded = freshAgent();
     grounded.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState jump_input;
-    jump_input.jump_pressed = true;
+    jump_input.intents.jump_pressed = true;
     PlayerState const jumped = step(grounded, jump_input, k_step_now, map).state;
     EXPECT_GT(jumped.body.velocity.z, 0 * mm / s);
 
@@ -5570,9 +5572,9 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState at_rest = freshAgent();
     at_rest.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
     EXPECT_GT(dashed.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9);
 
@@ -5585,8 +5587,8 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     approaching.body.prev_position = approaching.body.position;
     approaching.body.velocity = Vec3<ExactSpeed>{11000 * mm / s, 0 * mm / s, 0 * mm / s};
     PlayerInputState attach_input;
-    attach_input.ski_held = true;
-    attach_input.attach_held = true;
+    attach_input.controls.ski_held = true;
+    attach_input.controls.attach_held = true;
     for (int i = 0; i < 40 && !approaching.body.structure_supported; ++i) {
         approaching = step(approaching, attach_input, k_step_now, wall_map, freeHeading()).state;
     }
@@ -5788,7 +5790,7 @@ namespace {
 
 PlayerInputState armInput() {
     PlayerInputState in;
-    in.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
     return in;
 }
 
@@ -5815,7 +5817,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    input.throw_held = true;
+    input.intents.throw_held = true;
 
     // Hold well past the spin-up threshold -- per stepArm's own rule a
     // committed charge counts every tick whether or not the key is still
@@ -5829,8 +5831,8 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
         EXPECT_FALSE(state_step.output.throw_released) << "tick " << t;
     }
 
-    input.throw_held = false;  // the release/commit tick -- cooldown starts, but the arm's own
-                               // throw swing has not reached its release pose yet
+    input.intents.throw_held = false;  // the release/commit tick -- cooldown starts, but the arm's
+                                       // own throw swing has not reached its release pose yet
     AgentStep const state_step_2 = step(state, input, k_step_now, map);
     state = state_step_2.state;
     EXPECT_FALSE(state_step_2.output.throw_released)
@@ -5864,9 +5866,9 @@ TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarli
 
     // A tap: held for 5 ticks (committing the charge), released well before
     // the spin-up completes -- a committed charge keeps counting either way.
-    input.throw_held = true;
+    input.intents.throw_held = true;
     for (int t = 0; t < 5; ++t) state = step(state, input, k_step_now, map).state;
-    input.throw_held = false;
+    input.intents.throw_held = false;
 
     std::int64_t const spinup_ticks = armSpinupTicks();
     ASSERT_GT(spinup_ticks, 5);
@@ -5900,10 +5902,10 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     std::int64_t const spinup_ticks = armSpinupTicks();
 
     // Commit and launch a first throw.
-    input.throw_held = true;
+    input.intents.throw_held = true;
     for (std::int64_t t = 0; t < spinup_ticks; ++t)
         state = step(state, input, k_step_now, map).state;
-    input.throw_held = false;
+    input.intents.throw_held = false;
     state = step(state, input, k_step_now, map).state;
     ASSERT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the first throw never committed";
@@ -5917,20 +5919,20 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     // 10 ticks into the cooldown, press again -- it must not commit a charge,
     // so releasing it cannot launch a second throw either.
     for (int t = 0; t < 10; ++t) state = step(state, input, k_step_now, map).state;
-    input.throw_held = true;
+    input.intents.throw_held = true;
     state = step(state, input, k_step_now, map).state;
     EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "a press during cooldown must not commit a charge";
-    input.throw_held = false;
+    input.intents.throw_held = false;
     AgentStep const state_step_2 = step(state, input, k_step_now, map);
     state = state_step_2.state;
     EXPECT_FALSE(state_step_2.output.throw_released) << "no charge was ever committed to launch";
 
     // Run out the rest of the cooldown, then press again: this one launches.
     while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
-    input.throw_held = true;
+    input.intents.throw_held = true;
     for (std::int64_t t = 0; t < spinup_ticks; ++t)
         state = step(state, input, k_step_now, map).state;
-    input.throw_held = false;
+    input.intents.throw_held = false;
     AgentStepOutput last_output;
     for (std::int64_t t = 0; t <= armSwingTicksAfterCommit(); ++t) {
         AgentStep const stepped = step(state, input, k_step_now, map);
@@ -5955,9 +5957,9 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     world.agents.push_back(agent);
 
     PlayerInputState in = armInput();
-    in.fire_held = true;
-    in.desired_slot = agent.slots.current;
-    in.throw_held = true;
+    in.intents.fire_held = true;
+    in.intents.select_slot = agent.slots.current;
+    in.intents.throw_held = true;
 
     int chaingun_fires = 0;
     std::int64_t const spinup_ticks = armSpinupTicks();
@@ -5974,12 +5976,12 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
 
     std::uint64_t const spawned_before_release = world.agents.front().projectiles_spawned;
-    in.throw_held = false;  // the release/commit tick -- the grenade itself leaves later
+    in.intents.throw_held = false;  // the release/commit tick -- the grenade itself leaves later
     // The chaingun sits idle for the few ticks between commit and the swing's own end (below),
     // so `spawned_before_release` above stays comparable to a "+2" advance at that end -- the
     // point under test is the two fires landing on the SAME tick, not the chaingun's own
     // between-commit-and-release cadence.
-    in.fire_held = false;
+    in.intents.fire_held = false;
     WorldInput release_input;
     release_input.agent_inputs.push_back(in);
     WorldStepEvents release_events;
@@ -5996,7 +5998,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // (its ~6.67-tick period does not otherwise line up with the arm's own timing on every
     // run) -- the point under test is that the hand weapon's cooldown gate is untouched by
     // the arm, not the exact tick their cadences happen to coincide on.
-    in.fire_held = true;
+    in.intents.fire_held = true;
     world.agents.front()
         .slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     WorldInput swing_end_input;
@@ -6135,63 +6137,63 @@ TEST(ApplyArmorDamageTest, NeverSetsLastShieldBlockEvenWithShieldPresent) {
 
 TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCleared) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(1'000'000'000);
-    in.move_left = true;
-    in.move_right = true;
-    in.move_forward = true;
-    in.move_back = true;
-    in.jet_held = true;
-    in.thrust_z = 1;
-    in.jump_pressed = true;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.dash_pressed = true;
-    in.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
-    in.fire_held = true;
-    in.fire_pressed = true;
-    in.melee_pressed = true;
-    in.throw_held = true;
-    in.desired_slot = 3;
-    in.view_yaw = 12345;
-    in.view_pitch = -4000;
+    in.controls.tick = tickFromNanos(1'000'000'000);
+    in.controls.move_left = true;
+    in.controls.move_right = true;
+    in.controls.move_forward = true;
+    in.controls.move_back = true;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    in.intents.jump_pressed = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.intents.dash_pressed = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.intents.melee_pressed = true;
+    in.intents.throw_held = true;
+    in.intents.select_slot = 3;
+    in.controls.view_yaw = 12345;
+    in.controls.view_pitch = -4000;
 
     PlayerInputState const held = heldInput(in);
 
-    EXPECT_EQ(held.desired_slot, in.desired_slot);
-    EXPECT_EQ(toNanos(held.timestamp), toNanos(in.timestamp));
-    EXPECT_EQ(toMillimeters(held.aim_target.x), toMillimeters(in.aim_target.x));
-    EXPECT_EQ(toMillimeters(held.aim_target.y), toMillimeters(in.aim_target.y));
-    EXPECT_EQ(toMillimeters(held.aim_target.z), toMillimeters(in.aim_target.z));
-    EXPECT_EQ(held.view_yaw, in.view_yaw);
-    EXPECT_EQ(held.view_pitch, in.view_pitch);
+    EXPECT_EQ(held.intents.select_slot, in.intents.select_slot);
+    EXPECT_EQ(toNanos(held.controls.tick), toNanos(in.controls.tick));
+    EXPECT_EQ(toMillimeters(held.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
+    EXPECT_EQ(toMillimeters(held.intents.aim_target.y), toMillimeters(in.intents.aim_target.y));
+    EXPECT_EQ(toMillimeters(held.intents.aim_target.z), toMillimeters(in.intents.aim_target.z));
+    EXPECT_EQ(held.controls.view_yaw, in.controls.view_yaw);
+    EXPECT_EQ(held.controls.view_pitch, in.controls.view_pitch);
 
-    EXPECT_FALSE(held.move_left);
-    EXPECT_FALSE(held.move_right);
-    EXPECT_FALSE(held.move_forward);
-    EXPECT_FALSE(held.move_back);
-    EXPECT_FALSE(held.jet_held);
-    EXPECT_EQ(held.thrust_z, 0);
-    EXPECT_FALSE(held.jump_pressed);
-    EXPECT_FALSE(held.ski_held);
-    EXPECT_FALSE(held.attach_held);
-    EXPECT_FALSE(held.dash_pressed);
-    EXPECT_FALSE(held.fire_held);
-    EXPECT_FALSE(held.fire_pressed);
-    EXPECT_FALSE(held.melee_pressed);
-    EXPECT_FALSE(held.throw_held);
+    EXPECT_FALSE(held.controls.move_left);
+    EXPECT_FALSE(held.controls.move_right);
+    EXPECT_FALSE(held.controls.move_forward);
+    EXPECT_FALSE(held.controls.move_back);
+    EXPECT_FALSE(held.controls.jet_held);
+    EXPECT_EQ(held.controls.thrust_z, 0);
+    EXPECT_FALSE(held.intents.jump_pressed);
+    EXPECT_FALSE(held.controls.ski_held);
+    EXPECT_FALSE(held.controls.attach_held);
+    EXPECT_FALSE(held.intents.dash_pressed);
+    EXPECT_FALSE(held.intents.fire_held);
+    EXPECT_FALSE(held.intents.fire_pressed);
+    EXPECT_FALSE(held.intents.melee_pressed);
+    EXPECT_FALSE(held.intents.throw_held);
 }
 
 TEST(HeldInputTest, DefaultInputIsIdempotent) {
     PlayerInputState const in;
     PlayerInputState const held = heldInput(in);
-    EXPECT_EQ(toNanos(held.timestamp), toNanos(in.timestamp));
-    EXPECT_EQ(held.desired_slot, in.desired_slot);
-    EXPECT_EQ(held.view_yaw, in.view_yaw);
-    EXPECT_EQ(held.view_pitch, in.view_pitch);
-    EXPECT_EQ(toMillimeters(held.aim_target.x), toMillimeters(in.aim_target.x));
-    EXPECT_FALSE(held.move_left);
-    EXPECT_FALSE(held.jet_held);
-    EXPECT_EQ(held.thrust_z, 0);
+    EXPECT_EQ(toNanos(held.controls.tick), toNanos(in.controls.tick));
+    EXPECT_EQ(held.intents.select_slot, in.intents.select_slot);
+    EXPECT_EQ(held.controls.view_yaw, in.controls.view_yaw);
+    EXPECT_EQ(held.controls.view_pitch, in.controls.view_pitch);
+    EXPECT_EQ(toMillimeters(held.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
+    EXPECT_FALSE(held.controls.move_left);
+    EXPECT_FALSE(held.controls.jet_held);
+    EXPECT_EQ(held.controls.thrust_z, 0);
 }
 
 // hold = 30ms (3 ticks): jet+move+fire held every tick leaves position/velocity exactly at the
@@ -6211,11 +6213,11 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.jet_held = true;
-    in.thrust_z = 1;
-    in.move_right = true;
-    in.fire_held = true;
-    in.desired_slot = agent.slots.current;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    in.controls.move_right = true;
+    in.intents.fire_held = true;
+    in.intents.select_slot = agent.slots.current;
     WorldInput input;
     input.agent_inputs.push_back(in);
 
@@ -6248,9 +6250,10 @@ TEST(StepHeldBodyTest, SlotSwitchStillRunsWhileHeld) {
         weapon::WeaponType::k_pistol;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    input.jet_held = true;
-    input.thrust_z = 1;  // must still be ignored -- proves the freeze applies this same tick
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    input.controls.jet_held = true;
+    input.controls.thrust_z =
+        1;  // must still be ignored -- proves the freeze applies this same tick
 
     PlayerState const stepped = step(state, input, k_step_now, map).state;
 
@@ -6269,8 +6272,8 @@ TEST(StepHeldBodyTest, SubTickHoldStillFreezesExactlyOneTickThenIsLive) {
     agent.vitals.spawn_hold_remaining_ns =
         5'000'000 * ns;  // half a tick's worth -- not a tick multiple
     PlayerInputState in;
-    in.jet_held = true;
-    in.thrust_z = 1;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
 
     PlayerState const after_one = step(agent, in, k_step_now, map).state;
     EXPECT_EQ(after_one.vitals.spawn_hold_remaining_ns, 0 * ns);
@@ -6367,8 +6370,8 @@ TEST(StepViewAnglesTest, OutputStateCarriesTheInputsViewYawAndPitchVerbatim) {
     for (Case const& c : cases) {
         PlayerState state = freshAgent();
         PlayerInputState input;
-        input.view_yaw = c.yaw;
-        input.view_pitch = c.pitch;
+        input.controls.view_yaw = c.yaw;
+        input.controls.view_pitch = c.pitch;
 
         PlayerState const stepped = step(state, input, k_step_now, map).state;
         EXPECT_EQ(stepped.look.view_yaw, c.yaw);
@@ -6381,8 +6384,8 @@ TEST(StepViewAnglesTest, AHeldBodyStillCarriesTheInputsViewAngles) {
     PlayerState state = freshAgent();
     state.vitals.spawn_hold_remaining_ns = 100'000'000 * ns;
     PlayerInputState input;
-    input.view_yaw = 20000;
-    input.view_pitch = -8000;
+    input.controls.view_yaw = 20000;
+    input.controls.view_pitch = -8000;
 
     PlayerState const stepped = step(state, input, k_step_now, map).state;
     EXPECT_EQ(stepped.look.view_yaw, 20000);
@@ -6393,15 +6396,15 @@ TEST(StepViewAnglesTest, ConsecutiveTicksWithDifferentInputsUpdateTheStoredAngle
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     PlayerInputState first;
-    first.view_yaw = 1000;
-    first.view_pitch = 500;
+    first.controls.view_yaw = 1000;
+    first.controls.view_pitch = 500;
     state = step(state, first, k_step_now, map).state;
     EXPECT_EQ(state.look.view_yaw, 1000);
     EXPECT_EQ(state.look.view_pitch, 500);
 
     PlayerInputState second;
-    second.view_yaw = 60000;
-    second.view_pitch = -12000;
+    second.controls.view_yaw = 60000;
+    second.controls.view_pitch = -12000;
     state = step(state, second, k_step_now, map).state;
     EXPECT_EQ(state.look.view_yaw, 60000);
     EXPECT_EQ(state.look.view_pitch, -12000);
@@ -6414,13 +6417,13 @@ TEST(StepViewAnglesTest, ViewPitchAloneDoesNotAffectAnythingElseUnderClampedMove
     GameMap const map = makeFlatTestMap();
 
     PlayerInputState low_pitch;
-    low_pitch.jet_held = true;
-    low_pitch.thrust_z = 1;
-    low_pitch.move_right = true;
-    low_pitch.view_pitch = -16000;
+    low_pitch.controls.jet_held = true;
+    low_pitch.controls.thrust_z = 1;
+    low_pitch.controls.move_right = true;
+    low_pitch.controls.view_pitch = -16000;
 
     PlayerInputState high_pitch = low_pitch;
-    high_pitch.view_pitch = 16000;
+    high_pitch.controls.view_pitch = 16000;
 
     PlayerState low = freshAgent();
     PlayerState high = freshAgent();
@@ -7093,8 +7096,8 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     PlayerInputState input;
-    input.melee_pressed = true;
-    input.view_yaw = 12345;
+    input.intents.melee_pressed = true;
+    input.controls.view_yaw = 12345;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7111,7 +7114,7 @@ TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState commit;
-    commit.melee_pressed = true;
+    commit.intents.melee_pressed = true;
     AgentStep const state_step = step(state, commit, k_step_now, map);
     state = state_step.state;
     ASSERT_TRUE(state_step.output.melee_committed);
@@ -7122,7 +7125,7 @@ TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
         << "test setup: the cooldown must still be running 10 ticks after the commit";
 
     PlayerInputState press_again;
-    press_again.melee_pressed = true;
+    press_again.intents.melee_pressed = true;
     AgentStep const state_step_2 = step(state, press_again, k_step_now, map);
     state = state_step_2.state;
 
@@ -7136,8 +7139,8 @@ TEST(StepMeleeTest, MeleeSlotEquippedPlusFirePressedCommitsASwingInsteadOfFiring
     ASSERT_EQ(state.slots.current, 0);  // the melee slot, the default
 
     PlayerInputState input;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7159,9 +7162,9 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7188,17 +7191,17 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState input;
-    input.desired_slot = state.slots.current;
-    input.melee_pressed = true;  // E, the direct-use shortcut -- commits the swing
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.melee_pressed = true;  // E, the direct-use shortcut -- commits the swing
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
 
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
     ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
     EXPECT_FALSE(state_step.output.fire_requested) << "the commit tick itself must be locked";
 
-    input.melee_pressed = false;
+    input.intents.melee_pressed = false;
     bool unlocked = false;
     for (int guard = 0; guard < 200 && !unlocked; ++guard) {
         AgentStep const state_step_2 = step(state, input, k_step_now, map);
@@ -7220,7 +7223,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    input.throw_held = true;
+    input.intents.throw_held = true;
 
     // Charge the arm comfortably past spin-up, same margin as
     // StepArmIntegrationTest.HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease.
@@ -7228,14 +7231,14 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, k_step_now, map).state;
     ASSERT_GT(state.arm.charge_ns, 0 * ns) << "test setup: the arm must be fully charged";
 
-    input.throw_held = false;  // released the same tick the swing commits
-    input.melee_pressed = true;
+    input.intents.throw_held = false;  // released the same tick the swing commits
+    input.intents.melee_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
     ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
     EXPECT_FALSE(state_step.output.throw_released) << "the commit tick itself must lock the launch";
 
-    input.melee_pressed = false;
+    input.intents.melee_pressed = false;
     bool committed = false;
     for (int guard = 0; guard < 200 && !committed; ++guard) {
         AgentStep const state_step_2 = step(state, input, k_step_now, map);
@@ -7280,8 +7283,8 @@ TEST(StepMeleeTest, MeleePressedCapturesTheCurrentViewPitchAtCommit) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
-    input.melee_pressed = true;
-    input.view_pitch = 8192;  // an arbitrary in-range pitch
+    input.intents.melee_pressed = true;
+    input.controls.view_pitch = 8192;  // an arbitrary in-range pitch
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7297,16 +7300,16 @@ TEST(StepMeleeTest,
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
-    input.melee_pressed = true;
-    input.view_pitch = 5000;
+    input.intents.melee_pressed = true;
+    input.controls.view_pitch = 5000;
     state = step(state, input, k_step_now, map).state;
     ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
     EXPECT_EQ(state.melee.swing_pitch, 5000);
 
     // The look direction changes while the swing is still out, and stays changed through the
     // reload cooldown -- no new commit happens until the loop below presses again.
-    input.melee_pressed = false;
-    input.view_pitch = -5000;
+    input.intents.melee_pressed = false;
+    input.controls.view_pitch = -5000;
     for (int guard = 0; guard < 200 && state.melee.cooldown_remaining > 0 * ns; ++guard) {
         state = step(state, input, k_step_now, map).state;
         EXPECT_EQ(state.melee.swing_pitch, 5000)
@@ -7316,7 +7319,7 @@ TEST(StepMeleeTest,
         << "the cooldown never finished within the loop bound";
 
     // A fresh commit re-latches to the CURRENT view_pitch.
-    input.melee_pressed = true;
+    input.intents.melee_pressed = true;
     state = step(state, input, k_step_now, map).state;
     EXPECT_EQ(state.melee.swing_pitch, -5000);
 }
@@ -7350,7 +7353,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
     ASSERT_GT(spec.energy_cost, 0) << "test setup: the lance must actually cost energy";
 
     PlayerInputState input;
-    input.melee_pressed = true;
+    input.intents.melee_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7376,7 +7379,7 @@ TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool
     state.vitals.overcharge_remaining_ns = k_overcharge_ns;
 
     PlayerInputState input;
-    input.melee_pressed = true;
+    input.intents.melee_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7395,7 +7398,7 @@ TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStarts
     state.vitals.energy = spec.energy_cost - 1;
 
     PlayerInputState input;
-    input.melee_pressed = true;
+    input.intents.melee_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -7414,7 +7417,7 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
 
     PlayerInputState input;
-    input.melee_pressed = true;
+    input.intents.melee_pressed = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
     ASSERT_EQ(next.vitals.energy,
               suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
@@ -7443,9 +7446,9 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
 
     PlayerInputState input;
-    input.melee_pressed = true;
-    input.view_yaw = 0;  // decodes to +x -- the same convention ResolveMeleeHitsTest's own section
-                         // comment establishes and verifies.
+    input.intents.melee_pressed = true;
+    input.controls.view_yaw = 0;  // decodes to +x -- the same convention ResolveMeleeHitsTest's own
+                                  // section comment establishes and verifies.
     AgentStep const attacker_step = step(state, input, k_step_now, map);
     PlayerState const attacker = attacker_step.state;
     ASSERT_EQ(attacker.vitals.energy,
@@ -7480,7 +7483,7 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState commit;
-    commit.melee_pressed = true;  // E -- throw_held stays false the whole test
+    commit.intents.melee_pressed = true;  // E -- throw_held stays false the whole test
     AgentStep const state_step = step(state, commit, k_step_now, map);
     state = state_step.state;
     ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns)
@@ -7523,10 +7526,10 @@ TEST(StepArmIntegrationTest,
 
     AgentStepOutput last_output;
     auto const throw_one = [&] {
-        input.throw_held = true;
+        input.intents.throw_held = true;
         for (std::int64_t t = 0; t < spinup_ticks; ++t)
             state = step(state, input, k_step_now, map).state;
-        input.throw_held = false;
+        input.intents.throw_held = false;
         for (std::int64_t t = 0; t <= armSwingTicksAfterCommit(); ++t) {
             AgentStep const stepped = step(state, input, k_step_now, map);
             state = stepped.state;
@@ -7552,10 +7555,10 @@ TEST(StepArmIntegrationTest,
 
     // The pouch is now empty: a fourth press never even commits a charge.
     while (state.arm.cooldown_remaining > 0 * ns) state = step(state, input, k_step_now, map).state;
-    input.throw_held = true;
+    input.intents.throw_held = true;
     state = step(state, input, k_step_now, map).state;
     EXPECT_EQ(state.arm.charge_ns, 0 * ns) << "an empty pouch must not commit a charge";
-    input.throw_held = false;
+    input.intents.throw_held = false;
 }
 
 TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequentially) {
@@ -7719,7 +7722,7 @@ TEST(StepWorldMeleeTest, OneAgentSwingingFacingAnotherDamagesItAndEmitsOneOfEach
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
-    attacker_input.melee_pressed = true;  // view_yaw defaults to 0 -- +x, toward the target
+    attacker_input.intents.melee_pressed = true;  // view_yaw defaults to 0 -- +x, toward the target
     WorldInput input_msg;
     input_msg.agent_inputs = {attacker_input, PlayerInputState{}};
 
@@ -7750,7 +7753,7 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
-    attacker_input.melee_pressed = true;
+    attacker_input.intents.melee_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {attacker_input, PlayerInputState{}};
 
@@ -7815,7 +7818,7 @@ TEST(StepWorldDeployablesTest, WalkingAgentIsStoppedByADeployableBox) {
     world.agents = {freshAgent()};
 
     PlayerInputState move_right;
-    move_right.move_right = true;
+    move_right.controls.move_right = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {move_right};
     for (int t = 0; t < 300; ++t) world = stepWorld(world, input_msg, map);
@@ -8652,14 +8655,14 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     world.agents = {thrower, bot};
 
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    held.intents.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held, PlayerInputState{}};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released, PlayerInputState{}};
     std::vector<ExplosionEvent> explosions;
@@ -8705,7 +8708,7 @@ PlayerState makeRailgunnerAtOrigin() {
 
 PlayerInputState railgunAimInput() {
     PlayerInputState in;
-    in.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
     return in;
 }
 
@@ -8724,7 +8727,7 @@ TEST(ArmWeaponSlotTest, DesiredSlotFiveEquipsTheArmSlotAndStartsTheSwapAnimation
     ASSERT_EQ(state.slots.current, 0);
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state = step(state, input, k_step_now, map).state;
 
     EXPECT_EQ(state.slots.current, static_cast<std::uint8_t>(InventorySlot::k_arm));
@@ -8739,9 +8742,9 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
     ASSERT_EQ(state.arm.items_ready, 3);  // PlayerState's own default pouch
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
 
@@ -8759,9 +8762,9 @@ TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
     state.arm.items_ready = 0;
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
 
@@ -8778,8 +8781,8 @@ TEST(ArmWeaponSlotTest, ThrowHeldNeverChargesTheArmWhileItIsAWeaponSlot) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = state.slots.current;
-    input.throw_held = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.throw_held = true;
     AgentStepOutput last_output;
     for (int t = 0; t < 60; ++t) {
         AgentStep const stepped = step(state, input, k_step_now, map);
@@ -8814,13 +8817,13 @@ TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGr
     ASSERT_EQ(state.arm.items_ready, 3);
 
     PlayerInputState held = armInput();  // aim_target 10m ahead (StepArm section's own helper)
-    held.throw_held = true;
+    held.intents.throw_held = true;
     AgentStep const state_step = step(state, held, k_step_now, map);
     state = state_step.state;
     EXPECT_FALSE(state_step.output.grapple_launched) << "still held -- must not launch yet";
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     AgentStep const state_step_2 = step(state, released, k_step_now, map);
     state = state_step_2.state;
 
@@ -8835,7 +8838,7 @@ TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
     PlayerState state = makeGrapplerAtOrigin();
 
     PlayerInputState held = armInput();
-    held.throw_held = true;
+    held.intents.throw_held = true;
     for (int t = 0; t < 50; ++t) {
         AgentStep const state_step = step(state, held, k_step_now, map);
         state = state_step.state;
@@ -8843,7 +8846,7 @@ TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
     }
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     AgentStep const state_step_2 = step(state, released, k_step_now, map);
     state = state_step_2.state;
     EXPECT_TRUE(state_step_2.output.grapple_launched);
@@ -8900,8 +8903,8 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     // Grapple::retract timer) -- this test is
     // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
     // intercept.
-    held.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
-    held.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
+    held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
@@ -8909,7 +8912,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
         << "test setup: still held, must not have cast yet";
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_msg;
     released_msg.agent_inputs = {released};
     world = stepWorld(world, released_msg, map);
@@ -8944,7 +8947,7 @@ TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCoold
     ASSERT_EQ(prev.arm.items_ready, 3);
 
     PlayerInputState input;
-    input.throw_held = true;
+    input.intents.throw_held = true;
     AgentStep const next_step = step(prev, input, k_step_now, map);
     PlayerState const next = next_step.state;
 
@@ -8967,7 +8970,7 @@ TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBl
     PlayerState state = makeAttachedGrapplerAtOrigin();
 
     PlayerInputState input = armInput();
-    input.throw_held = true;
+    input.intents.throw_held = true;
     state = step(state, input, k_step_now, map).state;  // the cut tick itself
     ASSERT_EQ(state.grapple.target, GrappleTargetKind::k_none) << "test setup: must have cut";
 
@@ -8976,7 +8979,7 @@ TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBl
         state = state_step.state;
         ASSERT_FALSE(state_step.output.grapple_launched) << "tick " << t;
     }
-    input.throw_held = false;
+    input.intents.throw_held = false;
     AgentStep const state_step_2 = step(state, input, k_step_now, map);
     state = state_step_2.state;
     EXPECT_FALSE(state_step_2.output.grapple_launched)
@@ -8991,7 +8994,7 @@ TEST(StepGrappleCutTest, AGrenadeArmWithTheSameTetherFieldsNeverCuts) {
     prev.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
-    input.throw_held = true;
+    input.intents.throw_held = true;
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
     EXPECT_EQ(next.grapple.target, GrappleTargetKind::k_world) << "fields must be carried, not cut";
@@ -9033,7 +9036,7 @@ TEST(StepArmOverchargeGateTest,
         state.arm.items_ready = 1;
         state.vitals.overcharge_remaining_ns = k_overcharge_ns;
         PlayerInputState in = armInput();
-        in.throw_held = true;
+        in.intents.throw_held = true;
 
         for (int t = 0; t < 50; ++t) {
             AgentStep const state_step = step(state, in, k_step_now, map);
@@ -9054,7 +9057,7 @@ TEST(StepArmOverchargeGateTest, TheSameHeldPressCommitsAChargeWithoutOvercharge)
     state.arm.item = ArmItem::k_grenade;
     state.arm.items_ready = 1;
     PlayerInputState in = armInput();
-    in.throw_held = true;
+    in.intents.throw_held = true;
 
     state = step(state, in, k_step_now, map).state;
     EXPECT_GT(state.arm.charge_ns, 0 * ns) << "test setup: an ordinary held press must commit";
@@ -9070,7 +9073,7 @@ TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverch
     state.arm.item = ArmItem::k_grenade;
     state.arm.items_ready = 1;
     PlayerInputState in = armInput();
-    in.throw_held = true;
+    in.intents.throw_held = true;
 
     state = step(state, in, k_step_now, map).state;
     ASSERT_GT(state.arm.charge_ns, 0 * ns) << "test setup: a charge must actually be building";
@@ -9096,12 +9099,12 @@ TEST(
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    input.throw_held = true;
+    input.intents.throw_held = true;
 
     std::int64_t const hold_ticks = armSpinupTicks() + 30;
     for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, k_step_now, map).state;
 
-    input.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
+    input.intents.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
     state = step(state, input, k_step_now, map).state;
     ASSERT_EQ(state.arm.cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: must actually have committed";
@@ -9145,7 +9148,7 @@ TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOvercharg
     state.arm.cooldown_remaining = 0 * ns;  // cooldown already clear from the start
     state.vitals.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState in = armInput();
-    in.throw_held = true;
+    in.intents.throw_held = true;
 
     std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t) {
@@ -9175,10 +9178,10 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
     state.arm.item = ArmItem::k_grenade;
     state.arm.items_ready = 1;
     PlayerInputState in = armInput();
-    in.throw_held = true;
-    in.jet_held = true;
-    in.dash_pressed = true;
-    in.move_right = true;
+    in.intents.throw_held = true;
+    in.controls.jet_held = true;
+    in.intents.dash_pressed = true;
+    in.controls.move_right = true;
 
     PlayerState const next = step(state, in, k_step_now, map).state;
 
@@ -9198,7 +9201,7 @@ TEST(StepArmOverchargeGateTest, ArmIsBlockedOnTheLastOverchargedTickAndAllowedTh
     state.arm.items_ready = 1;
     state.vitals.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState in = armInput();
-    in.throw_held = true;
+    in.intents.throw_held = true;
 
     std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t)
@@ -9222,9 +9225,9 @@ TEST(StepArmOverchargeGateTest, GrappleCastNeverRequestedWhileOvercharged) {
     PlayerState state = makeGrapplerAtOrigin();
     state.vitals.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState held = armInput();
-    held.throw_held = true;
+    held.intents.throw_held = true;
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
 
     state = step(state, held, k_step_now, map).state;
     AgentStep const state_step =
@@ -9263,9 +9266,9 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
     ASSERT_EQ(state.arm.items_ready, 3);
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = state.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = state.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
 
@@ -9311,9 +9314,9 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
     world.agents = {agent};
 
     PlayerInputState input = railgunAimInput();
-    input.desired_slot = agent.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.select_slot = agent.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input};
 
@@ -9359,10 +9362,10 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     // Aim at chest height, not the target's own feet -- an aim_target exactly at ground level
     // would let the (re-derived, straight-line) shot graze the flat terrain just short of the
     // capsule instead of actually entering its body.
-    input.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
-    input.desired_slot = shooter.slots.current;
-    input.fire_held = true;
-    input.fire_pressed = true;
+    input.intents.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
+    input.intents.select_slot = shooter.slots.current;
+    input.intents.fire_held = true;
+    input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input, PlayerInputState{}};
 
@@ -9405,13 +9408,13 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     world.agents = {a, b};
 
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    held.intents.throw_held = true;
+    held.intents.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held, PlayerInputState{}};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released, PlayerInputState{}};
     world = stepWorld(world, released_input, map);
@@ -9455,8 +9458,8 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
 
 PlayerInputState jetStraightUpInput() {
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
     return input;
 }
 
@@ -9503,8 +9506,8 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
         world.agents.push_back(agent);
 
         PlayerInputState agent_input = jetStraightUpInput();
-        agent_input.fire_held = true;
-        agent_input.desired_slot = agent.slots.current;
+        agent_input.intents.fire_held = true;
+        agent_input.intents.select_slot = agent.slots.current;
         input.agent_inputs.push_back(agent_input);
     }
 

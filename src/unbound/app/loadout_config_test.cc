@@ -464,7 +464,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -546,26 +546,27 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
 
         PlayerInputState railgun_in;
-        railgun_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-        railgun_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        if (t >= 5) railgun_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+        railgun_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        if (t >= 5)
+            railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         if (t >= 15) {
-            railgun_in.fire_held = true;
-            railgun_in.fire_pressed = (t == 15);
+            railgun_in.intents.fire_held = true;
+            railgun_in.intents.fire_pressed = (t == 15);
         }
         PlayerInputState const railgun_stamped = railgun_client.predict(railgun_in);
         link.client(0).send(serializePlayerInput(railgun_stamped));
 
         PlayerInputState grapple_in;
-        grapple_in.timestamp = railgun_in.timestamp;
+        grapple_in.controls.tick = railgun_in.controls.tick;
         // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
         // PLAN-grapple-rope's own ground-outcome check (its own
         // Grapple::retract timer) since the flat
         // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the
         // arm hand's own height offset above the feet.
-        grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
-        grapple_in.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
+        grapple_in.intents.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
+        grapple_in.intents.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
         PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));
 

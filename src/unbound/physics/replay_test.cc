@@ -99,29 +99,29 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
     int last_jet_rise_tick = -1'000'000;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState ego;
-        ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        ego.move_right = (t / 20) % 2 == 0;
-        ego.move_left = (t / 20) % 2 == 1;
+        ego.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        ego.controls.move_right = (t / 20) % 2 == 0;
+        ego.controls.move_left = (t / 20) % 2 == 1;
         bool const jump_now = (t % 50) == 0;
-        ego.jump_pressed = jump_now;
+        ego.intents.jump_pressed = jump_now;
         bool const jet_now = (t % 3) != 0;
-        ego.jet_held = jet_now;
+        ego.controls.jet_held = jet_now;
         bool const jet_rising = jet_now && !prev_jet_held;
         if (jet_rising) {
-            if (t - last_jet_rise_tick <= 25) ego.dash_pressed = true;
+            if (t - last_jet_rise_tick <= 25) ego.intents.dash_pressed = true;
             last_jet_rise_tick = t;
         }
         prev_jet_held = jet_now;
-        ego.ski_held = (t / 30) % 2 == 0;
-        ego.attach_held = ego.ski_held;
-        if (jump_now && !ego.ski_held) {
-            ego.thrust_z = 1;
-        } else if (ego.ski_held && !jump_now) {
-            ego.thrust_z = -1;
+        ego.controls.ski_held = (t / 30) % 2 == 0;
+        ego.controls.attach_held = ego.controls.ski_held;
+        if (jump_now && !ego.controls.ski_held) {
+            ego.controls.thrust_z = 1;
+        } else if (ego.controls.ski_held && !jump_now) {
+            ego.controls.thrust_z = -1;
         }
-        ego.fire_held = (t % 10) < 3;
-        ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
+        ego.intents.fire_held = (t % 10) < 3;
+        ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        ego.intents.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
         WorldInput wi;
         wi.agent_inputs.push_back(ego);
@@ -253,19 +253,19 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         WorldInput wi;
 
         PlayerInputState railgun_in;
-        railgun_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        railgun_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        railgun_in.fire_held = (t % 40) < 2;
-        railgun_in.fire_pressed = (t % 40) == 0;
-        railgun_in.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
+        railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        railgun_in.intents.fire_held = (t % 40) < 2;
+        railgun_in.intents.fire_pressed = (t % 40) == 0;
+        railgun_in.intents.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
         wi.agent_inputs.push_back(railgun_in);
 
         PlayerInputState grapple_in;
-        grapple_in.timestamp = railgun_in.timestamp;
-        grapple_in.throw_held = (t % 60) < 30;  // pressed then released periodically
+        grapple_in.controls.tick = railgun_in.controls.tick;
+        grapple_in.intents.throw_held = (t % 60) < 30;  // pressed then released periodically
         // The railgunner's own capsule centre (light suit, 1800mm tall, feet at z=5000) -- a hit,
         // not a miss, so a tether actually forms (PLAN-grapple-physics).
-        grapple_in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
+        grapple_in.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
         wi.agent_inputs.push_back(grapple_in);
 
         inputs.push_back(std::move(wi));
@@ -396,31 +396,32 @@ std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_co
     int last_jet_rise_tick = -1'000'000;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState ego;
-        ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        ego.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         // Hold forward, strafe on a duty cycle, and sweep the heading around the
         // full circle so accel is genuinely off any single line every tick.
-        ego.move_forward = true;
-        ego.move_back = (t % 40) >= 30;
-        ego.move_right = (t / 15) % 2 == 0;
-        ego.move_left = (t / 15) % 2 == 1;
-        ego.view_yaw = static_cast<std::uint16_t>((t * 907) & 0xFFFF);  // wraps modularly
-        ego.view_pitch = static_cast<std::int16_t>((t % 5) * 1000);     // must not affect movement
+        ego.controls.move_forward = true;
+        ego.controls.move_back = (t % 40) >= 30;
+        ego.controls.move_right = (t / 15) % 2 == 0;
+        ego.controls.move_left = (t / 15) % 2 == 1;
+        ego.controls.view_yaw = static_cast<std::uint16_t>((t * 907) & 0xFFFF);  // wraps modularly
+        ego.controls.view_pitch =
+            static_cast<std::int16_t>((t % 5) * 1000);  // must not affect movement
         bool const jump_now = (t % 50) == 0;
-        ego.jump_pressed = jump_now;
+        ego.intents.jump_pressed = jump_now;
         bool const jet_now = (t % 3) != 0;
-        ego.jet_held = jet_now;
+        ego.controls.jet_held = jet_now;
         bool const jet_rising = jet_now && !prev_jet_held;
         if (jet_rising) {
-            if (t - last_jet_rise_tick <= 25) ego.dash_pressed = true;
+            if (t - last_jet_rise_tick <= 25) ego.intents.dash_pressed = true;
             last_jet_rise_tick = t;
         }
         prev_jet_held = jet_now;
-        ego.ski_held = (t / 30) % 2 == 0;
-        ego.attach_held = ego.ski_held;
-        if (jump_now && !ego.ski_held) {
-            ego.thrust_z = 1;
-        } else if (ego.ski_held && !jump_now) {
-            ego.thrust_z = -1;
+        ego.controls.ski_held = (t / 30) % 2 == 0;
+        ego.controls.attach_held = ego.controls.ski_held;
+        if (jump_now && !ego.controls.ski_held) {
+            ego.controls.thrust_z = 1;
+        } else if (ego.controls.ski_held && !jump_now) {
+            ego.controls.thrust_z = -1;
         }
 
         WorldInput wi;
@@ -518,9 +519,10 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     inputs.reserve(ticks);
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState grapple_in;
-        grapple_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        grapple_in.throw_held = (t % 80) < 40;  // pressed then released periodically
-        grapple_in.aim_target = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 5900 * mm};  // the box
+        grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        grapple_in.intents.throw_held = (t % 80) < 40;  // pressed then released periodically
+        grapple_in.intents.aim_target =
+            Vec3Point<ExactLength>{7000 * mm, 0 * mm, 5900 * mm};  // the box
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
         inputs.push_back(std::move(wi));
@@ -602,9 +604,10 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     inputs.reserve(ticks);
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState grapple_in;
-        grapple_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        grapple_in.throw_held = (t == 0);
-        grapple_in.aim_target = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 5000 * mm};  // the wall
+        grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        grapple_in.intents.throw_held = (t == 0);
+        grapple_in.intents.aim_target =
+            Vec3Point<ExactLength>{10000 * mm, 0 * mm, 5000 * mm};  // the wall
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
         inputs.push_back(std::move(wi));
@@ -664,9 +667,10 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     inputs.reserve(ticks);
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState grapple_in;
-        grapple_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        grapple_in.throw_held = (t == 0);
-        grapple_in.aim_target = Vec3Point<ExactLength>{16000 * mm, 0 * mm, 5000 * mm};  // the wall
+        grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        grapple_in.intents.throw_held = (t == 0);
+        grapple_in.intents.aim_target =
+            Vec3Point<ExactLength>{16000 * mm, 0 * mm, 5000 * mm};  // the wall
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
         inputs.push_back(std::move(wi));
@@ -997,7 +1001,8 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     // cycles already in makeInputScript), long enough to commit, hold well
     // past spin-up, and release -- so the script actually exercises a launch.
     for (int t = 0; t < ticks; ++t) {
-        if (!inputs[t].agent_inputs.empty()) inputs[t].agent_inputs[0].throw_held = (t % 70) < 55;
+        if (!inputs[t].agent_inputs.empty())
+            inputs[t].agent_inputs[0].intents.throw_held = (t % 70) < 55;
     }
 
     std::vector<std::vector<std::int64_t>> trajectory_a;
@@ -1048,9 +1053,10 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     inputs.reserve(ticks);
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState attacker_in;
-        attacker_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        attacker_in.melee_pressed = (t % 90) < 3;  // presses well past the reload each cycle
-        attacker_in.view_pitch =
+        attacker_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        attacker_in.intents.melee_pressed =
+            (t % 90) < 3;  // presses well past the reload each cycle
+        attacker_in.controls.view_pitch =
             static_cast<std::int16_t>(((t * 137) % 12000) - 6000);  // sweeps a varied pitch
         WorldInput wi;
         wi.agent_inputs = {attacker_in, PlayerInputState{}};
@@ -1102,10 +1108,10 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     initial.agents.push_back(agent);
 
     PlayerInputState fire;
-    fire.desired_slot = agent.slots.current;
-    fire.fire_held = true;
-    fire.fire_pressed = true;
-    fire.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+    fire.intents.select_slot = agent.slots.current;
+    fire.intents.fire_held = true;
+    fire.intents.fire_pressed = true;
+    fire.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(fire);
 
@@ -1180,13 +1186,13 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
         // (a no-op here, first placement) and deployPlacement side by side.
         bool const holding = t < 70;
         PlayerInputState protector_input;
-        protector_input.throw_held = holding;
-        protector_input.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5900 * mm};
+        protector_input.intents.throw_held = holding;
+        protector_input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5900 * mm};
         PlayerInputState mine_input;
-        mine_input.throw_held = holding;
-        mine_input.aim_target = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 5900 * mm};
+        mine_input.intents.throw_held = holding;
+        mine_input.intents.aim_target = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 5900 * mm};
         PlayerInputState walker_input;
-        walker_input.move_right = true;  // walks toward the pre-existing mine
+        walker_input.controls.move_right = true;  // walks toward the pre-existing mine
 
         WorldInput wi;
         wi.agent_inputs = {protector_input, mine_input, walker_input};

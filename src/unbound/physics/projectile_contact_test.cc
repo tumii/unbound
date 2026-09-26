@@ -558,10 +558,11 @@ WorldState impalerDuel() {
 
 PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters aim_height) {
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    in.aim_target = target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
-    in.fire_held = fire;
-    in.fire_pressed = fire;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    in.intents.aim_target =
+        target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
+    in.intents.fire_held = fire;
+    in.intents.fire_pressed = fire;
     return in;
 }
 
@@ -630,7 +631,7 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
     double max_step_mm = 0.0;
     for (std::int64_t t = 1; t <= fuse_ticks + 5; ++t) {
         PlayerInputState walk;
-        walk.move_right = true;
+        walk.controls.move_right = true;
         WorldInput input;
         input.agent_inputs = {PlayerInputState{}, walk};
         WorldStepEvents events;

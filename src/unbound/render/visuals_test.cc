@@ -399,12 +399,13 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     world.agents.push_back(agent);
 
     PlayerInputState in;
-    in.desired_slot = agent.slots.current;
-    in.aim_target = Vec3Point<ExactLength>{40'000 * mm, 0 * mm,
-                                           exactLengthFromMm(static_cast<std::int64_t>(
-                                               std::llround(eye_height.numerical_value_in(mm))))};
-    in.fire_held = true;
-    in.fire_pressed = true;
+    in.intents.select_slot = agent.slots.current;
+    in.intents.aim_target = Vec3Point<ExactLength>{
+        40'000 * mm, 0 * mm,
+        exactLengthFromMm(
+            static_cast<std::int64_t>(std::llround(eye_height.numerical_value_in(mm))))};
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
 
     WorldInput input;
     input.agent_inputs.push_back(in);

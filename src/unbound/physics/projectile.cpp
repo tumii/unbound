@@ -922,7 +922,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     // a typed length vector and take the {base = ego center -> target}
     // displacement. Direction is its normalization -- one subtraction + one
     // sqrt, no trig (see PlayerInputState::aim_target).
-    Vec3<Length> const aim = toLengthVec(input.aim_target);
+    Vec3<Length> const aim = toLengthVec(input.intents.aim_target);
     Vec3<Length> const to_aim = aim - ego_capsule_center;
     Length const dir_len = magnitude(to_aim);
     // Degenerate aim (target exactly on the capsule center) falls back to the
@@ -933,7 +933,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
             Slice const& plane = constraint.slice();
             return {plane.direction.x, plane.direction.y, plane.direction.z};
         }
-        double const heading = yawFromQuantum(input.view_yaw);
+        double const heading = yawFromQuantum(input.controls.view_yaw);
         return {std::cos(heading), std::sin(heading), 0.0};
     };
     Vec3<double> const aim_direction =

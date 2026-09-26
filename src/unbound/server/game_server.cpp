@@ -74,7 +74,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_history.record(m_world, WorldInput{});
     m_inputs.clear();
     m_queued.clear();
-    m_pending_slot_grant.clear();
+
     m_pending_loadout_changes.clear();
     for (PlayerState const& agent : m_world.agents)
         recordLoadoutChange(agent.agent_id, agent.loadout);
@@ -451,7 +451,6 @@ void GameServer::removeBody(std::uint64_t agent_id) {
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
-    m_pending_slot_grant.erase(agent_id);
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
@@ -471,7 +470,7 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
-    m_pending_slot_grant.erase(agent_id);
+
     recordLoadoutChange(agent_id, state.loadout);
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id == agent_id) {
@@ -497,7 +496,6 @@ bool GameServer::setAgentWeapons(
             agent.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
         }
         agent.slots.magazine_reload_remaining.fill(0 * ns);
-        m_pending_slot_grant[agent_id] = current_slot;
         recordLoadoutChange(agent_id, agent.loadout);
         return true;
     }
@@ -523,7 +521,7 @@ void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {
 }
 
 void GameServer::queueInput(std::uint64_t agent_id, PlayerInputState input) {
-    std::int64_t const tag_ns = toNanos(input.timestamp);
+    std::int64_t const tag_ns = toNanos(input.controls.tick);
     if (tag_ns <= toNanos(m_world.tick)) {
         // That tick has already been produced -- applying it now would place
         // the input at a different tick than the client predicted with it.
@@ -561,26 +559,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         auto const it = m_inputs.find(agent.agent_id);
         // No input on record yet (a brand-new agent's very first tick, or the tick right after
         // resetAgent -- which deliberately erases the old life's input so a stale held-fire can't
-        // drive the fresh spawn) falls back to an otherwise-neutral PlayerInputState, EXCEPT its
-        // desired_slot: left at the struct's own default 0, that would read as "switch to slot 0"
-        // the moment `agent.slots.current` is anything else, forcibly re-equipping melee on the
-        // very tick after a spawn picked the loadout's heaviest weapon (physics/loadout.hpp's
-        // defaultSpawnSlot) -- and, since the client's own next real input just mirrors whatever
-        // slot it last observed equipped, that melee switch then never undoes itself. Seeding it to
-        // the agent's own current slot keeps the fallback a true no-op instead.
-        PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.slots.current;
-        PlayerInputState agent_input = it != m_inputs.end() ? it->second : fallback_input;
-        // A grant this very tick's beforeTick made (setAgentWeapons) predates whatever input is on
-        // record for this tick -- the caller could not have known about it yet -- so it overrides
-        // that input's desired_slot once, spending the pending grant, rather than letting
-        // stepWorld's ordinary switch rule read the stale slot as an explicit request and undo it.
-        auto const grant_it = m_pending_slot_grant.find(agent.agent_id);
-        if (grant_it != m_pending_slot_grant.end()) {
-            agent_input.desired_slot = grant_it->second;
-            m_pending_slot_grant.erase(grant_it);
-        }
-        input.agent_inputs.push_back(agent_input);
+        // drive the fresh spawn) falls back to a neutral PlayerInputState: its select_slot is an
+        // edge and empty, so it never switches.
+        input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
@@ -626,8 +607,6 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         };
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
-        std::erase_if(m_pending_slot_grant,
-                      [&](auto const& entry) { return !is_present(entry.first); });
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.

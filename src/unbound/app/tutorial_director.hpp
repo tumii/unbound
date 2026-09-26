@@ -91,7 +91,6 @@ class TutorialDirector final : public TutorialDirectorInterface {
     }
 
     [[nodiscard]] std::vector<std::string> takeTutorLines() override;
-    [[nodiscard]] std::optional<std::uint8_t> takeFreshEgoSlot() override;
 
    private:
     /// \brief Applies the active phase's pending entry effect: k_fire / k_disc set the ego's
@@ -138,9 +137,6 @@ class TutorialDirector final : public TutorialDirectorInterface {
     std::optional<PlayerState> m_prev_ego;
     TutorialAppState m_last_app_state;
     std::vector<std::string> m_tutor_lines;
-    /// \brief See takeFreshEgoSlot: the current_slot of a fresh ego body beforeTick just wrote via
-    ///   resetAgent, until takeFreshEgoSlot drains it.
-    std::optional<std::uint8_t> m_fresh_ego_slot;
 
     bool m_jumped = false;
     std::int32_t m_ski_ticks = 0;

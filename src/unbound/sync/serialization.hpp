@@ -94,8 +94,11 @@ namespace unbound {
 ///   set and bit 63 clear (`flagProjectileId`) is rejected. Bumped to 45 (PLAN-client-actions
 ///   Phase 1): the per-tick step outputs (`fire_requested_this_tick`, `fired_weapon`,
 ///   `throw_requested_this_tick`) no longer ride an agent; the rest of Phase 1's agent layout
-///   changes land under the same version.
-inline constexpr std::uint8_t k_snapshot_format_version = 45;
+///   changes land under the same version. Bumped to 46 (PLAN-client-actions Phase 2): an input
+///   is its controls then its intents, and the slot selection is an edge (`u8` presence, `u8`
+///   slot) instead of a level; the rest of Phase 2's input/action layouts land under the same
+///   version.
+inline constexpr std::uint8_t k_snapshot_format_version = 46;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

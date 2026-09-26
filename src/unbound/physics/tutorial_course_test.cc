@@ -550,8 +550,8 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
     bool landed_in_valley = false;
     for (int t = 0; t < 2000; ++t) {
         PlayerInputState input;
-        input.move_right = true;
-        input.ski_held = true;
+        input.controls.move_right = true;
+        input.controls.ski_held = true;
         state = stepEgo(state, input);
         if (xMm(state) >= 16000.0) reached_lip = true;
         if (state.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
@@ -571,11 +571,11 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
     bool landed_far_side = false;
     for (int t = 0; t < 1500 && !landed_far_side; ++t) {
         PlayerInputState input;
-        input.move_right = true;
-        input.ski_held = true;
+        input.controls.move_right = true;
+        input.controls.ski_held = true;
         if (xMm(state) >= 6000.0) {
-            input.jet_held = true;
-            input.thrust_z = 1;
+            input.controls.jet_held = true;
+            input.controls.thrust_z = 1;
         }
         state = stepEgo(state, input);
         if (state.body.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
@@ -601,8 +601,8 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
     double max_z_mm = zMm(state);
     for (int t = 0; t < 400; ++t) {
         PlayerInputState input;
-        input.jet_held = true;
-        input.thrust_z = 1;
+        input.controls.jet_held = true;
+        input.controls.thrust_z = 1;
         state = stepEgo(state, input);
         max_z_mm = std::max(max_z_mm, zMm(state));
     }
@@ -635,7 +635,7 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
         PlayerInputState ego_input;
-        ego_input.move_right = true;
+        ego_input.controls.move_right = true;
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
@@ -658,7 +658,7 @@ TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBl
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
         PlayerInputState ego_input;
-        ego_input.move_right = true;
+        ego_input.controls.move_right = true;
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
@@ -681,8 +681,8 @@ TEST(TutorialCourseSimTest,
     bool entered = false;
     for (int t = 0; t < 300 && !entered; ++t) {
         PlayerInputState input;
-        input.jet_held = true;
-        input.thrust_z = 1;
+        input.controls.jet_held = true;
+        input.controls.thrust_z = 1;
         state = stepEgoFreeHeading(state, input);
         entered = insideZone(beacon, state);
     }
@@ -701,7 +701,7 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
     state.body.grounded = true;
     for (int t = 0; t < 300; ++t) {
         PlayerInputState input;
-        input.jump_pressed = (t == 0);
+        input.intents.jump_pressed = (t == 0);
         state = stepEgoFreeHeading(state, input);
         ASSERT_FALSE(insideZone(beacon, state))
             << "a jump alone entered the beacon's checkpoint at tick " << t;
@@ -723,7 +723,7 @@ TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjecti
     for (int t = 0; t < 60 && !found; ++t) {
         WorldInput input;
         PlayerInputState in;
-        in.throw_held = (t == 0);
+        in.intents.throw_held = (t == 0);
         input.agent_inputs = {in};
         world = stepWorld(world, input, tutorialMap());
         for (ProjectileState const& p : world.projectiles) {

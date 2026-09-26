@@ -42,12 +42,12 @@ constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 // A firing, moving input for the shooter aimed down the slice toward the target.
 PlayerInputState shooterInput(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-    in.move_right = (t / 10) % 2 == 0;
-    in.jet_held = (t % 3) != 0;
-    in.fire_held = (t % 5) < 2;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+    in.controls.move_right = (t / 10) % 2 == 0;
+    in.controls.jet_held = (t % 3) != 0;
+    in.intents.fire_held = (t % 5) < 2;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
 
@@ -99,10 +99,10 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
 
     auto tagged = [](int t, bool fire) {
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.fire_held = fire;
-        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.intents.fire_held = fire;
+        in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
     };
     // The whole burst is queued up-front (the client leads the server), with a
@@ -135,10 +135,9 @@ PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
     return nullptr;
 }
 
-// tick()'s "no input on record" seeding: a fresh agent's very first tick, with no setInput/
-// queueInput ever made for it, must seed the coasted input's desired_slot from the agent's OWN
-// current_slot -- never the struct's own default of 0, which would read as an unwanted switch to
-// melee the instant the spawned slot is anything else.
+// tick()'s "no input on record" fallback: a fresh agent's very first tick, with no setInput/
+// queueInput ever made for it, steps on a default input whose select_slot is empty -- it must
+// never read as an unwanted switch to melee.
 TEST(GameServerTest, FreshAgentWithNoBufferedInputKeepsItsSpawnedSlotOnItsFirstTick) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState spawned = makeAgent(0.0, 1000.0);
@@ -162,7 +161,7 @@ TEST(GameServerTest, ResetAgentErasesTheOldInputSoTheRespawnedSlotSurvivesTheNex
 
     // The old life's buffered input explicitly asks for melee, and one tick puts it "on record".
     PlayerInputState melee_input;
-    melee_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    melee_input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
     server.setInput(id, melee_input);
     server.tick();
 
@@ -187,7 +186,7 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));  // spawns on melee
 
     PlayerInputState switch_input;
-    switch_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    switch_input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     server.setInput(id, switch_input);
     server.tick();  // one real input requesting the switch
 
@@ -1379,15 +1378,15 @@ ModeRules instantDuelRules(std::uint32_t score_limit) {
 bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
                      int max_ticks) {
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.fire_held = true;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
     // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
-    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < max_ticks; ++t) {
-        in.timestamp = server.state().tick;
+        in.controls.tick = server.state().tick;
         server.setInput(shooter, in);
         server.tick();
         if (!hasAgent(server.state(), victim)) {
@@ -1559,15 +1558,15 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     }
     ASSERT_EQ(server.state().phase, MatchPhase::k_live);
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.fire_held = true;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
     // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
-    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
-        in.timestamp = server.state().tick;
+        in.controls.tick = server.state().tick;
         server.setInput(a, in);
         server.tick();
         drain();
@@ -2120,37 +2119,28 @@ TEST(SetAgentWeaponsTest, SpectatorHasNoBodySoItReturnsFalse) {
     EXPECT_FALSE(server.setAgentWeapons(id, k_valid_light_loadout, 1));
 }
 
-// -- setAgentWeapons' one-tick override (its own \detail) -----------------------------------
-// The grant must survive the very next tick's buffered input even when that input still mirrors
-// the slot current_slot held BEFORE the grant -- a real client's keymap cannot know about the
-// grant until it observes the result -- and, being spent after that one tick, the SAME unchanged
-// (coasted) input reads as an ordinary explicit switch on the tick after that.
-TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExplicitSwitchWin) {
+// -- setAgentWeapons (its own \detail): no input carries a slot level, so the agent's ordinary
+// next inputs -- which select nothing -- can never undo a grant.
+TEST(SetAgentWeaponsTest, GrantedSlotHoldsAcrossTheAgentsNextInputs) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
     initial.loadout.weapons = k_valid_light_loadout;  // melee(0) / ball_launcher(1) / chaingun_s(2)
     initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
-    // Buffered before the grant, mirroring the OLD current_slot (0).
-    PlayerInputState stale_input;
-    stale_input.desired_slot = 0;
-    server.setInput(id, stale_input);
+    // Buffered before the grant: ordinary controls, no slot selection.
+    PlayerInputState input;
+    input.controls.move_right = true;
+    server.setInput(id, input);
 
     ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
 
-    server.tick();  // the one-tick override forces desired_slot=1 despite the stale input
-    PlayerState const* agent = findAgent(server.state(), id);
-    ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->slots.current, 1)
-        << "the granted slot must survive a tick whose buffered input still mirrors the old slot";
-
-    // The override is spent; the same stale input (still on record -- latest-wins coasting) now
-    // reads as an ordinary explicit switch back to the occupied melee slot.
-    server.tick();
-    agent = findAgent(server.state(), id);
-    ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->slots.current, 0) << "the one-tick override must be spent after its own tick";
+    for (int tick = 0; tick < 3; ++tick) {
+        server.tick();
+        PlayerState const* agent = findAgent(server.state(), id);
+        ASSERT_NE(agent, nullptr);
+        EXPECT_EQ(agent->slots.current, 1) << "tick " << tick;
+    }
 }
 
 // setAgentWeapons' pending override must not outlive the agent it was armed for: a resetAgent
@@ -2171,7 +2161,7 @@ TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTh
     respawned.slots.current = 0;  // the fresh spawn's own slot, not the stale grant's target
     server.resetAgent(id, respawned);
 
-    server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
+    server.tick();  // no input on record for the new life -> a default input selects nothing
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
@@ -2198,7 +2188,7 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
     respawned.slots.current = 0;
     server.resetAgent(id, respawned);
 
-    server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
+    server.tick();  // no input on record for the new life -> a default input selects nothing
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
@@ -2673,14 +2663,14 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
         << "test setup: the agent must actually grab the flag first";
 
     PlayerInputState throw_input;
-    throw_input.throw_held = true;
+    throw_input.intents.throw_held = true;
     server.setInput(id, throw_input);
 
     std::int64_t const spinup_ticks =
         (k_arm_spinup_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < spinup_ticks + 5; ++t) server.tick();  // hold well past spin-up
 
-    throw_input.throw_held = false;
+    throw_input.intents.throw_held = false;
     server.setInput(id, throw_input);
     server.tick();  // the release/commit tick: cooldown starts, the swing has not ended yet
 
@@ -2855,11 +2845,11 @@ PlayerState sliceWarsDuelist(double x_mm, double y_mm) {
 bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
                               Vec3Point<ExactLength> aim_target, int max_ticks) {
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.fire_held = true;
-    in.aim_target = aim_target;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.fire_held = true;
+    in.intents.aim_target = aim_target;
     for (int t = 0; t < max_ticks; ++t) {
-        in.timestamp = server.state().tick;
+        in.controls.tick = server.state().tick;
         server.setInput(shooter, in);
         server.tick();
         if (!hasAgent(server.state(), victim)) {

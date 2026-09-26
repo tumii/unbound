@@ -294,7 +294,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         Vec3<double> const view_aim_dir = aimDirFromViewAngles(agent);
         Vec3<Length> const origin = grappleMuzzlePoint(agent, view_aim_dir);
-        Vec3<Length> const to_aim = toLengthVec(in.aim_target) - origin;
+        Vec3<Length> const to_aim = toLengthVec(in.intents.aim_target) - origin;
         Vec3<double> const aim_dir =
             magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);
         GrappleHit const hit =

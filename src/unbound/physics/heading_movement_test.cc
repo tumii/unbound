@@ -105,8 +105,8 @@ PlayerState stepN(PlayerState state, PlayerInputState const& in, GameMap const& 
 PlayerState stepForwardFromRest(GameMap const& map, std::uint16_t view_yaw) {
     PlayerState const start = agentAt(0.0, 0.0, 0.0);  // z=0 == ground => grounded
     PlayerInputState in;
-    in.move_forward = true;
-    in.view_yaw = view_yaw;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = view_yaw;
     return step(start, in, k_step_now, map, freeHeading()).state;
 }
 
@@ -138,8 +138,8 @@ TEST(HeadingMovementTest, StrafeIsPerpendicularToHeading) {
 
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
     PlayerInputState right;
-    right.move_right = true;
-    right.view_yaw = yaw;
+    right.controls.move_right = true;
+    right.controls.view_yaw = yaw;
     PlayerState const out_right = step(start, right, k_step_now, map, freeHeading()).state;
 
     // Ego's right of a +y heading is +x. Velocity must be along +x with no +y.
@@ -151,8 +151,8 @@ TEST(HeadingMovementTest, StrafeIsPerpendicularToHeading) {
 
     // move_left is the exact opposite (ego's left).
     PlayerInputState left;
-    left.move_left = true;
-    left.view_yaw = yaw;
+    left.controls.move_left = true;
+    left.controls.view_yaw = yaw;
     PlayerState const out_left = step(start, left, k_step_now, map, freeHeading()).state;
     EXPECT_NEAR(vx(out_left), -vx(out_right), 2.0);
     EXPECT_NEAR(vy(out_left), -vy(out_right), 2.0);
@@ -168,8 +168,8 @@ TEST(HeadingMovementTest, TurningMidFlightDoesNotRotateMomentum) {
     start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.25);  // heading +y, 90 deg off the +x velocity
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.25);  // heading +y, 90 deg off the +x velocity
     PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
 
     EXPECT_GT(vx(out), 0.0);      // still moving +x
@@ -181,17 +181,17 @@ TEST(HeadingMovementTest, PitchHasNoMovementEffect) {
     GameMap const map = makeFlatMap();
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
     PlayerInputState base;
-    base.move_forward = true;
-    base.move_right = true;
-    base.jet_held = true;  // exercise the thrust path too
-    base.view_yaw = yawQuanta(0.3);
+    base.controls.move_forward = true;
+    base.controls.move_right = true;
+    base.controls.jet_held = true;  // exercise the thrust path too
+    base.controls.view_yaw = yawQuanta(0.3);
 
     PlayerInputState level = base;
-    level.view_pitch = 0;
+    level.controls.view_pitch = 0;
     PlayerInputState looking_up = base;
-    looking_up.view_pitch = k_pitch_quarter_turn_units;  // straight up
+    looking_up.controls.view_pitch = k_pitch_quarter_turn_units;  // straight up
     PlayerInputState looking_down = base;
-    looking_down.view_pitch = -k_pitch_quarter_turn_units;  // straight down
+    looking_down.controls.view_pitch = -k_pitch_quarter_turn_units;  // straight down
 
     PlayerState const a = step(start, level, k_step_now, map, freeHeading()).state;
     PlayerState const b = step(start, looking_up, k_step_now, map, freeHeading()).state;
@@ -216,14 +216,14 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
     PlayerState const start = agentAt(0.0, 0.0, 0.0);
 
     PlayerInputState plain;
-    plain.move_right = true;
-    plain.jet_held = true;
+    plain.controls.move_right = true;
+    plain.controls.jet_held = true;
 
     PlayerInputState with_axis = plain;
-    with_axis.move_forward = true;
-    with_axis.move_back = true;
-    with_axis.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
-    with_axis.view_pitch = 4000;
+    with_axis.controls.move_forward = true;
+    with_axis.controls.move_back = true;
+    with_axis.controls.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
+    with_axis.controls.view_pitch = 4000;
 
     // Default constraint == clamped to the origin/+x slice (today's behavior).
     PlayerState const a = step(start, plain, k_step_now, map).state;
@@ -249,10 +249,10 @@ TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
     start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
     AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
     PlayerState const out = out_step.state;
 
@@ -273,9 +273,9 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;  // no move_* keys => omnidirectional
-    in.attach_held = true;
-    in.view_yaw = yawQuanta(0.0);
+    in.controls.ski_held = true;  // no move_* keys => omnidirectional
+    in.controls.attach_held = true;
+    in.controls.view_yaw = yawQuanta(0.0);
     AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
     PlayerState const out = out_step.state;
 
@@ -298,10 +298,10 @@ TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
     double const speed_start = speed(start);
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
 
     PlayerState const out = stepN(start, in, map, 20);
 
@@ -324,10 +324,10 @@ TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
     start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.move_forward = true;
-    in.view_yaw = yawQuanta(0.0);  // heading +x, aligned with the velocity
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.0);  // heading +x, aligned with the velocity
 
     PlayerState const out = stepN(start, in, map, 20);
 
@@ -345,11 +345,11 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
     start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_held = true;  // no move_* keys
-    plain.attach_held = true;
+    plain.controls.ski_held = true;  // no move_* keys
+    plain.controls.attach_held = true;
 
     PlayerInputState with_heading = plain;
-    with_heading.view_yaw = yawQuanta(0.37);  // irrelevant without a movement key
+    with_heading.controls.view_yaw = yawQuanta(0.37);  // irrelevant without a movement key
 
     PlayerState const a = step(start, plain, k_step_now, map, freeHeading()).state;
     PlayerState const b = step(start, with_heading, k_step_now, map, freeHeading()).state;
@@ -371,13 +371,13 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_held = true;
-    plain.attach_held = true;
-    plain.move_right = true;  // along the default +x slice
+    plain.controls.ski_held = true;
+    plain.controls.attach_held = true;
+    plain.controls.move_right = true;  // along the default +x slice
 
     PlayerInputState with_axis = plain;
-    with_axis.move_forward = true;
-    with_axis.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
+    with_axis.controls.move_forward = true;
+    with_axis.controls.view_yaw = yawQuanta(0.37);  // a heading the clamped sim must ignore
 
     // Default constraint == clamped to the origin/+x slice.
     PlayerState const a = step(start, plain, k_step_now, map).state;
