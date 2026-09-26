@@ -107,7 +107,8 @@ struct WorldStepTiming {
 ///   deployable), spawns any fired projectiles (each stamped with its firer's own
 ///   `PlayerState::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
 ///   spawnThrownProjectile), steps the projectiles against the same solids span
-///   (a structure/deployable impact deals direct-hit damage to the deployable it hit), resolves
+///   (a structure/deployable impact deals direct-hit damage to the deployable it hit, except for a
+///   `k_landing` round -- the flag -- which deals none), resolves
 ///   projectile/agent and agent/agent collisions, spawns+applies explosions (splash damage reaches
 ///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
@@ -120,19 +121,20 @@ struct WorldStepTiming {
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
 ///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
 ///   `step()` itself (`throw_requested_this_tick`) for an agent already overcharged this tick, so
-///   an overcharge that lands mid-swing never lets a throw beat the drop below to the flag; a
-///   kinetic/shock grenade's landing direct hit on a flag carrier forces the flag out right after
-///   the projectile/agent collision pass (physics/flag_step.hpp's `applyForcedFlagDrops`, PLAN-
-///   shock-payload-flag-drop), before the same tick's `resolveProjectileFlagHits`. PLAN-overcharge-
-///   state's `dropFlagsOfOverchargedCarriers` runs immediately before `advanceFlags`, after
-///   `applyForcedFlagDrops` above -- it reads `next`'s own post-`step()` `overcharge_remaining_ns`
-///   (not `prev`'s), so a dash or a shock hit that lands THIS tick already drops the flag by the
-///   end of THIS tick, one tick sooner than `step()`'s own prev-based arm gates. Every flag then
-///   advances (physics/flag_step.hpp's `advanceFlags`) and resolves this tick's touches
-///   (`resolveFlagTouches`, which likewise skips any agent `isOvercharged` this same post-step
-///   tick -- neither grab nor return nor capture) after the deployable prune and before the
-///   death-attribution block below -- an empty `prev.flags` reproduces byte-identical results to
-///   before flags existed.
+///   an overcharge that lands mid-swing never lets a throw beat the drop below to the flag. A
+///   thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that takes
+///   its first `stepProjectile` this tick. After the deployable prune and before the
+///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
+///   flag carrier forces the flag out (`applyForcedFlagDrops`, PLAN-shock-payload-flag-drop), then
+///   PLAN-overcharge-state's `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
+///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
+///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own
+///   prev-based arm gates -- both after every blast of the tick, so no blast of the tick pushes a
+///   flag they free; then `advanceFlags` (mirror/plant flying flags, drops of dead carriers,
+///   return timers), `unearthPlantedFlags` (this tick's blasts on planted flags) and
+///   `resolveFlagTouches` (which likewise skips any agent `isOvercharged` this same post-step
+///   tick -- neither grab nor return nor capture) -- an empty `prev.flags` reproduces
+///   byte-identical results to before flags existed.
 ///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
 ///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
 ///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel
@@ -144,18 +146,17 @@ struct WorldStepTiming {
 ///   world tick (armor only, never shield; nothing while spawn-held) and, when that removed
 ///   hitpoints, the agent's hurt direction is recorded along the reverse of its velocity change
 ///   this tick (prev velocity minus stepped velocity, pointing at the surface) and a
-///   `DamageEvent{id, id, removed, post-step position, post-step velocity, 0 kg,
-///   DamageSource::k_environment}` is reported with the agent as its own source (`impactor_mass`
-///   0, so it never kicks a flag); an agent brought to 0 armor this way dies this tick with
-///   `DeathEvent{victim, victim, k_environment}` unless a later damage event this tick is
-///   attributed. The agent/agent pass is `resolveAgentCollisions` with `prev.agents` as the
-///   tick-start poses and `next.friendly_fire`; a crash death is `DeathEvent{other agent, victim,
-///   k_collision}`.
+///   `DamageEvent{id, id, removed, post-step position, post-step velocity,
+///   DamageSource::k_environment}` is reported with the agent as its own source; an agent brought
+///   to 0 armor this way dies this tick with `DeathEvent{victim, victim, k_environment}` unless a
+///   later damage event this tick is attributed. The agent/agent pass is `resolveAgentCollisions`
+///   with `prev.agents` as the tick-start poses and `next.friendly_fire`; a crash death is
+///   `DeathEvent{other agent, victim, k_collision}`.
 /// \detail Projectile pass order: carry-forward (drops last tick's despawned and expired rounds),
 ///   fire/throw spawns, the protector pass, the `stepProjectile` loop, then
 ///   `carryAttachedProjectiles` (after every agent has stepped and after the `stepProjectile`
-///   loop; before the mine conversion, melee, `resolveProjectileCollisions`, the forced flag
-///   drops, the flag hits, `resolveAgentCollisions` and the grapple tethers), so an attached
+///   loop; before the mine conversion, melee, `resolveProjectileCollisions`,
+///   `resolveAgentCollisions` and the grapple tethers), so an attached
 ///   round takes its agent's post-`step()` position and velocity. Detach timing: an agent killed
 ///   in tick T by anything after that carry (melee, a projectile, an explosion, a crash) is still
 ///   alive at T's carry, so its round is carried in T and the agent is pruned at the end of T; in

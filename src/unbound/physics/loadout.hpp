@@ -168,8 +168,10 @@ struct Loadout {
 };
 
 /// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector), the
-///   railgun, or a sidearm/small weapon.
+///   railgun, or a sidearm/small weapon; never `weapon::WeaponType::k_flag_throw` (the flag is
+///   picked up, never equipped).
 [[nodiscard]] constexpr bool fitsArmSlot(weapon::WeaponType t) {
+    if (t == weapon::WeaponType::k_flag_throw) return false;
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return true;
     weapon::WeaponCategoryType const c = weapon::category(t);
     return c == weapon::WeaponCategoryType::k_side_arm || c == weapon::WeaponCategoryType::k_small;

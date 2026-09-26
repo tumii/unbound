@@ -40,6 +40,10 @@ inline constexpr std::array k_impact_behaviors = std::to_array<ImpactBehaviorDes
          .type = ImpactBehavior::k_placed,
          .name = "ground_mine",
          .display_name = "Ground Mine"},
+        {//
+         .type = ImpactBehavior::k_landing,
+         .name = "landing",
+         .display_name = "Landing"},
     });
 
 static_assert(k_impact_behaviors.size() == toUnderlying(ImpactBehavior::k_count),

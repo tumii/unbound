@@ -3732,7 +3732,6 @@ void expectCrashEventsMatchArmorDrops(std::vector<PlayerState> const& before,
         EXPECT_EQ(it->source, DamageSource::k_collision);
         EXPECT_EQ(it->source_owner, other.agent_id);
         EXPECT_EQ(it->amount, drop);
-        EXPECT_QUANTITY_EQ(0.0 * kg, it->impactor_mass);
         EXPECT_TRUE(samePosition(it->position, x.position));
         EXPECT_TRUE(sameVelocity(it->velocity, x.velocity));
     }
@@ -4908,7 +4907,7 @@ Vec3<Speed> expectedFlagCorrection(KilogramF64 suit_mass, Vec3<Speed> const& sta
 // Tolerance for comparing a hand-computed expectation (the twin's own observed dv run through the
 // documented formula) against the real stepWorld()/step() output: generous enough for fixed-point
 // rounding across a whole tick's integration, but far below the ~8.9 mm/s (a light suit's share,
-// k_flag_mass_kg/(suit_mass+k_flag_mass_kg), of one tick's k_gravity * k_physics_tick) that
+// m_flag/(suit_mass+m_flag), of one tick's k_gravity * k_physics_tick) that
 // applying -- or skipping -- the subtraction on the wrong tick would misplace.
 constexpr Speed k_gravity_gating_tolerance = 5.0 * (mm / s);
 
@@ -6435,12 +6434,9 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     EXPECT_EQ(dmg[0].amount, spec.armor_damage);
 }
 
-// events.hpp's DamageEvent::position/velocity/impactor_mass (extended 2026-09-13 for
-// physics/flag_step.hpp's applyFlagHits): for a melee hit, position is the attacker's own
-// position offset toward the target (there is no projectile to report an impact point), velocity
-// is the swing's own knockback vector -- the same one applied to the target -- and impactor_mass
-// stays 0 (a melee swing is never a "projectile", so applyFlagHits must never move a flag from
-// one).
+// events.hpp's DamageEvent::position/velocity: for a melee hit, position is the attacker's own
+// position offset toward the target (there is no projectile to report an impact point), and
+// velocity is the swing's own knockback vector -- the same one applied to the target.
 TEST(ResolveMeleeHitsTest,
      DamageEventCarriesTheAttackersPositionOffsetTowardTheTargetAndTheKnockback) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
@@ -6459,7 +6455,6 @@ TEST(ResolveMeleeHitsTest,
     EXPECT_QUANTITY_NEAR(spec.knockback, dmg[0].velocity.x, 1.0 * mm / s);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.y);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
-    EXPECT_QUANTITY_EQ(0.0 * kg, dmg[0].impactor_mass);
 }
 
 TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {

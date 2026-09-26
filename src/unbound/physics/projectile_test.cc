@@ -833,8 +833,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
     EXPECT_LE(std::abs(diff), 1);
 }
 
-// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
-// physics/flag_step.hpp's applyFlagHits): for a direct hit, position is the projectile's own
+// events.hpp's DamageEvent::position/velocity: for a direct hit, position is the projectile's own
 // impact point and velocity is the impacting projectile's own velocity at the moment of the hit.
 TEST(ResolveProjectileCollisionsTest,
      DirectHitDamageEventCarriesTheProjectilesImpactPointAndVelocity) {

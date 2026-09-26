@@ -9,8 +9,10 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
@@ -138,6 +140,18 @@ bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const
     std::vector<SurfaceContact> const contacts =
         sweptStructureContacts(others, from, from, to, to, k_grapple_hook_radius_mm, &hit_t);
     return contacts.empty();
+}
+
+/// \brief The flag projectile of `k_flying` flag `flag_index` of `world`
+///   (`flagProjectileId(flag_index, launches)`), or null when the flag is not flying or its
+///   projectile is missing.
+ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t flag_index) {
+    FlagState const& flag = world.flags[flag_index];
+    if (flag.phase != FlagPhase::k_flying) return nullptr;
+    std::uint64_t const id = flagProjectileId(flag_index, flag.launches);
+    auto const it = std::ranges::find_if(world.projectiles,
+                                         [id](ProjectileState const& p) { return p.id == id; });
+    return it != world.projectiles.end() ? &*it : nullptr;
 }
 
 }  // namespace
@@ -273,10 +287,16 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
                 detach(owner);
                 continue;
             }
-            far_center = toLengthVec(flag.position) +
-                         Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
+            Vec3<Length> pole_base = toLengthVec(flag.position);
             far_velocity = Vec3<Speed>{flag.velocity};
-            far_mass = k_flag_mass_kg;
+            if (ProjectileState const* const flying = flagProjectileOf(*next, flag_index)) {
+                pole_base = toLengthVec(flying->position) -
+                            Vec3<Length>{0.0 * mm, 0.0 * mm,
+                                         weapon::describe(weapon::ProjectileType::k_flag).radius};
+                far_velocity = Vec3<Speed>{flying->velocity};
+            }
+            far_center = pole_base + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
+            far_mass = weapon::describe(weapon::ProjectileType::k_flag).mass;
         }
 
         Vec3<Length> const owner_center = agentCenter(owner);
@@ -316,10 +336,21 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             } else if (owner.grapple_target == GrappleTargetKind::k_flag) {
                 std::size_t const flag_index = static_cast<std::size_t>(owner.grapple_target_id);
                 FlagState& flag = next->flags[flag_index];
-                Vec3<Speed> const new_velocity = Vec3<Speed>{flag.velocity} + impulse.delta_b;
-                flag.velocity = toExactSpeedVec(new_velocity);
+                Vec3<ExactSpeed> const new_velocity =
+                    toExactSpeedVec(far_velocity + impulse.delta_b);
                 bool const pulled = magnitude(impulse.delta_b) > 0.0 * (m / s);
-                if (flag.phase == FlagPhase::k_dropped && pulled) flag.phase = FlagPhase::k_flying;
+                if (flag.phase == FlagPhase::k_dropped) {
+                    if (pulled) {
+                        launchFlagProjectile(next, flag_index, flag.position, new_velocity,
+                                             owner.agent_id, /*keep_return_timer=*/true);
+                    }
+                } else {
+                    flag.velocity = new_velocity;
+                    auto const flying = std::ranges::find_if(
+                        next->projectiles, [id = flagProjectileId(flag_index, flag.launches)](
+                                               ProjectileState const& p) { return p.id == id; });
+                    if (flying != next->projectiles.end()) flying->velocity = new_velocity;
+                }
             }
         }
 

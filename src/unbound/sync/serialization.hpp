@@ -88,8 +88,11 @@ namespace unbound {
 ///   byte is its whole identity. Bumped to 43 (PLAN-weapon-behavior-everywhere): a projectile
 ///   carries `attached_agent` (`u64`) and `attach_offset` (3 x `i64` mm) right after
 ///   `armed_remaining_ns`, and `ProjectileMotion` grows `k_attached` (the motion byte's range check
-///   moves from 3 to 4).
-inline constexpr std::uint8_t k_snapshot_format_version = 43;
+///   moves from 3 to 4). Bumped to 44 (PLAN-flag-as-projectile): a flag carries `launches` (`u32`)
+///   after `return_remaining_ns`, `weapon::WeaponType` grows `k_flag_throw` (the weapon byte's
+///   range check moves up by one), and a `k_flag_throw` projectile whose id does not have bit 62
+///   set and bit 63 clear (`flagProjectileId`) is rejected.
+inline constexpr std::uint8_t k_snapshot_format_version = 44;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -162,7 +165,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
 /// projectile: `k_none`, melee, the protector), a `ProjectileState::attach_offset` component
-/// whose magnitude exceeds `k_max_wire_attach_offset_mm`, an `Explosion::source_weapon`
+/// whose magnitude exceeds `k_max_wire_attach_offset_mm`, a `ProjectileState` with `weapon ==
+/// k_flag_throw` whose `id` does not have bit 62 set and bit 63 clear (not a `flagProjectileId`,
+/// physics/flag.hpp), an `Explosion::source_weapon`
 /// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.
