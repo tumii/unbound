@@ -11,7 +11,7 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D1: the architecture-debt planning (non-physics extraction) was handed to the idle interactive session unbound-d1 as the planner, with the dependency audit of the 2026-09-25 report as input; its plans are asked to sequence after these nine.
 - D2: dash-gravity-loss's worktree was branched from hud-findings' head (I spawned it while standing in that worktree); no rewrite: it merges only after hud-findings, when those commits are already on main.
 - D3: hud-findings: the bar value label moves out of the bar body onto the caption row, right-aligned, for every bar, so the new dash markers are never covered (reviewer and art critic blocker; also resolves ISSUES "Status-bar numbers inside the fill"). A visible change to every bar; overrule if you want the numbers back inside.
-- D4: projectile-pair-contacts: a pair where neither round triggers now continues from its contact point with its new velocity for the rest of the tick (reviewer_high: with end-of-tick positions kept, fast grenades and balls passed through each other, against the plan's Goal and playtest step 4); a pair overlapping at tick start is still never rewound (no freeze). The plan's AC3 ("never assigned from a hit_t interpolation") is narrowed accordingly.
+- D4 (amended in round 2): projectile-pair-contacts: a pair where neither round triggers now stops at its contact point with its new velocity (round 1 also advanced it for the rest of the tick, which reviewer_high found unchecked against the map) (reviewer_high: with end-of-tick positions kept, fast grenades and balls passed through each other, against the plan's Goal and playtest step 4); a pair overlapping at tick start is still never rewound (no freeze). The plan's AC3 ("never assigned from a hit_t interpolation") is narrowed accordingly.
 - D5: hud-findings round 2 (vertical bars without markers keep their value inside the bar, above the unit; the vertical energy bar puts it below): I judged the one reshoot myself (`/tmp/unbound_sv/hud4/`) instead of a third critic pass.
 
 ## Open points (O)
@@ -31,6 +31,20 @@ MERGED `5fd677c`, 208/208 tests. Two fix rounds, counted; reviewer "mergeable"; 
 - MAP: unchanged: no header added or moved (`hud_common_test.cc` is a test).
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept until removal works.
+- journals: unchanged: none.
+
+### PLAN-dash-gravity-loss
+
+An upward dash now pays the gravity loss of its burn (`dashImpulse(suit, up)`), level and downward dashes are unchanged bit for bit, and the decide and late/apply paths share the one site. No fix round; one contract-gap round (the dash direction's definition in `step()`'s doc), not counted.
+
+MERGED `1f388b8`, 208/208 tests. Reviewer "mergeable after the doc sentence". No art critic: feel only.
+- STATUS: touched: new "Upward dashes pay their gravity loss" bullet before the dash-energy one.
+- ISSUES: touched: "Dash-energy leftovers" (b) closed, (c) pointed at PLAYTEST 665.
+- PLAYTEST: touched: §DV 663-665.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
 ## Points of attention

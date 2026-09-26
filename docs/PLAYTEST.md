@@ -354,3 +354,9 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 660. TDM/CTF as a player: no dark box under the score. As a spectator: the queue strip still shows there.
 661. Kill a bot with the pistol: the kill feed reads "Pistol" (landed on main, confirm only).
 662. Every HUD bar: the value now sits right-aligned on the caption row (vertical speed bar: inside, above km/h). Correct: readable at a glance, never covering the energy markers. Wrong: numbers overlapping the bar name on a narrow custom bar, or the speed number drifting away from km/h.
+
+## DV. Dash gravity loss (PLAN-dash-gravity-loss, merged 2026-09-26 `1f388b8`; dashImpulse classes, straight-up, 45 deg and late upward dashes tested through stepWorld; no picture)
+
+663. Each suit, hovering in the air, double-tap up. Correct: a small hop up; light the most, heavy barely. Wrong: the heavy still rockets tens of metres. Over-corrected: no suit gains any height.
+664. Each suit, horizontal dash: unchanged (641 still holds).
+665. Tutorial "Dash over the wall" with the light suit: can you still clear it with an up-forward dash? If not, report it; the wall height is a map-editor change (ISSUES "Dash-energy leftovers" (c)).
