@@ -115,7 +115,7 @@ constexpr double k_protector_dome_radius_mm =
 static_assert(
     extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius == MediumSuit::radiusMm(),
     "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
-constexpr double k_protector_tower_half_height_mm =
+constexpr double k_turret_tower_half_height_mm =
     toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
     0.5;
 // Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
@@ -1014,10 +1014,10 @@ class Renderer3d final : public Renderer {
                     }
                     case DeployableKind::k_protector_turret: {
                         Vec3 const tower_center{center.x, center.y,
-                                                center.z - k_protector_tower_half_height_mm};
+                                                center.z - k_turret_tower_half_height_mm};
                         m_entity->addOrientedCylinder(
                             tower_center, Vec3{0.0, 0.0, 1.0}, k_protector_dome_radius_mm,
-                            k_protector_tower_half_height_mm, deployableColor(hitpoint_fraction));
+                            k_turret_tower_half_height_mm, deployableColor(hitpoint_fraction));
                         m_entity->addSphere(center, k_protector_dome_radius_mm,
                                             deployableColor(hitpoint_fraction));
                         unbound::Vec3<double> const aim_dir =
