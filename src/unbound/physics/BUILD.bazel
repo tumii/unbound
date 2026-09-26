@@ -87,7 +87,6 @@ cc_library(
         ":arm_chain",
         "//src/unbound/core",
         "//src/unbound/world",
-        "//src/unbound/world:projectile_palette",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
