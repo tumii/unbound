@@ -21,11 +21,14 @@ enum class NetEventKind : std::uint8_t {
     k_fire = 0,
     k_explosion = 1,
     k_despawn = 2,
+    k_attach = 3,
 };
 
 /// \brief A single game event in its wire-neutral form.
 /// \detail velocity is meaningful only for k_fire (launch velocity); zero
-///   otherwise.
+///   otherwise. `attached_agent`/`attach_offset` are meaningful only for `k_attach` (the
+///   `AttachEvent`'s `agent_id`/`offset`) and zero otherwise; a `k_attach` carries `k_none` as
+///   its `weapon` and a zero `position`/`velocity`. Every field is encoded for every kind.
 struct NetGameEvent {
     NetEventKind kind = NetEventKind::k_fire;
     TickPoint tick = tickFromNanos(0);
@@ -36,10 +39,12 @@ struct NetGameEvent {
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     Vec3Point<ExactLength> position;
     Vec3<ExactSpeed> velocity;
+    std::uint64_t attached_agent = 0;
+    Vec3<ExactLength> attach_offset{};
 };
 
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
-///   vector of NetGameEvents, in fires -> explosions -> despawns order.
+///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
 [[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
 
 // --- Reliable delivery: server side ---
@@ -100,8 +105,9 @@ class ReliableEventReceiver {
 [[nodiscard]] std::vector<std::byte> encodeEvents(
     std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch);
 
-/// Decode a payload produced by encodeEvents. Malformed input yields an empty
-/// vector, never UB.
+/// Decode a payload produced by encodeEvents. Malformed input (a truncated record, a kind byte
+/// past `k_attach`, a weapon byte past `weapon::WeaponType::k_count`) yields an empty vector,
+/// never UB; `attached_agent`/`attach_offset` are taken as sent for every kind.
 [[nodiscard]] std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
     std::vector<std::byte> const& payload);
 
