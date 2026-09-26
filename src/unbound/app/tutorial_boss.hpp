@@ -83,9 +83,9 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     input.timestamp = now;
 
     Vec3Point<ExactLength> const aim_target = target.value_or(
-        boss.position +
+        boss.body.position +
         Vec3<ExactLength>{exactLengthFromMm(-100000), exactLengthFromMm(0), exactLengthFromMm(0)});
-    Vec3<ExactLength> const delta = aim_target - boss.position;
+    Vec3<ExactLength> const delta = aim_target - boss.body.position;
     double const dx = static_cast<double>(toMillimeters(delta.x));
     double const dy = static_cast<double>(toMillimeters(delta.y));
     input.view_yaw = yawToQuantum(std::atan2(dy, dx));
@@ -104,7 +104,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         return input;
     }
     if (script->stage == BossStage::k_fall) {
-        if (!boss.grounded) return input;
+        if (!boss.body.grounded) return input;
         script->stage = BossStage::k_volley;
         script->stage_ticks = 0;
         script->shot = 0;

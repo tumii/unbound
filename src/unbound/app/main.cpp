@@ -141,9 +141,9 @@ constexpr bool k_can_hot_swap = false;
 }
 
 [[nodiscard]] unbound::Vec3d feetMm(unbound::PlayerState const& state) {
-    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.position.x)),
-                          static_cast<double>(unbound::toMillimeters(state.position.y)),
-                          static_cast<double>(unbound::toMillimeters(state.position.z))};
+    return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.body.position.x)),
+                          static_cast<double>(unbound::toMillimeters(state.body.position.y)),
+                          static_cast<double>(unbound::toMillimeters(state.body.position.z))};
 }
 
 // The map's own flag-stand objectives, resolved once at map load (and again on a map change) --
@@ -162,7 +162,8 @@ constexpr bool k_can_hot_swap = false;
 [[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
                                                                 unbound::PlayerState const& state) {
     unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
-    unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
+    unbound::Vec3<unbound::Length> const feet{state.body.position.x, state.body.position.y,
+                                              state.body.position.z};
     unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
                                                 capsule.heightMm() * 0.5};
     unbound::NearestSurface const near_var = unbound::nearestStructureSurface(

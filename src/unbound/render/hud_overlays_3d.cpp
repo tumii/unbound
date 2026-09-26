@@ -25,7 +25,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
     double const total_height_mm =
         static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
-    unbound::render3d::Vec3 anchor = toRenderVec3(state.position);
+    unbound::render3d::Vec3 anchor = toRenderVec3(state.body.position);
     anchor.z += total_height_mm + k_nameplate_world_gap_mm;
 
     unbound::render3d::ScreenPoint const top = unbound::render3d::worldToScreen(
@@ -292,7 +292,7 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
         push_arrow(accel_to_px(debug.air_drag_accel), unbound::k_debug_air_drag_style);
     }
-    if (state.jetting) {
+    if (state.body.jetting) {
         push_arrow(accel_to_px(debug.thrust_accel), unbound::k_debug_thrust_style);
     }
     push_arrow(accel_to_px(debug.net_accel), unbound::k_debug_net_style);
@@ -356,7 +356,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     unbound::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
     ImU32 color = 0;
 
-    bool const latched = state.structure_supported || state.wall_supported;
+    bool const latched = state.body.structure_supported || state.body.wall_supported;
     if (latched) {
         if (!ui::isFaceGripLoaded(state)) {
             // Riding, but the grip bears no load on this face (a walkable roof/bridge/floor, or
@@ -366,7 +366,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
         }
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
-        unbound::Vec3<double> const& n = state.attach_normal;
+        unbound::Vec3<double> const& n = state.body.attach_normal;
         dir = {-n.x, -n.y, -n.z};
         color = k_attach_white;  // safely attached; no speed hysteresis anymore
     } else {
@@ -380,7 +380,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
             capsuleDimsForSuit(state.suit_type);
         double const half_h = 0.5 * (static_cast<double>(dims.cylinder_height_mm) +
                                      2.0 * static_cast<double>(dims.radius_mm));
-        unbound::render3d::Vec3 const feet = toRenderVec3(state.position);
+        unbound::render3d::Vec3 const feet = toRenderVec3(state.body.position);
         double const cz = feet.z + half_h;  // capsule center (position is at the feet)
         unbound::Vec3<unbound::Length> const center{feet.x * unbound::mm, feet.y * unbound::mm,
                                                     cz * unbound::mm};
@@ -434,10 +434,10 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     double const height_mm =
         static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
     double const height_above_ground_mm =
-        static_cast<double>(unbound::toMillimeters(state.position.z)) - debug.ground_height_mm;
+        static_cast<double>(unbound::toMillimeters(state.body.position.z)) - debug.ground_height_mm;
     if (height_above_ground_mm < unbound::k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + unbound::k_ground_normal_extension_above_ego_mm;
-        unbound::render3d::Vec3 const world_xy = toRenderVec3(state.position);
+        unbound::render3d::Vec3 const world_xy = toRenderVec3(state.body.position);
         unbound::render3d::Vec3 const ground_point{world_xy.x, world_xy.y, debug.ground_height_mm};
         unbound::render3d::Vec3 const normal{debug.ground_normal.x, debug.ground_normal.y,
                                              debug.ground_normal.z};

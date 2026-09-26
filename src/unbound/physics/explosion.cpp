@@ -109,15 +109,15 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = suit::describe(agent.suit_type).mass;
         Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
-                                                   toVec3d(agent.position), agent_mass);
-        Vec3d const agent_v = toVec3d(agent.velocity) + delta;
-        agent.velocity = toExactSpeedVec(agent_v);
+                                                   toVec3d(agent.body.position), agent_mass);
+        Vec3d const agent_v = toVec3d(agent.body.velocity) + delta;
+        agent.body.velocity = toExactSpeedVec(agent_v);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
         double damage = 0.0;
         if (explosionPayload(explosion) == weapon::PayloadType::k_shock) {
             double const fraction =
-                explosionDamageFalloffFraction(explosion, toVec3d(agent.position));
+                explosionDamageFalloffFraction(explosion, toVec3d(agent.body.position));
             if (fraction > 0.0) {
                 damage = static_cast<double>(shockHitpoints(agent.vitals.energy, fraction));
                 agent.vitals.overcharge_remaining_ns =
@@ -125,19 +125,19 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             }
         } else {
             double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);
-            damage =
-                explosionDamageAtDistance(explosion, scaled_peak_damage, toVec3d(agent.position));
+            damage = explosionDamageAtDistance(explosion, scaled_peak_damage,
+                                               toVec3d(agent.body.position));
         }
         std::int32_t const removed = applyDamage(
             agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (removed > 0) {
-            Vec3d const toward_blast = toVec3d(explosion.position) - toVec3d(agent.position);
+            Vec3d const toward_blast = toVec3d(explosion.position) - toVec3d(agent.body.position);
             recordDamageDirection(agent, Vec3<double>{toward_blast.x, toward_blast.y, 0.0});
         }
         if (damage_out != nullptr && removed > 0) {
-            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed, agent.position,
-                                              Vec3<ExactSpeed>{}, DamageSource::k_explosion,
-                                              explosion.source_weapon});
+            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed,
+                                              agent.body.position, Vec3<ExactSpeed>{},
+                                              DamageSource::k_explosion, explosion.source_weapon});
         }
     }
 

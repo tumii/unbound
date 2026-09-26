@@ -60,8 +60,8 @@ PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
     PlayerState p = freshAgent();
     p.agent_id = id;
     p.suit_type = suit;
-    p.position = pointAt(x_mm, y_mm, z_mm);
-    p.prev_position = p.position;
+    p.body.position = pointAt(x_mm, y_mm, z_mm);
+    p.body.prev_position = p.body.position;
     return p;
 }
 
@@ -73,7 +73,7 @@ PlayerState makeGrapplerAt(std::uint64_t id, double x_mm, double y_mm, double z_
 }
 
 Vec3<Length> capsuleCenter(PlayerState const& p) {
-    Vec3<Length> const feet{p.position.x, p.position.y, p.position.z};
+    Vec3<Length> const feet{p.body.position.x, p.body.position.y, p.body.position.z};
     return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(p.suit_type).height / 2.0};
 }
 
@@ -552,7 +552,7 @@ TEST(UpdateGrappleBendsTest, OwnerMovedToAClearLineDropsTheBend) {
 TEST(ApplyGrappleTethersTest, NoTetheredAgentLeavesTheWorldUnchanged) {
     WorldState world;
     PlayerState agent = agentAt(1, 1000.0, 2000.0, 0.0);
-    agent.velocity = Vec3<ExactSpeed>{500 * mm / s, -300 * mm / s, 0 * mm / s};
+    agent.body.velocity = Vec3<ExactSpeed>{500 * mm / s, -300 * mm / s, 0 * mm / s};
     agent.grapple.target = GrappleTargetKind::k_none;
     world.agents = {agent};
     FlagState flag;
@@ -563,11 +563,11 @@ TEST(ApplyGrappleTethersTest, NoTetheredAgentLeavesTheWorldUnchanged) {
     applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(toMillimeters(world.agents[0].position.x),
-              toMillimeters(before.agents[0].position.x));
-    EXPECT_QUANTITY_EQ(before.agents[0].velocity.x, world.agents[0].velocity.x);
-    EXPECT_QUANTITY_EQ(before.agents[0].velocity.y, world.agents[0].velocity.y);
-    EXPECT_QUANTITY_EQ(before.agents[0].velocity.z, world.agents[0].velocity.z);
+    EXPECT_EQ(toMillimeters(world.agents[0].body.position.x),
+              toMillimeters(before.agents[0].body.position.x));
+    EXPECT_QUANTITY_EQ(before.agents[0].body.velocity.x, world.agents[0].body.velocity.x);
+    EXPECT_QUANTITY_EQ(before.agents[0].body.velocity.y, world.agents[0].body.velocity.y);
+    EXPECT_QUANTITY_EQ(before.agents[0].body.velocity.z, world.agents[0].body.velocity.z);
     ASSERT_EQ(world.flags.size(), 1u);
     EXPECT_EQ(world.flags[0].phase, before.flags[0].phase);
 }
@@ -586,8 +586,8 @@ TEST(ApplyGrappleTethersTest,
 
     ASSERT_EQ(world.agents.size(), 1u);
     PlayerState const& after = world.agents[0];
-    EXPECT_GT(after.velocity.x, 0 * mm / s) << "must be pulled toward the anchor (+x)";
-    EXPECT_EQ(toMillimeters(after.position.x), toMillimeters(owner.position.x))
+    EXPECT_GT(after.body.velocity.x, 0 * mm / s) << "must be pulled toward the anchor (+x)";
+    EXPECT_EQ(toMillimeters(after.body.position.x), toMillimeters(owner.body.position.x))
         << "applyGrappleTethers only ever changes velocity";
     EXPECT_EQ(toMillimeters(after.grapple.anchor.x), toMillimeters(anchor.x));
     EXPECT_EQ(toMillimeters(after.grapple.anchor.z), toMillimeters(anchor.z));
@@ -608,13 +608,13 @@ TEST(ApplyGrappleTethersTest,
     ASSERT_EQ(world.agents.size(), 2u);
     PlayerState const& owner_after = world.agents[0];
     PlayerState const& target_after = world.agents[1];
-    EXPECT_GT(owner_after.velocity.x, 0 * mm / s);
-    EXPECT_LT(target_after.velocity.x, 0 * mm / s);
+    EXPECT_GT(owner_after.body.velocity.x, 0 * mm / s);
+    EXPECT_LT(target_after.body.velocity.x, 0 * mm / s);
 
     double const m_owner = suit::describe(suit::SuitType::k_light).mass.numerical_value_in(kg);
     double const m_target = suit::describe(suit::SuitType::k_heavy).mass.numerical_value_in(kg);
-    double const p_x = m_owner * owner_after.velocity.x.numerical_value_in(mm / s) +
-                       m_target * target_after.velocity.x.numerical_value_in(mm / s);
+    double const p_x = m_owner * owner_after.body.velocity.x.numerical_value_in(mm / s) +
+                       m_target * target_after.body.velocity.x.numerical_value_in(mm / s);
     // Each end's velocity is independently rounded to the nearest whole mm/s (applyGrappleTethers'
     // own \detail: "rounded through toExactSpeedVec"), so momentum conservation only holds up to
     // 0.5 mm/s of quantization on each end -- (m_owner + m_target) * 0.5 is that budget.
@@ -654,7 +654,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentSpawnHeldDetachesTheOwnerAndLeavesTheTa
     owner.grapple.rest_length_mm = 5000;
     PlayerState target = agentAt(2, 6000.0, 0.0, 0.0);
     target.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
-    Vec3<ExactSpeed> const target_velocity_before = target.velocity;
+    Vec3<ExactSpeed> const target_velocity_before = target.body.velocity;
     world.agents = {owner, target};
 
     applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
@@ -663,9 +663,9 @@ TEST(ApplyGrappleTethersTest, HookedAgentSpawnHeldDetachesTheOwnerAndLeavesTheTa
     EXPECT_EQ(world.agents[0].grapple.target, GrappleTargetKind::k_none);
     EXPECT_EQ(world.agents[0].grapple.target_id, 0u);
     EXPECT_EQ(world.agents[0].grapple.rest_length_mm, 0);
-    EXPECT_QUANTITY_EQ(target_velocity_before.x, world.agents[1].velocity.x);
-    EXPECT_QUANTITY_EQ(target_velocity_before.y, world.agents[1].velocity.y);
-    EXPECT_QUANTITY_EQ(target_velocity_before.z, world.agents[1].velocity.z);
+    EXPECT_QUANTITY_EQ(target_velocity_before.x, world.agents[1].body.velocity.x);
+    EXPECT_QUANTITY_EQ(target_velocity_before.y, world.agents[1].body.velocity.y);
+    EXPECT_QUANTITY_EQ(target_velocity_before.z, world.agents[1].body.velocity.z);
 }
 
 TEST(ApplyGrappleTethersTest, HookedAgentDeadDetachesTheOwnerAndLeavesTheTargetUntouched) {
@@ -676,14 +676,14 @@ TEST(ApplyGrappleTethersTest, HookedAgentDeadDetachesTheOwnerAndLeavesTheTargetU
     owner.grapple.rest_length_mm = 5000;
     PlayerState target = agentAt(2, 6000.0, 0.0, 0.0);
     target.vitals.armor = 0;
-    Vec3<ExactSpeed> const target_velocity_before = target.velocity;
+    Vec3<ExactSpeed> const target_velocity_before = target.body.velocity;
     world.agents = {owner, target};
 
     applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 2u);
     EXPECT_EQ(world.agents[0].grapple.target, GrappleTargetKind::k_none);
-    EXPECT_QUANTITY_EQ(target_velocity_before.x, world.agents[1].velocity.x);
+    EXPECT_QUANTITY_EQ(target_velocity_before.x, world.agents[1].body.velocity.x);
 }
 
 TEST(ApplyGrappleTethersTest,
@@ -870,8 +870,8 @@ TEST(ApplyGrappleTethersTest, TwoAgentsHookingEachOtherBothTrackTheOthersAnchorA
                 second_center.x.numerical_value_in(mm), 1.0);
     EXPECT_NEAR(static_cast<double>(toMillimeters(world.agents[1].grapple.anchor.x)),
                 first_center.x.numerical_value_in(mm), 1.0);
-    EXPECT_GT(world.agents[0].velocity.x, 0 * mm / s) << "pulled toward the other, +x";
-    EXPECT_LT(world.agents[1].velocity.x, 0 * mm / s) << "pulled toward the other, -x";
+    EXPECT_GT(world.agents[0].body.velocity.x, 0 * mm / s) << "pulled toward the other, +x";
+    EXPECT_LT(world.agents[1].body.velocity.x, 0 * mm / s) << "pulled toward the other, -x";
 }
 
 // PLAN-grapple-rope Test contract (a): with one bend present, the pull is owner-centre to
@@ -906,12 +906,12 @@ TEST(ApplyGrappleTethersTest, BentRopePullsTowardTheBendAndLeavesTheFarEndAgentU
     ASSERT_EQ(world.agents.size(), 2u);
     PlayerState const& owner_after = world.agents[0];
     PlayerState const& target_after = world.agents[1];
-    EXPECT_GT(owner_after.velocity.y, 0 * mm / s)
+    EXPECT_GT(owner_after.body.velocity.y, 0 * mm / s)
         << "must be pulled toward the bend (+y), not the target (+x)";
-    EXPECT_NEAR(owner_after.velocity.x.numerical_value_in(mm / s), 0.0, 1e-6);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.velocity.x);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.velocity.y);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.velocity.z);
+    EXPECT_NEAR(owner_after.body.velocity.x.numerical_value_in(mm / s), 0.0, 1e-6);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.body.velocity.x);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.body.velocity.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, target_after.body.velocity.z);
 }
 
 // PLAN-grapple-rope Test contract (b): with an 8m rest and a 5m tail (the bend-to-far-end
@@ -947,9 +947,9 @@ TEST(ApplyGrappleTethersTest, RestSplitAtSlackSeparationYieldsNoImpulse) {
     applyGrappleTethers(&world, k_dt, restSplitBlockingSolids(z_mm));
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].velocity.x);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].velocity.y);
-    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].velocity.z);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].body.velocity.x);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].body.velocity.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm / s, world.agents[0].body.velocity.z);
 }
 
 TEST(ApplyGrappleTethersTest, RestSplitAtSpringSeparationYieldsAnImpulseTowardTheBend) {
@@ -961,7 +961,7 @@ TEST(ApplyGrappleTethersTest, RestSplitAtSpringSeparationYieldsAnImpulseTowardTh
     applyGrappleTethers(&world, k_dt, restSplitBlockingSolids(z_mm));
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_LT(world.agents[0].velocity.x, 0 * mm / s) << "must be pulled toward the bend (-x)";
+    EXPECT_LT(world.agents[0].body.velocity.x, 0 * mm / s) << "must be pulled toward the bend (-x)";
 }
 
 // --- stepWorld smoke (the plan's own "Test contract" scenarios (1)-(4)) ---
@@ -1013,19 +1013,19 @@ TEST(StepWorldGrappleSmokeTest,
     // and so tetherImpulse's hard stop, a 3D radius -- exactly what it was pre-lift, instead of
     // opening up an enormous vertical overstretch (the anchor stayed at the box's own height,
     // roughly ground level) that would swamp the tangential push this test exercises.
-    ExactLength const original_z = hooked.position.z;
-    hooked.position.z = 50'000 * mm;
-    hooked.prev_position = hooked.position;
-    hooked.grapple.anchor.z = hooked.grapple.anchor.z + (hooked.position.z - original_z);
+    ExactLength const original_z = hooked.body.position.z;
+    hooked.body.position.z = 50'000 * mm;
+    hooked.body.prev_position = hooked.body.position;
+    hooked.grapple.anchor.z = hooked.grapple.anchor.z + (hooked.body.position.z - original_z);
 
     double const anchor_x = static_cast<double>(toMillimeters(hooked.grapple.anchor.x));
     double const anchor_y = static_cast<double>(toMillimeters(hooked.grapple.anchor.y));
-    double const cord_x = static_cast<double>(toMillimeters(hooked.position.x)) - anchor_x;
-    double const cord_y = static_cast<double>(toMillimeters(hooked.position.y)) - anchor_y;
+    double const cord_x = static_cast<double>(toMillimeters(hooked.body.position.x)) - anchor_x;
+    double const cord_y = static_cast<double>(toMillimeters(hooked.body.position.y)) - anchor_y;
     double const cord_len = std::sqrt(cord_x * cord_x + cord_y * cord_y);
     ASSERT_GT(cord_len, 1.0) << "test setup: the agent must not sit on top of the anchor";
     double const tangential_speed_mm_s = 40'000.0;
-    hooked.velocity = Vec3<ExactSpeed>{
+    hooked.body.velocity = Vec3<ExactSpeed>{
         static_cast<std::int64_t>(-cord_y / cord_len * tangential_speed_mm_s) * mm / s,
         static_cast<std::int64_t>(cord_x / cord_len * tangential_speed_mm_s) * mm / s, 0 * mm / s};
     world.agents = {hooked};
@@ -1047,12 +1047,12 @@ TEST(StepWorldGrappleSmokeTest,
         world = stepWorld(world, idle, map);
         ASSERT_EQ(world.agents.size(), 1u) << "tick " << t;
         PlayerState const& a = world.agents.front();
-        double const dx = static_cast<double>(toMillimeters(a.position.x)) - anchor_x;
-        double const dy = static_cast<double>(toMillimeters(a.position.y)) - anchor_y;
+        double const dx = static_cast<double>(toMillimeters(a.body.position.x)) - anchor_x;
+        double const dy = static_cast<double>(toMillimeters(a.body.position.y)) - anchor_y;
         EXPECT_LE(std::sqrt(dx * dx + dy * dy), max_len_mm + 200.0) << "tick " << t;
 
-        double const vx = a.velocity.x.numerical_value_in(mm / s);
-        double const vy = a.velocity.y.numerical_value_in(mm / s);
+        double const vx = a.body.velocity.x.numerical_value_in(mm / s);
+        double const vy = a.body.velocity.y.numerical_value_in(mm / s);
         double const cross = dx * vy - dy * vx;
         if (have_prev) EXPECT_GE(prev_cross * cross, 0.0) << "rotation flipped at tick " << t;
         prev_cross = cross;
@@ -1087,17 +1087,17 @@ TEST(StepWorldGrappleSmokeTest,
         << "test setup: the cast must have hooked the heavy agent";
     EXPECT_EQ(world.agents[0].grapple.target_id, heavy.agent_id);
 
-    std::int64_t const heavy_x_before = toMillimeters(world.agents[1].position.x);
-    world.agents[0].velocity = Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::int64_t const heavy_x_before = toMillimeters(world.agents[1].body.position.x);
+    world.agents[0].body.velocity = Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     WorldInput idle_two;
     idle_two.agent_inputs = {PlayerInputState{}, PlayerInputState{}};
     for (int t = 0; t < 100; ++t) world = stepWorld(world, idle_two, map);
 
     ASSERT_EQ(world.agents.size(), 2u);
-    EXPECT_LT(toMillimeters(world.agents[1].position.x), heavy_x_before)
+    EXPECT_LT(toMillimeters(world.agents[1].body.position.x), heavy_x_before)
         << "the heavy must be pulled toward the light";
-    EXPECT_GT(world.agents[0].velocity.x, 0 * mm / s)
+    EXPECT_GT(world.agents[0].body.velocity.x, 0 * mm / s)
         << "the light's outward velocity must have reversed toward the heavy";
 }
 
@@ -1112,7 +1112,7 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
-    Vec3<ExactSpeed> const velocity_before_release = world.agents.front().velocity;
+    Vec3<ExactSpeed> const velocity_before_release = world.agents.front().body.velocity;
 
     PlayerInputState released = held;
     released.throw_held = false;
@@ -1124,8 +1124,8 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     PlayerState const& after = world.agents.front();
     EXPECT_EQ(after.grapple.target, GrappleTargetKind::k_none);
     EXPECT_EQ(after.grapple.remaining_ns, weapon::describe(weapon::WeaponType::k_grapple).lifetime);
-    EXPECT_QUANTITY_EQ(velocity_before_release.x, after.velocity.x);
-    EXPECT_QUANTITY_EQ(velocity_before_release.y, after.velocity.y);
+    EXPECT_QUANTITY_EQ(velocity_before_release.x, after.body.velocity.x);
+    EXPECT_QUANTITY_EQ(velocity_before_release.y, after.body.velocity.y);
 }
 
 // Regression for the art-critic's screenshot finding (scene tether_up): an agent tethered to a
@@ -1183,9 +1183,9 @@ TEST(StepWorldGrappleSmokeTest, JetStraightUpTightensASlackCordInsteadOfFreezing
         EXPECT_LE(dist, max_mm + 300.0) << "tick " << t << ": past the hard stop";
         if (t == 60) dist_at_600ms = dist;
 
-        double const vx = a.velocity.x.numerical_value_in(mm / s);
-        double const vy = a.velocity.y.numerical_value_in(mm / s);
-        double const vz = a.velocity.z.numerical_value_in(mm / s);
+        double const vx = a.body.velocity.x.numerical_value_in(mm / s);
+        double const vy = a.body.velocity.y.numerical_value_in(mm / s);
+        double const vz = a.body.velocity.z.numerical_value_in(mm / s);
         double const speed_mm_s = std::sqrt(vx * vx + vy * vy + vz * vz);
         bool const frozen_well_short_of_the_stop = speed_mm_s < 20.0 && dist < max_mm - 500.0;
         if (frozen_well_short_of_the_stop) {

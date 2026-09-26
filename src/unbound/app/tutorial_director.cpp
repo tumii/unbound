@@ -9,6 +9,7 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -19,11 +20,11 @@ namespace unbound::app {
 namespace {
 
 /// \brief `s`'s own world x, millimetres.
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
 /// \brief `s`'s own world y, millimetres.
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
 /// \brief `s`'s own world z, millimetres.
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
 
 /// \brief Whole seconds in `duration` (truncated).
 std::int64_t wholeSeconds(NanosecondI64 duration) {
@@ -294,7 +295,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         }
         if (boss != nullptr) {
             std::optional<Vec3Point<ExactLength>> target;
-            if (ego != nullptr) target = ego->position;
+            if (ego != nullptr) target = ego->body.position;
             server.setInput(tutorial::k_boss_agent_id,
                             bossInput(*boss, target, state.tick, &m_boss_script));
         }
@@ -309,7 +310,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         if (m_phase == Phase::k_p_dash) return m_dashed_this_phase;
         if (m_phase == Phase::k_p_grind) return m_wall_ridden_this_phase;
         if (m_phase == Phase::k_p_speed) {
-            double const speed_mm_s = magnitude(ego->velocity).numerical_value_in(mm / s);
+            double const speed_mm_s = magnitude(ego->body.velocity).numerical_value_in(mm / s);
             return speed_mm_s >= tutorial::k_speed_gate_min_mm_s;
         }
         return true;
@@ -393,17 +394,19 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     if (ego.has_value()) m_ego_dead = false;
 
     if (ego.has_value()) {
-        if (m_prev_ego.has_value() && m_prev_ego->grounded && !ego->grounded) {
-            double const vz = ego->velocity.z.numerical_value_in(mm / s);
+        if (m_prev_ego.has_value() && m_prev_ego->body.grounded && !ego->body.grounded) {
+            double const vz = ego->body.velocity.z.numerical_value_in(mm / s);
             if (vz >= 3000.0) m_jumped = true;
         }
-        if (ego->skiing) ++m_ski_ticks;
-        if (m_phase == Phase::k_p_dash && ego->dash_flash_ticks > 0) m_dashed_this_phase = true;
-        if (m_phase == Phase::k_p_grind && ego->structure_supported) {
+        if (ego->body.skiing) ++m_ski_ticks;
+        if (m_phase == Phase::k_p_dash && dashFlashActive(*ego, state.tick)) {
+            m_dashed_this_phase = true;
+        }
+        if (m_phase == Phase::k_p_grind && ego->body.structure_supported) {
             m_wall_ridden_this_phase = true;
         }
         if (m_phase == Phase::k_gap) {
-            if (ego->grounded && egoInZone(*ego, m_course.valley_zone)) {
+            if (ego->body.grounded && egoInZone(*ego, m_course.valley_zone)) {
                 ++m_valley_grounded_ticks;
                 if (m_valley_grounded_ticks >= tutorial::k_valley_stuck_ticks) {
                     m_valley_hint_shown = true;

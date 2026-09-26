@@ -80,7 +80,7 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
     for (weapon::WeaponType const w : armThrowables()) {
         if (weapon::behavior(w) == weapon::ImpactBehavior::k_placed) continue;
         PlayerState state;
-        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
         state.arm.weapon = w;
         state.arm.item = armItemForWeapon(w);
         PlayerInputState input;

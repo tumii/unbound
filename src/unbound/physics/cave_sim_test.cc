@@ -54,23 +54,23 @@ double layerHeightMm(GameMap const& map, std::size_t layer, double x_mm, double 
 
 PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                            exactLengthFromMm(std::llround(y_mm)),
-                                            exactLengthFromMm(std::llround(z_mm))};
-    state.prev_position = state.position;
+    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                 exactLengthFromMm(std::llround(y_mm)),
+                                                 exactLengthFromMm(std::llround(z_mm))};
+    state.body.prev_position = state.body.position;
     state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
 void setVelocity(PlayerState& agent, double vx, double vy, double vz) {
-    agent.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
-                                      static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
-                                      static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+    agent.body.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                                           static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                                           static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
     return step(s, input, k_step_now, map, freeHeading()).state;
@@ -79,7 +79,7 @@ PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameM
 // The furthest a tick may legitimately move a body vertically: the motion it
 // carries, plus one body height of depenetration.
 double maxVerticalStepMm(PlayerState const& before) {
-    Vec3<Speed> const v{before.velocity};
+    Vec3<Speed> const v{before.body.velocity};
     return magnitude(v).numerical_value_in(mm / s) * k_physics_tick.numerical_value_in(s) +
            suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) + 100.0;
 }
@@ -139,7 +139,7 @@ TEST(CavePlaytest, TheMountainTopBearsABodyLandedOnIt) {
             double const top_mm = layerHeightMm(map, k_mountain_top_layer, x_mm, y_mm);
             PlayerState state = makeAgent(x_mm, y_mm, top_mm + 3000.0);
             for (int t = 0; t < 300; ++t) state = stepAgent(state, PlayerInputState{}, map);
-            EXPECT_TRUE(state.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
+            EXPECT_TRUE(state.body.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(zMm(state),
                         layerHeightMm(map, k_mountain_top_layer, xMm(state), yMm(state)), 2.0)
                 << "sank away from the mountain top at (" << x_mm << ", " << y_mm << ")";
@@ -159,7 +159,7 @@ TEST(CavePlaytest, TheHalfHeightDividerTopIsWalkableAcrossItsWidth) {
             double const top_mm = layerHeightMm(map, k_floor_layer, x_mm, y_mm) + k_divider_rise_mm;
             PlayerState state = makeAgent(x_mm, y_mm, top_mm + 200.0);
             for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
-            EXPECT_TRUE(state.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
+            EXPECT_TRUE(state.body.grounded) << "not standing at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(zMm(state), top_mm, 2.0)
                 << "fell off the divider at (" << x_mm << ", " << y_mm << ")";
             EXPECT_NEAR(xMm(state), x_mm, 1.0)

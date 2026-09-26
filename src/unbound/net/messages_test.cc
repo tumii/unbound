@@ -26,11 +26,11 @@ WorldState makeWorld() {
     w.tick = tickFromNanos(70'000'000);
     PlayerState ego;
     ego.agent_id = 0;
-    ego.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
+    ego.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
     ego.vitals.armor = 100;
     PlayerState bot;
     bot.agent_id = 3;
-    bot.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+    bot.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
     w.agents = {ego, bot};
     return w;
 }
@@ -52,7 +52,8 @@ TEST(MessagesTest, WelcomeCarriesAgentIdAndWorld) {
     ASSERT_EQ(got.agents.size(), world.agents.size());
     EXPECT_EQ(got.agents[0].agent_id, 0U);
     EXPECT_EQ(got.agents[1].agent_id, 3U);
-    EXPECT_EQ(toMillimeters(got.agents[1].position.x), toMillimeters(world.agents[1].position.x));
+    EXPECT_EQ(toMillimeters(got.agents[1].body.position.x),
+              toMillimeters(world.agents[1].body.position.x));
 }
 
 TEST(MessagesTest, InputRoundTrips) {

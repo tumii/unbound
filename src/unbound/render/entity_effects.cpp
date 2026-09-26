@@ -84,9 +84,9 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color) {
-    if (!state.skiing) return;
+    if (!state.body.skiing) return;
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
-    unbound::render3d::Vec3 center = toRenderVec3(state.position);
+    unbound::render3d::Vec3 center = toRenderVec3(state.body.position);
     center.z += static_cast<double>(dims.radius_mm);  // feet anchor -> bottom cap center
     entity_renderer.addSphere(
         center, static_cast<double>(dims.radius_mm) * k_skiing_glow_inflate_scale, effect_color);
@@ -94,7 +94,8 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
-                  double view_yaw_rad, SDL_FColor body_color, SDL_FColor effect_color) {
+                  unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
+                  SDL_FColor effect_color) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
     double const capsule_radius_mm = static_cast<double>(dims.radius_mm);
     double const half_segment_mm = static_cast<double>(dims.cylinder_height_mm) / 2.0;
@@ -112,7 +113,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         has_thrust ? unbound::normalized(thrust) : unbound::Vec3<double>{0.0, 0.0, 1.0};
     unbound::Vec3<double> const e = t * -1.0;
 
-    unbound::render3d::Vec3 const feet = toRenderVec3(state.position);
+    unbound::render3d::Vec3 const feet = toRenderVec3(state.body.position);
     unbound::Vec3<double> capsule_center{feet.x, feet.y, feet.z};
     capsule_center.z += capsuleCenterUpMm(state.suit_type);
 
@@ -134,7 +135,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
         double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
         bool const fires = thrusterFires(spec.side, t, right);
-        bool const firing = state.jetting && fires;
+        bool const firing = state.body.jetting && fires;
 
         if (firing) {
             entity_renderer.addSphere(toRenderVec3(outlet_center), outlet_radius_mm,
@@ -147,7 +148,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 
         if (!firing) continue;
 
-        bool const dash_active = state.dash_flash_ticks > 0;
+        bool const dash_active = unbound::dashFlashActive(state, now);
         double const flame_base_radius_mm = k_thruster_flame_base_radius_mm *
                                             (dash_active ? k_thruster_dash_base_radius_scale : 1.0);
         SDL_FColor const flame_color =

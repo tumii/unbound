@@ -112,7 +112,7 @@ TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     // flatFloor()'s ground is 0 mm everywhere.
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 0);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 0);
 }
 
 TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
@@ -121,7 +121,7 @@ TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
     script.agents[1].z_mm = 4000.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 4000);
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 4000);
 }
 
 TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
@@ -169,10 +169,10 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
     PlayerState agent;
     agent.suit_type = unbound::suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
-    Vec3<ExactLength> const offset = target - agent.position;
+    Vec3<ExactLength> const offset = target - agent.body.position;
     EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, magnitude(offset), 2.0 * mm);
 }
 
@@ -228,8 +228,8 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     PlayerState agent;
     agent.agent_id = 7;
     agent.team_id = 1;
-    agent.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
-    agent.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
+    agent.body.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    agent.body.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
     agent.vitals.armor = 400;
     agent.vitals.shield = 500;
     agent.vitals.energy = 900;

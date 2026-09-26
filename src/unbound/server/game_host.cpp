@@ -303,8 +303,8 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     // The host's ego picks its spot in the same picker a joiner uses, so it
     // answers to the same authoritative zone/reservation rule: re-place the
     // requested column and rebuild the state when the map moved it.
-    double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
-    double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
+    double const x_mm = static_cast<double>(toMillimeters(spawn.body.position.x));
+    double const y_mm = static_cast<double>(toMillimeters(spawn.body.position.y));
     Loadout const loadout{spawn.suit_type, spawn.weapons};
     std::int32_t const dir_x_milli = dirMilli(direction.x);
     std::int32_t const dir_y_milli = dirMilli(direction.y);

@@ -75,27 +75,28 @@ struct AgentStep {
 ///   drains `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain
 ///   across ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn
 ///   already running
-///   (`prev.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a fresh
-///   press (`!prev.jetting`) instead needs at least `k_energy_drain_per_second * (k_jet_initiate_ms
-///   / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of full-rate drain, so the
-///   spin-up feels the same length across armors. Without the split, a held jet at an empty pool
-///   would re-fire at full thrust the instant one regen tick nudged the pool back above 0,
-///   delivering full thrust at a partial duty cycle indefinitely instead of the intended one
-///   tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this replaces
-///   describes the original bug in full). Jump (not jetting, `!jetting && grounded`) commits on
-///   `input.jump_pressed` AND `prev.jump_cooldown_remaining` (decayed by this tick's `dt` first) at
-///   or below 0 -- a press while the cooldown is still running is silently ignored, not queued, the
-///   same shape as the melee gate below. A commit adds `jumpImpulse(prev.suit_type, new_v, normal0,
-///   walk_direction)` (movement.hpp) to this tick's velocity and resets the cooldown to
-///   `k_jump_min_interval` (physics/suit.hpp); every other tick it only decays toward 0
-///   (including airborne or held). PLAN-night10-ski-jump-exploit fix round 2 (developer decision
-///   2026-09-21): closes a second, independent source of the ski+direction+jump-spam speed exploit
-///   the directional top-up alone left open -- see physics_world.cpp's own jump-impulse comment and
-///   suit.hpp's `k_jump_min_interval` for the mechanism and measurement, including why
-///   the chosen interval exceeds one jump's own ~940 ms hang time -- it therefore also withholds a
-///   normal player's immediate next jump for a short window after ANY hop lands, not only a
-///   spammed one, and can gate the second hop of a wall-to-wall corridor chain faster than the
-///   interval. Melee commits on `input.melee_pressed` OR
+///   (`prev.body.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a
+///   fresh press (`!prev.body.jetting`) instead needs at least `k_energy_drain_per_second *
+///   (k_jet_initiate_ms / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of
+///   full-rate drain, so the spin-up feels the same length across armors. Without the split, a held
+///   jet at an empty pool would re-fire at full thrust the instant one regen tick nudged the pool
+///   back above 0, delivering full thrust at a partial duty cycle indefinitely instead of the
+///   intended one tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this
+///   replaces describes the original bug in full). Jump (not jetting, `!jetting && grounded`)
+///   commits on `input.jump_pressed` AND `prev.body.jump_cooldown_remaining` (decayed by this
+///   tick's `dt` first) at or below 0 -- a press while the cooldown is still running is silently
+///   ignored, not queued, the same shape as the melee gate below. A commit adds
+///   `jumpImpulse(prev.suit_type, new_v, normal0, walk_direction)` (movement.hpp) to this tick's
+///   velocity and resets the cooldown to `k_jump_min_interval` (physics/suit.hpp); every other tick
+///   it only decays toward 0 (including airborne or held). PLAN-night10-ski-jump-exploit fix round
+///   2 (developer decision 2026-09-21): closes a second, independent source of the
+///   ski+direction+jump-spam speed exploit the directional top-up alone left open -- see
+///   physics_world.cpp's own jump-impulse comment and suit.hpp's `k_jump_min_interval` for the
+///   mechanism and measurement, including why the chosen interval exceeds one jump's own ~940 ms
+///   hang time -- it therefore also withholds a normal player's immediate next jump for a short
+///   window after ANY hop lands, not only a spammed one, and can gate the second hop of a
+///   wall-to-wall corridor chain faster than the interval. Melee commits on `input.melee_pressed`
+///   OR
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
 ///   (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND

@@ -327,7 +327,7 @@ TEST(GameClientTest,
     // k_dropped within this same tick (advanceFlags' own "landing sticks" rule), which would
     // muddy this test's own "flying" check with a second, unrelated flag rule.
     PlayerState airborne = server.state().agents[0];
-    airborne.position.z = 5000 * mm;
+    airborne.body.position.z = 5000 * mm;
     server.resetAgent(carrier, airborne);
 
     GameClient client(map, carrier, server.state(), 64);

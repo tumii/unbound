@@ -91,8 +91,8 @@ std::optional<std::uint64_t> sliceWarsCapturer(GameMap const& map,
         if (holder == nullptr) continue;
         if (holder->team_id == flag.team_id) continue;
 
-        double const x_mm = static_cast<double>(toMillimeters(holder->position.x));
-        double const y_mm = static_cast<double>(toMillimeters(holder->position.y));
+        double const x_mm = static_cast<double>(toMillimeters(holder->body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(holder->body.position.y));
         for (std::size_t s = 0; s < map.spawn_zones.size(); ++s) {
             if (effectiveSpawnZoneTeam(map, zone_owners, s) != holder->team_id) continue;
             if (pointInPlanShape(map, map.spawn_zones[s].footprint, x_mm, y_mm)) {

@@ -324,7 +324,7 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
                    Vec3<Length>* feet) {
     for (PlayerState const& before : tick_start) {
         if (before.agent_id == agent.agent_id) {
-            *feet = toLengthVec(before.position);
+            *feet = toLengthVec(before.body.position);
             return true;
         }
     }
@@ -346,13 +346,14 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other,
     Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
     Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
     Vec3<Length> const toward_other =
-        (toLengthVec(other.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
-        (toLengthVec(target.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
+        (toLengthVec(other.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
+        (toLengthVec(target.body.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
     recordDamageDirection(target, Vec3<double>{toward_other.x.numerical_value_in(mm),
                                                toward_other.y.numerical_value_in(mm),
                                                toward_other.z.numerical_value_in(mm)});
-    damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
-                                      target.velocity, DamageSource::k_collision});
+    damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed,
+                                      target.body.position, target.body.velocity,
+                                      DamageSource::k_collision});
 }
 
 }  // namespace
@@ -369,8 +370,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
             Capsule const volume_b = suitCapsule(b.suit_type);
             Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
             Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
-            Vec3<Length> const feet_a_end = toLengthVec(a.position);
-            Vec3<Length> const feet_b_end = toLengthVec(b.position);
+            Vec3<Length> const feet_a_end = toLengthVec(a.body.position);
+            Vec3<Length> const feet_b_end = toLengthVec(b.body.position);
             Vec3<Length> bottom_a{};
             Vec3<Length> top_a{};
             Vec3<Length> bottom_b{};
@@ -399,13 +400,13 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                                                top_b_start, top_b, volume_b.radiusMm(), &hit_t,
                                                &swept_normal, &swept_penetration) &&
                     hit_t > 0.0 &&
-                    dot(Vec3<Speed>{a.velocity} - Vec3<Speed>{b.velocity}, swept_normal) <
+                    dot(Vec3<Speed>{a.body.velocity} - Vec3<Speed>{b.body.velocity}, swept_normal) <
                         0.0 * (m / s)) {
                     normal = swept_normal;
                     penetration = swept_penetration;
-                    a.position =
+                    a.body.position =
                         toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
-                    b.position =
+                    b.body.position =
                         toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
                     contact = true;
                 }
@@ -421,20 +422,20 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
             double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
             double const frac_a = inv_a / (inv_a + inv_b);
-            a.position =
-                toExactLengthPoint(toLengthVec(a.position) + normal * penetration * frac_a);
-            b.position =
-                toExactLengthPoint(toLengthVec(b.position) - normal * penetration * (1.0 - frac_a));
+            a.body.position =
+                toExactLengthPoint(toLengthVec(a.body.position) + normal * penetration * frac_a);
+            b.body.position = toExactLengthPoint(toLengthVec(b.body.position) -
+                                                 normal * penetration * (1.0 - frac_a));
 
-            Vec3<Speed> velocity_a{a.velocity};
-            Vec3<Speed> velocity_b{b.velocity};
+            Vec3<Speed> velocity_a{a.body.velocity};
+            Vec3<Speed> velocity_b{b.body.velocity};
             CrashEnergies const crash =
                 crashEnergies(velocity_a, mass_a, velocity_b, mass_b, normal,
                               k_impact_bounce_fraction, k_crash_energy_split);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
-            a.velocity = toExactSpeedVec(velocity_a);
-            b.velocity = toExactSpeedVec(velocity_b);
+            a.body.velocity = toExactSpeedVec(velocity_a);
+            b.body.velocity = toExactSpeedVec(velocity_b);
             applyCrashDamage(a, b, crash.a, now, damage_out, friendly_fire);
             applyCrashDamage(b, a, crash.b, now, damage_out, friendly_fire);
         }
@@ -450,8 +451,8 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
         PlayerState const& agent = (*agents)[i];
         Capsule const volume = suitCapsule(agent.suit_type);
         volumes[i] = volume;
-        centers[i] =
-            toLengthVec(agent.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+        centers[i] = toLengthVec(agent.body.position) +
+                     Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     }
 
     for (std::size_t a = 0; a < count; ++a) {
@@ -509,11 +510,12 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
                 recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
                                                            -delta.y.numerical_value_in(mm), 0.0});
             }
-            Vec3<Speed> const target_velocity{target.velocity};
-            target.velocity = toExactSpeedVec(target_velocity + swing_forward * spec.knockback);
+            Vec3<Speed> const target_velocity{target.body.velocity};
+            target.body.velocity =
+                toExactSpeedVec(target_velocity + swing_forward * spec.knockback);
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(
-                    DamageEvent{attacker_id, target.agent_id, removed, target.position,
+                    DamageEvent{attacker_id, target.agent_id, removed, target.body.position,
                                 toExactSpeedVec(swing_forward * spec.knockback),
                                 DamageSource::k_melee, meleeWeapon(melee_weapon)});
             }
@@ -620,28 +622,29 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // The stand/ski surface is the top of the solid interval bearing the body --
     // on a region-free one-layer map that is the terrain, unchanged.
     VolumeContact const contact0 = classifyVolumeContact(
-        map, FootprintDisc{prev.position.x, prev.position.y, cap_radius}, prev.position.z);
+        map, FootprintDisc{prev.body.position.x, prev.body.position.y, cap_radius},
+        prev.body.position.z);
     Vec3<double> normal0 = contact0.ground ? contact0.ground->normal : Vec3<double>{0.0, 0.0, 1.0};
     double const ground0_height_mm =
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
     // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
-    // burn already running (prev.jetting) only needs a nonempty pool to continue, but a FRESH
+    // burn already running (prev.body.jetting) only needs a nonempty pool to continue, but a FRESH
     // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
     bool const jetting =
         input.jet_held &&
-        (prev.jetting ? prev.vitals.energy > 0
-                      : static_cast<double>(prev.vitals.energy) >= jet_initiate_threshold);
+        (prev.body.jetting ? prev.vitals.energy > 0
+                           : static_cast<double>(prev.vitals.energy) >= jet_initiate_threshold);
     // Grounded is "at the top of the bearing interval", within the tolerance the
     // classification itself rests on.
     bool grounded = contact0.ground.has_value() &&
-                    static_cast<double>(prev.position.z.numerical_value_in(mm)) <=
+                    static_cast<double>(prev.body.position.z.numerical_value_in(mm)) <=
                         ground0_height_mm + k_ground_epsilon_mm;
 
-    Vec3<Speed> const prev_v{prev.velocity};
+    Vec3<Speed> const prev_v{prev.body.velocity};
 
     // Skiable face support: an analytic face under/behind the capsule -- a
     // structure primitive (a roof to stand on, a pipe wall to carve) or a region
@@ -652,10 +655,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // ties); a region boundary is vertical, so it only ever bears a body no
     // floor already bears. No structures and no regions => terrain path
     // byte-unchanged.
-    FaceSupport const face0 =
-        classifyFaceSupport(map, toLengthVec(prev.position), volume, input.attach_held,
-                            FaceAttachState{prev.structure_supported, prev.wall_supported},
-                            /*allow_region=*/!grounded, prev_v, solids);
+    FaceSupport const face0 = classifyFaceSupport(
+        map, toLengthVec(prev.body.position), volume, input.attach_held,
+        FaceAttachState{prev.body.structure_supported, prev.body.wall_supported},
+        /*allow_region=*/!grounded, prev_v, solids);
     bool structure_support_active = false;
     bool wall_support_active = false;
     Length attach_gap{};
@@ -789,7 +792,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // Decayed once, up front, so both the gate below and the new stored value (near the end of
     // this function) read the identical decayed figure rather than re-deriving it twice.
     NanosecondI64 const decayed_jump_cooldown =
-        std::max<NanosecondI64>(0 * ns, prev.jump_cooldown_remaining - k_physics_tick_ns * ns);
+        std::max<NanosecondI64>(0 * ns, prev.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
     // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
     // debug readout, see physics/jet_ground_effect.hpp).
     double jet_clearance_mm = -1.0;
@@ -853,7 +856,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
             Vec3<double> const dir =
                 normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
             Vec3<double> const cast_dir = -dir;
-            Vec3<Length> const capsule_center = toLengthVec(prev.position) + center_offset;
+            Vec3<Length> const capsule_center = toLengthVec(prev.body.position) + center_offset;
             double const capsule_radius_mm = cap_radius.numerical_value_in(mm);
             double const segment_length_mm = volume.segmentLengthMm().numerical_value_in(mm);
             double const cast_surface_offset_mm =
@@ -1088,7 +1091,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         new_v = new_v + flagCarryVelocityCorrection(suit_row.mass, prev_v, dv_non_gravity, tick_dt);
     }
 
-    Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
+    Vec3<Length> new_pos = toLengthVec(prev.body.position) + new_v * k_physics_tick;
     SquareMeterPerSecondSquaredF64 impact_energy{};
     /// \brief resolveWallImpact on `new_v` against `n`, adding the energy it removed to
     ///   `impact_energy`.
@@ -1129,7 +1132,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
     }
 
-    Vec3<Length> const start_feet = toLengthVec(prev.position);
+    Vec3<Length> const start_feet = toLengthVec(prev.body.position);
 
     // A face is grabbable while the ski key is held on an unclamped session, as
     // long as it isn't overhanging -- there is no speed or approach requirement;
@@ -1286,7 +1289,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // being under the slab it is walking on -- which would make the interval
     // beneath the slab its support and push it a body height into the rock.
     VolumeContact const contact1 = classifyVolumeContact(
-        map, FootprintDisc{new_pos.x, new_pos.y, cap_radius}, prev.position.z, contact0.face);
+        map, FootprintDisc{new_pos.x, new_pos.y, cap_radius}, prev.body.position.z, contact0.face);
     // A ceiling is the underside of the interval above: it stops the head from
     // below and is never stood on. Resolved before the ground snap, so a gap
     // shorter than the body leaves it standing on the floor rather than pushed
@@ -1320,7 +1323,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         new_v = Vec3<Speed>{};
     }
 
-    // End-of-tick support: classify against the settled pose so out.grounded and
+    // End-of-tick support: classify against the settled pose so out.body.grounded and
     // the attachment latch reflect where the body ended up (and feed next tick's
     // hysteresis). was_attached counts this tick's committed attach -- both the
     // start-of-tick classification and a grab taken mid-sweep -- not just prev's,
@@ -1328,7 +1331,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // held-ride band instead of re-running the fresh path. A refused grab skips
     // the classification outright: the body is still inside the attach band right
     // after the push-out, so the band test would otherwise re-latch the very grab
-    // the contact just rejected. Terrain-only => all false and out.grounded is the
+    // the contact just rejected. Terrain-only => all false and out.body.grounded is the
     // pure terrain check, byte-unchanged.
     //
     // This is also where the ride's own dynamics resolve, because it is the first
@@ -1355,8 +1358,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         // of the two latches is ever set.
         FaceSupport const face1 = classifyFaceSupport(
             map, new_pos, volume, input.attach_held,
-            FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
-                            wall_support_active || grab_committed || prev.wall_supported},
+            FaceAttachState{
+                structure_support_active || grab_committed || prev.body.structure_supported,
+                wall_support_active || grab_committed || prev.body.wall_supported},
             /*allow_region=*/!on_ground_out, new_v, solids);
         if (face1.supported) {
             bool const was_active = face1.kind == SupportedFaceKind::k_structure
@@ -1406,8 +1410,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     }
 
     std::int32_t new_energy = prev.vitals.energy;
-    std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
-    std::int32_t new_jet_drain_millis = prev.jet_drain_millis;
+    std::int32_t new_edge_hold_millis = prev.body.edge_hold_drain_millis;
+    std::int32_t new_jet_drain_millis = prev.body.jet_drain_millis;
     if (dash_triggered) new_energy -= suit_row.dash_energy_cost;
     if (jetting) {
         // Milli-energy remainder, same reasoning as edge_hold_drain_millis: a naive
@@ -1733,11 +1737,11 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // here silently resets (see PlayerState).
     out.agent_id = prev.agent_id;
     out.projectiles_spawned = prev.projectiles_spawned;
-    out.position = toExactLengthPoint(new_pos);
+    out.body.position = toExactLengthPoint(new_pos);
     // The other end of this tick's swept capsule path (where the agent was
     // before this step), so resolveProjectileCollisions can sweep it.
-    out.prev_position = prev.position;
-    out.velocity = toExactSpeedVec(new_v);
+    out.body.prev_position = prev.body.position;
+    out.body.velocity = toExactSpeedVec(new_v);
     out.vitals.energy = new_energy;
     out.vitals.armor =
         prev.vitals.armor;  // step() never deals damage itself -- see applyDamage/
@@ -1752,19 +1756,16 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         prev.vitals.last_damage_yaw;  // only recordDamageDirection() ever moves this
     out.suit_type = prev.suit_type;
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
-    out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
-    out.structure_supported = structure_supported_out;
-    out.wall_supported = wall_supported_out;
-    out.attach_normal = attach_normal_out;
-    out.edge_hold_drain_millis = new_edge_hold_millis;
-    out.jet_drain_millis = new_jet_drain_millis;
-    out.jetting = jetting;
-    out.skiing = effective_skiing;
-    out.dash_flash_ticks =
-        dash_triggered
-            ? k_dash_flash_ticks
-            : static_cast<std::uint8_t>(prev.dash_flash_ticks > 0 ? prev.dash_flash_ticks - 1 : 0);
-    out.jump_cooldown_remaining = new_jump_cooldown;
+    out.body.grounded = on_ground_out || structure_supported_out || wall_supported_out;
+    out.body.structure_supported = structure_supported_out;
+    out.body.wall_supported = wall_supported_out;
+    out.body.attach_normal = attach_normal_out;
+    out.body.edge_hold_drain_millis = new_edge_hold_millis;
+    out.body.jet_drain_millis = new_jet_drain_millis;
+    out.body.jetting = jetting;
+    out.body.skiing = effective_skiing;
+    out.body.last_dash_at = dash_triggered ? std::optional<TickPoint>(now) : prev.body.last_dash_at;
+    out.body.jump_cooldown_remaining = new_jump_cooldown;
     out.weapons = prev.weapons;
     out.slots.current = new_current_slot;
     out.slots.previous = new_previous_slot;
@@ -1827,18 +1828,18 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     if (held) {
         // The materialising shell never actually moves: undo whatever this tick's (input-starved)
         // movement pipeline computed for position/velocity/support and pin them to prev instead --
-        // this is what makes an explosion's impulse (applyExplosionForce writes prev.velocity
+        // this is what makes an explosion's impulse (applyExplosionForce writes prev.body.velocity
         // between ticks) never displace a held body, since the very next step() zeroes it again
         // before integrating.
-        out.position = prev.position;
-        out.prev_position = prev.position;
-        out.velocity = toExactSpeedVec(Vec3<Speed>{});
-        out.grounded = prev.grounded;
-        out.structure_supported = prev.structure_supported;
-        out.wall_supported = prev.wall_supported;
-        out.attach_normal = prev.attach_normal;
-        out.jetting = false;
-        out.skiing = false;
+        out.body.position = prev.body.position;
+        out.body.prev_position = prev.body.position;
+        out.body.velocity = toExactSpeedVec(Vec3<Speed>{});
+        out.body.grounded = prev.body.grounded;
+        out.body.structure_supported = prev.body.structure_supported;
+        out.body.wall_supported = prev.body.wall_supported;
+        out.body.attach_normal = prev.body.attach_normal;
+        out.body.jetting = false;
+        out.body.skiing = false;
     }
     out.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
         0 * ns, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);

@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
     // deployPlacement would otherwise run.
     std::vector<unbound::DeployableState> scene_deployables;
     if (script.deployables) {
-        unbound::ExactLength const ground_z = initial_state.position.z;
+        unbound::ExactLength const ground_z = initial_state.body.position.z;
 
         unbound::DeployableState protector;
         protector.id = 1;
@@ -324,8 +324,8 @@ int main(int argc, char** argv) {
         protector.half_extents =
             unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
         protector.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.position.x + unbound::exactLengthFromMm(3000),
-            initial_state.position.y + unbound::exactLengthFromMm(-1500),
+            initial_state.body.position.x + unbound::exactLengthFromMm(3000),
+            initial_state.body.position.y + unbound::exactLengthFromMm(-1500),
             ground_z + protector.half_extents.z};
         protector.hitpoints =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
@@ -349,8 +349,8 @@ int main(int argc, char** argv) {
         mine.kind = unbound::DeployableKind::k_mine;
         mine.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
         mine.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.position.x + unbound::exactLengthFromMm(2000),
-            initial_state.position.y + unbound::exactLengthFromMm(1500),
+            initial_state.body.position.x + unbound::exactLengthFromMm(2000),
+            initial_state.body.position.y + unbound::exactLengthFromMm(1500),
             ground_z + mine.half_extents.z};
         mine.hitpoints = unbound::k_mine_hitpoints;
         mine.hitpoints_max = unbound::k_mine_hitpoints;

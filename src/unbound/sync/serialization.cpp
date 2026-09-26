@@ -440,6 +440,39 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putBody(Bytes& b, AgentBody const& body) {
+    putPoint(b, body.position);
+    putPoint(b, body.prev_position);
+    putVel(b, body.velocity);
+    putBool(b, body.grounded);
+    putBool(b, body.structure_supported);
+    putBool(b, body.wall_supported);
+    putNormal(b, body.attach_normal);
+    putI32(b, body.edge_hold_drain_millis);
+    putI32(b, body.jet_drain_millis);
+    putBool(b, body.jetting);
+    putBool(b, body.skiing);
+    putOptTick(b, body.last_dash_at);
+    putNanos(b, body.jump_cooldown_remaining);
+}
+AgentBody getBody(Reader& r) {
+    AgentBody body;
+    body.position = getPoint(r);
+    body.prev_position = getPoint(r);
+    body.velocity = getVel(r);
+    body.grounded = r.boolean();
+    body.structure_supported = r.boolean();
+    body.wall_supported = r.boolean();
+    body.attach_normal = getNormal(r);
+    body.edge_hold_drain_millis = r.i32();
+    body.jet_drain_millis = r.i32();
+    body.jetting = r.boolean();
+    body.skiing = r.boolean();
+    body.last_dash_at = getOptTick(r);
+    body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
+    return body;
+}
+
 void putVitals(Bytes& b, AgentVitals const& vitals) {
     putI32(b, vitals.energy);
     putI32(b, vitals.armor);
@@ -555,23 +588,11 @@ AgentLook getLook(Reader& r) {
 void putPlayer(Bytes& b, PlayerState const& p) {
     putU64(b, p.agent_id);
     putU64(b, p.projectiles_spawned);
-    putPoint(b, p.position);
-    putPoint(b, p.prev_position);
-    putVel(b, p.velocity);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
-    putBool(b, p.grounded);
-    putBool(b, p.structure_supported);
-    putBool(b, p.wall_supported);
-    putNormal(b, p.attach_normal);
-    putI32(b, p.edge_hold_drain_millis);
-    putI32(b, p.jet_drain_millis);
-    putBool(b, p.jetting);
-    putBool(b, p.skiing);
-    putU8(b, p.dash_flash_ticks);
-    putNanos(b, p.jump_cooldown_remaining);
     for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
 
+    putBody(b, p.body);
     putVitals(b, p.vitals);
     putSlots(b, p.slots);
     putArm(b, p.arm);
@@ -583,23 +604,11 @@ PlayerState getPlayer(Reader& r) {
     PlayerState p;
     p.agent_id = r.u64();
     p.projectiles_spawned = r.u64();
-    p.position = getPoint(r);
-    p.prev_position = getPoint(r);
-    p.velocity = getVel(r);
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
-    p.grounded = r.boolean();
-    p.structure_supported = r.boolean();
-    p.wall_supported = r.boolean();
-    p.attach_normal = getNormal(r);
-    p.edge_hold_drain_millis = r.i32();
-    p.jet_drain_millis = r.i32();
-    p.jetting = r.boolean();
-    p.skiing = r.boolean();
-    p.dash_flash_ticks = r.u8();
-    p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
 
+    p.body = getBody(r);
     p.vitals = getVitals(r);
     p.slots = getSlots(r);
     p.arm = getArm(r);

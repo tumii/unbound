@@ -247,7 +247,7 @@ TEST_P(CircleMovementTest, AgentStaysOnCircle) {
         h.tick();
         auto const& state = h.host->state();
         if (!state.agents.empty()) {
-            auto const& pos = state.agents[0].position;
+            auto const& pos = state.agents[0].body.position;
             double const x = static_cast<double>(pos.x.numerical_value_in(mm));
             double const y = static_cast<double>(pos.y.numerical_value_in(mm));
             double const r = std::sqrt(x * x + y * y);

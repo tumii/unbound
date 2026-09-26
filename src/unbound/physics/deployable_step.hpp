@@ -91,7 +91,7 @@ namespace unbound {
 /// \brief Distance in whole mm from `mine_center` to the closest point of `agent`'s capsule
 ///   surface: the distance from `mine_center` to the capsule's axis segment (the same segment
 ///   `stepMine` builds from
-///   `agent.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
+///   `agent.body.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
 ///   `suit::describe(agent.suit_type).radius`, never below 0 (a centre on or inside the capsule
 ///   gives 0), rounded to the nearest mm.
 /// \detail A heavy and a light standing at the same axis distance are NOT equally near by this

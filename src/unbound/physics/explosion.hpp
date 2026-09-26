@@ -77,7 +77,7 @@ struct Explosion {
 ///   using its own suit mass (dispatched at runtime from suit_type). For every agent, BOTH the
 ///   impulse falloff (`explosionVelocityDelta`) and the damage falloff
 ///   (`explosionDamageFalloffFraction`/`explosionDamageAtDistance`) measure distance from
-///   `explosion.position` to `PlayerState::position` directly -- the capsule's own base/feet
+///   `explosion.position` to `PlayerState::body.position` directly -- the capsule's own base/feet
 ///   point, NOT its volumetric center or nearest-surface point (unlike the deployable pass below,
 ///   which uses the nearest point of the deployable's own solid). Only `k_free` projectiles
 ///   without a running countdown (`armed_remaining_ns == 0`) are pushed: a stuck or attached

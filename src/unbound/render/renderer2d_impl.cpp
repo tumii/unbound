@@ -141,9 +141,9 @@ class Renderer2d final : public Renderer {
 
         // Camera + trail bookkeeping (presentation-only, tick-gated).
         double const slice_coord =
-            sliceCoordinate(s.slice, mmD(snapshot.position.x), mmD(snapshot.position.y));
-        followCamera(&m_camera, slice_coord, mmD(snapshot.position.z), *m_map, s.slice, m_width,
-                     m_height);
+            sliceCoordinate(s.slice, mmD(snapshot.body.position.x), mmD(snapshot.body.position.y));
+        followCamera(&m_camera, slice_coord, mmD(snapshot.body.position.z), *m_map, s.slice,
+                     m_width, m_height);
         updateTrails(s);
 
         // This frame's mouse-aim direction, the same source the ego's held weapon (below) and the
@@ -200,7 +200,8 @@ class Renderer2d final : public Renderer {
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
             drawPlayBounds2D(m_renderer, m_camera, *m_map, s.slice, m_width, m_height,
-                             s.ego_has_body, mmD(snapshot.position.x), mmD(snapshot.position.y));
+                             s.ego_has_body, mmD(snapshot.body.position.x),
+                             mmD(snapshot.body.position.y));
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
@@ -280,7 +281,7 @@ class Renderer2d final : public Renderer {
 
     void updateTrails(FrameScene const& s) {
         if (s.ego_has_body && s.snapshot_ns != m_last_trail_tick_ns) {
-            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.position)});
+            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.body.position)});
             m_last_trail_tick_ns = s.snapshot_ns;
         }
         while (!m_trail.empty() &&

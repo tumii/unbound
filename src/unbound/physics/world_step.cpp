@@ -138,13 +138,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::int32_t const removed =
                 applyArmorDamage(stepped, output.impact_hitpoints, next.tick);
             if (removed > 0) {
-                Vec3<ExactSpeed> const lost = prev.agents[i].velocity - stepped.velocity;
+                Vec3<ExactSpeed> const lost = prev.agents[i].body.velocity - stepped.body.velocity;
                 recordDamageDirection(
                     stepped, Vec3<double>{static_cast<double>(lost.x.numerical_value_in(mm / s)),
                                           static_cast<double>(lost.y.numerical_value_in(mm / s)),
                                           static_cast<double>(lost.z.numerical_value_in(mm / s))});
                 damage_out->push_back(DamageEvent{stepped.agent_id, stepped.agent_id, removed,
-                                                  stepped.position, stepped.velocity,
+                                                  stepped.body.position, stepped.body.velocity,
                                                   DamageSource::k_environment});
             }
         }
@@ -167,8 +167,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             PlayerState const& agent = next.agents[i];
             if (!outputs[i].melee_committed) continue;
-            events_out->melee_swings.push_back(
-                MeleeSwingEvent{next.tick, agent.agent_id, agent.position, agent.melee.swing_yaw});
+            events_out->melee_swings.push_back(MeleeSwingEvent{
+                next.tick, agent.agent_id, agent.body.position, agent.melee.swing_yaw});
         }
     }
 
@@ -307,7 +307,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         switch (hit.outcome) {
             case GrappleCastOutcome::k_attached: {
                 Vec3<Length> const owner_center =
-                    toLengthVec(agent.position) +
+                    toLengthVec(agent.body.position) +
                     Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
                 Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
                 agent.grapple.rest_length_mm =

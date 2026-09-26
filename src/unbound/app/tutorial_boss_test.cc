@@ -43,9 +43,9 @@ PlayerState makeBoss() {
     PlayerState boss = freshAgent();
     boss.suit_type = suit::SuitType::k_heavy;
     boss.weapons = tutorial::bossLoadout().weapons;
-    boss.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    boss.prev_position = boss.position;
-    boss.grounded = false;
+    boss.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    boss.body.prev_position = boss.body.position;
+    boss.body.grounded = false;
     return boss;
 }
 
@@ -80,7 +80,7 @@ TEST(BossInputTest, LaunchEndsInFallWithNothingHeldUntilGrounded) {
     }
 
     // The tick the launch duration elapses: falls, nothing held, while still airborne.
-    boss.grounded = false;
+    boss.body.grounded = false;
     PlayerInputState const falling = bossInput(boss, std::nullopt, now, &script);
     EXPECT_FALSE(falling.jump_pressed);
     EXPECT_FALSE(falling.jet_held);
@@ -108,10 +108,10 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(boss, std::nullopt, now, &script);
     }
-    boss.grounded = false;
+    boss.body.grounded = false;
     (void)bossInput(boss, std::nullopt, now, &script);  // enters k_fall
 
-    boss.grounded = true;
+    boss.body.grounded = true;
     // Drives one more tick and returns whether it fired this tick.
     auto const drive_one_tick = [&]() {
         PlayerInputState const in = bossInput(boss, std::nullopt, now, &script);
@@ -148,12 +148,12 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
 // never affects the launch/fall stages) and leaves the boss grounded, `script` freshly entered
 // into `BossStage::k_volley` (shot 0, wait_ticks == k_boss_settle_ticks).
 void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now) {
-    boss->grounded = false;
+    boss->body.grounded = false;
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(*boss, std::nullopt, now, script);
     }
     (void)bossInput(*boss, std::nullopt, now, script);  // enters k_fall
-    boss->grounded = true;
+    boss->body.grounded = true;
 }
 
 // -- Volley stage, target behind (root-cause regression + finding 6's new behaviour) ------------
@@ -166,7 +166,7 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 // the aim computation shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
     PlayerState boss = makeBoss();
-    boss.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
+    boss.body.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
     BossScript script;
     TickPoint const now = tickFromNanos(0);
     Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
@@ -393,10 +393,10 @@ TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStageWithTheTargetInF
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "launch");
     }
-    boss.grounded = false;
+    boss.body.grounded = false;
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall-transition");
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall");
-    boss.grounded = true;
+    boss.body.grounded = true;
     for (int t = 0; t < 400; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "volley");
     }
@@ -454,7 +454,7 @@ TEST(BossInputTest, TwoScriptsFedTheIdenticalSequenceAgreeAtEveryTick) {
     BossScript script_b;
     TickPoint const now = tickFromNanos(0);
     for (int t = 0; t < 500; ++t) {
-        boss.grounded = (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
+        boss.body.grounded = (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
         PlayerInputState const a = bossInput(boss, std::nullopt, now, &script_a);
         PlayerInputState const b = bossInput(boss, std::nullopt, now, &script_b);
         EXPECT_EQ(a.jump_pressed, b.jump_pressed) << t;

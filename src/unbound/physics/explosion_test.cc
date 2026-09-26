@@ -58,11 +58,11 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
 
     auto const delta_v_at = [&](double distance_mm) {
         PlayerState ego = freshAgent();
-        ego.position =
+        ego.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
-        return length(toVec3d(ego.velocity));
+        return length(toVec3d(ego.body.velocity));
     };
 
     double const at_center = delta_v_at(0.0);
@@ -92,13 +92,14 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
         Vec3d const unit = normalized(dir);
         double const distance_mm = 1000.0;
         PlayerState ego = freshAgent();
-        ego.position = Vec3Point<ExactLength>{static_cast<Millimeters>(unit.x * distance_mm) * mm,
-                                              static_cast<Millimeters>(unit.y * distance_mm) * mm,
-                                              static_cast<Millimeters>(unit.z * distance_mm) * mm};
+        ego.body.position =
+            Vec3Point<ExactLength>{static_cast<Millimeters>(unit.x * distance_mm) * mm,
+                                   static_cast<Millimeters>(unit.y * distance_mm) * mm,
+                                   static_cast<Millimeters>(unit.z * distance_mm) * mm};
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
 
-        Vec3d const velocity = toVec3d(ego.velocity);
+        Vec3d const velocity = toVec3d(ego.body.velocity);
         Vec3d const velocity_dir = normalized(velocity);
         EXPECT_NEAR(dot(velocity_dir, unit), 1.0, 1e-3)
             << "direction (" << unit.x << "," << unit.y << "," << unit.z << ")";
@@ -115,8 +116,8 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{static_cast<Millimeters>(radius_mm * 100.0) * mm, 0 * mm,
-                                          0 * mm};  // far away, uninvolved
+    ego.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(radius_mm * 100.0) * mm,
+                                               0 * mm, 0 * mm};  // far away, uninvolved
 
     std::vector<ProjectileState> projectiles(2);
     projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_ball);
@@ -133,7 +134,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     EXPECT_EQ(projectiles[1].velocity.y, 0 * mm / s);
     EXPECT_EQ(projectiles[1].velocity.z, 0 * mm / s);
     // The far-away ego is outside the blast radius too.
-    EXPECT_EQ(ego.velocity.x, 0 * mm / s);
+    EXPECT_EQ(ego.body.velocity.x, 0 * mm / s);
 }
 
 // Damage uses a different falloff shape than knockback impulse: full
@@ -150,7 +151,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     auto const armor_lost_at = [&](double distance_mm) {
         PlayerState ego = freshAgent();
         ego.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
-        ego.position =
+        ego.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_peak_damage, ego, projectiles);
@@ -176,7 +177,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego = freshAgent();
-    ego.position =
+    ego.body.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center -- full peak damage
     std::vector<ProjectileState> projectiles;
 
@@ -196,7 +197,7 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // east of the blast
+    ego.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // east of the blast
     std::vector<ProjectileState> projectiles;
 
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
@@ -217,7 +218,7 @@ TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exactly under the blast
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exactly under the blast
     ego.vitals.last_damage_yaw = yawToQuantum(1.23);
     std::vector<ProjectileState> projectiles;
 
@@ -242,7 +243,7 @@ TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackI
         explosion.damage_percent = damage_percent;
 
         PlayerState ego = freshAgent();
-        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, k_peak_damage, ego, projectiles);
         return ego;
@@ -261,8 +262,8 @@ TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackI
 
     // Knockback must be identical regardless of damage_percent -- checked
     // across all three samples, per the contract's own 50-vs-150 pairing.
-    double const knockback_50 = length(toVec3d(at_50.velocity));
-    double const knockback_150 = length(toVec3d(at_150.velocity));
+    double const knockback_50 = length(toVec3d(at_50.body.velocity));
+    double const knockback_150 = length(toVec3d(at_150.body.velocity));
     EXPECT_NEAR(knockback_50, knockback_150, 1.0)
         << "damage_percent must not scale the blast's knockback impulse";
 }
@@ -281,10 +282,10 @@ TEST(ApplyExplosionForceTest, SourceWeaponPushScalesVelocityChangeAtDistanceZero
         explosion.source_weapon = w;
 
         PlayerState ego = freshAgent();
-        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
-        return length(toVec3d(ego.velocity));
+        return length(toVec3d(ego.body.velocity));
     };
     auto const push_of = [](weapon::WeaponType w) {
         Explosion explosion;
@@ -326,7 +327,7 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         PlayerState ego = freshAgent();
         ego.vitals.energy = k_energy;
         ego.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
-        ego.position =
+        ego.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
         // peak_damage is irrelevant to the shock rule (see the dedicated test below) -- passed as
@@ -355,7 +356,7 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
         PlayerState ego = freshAgent();
         ego.vitals.energy = 1000;
         ego.vitals.shield = 0;
-        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
+        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(e, 0.0 * kg * mm / s, peak_damage, ego, projectiles);
         return suit::describe(suit::SuitType::k_light).armor - ego.vitals.armor;
@@ -376,7 +377,7 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
 
     PlayerState ego = freshAgent();
     ego.vitals.energy = 0;
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
@@ -398,7 +399,8 @@ TEST(ApplyExplosionForceTest,
 
     PlayerState ego = freshAgent();
     ego.vitals.energy = 0;
-    ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
+    ego.body.position =
+        Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
     ego.vitals.last_damage_yaw = yawToQuantum(1.23);
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
@@ -417,7 +419,7 @@ TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
 
     PlayerState ego = freshAgent();
     ego.vitals.energy = 1000;
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     NanosecondI64 const higher = 2 * k_overcharge_ns;
     ego.vitals.overcharge_remaining_ns = higher;
     std::vector<ProjectileState> projectiles;
@@ -435,7 +437,8 @@ TEST(ApplyExplosionForceTest, ShockBlastBeyondItsRadiusNeitherDamagesNorOverchar
 
     PlayerState ego = freshAgent();
     ego.vitals.energy = 1000;
-    ego.position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};  // far outside the radius
+    ego.body.position =
+        Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};  // far outside the radius
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
@@ -556,7 +559,7 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
     PlayerState enemy = freshAgent();
     enemy.agent_id = 2;
     enemy.team_id = 2;
-    enemy.position = Vec3Point<ExactLength>{1000 * mm, 500 * mm, 0 * mm};
+    enemy.body.position = Vec3Point<ExactLength>{1000 * mm, 500 * mm, 0 * mm};
     std::vector<PlayerState> agents = {enemy};
     std::vector<ProjectileState> projectiles;
     std::vector<DamageEvent> damage;
@@ -565,9 +568,9 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
                         /*friendly_fire=*/false);
 
     ASSERT_EQ(damage.size(), 1u);
-    EXPECT_QUANTITY_EQ(enemy.position.x, damage[0].position.x);
-    EXPECT_QUANTITY_EQ(enemy.position.y, damage[0].position.y);
-    EXPECT_QUANTITY_EQ(enemy.position.z, damage[0].position.z);
+    EXPECT_QUANTITY_EQ(enemy.body.position.x, damage[0].position.x);
+    EXPECT_QUANTITY_EQ(enemy.body.position.y, damage[0].position.y);
+    EXPECT_QUANTITY_EQ(enemy.body.position.z, damage[0].position.z);
     EXPECT_EQ(damage[0].velocity.x, 0 * mm / s);
     EXPECT_EQ(damage[0].velocity.y, 0 * mm / s);
     EXPECT_EQ(damage[0].velocity.z, 0 * mm / s);
@@ -700,7 +703,7 @@ TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn
         PlayerState source = freshAgent();
         source.agent_id = 1;
         source.team_id = source_team;
-        source.position =
+        source.body.position =
             Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
         std::vector<PlayerState> agents = {source};
         std::vector<ProjectileState> projectiles;

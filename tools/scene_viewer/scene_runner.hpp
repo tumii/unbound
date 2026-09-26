@@ -49,10 +49,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
 /// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own
-///   xy footprint (`suit::describe(state.suit_type).radius`), queried from `state.position.z` (the
-///   height to fall from -- comfortably above any realistic map geometry when `state` was just
+///   xy footprint (`suit::describe(state.suit_type).radius`), queried from `state.body.position.z`
+///   (the height to fall from -- comfortably above any realistic map geometry when `state` was just
 ///   built by `makeSpawnState`).
-/// \detail `PlayerState::position` is the capsule's FEET (its lowest point), so no suit-height
+/// \detail `PlayerState::body.position` is the capsule's FEET (its lowest point), so no suit-height
 ///   offset is added on top -- resting means the feet sit exactly at the bearing face's height,
 ///   same as `stepAgent`'s own ground clamp. The surface itself is found by
 ///   `classifyVolumeContact` -- the ACTUAL ground-contact code `stepAgent` resolves against --

@@ -377,7 +377,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
 
     PlayerState agent = freshAgent();
     agent.suit_type = suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     agent.arm.item = ArmItem::k_weapon;

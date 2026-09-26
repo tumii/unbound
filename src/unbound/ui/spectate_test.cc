@@ -83,9 +83,9 @@ TEST(SpectateTest, HudSourceDropsATargetThatDied) {
 
 TEST(SpectateTest, ListenerFollowsTheFollowedAgentAtTheSpectatorsViewYaw) {
     unbound::PlayerState agent = makeAgent(2, 250, 1);
-    agent.position = unbound::Vec3Point<unbound::ExactLength>{unbound::exactLengthFromMm(1'000),
-                                                              unbound::exactLengthFromMm(2'000),
-                                                              unbound::exactLengthFromMm(300)};
+    agent.body.position = unbound::Vec3Point<unbound::ExactLength>{
+        unbound::exactLengthFromMm(1'000), unbound::exactLengthFromMm(2'000),
+        unbound::exactLengthFromMm(300)};
     std::vector<unbound::PlayerState> const agents{agent};
     unbound::ui::SpectateState spectate;
     spectate.following = true;

@@ -1147,9 +1147,9 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
     Capsule const capsule = suitCapsule(state.suit_type);
     double const half_height_mm = 0.5 * capsule.heightMm().numerical_value_in(mm);
     Vec3d const capsule_center{
-        static_cast<double>(state.position.x.numerical_value_in(mm)),
-        static_cast<double>(state.position.y.numerical_value_in(mm)),
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + half_height_mm};
+        static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + half_height_mm};
     Vec3d const to_aim = aim_world_point - capsule_center;
     Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
     return Vec3<double>{dir.x, dir.y, dir.z};
@@ -1355,9 +1355,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const s =
-        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.position.y.numerical_value_in(mm)));
-    double const base_z = static_cast<double>(state.position.z.numerical_value_in(mm));
+        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
+    double const base_z = static_cast<double>(state.body.position.z.numerical_value_in(mm));
 
     // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
@@ -1408,7 +1408,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
-    if (state.skiing) {
+    if (state.body.skiing) {
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
@@ -1502,10 +1502,10 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     Capsule const capsule = suitCapsule(state.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const center_s =
-        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
-                        static_cast<double>(state.position.y.numerical_value_in(mm)));
+        sliceCoordinate(slice, static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.body.position.y.numerical_value_in(mm)));
     double const center_z =
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + height_mm * 0.5;
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + height_mm * 0.5;
     SDL_FPoint const origin_sdl = worldToScreen(camera, center_s, center_z);
     ImVec2 const origin(origin_sdl.x, origin_sdl.y);
 
@@ -1539,7 +1539,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
         drawArrow(draw_list, origin, accel_point(debug.air_drag_accel),
                   im_color(k_debug_air_drag_style.color), k_debug_air_drag_style.label);
     }
-    if (state.jetting) {
+    if (state.body.jetting) {
         drawArrow(draw_list, origin, accel_point(debug.thrust_accel),
                   im_color(k_debug_thrust_style.color), k_debug_thrust_style.label);
     }
@@ -1547,7 +1547,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
               k_debug_net_style.label);
 
     double const height_above_ground_mm =
-        static_cast<double>(state.position.z.numerical_value_in(mm)) - debug.ground_height_mm;
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) - debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
         double const normal_horizontal =

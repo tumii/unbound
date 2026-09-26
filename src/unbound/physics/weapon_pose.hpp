@@ -145,7 +145,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 
 /// \brief The suit's eye point: `feet + (0, 0, eyeHeightMm(state.suit_type))`.
 [[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
 }
 
@@ -219,7 +219,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     }
 
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(state.suit_type).height * 0.5};
     Length const radius = suit::describe(state.suit_type).radius;

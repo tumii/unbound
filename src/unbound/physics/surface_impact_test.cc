@@ -51,9 +51,9 @@ PlayerState bodyAt(suit::SuitType suit, double x_mm, double y_mm, double z_mm, V
     p.agent_id = k_id;
     p.suit_type = suit;
     p.vitals.armor = suit::describe(suit).armor;
-    p.position = pointAt(x_mm, y_mm, z_mm);
-    p.prev_position = p.position;
-    p.velocity = v;
+    p.body.position = pointAt(x_mm, y_mm, z_mm);
+    p.body.prev_position = p.body.position;
+    p.body.velocity = v;
     return p;
 }
 
@@ -241,7 +241,7 @@ TEST(SurfaceImpactTest, ArrivingTangentToASlopeCostsNothing) {
         EXPECT_EQ(a->vitals.armor, body.vitals.armor);
         EXPECT_TRUE(run.damage.empty());
         // It really did travel down the slope at speed.
-        EXPECT_GT(a->position.x, pointAt(x0 + 2000.0, 0, 0).x);
+        EXPECT_GT(a->body.position.x, pointAt(x0 + 2000.0, 0, 0).x);
     }
 }
 
@@ -280,7 +280,7 @@ TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmor) {
         }
         // The wall run did reach the wall.
         PlayerState const* at_wall = findAgent(wall.world, k_id);
-        EXPECT_GT(at_wall->position.x, pointAt(k_wall_face_x_mm - 2000.0, 0, 0).x);
+        EXPECT_GT(at_wall->body.position.x, pointAt(k_wall_face_x_mm - 2000.0, 0, 0).x);
     }
 }
 
@@ -344,7 +344,7 @@ TEST(SurfaceImpactTest, SkiIntoAWallAtTwentyDegreesCostsNothing) {
         EXPECT_EQ(a->vitals.armor, body.vitals.armor);
         EXPECT_TRUE(run.damage.empty());
         // It did reach the wall rather than slide short of it.
-        EXPECT_GT(a->position.x, pointAt(k_wall_face_x_mm - 1000.0, 0, 0).x);
+        EXPECT_GT(a->body.position.x, pointAt(k_wall_face_x_mm - 1000.0, 0, 0).x);
     }
 }
 

@@ -29,6 +29,62 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/
+///   edge-hold accumulators and the jump/dash bookkeeping step() carries across ticks.
+struct AgentBody {
+    /// The feet, mm (typed authoritative affine point).
+    Vec3Point<ExactLength> position;
+    /// The feet before this tick -- the other end of this tick's swept path, set by step() to the
+    /// pre-step position. resolveProjectileCollisions sweeps this agent's capsule against fast
+    /// projectiles with it (same role as ProjectileState::prev_position).
+    Vec3Point<ExactLength> prev_position;
+    /// mm/s (typed authoritative state).
+    Vec3<ExactSpeed> velocity;
+    bool grounded = false;
+    /// Skiable-structure attachment latch: true when last tick's step() classified a structure
+    /// face as support (a roof stood on, a pipe wall carved). Feeds the support hysteresis
+    /// (surface_contact.hpp) so a face doesn't flicker at the classification boundary.
+    bool structure_supported = false;
+    /// Shaft-wall attachment latch: the same thing for a map wall cell (a vertical face lining a
+    /// shaft, ridden by its baked horizontal normal), kept apart from `structure_supported` so
+    /// neither subsystem's hysteresis widens the other's band. At most one of the two is set.
+    bool wall_supported = false;
+    /// The outward normal of the structure or shaft-wall face this agent was attached to last
+    /// tick -- meaningful only when `structure_supported` or `wall_supported`. Names the frame the
+    /// ride is in, so a continued ride is judged by whether the attachment can hold it
+    /// (physics_world.hpp's requiredAttachPull) rather than by any angle cap. Quantized
+    /// (k_attach_normal_scale) so it is authoritative fixed-point state.
+    Vec3<double> attach_normal{};
+    /// Fixed-point remainder of the energy-fed edge-hold drain, in thousandths of an energy unit
+    /// ([0,1000)); carrying the sub-unit remainder is what stops the fractional per-tick hold
+    /// cost truncating to a free hold.
+    std::int32_t edge_hold_drain_millis = 0;
+    /// Fixed-point remainder of the flat per-tick jet drain, same scale as
+    /// `edge_hold_drain_millis` but its own accumulator (the flat jet drain and a `jet_hold`
+    /// leveling cost can both land on the same tick), so the pool reaches exactly 0 -- the zero
+    /// the initiate/continue split in physics_world.hpp's `step()` relies on.
+    std::int32_t jet_drain_millis = 0;
+    /// Whether this tick's step() actually applied jet thrust -- doubles as the "was jetting last
+    /// tick" bit `step()`'s initiate/continue split reads: a tick that CONTINUES an already-firing
+    /// burn only needs `energy > 0`, while a tick that would INITIATE a fresh one needs a full
+    /// `k_jet_initiate_ms` worth of energy at the suit's own drain rate (physics_world.hpp).
+    bool jetting = false;
+    /// Presentation flag: true when this tick's step() had ski friction actually engaged
+    /// (grounded, ski held, past the leg-drive gate) -- the renderer glows the capsule's bottom
+    /// cap for it. Set deterministically from values step() already computes; never an input.
+    bool skiing = false;
+    /// Time left before this agent may trigger another jump, 0 = ready -- set to
+    /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
+    /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
+    /// requires this at or below 0, so a `jump_pressed` press while it is still running is
+    /// silently ignored, not queued (PLAN-night10-ski-jump-exploit fix round 2).
+    NanosecondI64 jump_cooldown_remaining = 0 * ns;
+    /// The tick the last dash impulse was applied (the dash flame's start, see
+    /// physics/jet_ground_effect.hpp's `dashFlashActive`); empty until the first dash of a life.
+    /// Presentation only: the sim never branches on it.
+    std::optional<TickPoint> last_dash_at;
+};
+
 /// \brief What keeps an agent alive and what hurts it: the energy/armor/shield pools, the damage
 ///   stamps the regen gate and the HUD read, and the overcharge/spawn-hold timers.
 struct AgentVitals {
@@ -223,15 +279,6 @@ struct PlayerState {
     // identically from the input stream. stepWorld bumps it on fire; step()
     // carries it through.
     std::uint64_t projectiles_spawned = 0;
-    Vec3Point<ExactLength> position;  // mm (typed authoritative affine point)
-    // The center before this tick -- the other end of this tick's swept
-    // path, set by step() to the pre-step position. Used by
-    // resolveProjectileCollisions to sweep this agent's capsule against
-    // fast projectiles (same role as ProjectileState::prev_position), which
-    // is what lets *every* agent (ego + bots) be a projectile target
-    // without threading a separate previous-state through.
-    Vec3Point<ExactLength> prev_position;
-    Vec3<ExactSpeed> velocity;  // mm/s (typed authoritative state)
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
     // reads its tunables from this field (suit::describe), and rendering and
@@ -243,85 +290,13 @@ struct PlayerState {
     // it rides the snapshot, because the damage path consults it -- a client
     // that dropped it would mispredict a friendly shot.
     std::uint8_t team_id = 0;
-    bool grounded = false;
-    // Skiable-structure attachment latch: true when last tick's step()
-    // classified a structure face as support (a roof stood on, a pipe wall
-    // carved). Feeds the support hysteresis (surface_contact.hpp) so a face
-    // doesn't flicker at the classification boundary. Authoritative movement
-    // state -- a predicted client that dropped it on applySnapshot would
-    // mispredict the reconcile, so it rides the wire (unlike WorldState::
-    // constraint, which is session-constant). See serialization.cpp.
-    bool structure_supported = false;
-    // Shaft-wall attachment latch: the same thing for a map wall cell (a
-    // vertical face lining a shaft, ridden by its baked horizontal normal), kept
-    // apart from structure_supported so neither subsystem's hysteresis widens
-    // the other's band. At most one of the two is set in a tick. Authoritative
-    // movement state, so it rides the wire for the same reason.
-    bool wall_supported = false;
-    // The outward normal of the structure or shaft-wall face this agent was
-    // attached to last tick -- meaningful only when `structure_supported` or
-    // `wall_supported`. Names the frame the ride is in, so a continued ride is
-    // judged by whether the attachment can
-    // hold it (physics_world.hpp's requiredAttachPull) rather than by any angle
-    // cap, while a fresh grab still refuses an overhang. Quantized
-    // (k_attach_normal_scale) so it is authoritative fixed-point state and rides
-    // the wire; a client that dropped it would mispredict the reconcile just as
-    // it would for `structure_supported`.
-    Vec3<double> attach_normal{};
-    // Fixed-point remainder of the energy-fed edge-hold drain, in thousandths of
-    // an energy unit ([0,1000)). The per-tick hold cost is fractional; carrying
-    // the sub-unit remainder here is what stops it truncating to a free hold.
-    // Authoritative movement state -- rides the wire like structure_supported;
-    // a predicted client that dropped it would undercharge the hold and
-    // mispredict the reconcile. See serialization.cpp.
-    std::int32_t edge_hold_drain_millis = 0;
-    /// Fixed-point remainder of the flat per-tick jet drain, same thousandths-of-an-energy-unit
-    /// scale as `edge_hold_drain_millis` but its own accumulator (the flat jet drain and a
-    /// `jet_hold` leveling cost can both land on the same tick, unlike edge-hold vs. jet-hold).
-    /// Without it, `energyDrainPerSecond() * dt_seconds` truncating to an integer every tick
-    /// loses a fractional remainder whenever that product is not exactly whole, so the pool can
-    /// stop short of exactly 0 instead of the real, reachable zero the initiate/continue split in
-    /// physics_world.hpp's `step()` relies on. Authoritative, rides the wire like
-    /// `edge_hold_drain_millis`.
-    std::int32_t jet_drain_millis = 0;
-    /// Whether this tick's step() actually applied jet thrust -- doubles as the "was jetting last
-    /// tick" bit `step()`'s initiate/continue split reads: a tick that CONTINUES an already-firing
-    /// burn only needs `energy > 0`, while a tick that would INITIATE a fresh one needs a full
-    /// `k_jet_initiate_ms` worth of energy at the suit's own drain rate (physics_world.hpp) --
-    /// this field is what tells step() which of the two tests applies. Authoritative, rides the
-    /// wire; a predicted client that dropped it would misjudge which gate the next tick faces and
-    /// mispredict the reconcile.
-    bool jetting = false;
-    /// Ticks left of the dash flash: set to k_dash_flash_ticks (physics/jet_ground_effect.hpp)
-    /// on the tick a dash impulse is applied, decremented by 1 per tick down to 0 otherwise.
-    /// Presentation reads it (Phase B's brighter dash flame); the sim itself never branches on
-    /// it. Authoritative, rides the wire.
-    std::uint8_t dash_flash_ticks = 0;
-    /// Time left before this agent may trigger another jump, 0 = ready -- set to
-    /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
-    /// every tick otherwise (including while airborne or held), same shape as
-    /// `melee.cooldown_remaining`. `step()`'s jump gate additionally requires this at or below 0,
-    /// so a `jump_pressed` press while it is still running is silently ignored, not queued --
-    /// PLAN-night10-ski-jump-exploit fix round 2: closes the ski+direction+jump-spam speed exploit
-    /// the directional top-up alone left open (repeated landings were minting horizontal speed that
-    /// neither ski friction nor leg drive claws back at speed, only air drag over time -- see
-    /// `physics_world.cpp`'s own jump-impulse comment and `suit.hpp`'s `k_jump_min_interval` for
-    /// the measurement). A fresh spawn's PlayerState is always
-    /// default-constructed (see `last_shield_block`'s own comment for the guarantee), so a
-    /// respawned body never inherits a stale cooldown from its previous life and its first jump is
-    /// always immediate. Authoritative, rides the wire.
-    NanosecondI64 jump_cooldown_remaining = 0 * ns;
-    // Presentation flag: true when this tick's step() had ski friction actually
-    // engaged (grounded, ski held, past the leg-drive gate) -- the "skiing
-    // active" signal the renderer glows the capsule's bottom cap for. Set
-    // deterministically from values step() already computes; never an input.
-    bool skiing = false;
     // This player's inventory: `suit_type` above plus `weapons` together ARE the player's
     // loadout (see loadout.hpp's Loadout) -- k_none marks an empty slot. Set once at spawn
     // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
     // step() itself.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 
+    AgentBody body;
     AgentVitals vitals;
     AgentSlots slots;
     AgentArm arm;

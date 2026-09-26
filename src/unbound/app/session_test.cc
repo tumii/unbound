@@ -328,7 +328,7 @@ TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoM
 
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 5000.0, loadout, 0 * ns);
 
-    EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.position.z)),
+    EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.body.position.z)),
                 5000.0 + k_spawn_height_above_ground_mm, 1.0);
 }
 
@@ -372,9 +372,9 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     PlayerState const via_map = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     PlayerState const via_surface = makeSpawnStateOnSurface(0.0, 0.0, surface_mm, loadout, 0 * ns);
 
-    EXPECT_EQ(via_map.position.x, via_surface.position.x);
-    EXPECT_EQ(via_map.position.y, via_surface.position.y);
-    EXPECT_EQ(via_map.position.z, via_surface.position.z);
+    EXPECT_EQ(via_map.body.position.x, via_surface.body.position.x);
+    EXPECT_EQ(via_map.body.position.y, via_surface.body.position.y);
+    EXPECT_EQ(via_map.body.position.z, via_surface.body.position.z);
     EXPECT_EQ(via_map.suit_type, via_surface.suit_type);
     EXPECT_EQ(via_map.weapons, via_surface.weapons);
     EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
@@ -485,8 +485,8 @@ TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
         EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, x_mm, y_mm))
             << "bot at (" << x_mm << ", " << y_mm << ") landed outside its team's zone";
     }
@@ -511,8 +511,8 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
         EXPECT_LE(x_mm, half_w_mm + 1.0) << "x escaped the map extent";
         EXPECT_GE(x_mm, -half_w_mm - 1.0) << "x escaped the map extent";
         EXPECT_LE(y_mm, half_d_mm + 1.0) << "y escaped the map extent";
@@ -535,10 +535,10 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     ASSERT_EQ(bots.size(), 6u);
     for (std::size_t i = 0; i < bots.size(); ++i) {
         for (std::size_t j = i + 1; j < bots.size(); ++j) {
-            double const dx_mm = static_cast<double>(toMillimeters(bots[i].position.x) -
-                                                     toMillimeters(bots[j].position.x));
-            double const dy_mm = static_cast<double>(toMillimeters(bots[i].position.y) -
-                                                     toMillimeters(bots[j].position.y));
+            double const dx_mm = static_cast<double>(toMillimeters(bots[i].body.position.x) -
+                                                     toMillimeters(bots[j].body.position.x));
+            double const dy_mm = static_cast<double>(toMillimeters(bots[i].body.position.y) -
+                                                     toMillimeters(bots[j].body.position.y));
             EXPECT_GE(dx_mm * dx_mm + dy_mm * dy_mm,
                       k_bot_spawn_separation_mm * k_bot_spawn_separation_mm)
                 << "bots " << i << " and " << j << " are too close";
@@ -562,8 +562,8 @@ TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
 
     ASSERT_EQ(bots.size(), 20u);
     for (PlayerState const& bot : bots) {
-        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
-        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        double const x_mm = static_cast<double>(toMillimeters(bot.body.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.body.position.y));
         double const cross = (x_mm - slice.origin.x) * slice.direction.y -
                              (y_mm - slice.origin.y) * slice.direction.x;
         EXPECT_NEAR(cross, 0.0, 1.0) << "bot at (" << x_mm << ", " << y_mm << ") left the slice";
@@ -743,16 +743,19 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
 
     LocalPlayerView const view = builder.current().local;
     ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(toMillimeters(view.state.position.x) - toMillimeters(local.position.x), offset.x);
-    EXPECT_EQ(toMillimeters(view.state.position.y) - toMillimeters(local.position.y), offset.y);
-    EXPECT_EQ(toMillimeters(view.state.position.z) - toMillimeters(local.position.z), offset.z);
+    EXPECT_EQ(toMillimeters(view.state.body.position.x) - toMillimeters(local.body.position.x),
+              offset.x);
+    EXPECT_EQ(toMillimeters(view.state.body.position.y) - toMillimeters(local.body.position.y),
+              offset.y);
+    EXPECT_EQ(toMillimeters(view.state.body.position.z) - toMillimeters(local.body.position.z),
+              offset.z);
 
     ASSERT_EQ(builder.current().others->size(), 1u);
     PlayerState const& other_out = builder.current().others->front();
-    EXPECT_EQ(other_out.position.x, other.position.x)
+    EXPECT_EQ(other_out.body.position.x, other.body.position.x)
         << "the offset leaked into an agent OTHER than the local one";
-    EXPECT_EQ(other_out.position.y, other.position.y);
-    EXPECT_EQ(other_out.position.z, other.position.z);
+    EXPECT_EQ(other_out.body.position.y, other.body.position.y);
+    EXPECT_EQ(other_out.body.position.z, other.body.position.z);
 }
 
 // SessionViewBuilder's own doc contract: "the rarely-changing vectors keep their previous
@@ -1322,9 +1325,9 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = freshAgent();
             p.agent_id = 0;
-            p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
-                                                exactLengthFromMm(std::llround(y))};
-            p.prev_position = p.position;
+            p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
+                                                     exactLengthFromMm(std::llround(y))};
+            p.body.prev_position = p.body.position;
             p.suit_type = loadout.suit;
             p.weapons = loadout.weapons;
             return p;
@@ -1384,9 +1387,9 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
 PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_mm) {
     PlayerState p = freshAgent();
     p.agent_id = 0;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(y_mm))};
-    p.prev_position = p.position;
+    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                             exactLengthFromMm(std::llround(y_mm))};
+    p.body.prev_position = p.body.position;
     p.suit_type = loadout.suit;
     p.weapons = loadout.weapons;
     return p;
