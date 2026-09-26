@@ -29,7 +29,7 @@ inline constexpr Acceleration k_gravity = 9810.0 * mm / (s * s);
 
 /// \brief Shield pool size, per "csvs/unbound - numbers - armors.csv": 500 hitpoints, the same for
 ///   all three suits (unlike armor/energy, which differ per suit) -- a true global, not a
-///   SuitEntity accessor.
+///   suit-table field.
 inline constexpr std::int32_t k_shield_max_hitpoints = 500;
 
 /// \brief No-damage delay before shield regen starts (3 s).

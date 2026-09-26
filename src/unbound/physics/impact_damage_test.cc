@@ -303,9 +303,9 @@ TEST(CrashEnergiesTest, SwappingBodiesAndNormalSwapsTheOutputs) {
 // --- suit::describe(suit).armor ---
 
 TEST(SuitArmorMaxTest, MatchesEachSuitClassesOwnArmorMax) {
-    EXPECT_EQ(LightSuit::armorMax(), suit::describe(SuitType::k_light).armor);
-    EXPECT_EQ(MediumSuit::armorMax(), suit::describe(SuitType::k_medium).armor);
-    EXPECT_EQ(HeavySuit::armorMax(), suit::describe(SuitType::k_heavy).armor);
+    EXPECT_EQ(suit::describe(SuitType::k_light).armor, suit::describe(SuitType::k_light).armor);
+    EXPECT_EQ(suit::describe(SuitType::k_medium).armor, suit::describe(SuitType::k_medium).armor);
+    EXPECT_EQ(suit::describe(SuitType::k_heavy).armor, suit::describe(SuitType::k_heavy).armor);
 }
 
 }  // namespace

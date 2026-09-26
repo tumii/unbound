@@ -81,7 +81,8 @@ PlayerState standingAgent(std::uint64_t id) {
 
 // A round swept this tick from 3 m in front of the agent at the origin into its capsule's middle.
 ProjectileState roundSweepingIntoAgent(WeaponType w) {
-    Millimeters const mid = static_cast<Millimeters>(toMillimetersF64(LightSuit{}.heightMm()) / 2);
+    Millimeters const mid =
+        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
     ProjectileState p = freeRound(w);
     p.owner = 7;
     p.id = 99;
@@ -747,7 +748,8 @@ namespace {
 
 void expectCrossingRoundAttaches(WeaponType w) {
     GameMap const map = flatFloor();  // edge wall at x = +8000 mm
-    Millimeters const mid = static_cast<Millimeters>(toMillimetersF64(LightSuit{}.heightMm()) / 2);
+    Millimeters const mid =
+        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
     shooter.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
@@ -805,7 +807,8 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
     GameMap const map = smokeMap();
     WeaponType const w = WeaponType::k_impaler_ex_s;
     std::int64_t const fuse_ticks = nanos(fuseOf(w).fuse_after_impact) / k_tick;
-    Millimeters const mid = static_cast<Millimeters>(toMillimetersF64(LightSuit{}.heightMm()) / 2);
+    Millimeters const mid =
+        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
 
     WorldState world;
     world.tick = at(100 * k_tick);

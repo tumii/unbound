@@ -18,26 +18,24 @@ namespace unbound {
 // non-player actors (projectiles, vehicles) that need the same
 // ground/ski/impact behavior without the player-specific input layer.
 //
-// Each is a template over the concrete suit type (LightSuit/MediumSuit/
-// HeavySuit, see suit.hpp) rather than reading global tunables, so the
-// same code runs for any suit -- no virtual dispatch, per this
-// project's CRTP PhysicsEntity convention (entity.hpp). Defined in
-// movement.cpp (not here) with explicit instantiation for the closed
-// set of known suits, so the bodies aren't re-parsed at every call
-// site.
+// Each takes the moving body's `suit::SuitType` and reads that suit's row
+// of the suit table (`suit::describe`) plus the shared movement constants
+// and free functions of suit.hpp, so the same code runs for any suit with
+// no virtual dispatch. Every `suit` parameter must be a valid suit (not
+// `k_count`, see suit::describe).
 
 // --- Leg drive: independent of ground/ski friction mode, so engaging
 // "real" skiing doesn't yank it away as a hard cliff. ---
 
 /// \brief The drive contribution while a movement direction is held, along the slope (so it has
 ///   the right z-tilt to climb/descend, not just push horizontally).
-/// \detail Full strength (suit.runAccel()) up to suit.skiMinSpeed(), fading linearly to zero by
-///   suit.runTopSpeed() -- the same speed at which GroundModeAccel's own friction alone would cap a
+/// \detail Full strength (`k_run_accel`) up to `k_ski_min_speed`, fading linearly to zero by
+///   `k_run_top_speed` -- the same speed at which GroundModeAccel's own friction alone would cap a
 ///   flat-ground run, so this still caps out there too, just smoothly. Zero if `walk_direction` is
 ///   the zero vector (no direction held) -- this is what keeps omnidirectional skiing (no direction
 ///   held) from getting a phantom push.
-template <SuitEntityType Suit>
-Vec3<Acceleration> walkDriveAccel(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe).
+Vec3<Acceleration> walkDriveAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                   Vec3<double> const& ground_normal,
                                   Vec3<double> const& walk_direction);
 
@@ -57,8 +55,8 @@ Vec3<Acceleration> walkDriveAccel(Suit const& suit, Vec3<Speed> const& velocity,
 ///   uphill-propulsion exploit), but must never stiction-stand -- skiing never stops on its own,
 ///   only flattens out once the slope does. The caller passes true whenever the ski key is held,
 ///   even with no movement key (the omnidirectional case), regardless of current speed.
-template <SuitEntityType Suit>
-Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe).
+Vec3<Acceleration> groundModeAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                    Vec3<double> const& ground_normal,
                                    Vec3<double> const& walk_direction,
                                    bool suppress_stiction = false);
@@ -72,8 +70,8 @@ Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity
 /// \brief Omnidirectional skiing: slides wherever the slope's tangent carries the player,
 ///   unconstrained.
 /// \detail This is what full (non-2D-sliced) 3D gameplay will use.
-template <SuitEntityType Suit>
-Vec3<Acceleration> skiOmnidirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe).
+Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                            Vec3<double> const& ground_normal);
 
 /// \brief Directional skiing: like skiOmnidirectionalAccel, but constrained to act only along
@@ -84,15 +82,15 @@ Vec3<Acceleration> skiOmnidirectionalAccel(Suit const& suit, Vec3<Speed> const& 
 ///   that the player stays exactly on the slice still comes from step()'s position/velocity
 ///   projection -- this just keeps the ski friction force itself from fighting a component that's
 ///   about to be projected away anyway.)
-template <SuitEntityType Suit>
-Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe).
+Vec3<Acceleration> skiDirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                        Vec3<double> const& ground_normal,
                                        Vec3<double> const& ski_direction);
 
 /// \brief Carve steering: a lateral acceleration that rotates the tangential velocity toward
 ///   `steer_axis` (a world-space unit vector, the held heading axis) WITHOUT itself adding speed.
 /// \detail Perpendicular to the current tangential velocity, in the ground plane, pointing toward
-///   the axis; its magnitude is suit.skiSteerAccel() * sin(angle-to-axis) * scale, where scale
+///   the axis; its magnitude is `k_ski_steer_accel` * sin(angle-to-axis) * scale, where scale
 ///   grows with speed above k_ski_carve_speed_ref (and is 1 below it) so the turn rate omega =
 ///   accel/speed does not collapse when fast. It eases out to zero as the velocity aligns with the
 ///   axis AND at the exactly-opposed (180 deg) pose -- there's no preferred side to carve when
@@ -100,8 +98,8 @@ Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velo
 ///   composes on top of skiDirectionalAccel (which only filters the slope force onto the axis); the
 ///   caller rate-limits the per-tick rotation and scrubs speed with turn hardness (never gains
 ///   speed) -- see physics_world.cpp.
-template <SuitEntityType Suit>
-Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe).
+Vec3<Acceleration> skiSteerAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                  Vec3<double> const& ground_normal, Vec3<double> const& steer_axis);
 
 // --- Jump: an instantaneous impulse, added on top of whichever mode
@@ -119,15 +117,14 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
 ///   pass a world-space horizontal (z = 0) direction, but nothing here requires that. Given the
 ///   resulting unit `direction`, the directional part is
 ///   clamp(cap - dot(velocity, direction), 0, boost) along `direction`, where `boost` is
-///   suit.jumpDirectionalBoost() and `cap` is suit.runTopSpeed(): a jump from rest or a walk gains
+///   `k_jump_directional_boost` and `cap` is `k_run_top_speed`: a jump from rest or a walk gains
 ///   the full boost, a body already moving faster than `cap` along that direction gains none, and
 ///   the result never exceeds what the old additive rule gave -- it can therefore not be used to
 ///   accumulate speed by repetition. A body moving backward along `direction` (dot < 0) gains the
 ///   full boost, same as today. `velocity` is read only through this dot product; nothing else
 ///   about it matters.
-/// \pre `ground_normal` is unit length.
-template <SuitEntityType Suit>
-Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<Speed> const& velocity,
+/// \pre `suit` valid (see suit::describe); `ground_normal` is unit length.
+Vec3<Speed> jumpImpulse(suit::SuitType suit, Vec3<Speed> const& velocity,
                         Vec3<double> const& ground_normal,
                         Vec3<double> const& horizontal_direction);
 

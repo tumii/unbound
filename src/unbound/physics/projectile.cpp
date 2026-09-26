@@ -904,15 +904,14 @@ namespace {
 // returned state's own `weapon` field -- resolveProjectileCollisions reads
 // weapon::describe(weapon).firing.flat_hit_damage off it, and its body, behavior and payload are
 // that weapon's.
-template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
-                                          Suit const& suit, MovementConstraint const& constraint,
+                                          MovementConstraint const& constraint,
                                           WeaponFiringProperties const& firing,
                                           ShotgunPelletMix const& pellet_mix,
                                           std::uint8_t damage_percent, weapon::WeaponType weapon,
                                           bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
-    Capsule const ego_volume = suit.collisionVolume();
+    Capsule const ego_volume = suitCapsule(state.suit_type);
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
     Vec3<Length> const ego_capsule_center =
         ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5};
@@ -999,23 +998,21 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 
 }  // namespace
 
-template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint,
+                                     MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
     weapon::WeaponType const weapon_type = currentWeapon(state);
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(state, input, suit, constraint,
+    return spawnProjectileFromWeapon(state, input, constraint,
                                      firingPropertiesForWeapon(weapon_type), mix,
                                      damagePercent(spec.type), weapon_type);
 }
 
-template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      Suit const& suit, MovementConstraint const& constraint) {
+                                      MovementConstraint const& constraint) {
     weapon::WeaponType const arm_weapon = state.arm_weapon;
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
@@ -1023,29 +1020,8 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
     // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
     // read the halved value.
     std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(state, input, suit, constraint, firing, ShotgunPelletMix{},
+    return spawnProjectileFromWeapon(state, input, constraint, firing, ShotgunPelletMix{},
                                      damage_percent, arm_weapon, /*is_thrown=*/true);
 }
-
-template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
-                                                         PlayerInputState const&, LightSuit const&,
-                                                         MovementConstraint const&, std::size_t);
-template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
-                                                          PlayerInputState const&,
-                                                          MediumSuit const&,
-                                                          MovementConstraint const&, std::size_t);
-template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
-                                                         PlayerInputState const&, HeavySuit const&,
-                                                         MovementConstraint const&, std::size_t);
-template ProjectileState spawnThrownProjectile<LightSuit>(PlayerState const&,
-                                                          PlayerInputState const&, LightSuit const&,
-                                                          MovementConstraint const&);
-template ProjectileState spawnThrownProjectile<MediumSuit>(PlayerState const&,
-                                                           PlayerInputState const&,
-                                                           MediumSuit const&,
-                                                           MovementConstraint const&);
-template ProjectileState spawnThrownProjectile<HeavySuit>(PlayerState const&,
-                                                          PlayerInputState const&, HeavySuit const&,
-                                                          MovementConstraint const&);
 
 }  // namespace unbound

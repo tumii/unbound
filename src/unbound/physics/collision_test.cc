@@ -273,14 +273,15 @@ TEST(CapsuleSurfacePointFromCenterTest, ShallowDiagonalExitsThroughCylinderWall)
 // straight up/down through the caps) to confirm the result stays clear of
 // the capsule once rounded, for all of them.
 TEST(CapsuleSurfacePointFromCenterTest, SpawnClearanceSurvivesIntegerRoundingForAnyDirection) {
-    LightSuit const suit;
+    suit::SuitType const suit = SuitType::k_light;
     TestBall const ball;
     constexpr double k_spawn_clearance_mm = 20.0;
 
-    Vec3<Length> const capsule_bottom = pos(0, 0, asMm(suit.radiusMm()));
-    Vec3<Length> const capsule_top = pos(0, 0, asMm(suit.heightMm() - suit.radiusMm()));
+    Vec3<Length> const capsule_bottom = pos(0, 0, asMm(suit::describe(suit).radius));
+    Vec3<Length> const capsule_top =
+        pos(0, 0, asMm(suit::describe(suit).height - suit::describe(suit).radius));
     Length const combined_radius =
-        suit.radiusMm() + ball.collisionVolume().radius_mm + k_spawn_clearance_mm * mm;
+        suit::describe(suit).radius + ball.collisionVolume().radius_mm + k_spawn_clearance_mm * mm;
 
     constexpr int k_polar_steps = 18;    // 0..pi in ~10 degree steps
     constexpr int k_azimuth_steps = 12;  // 0..2pi in 30 degree steps
@@ -299,8 +300,8 @@ TEST(CapsuleSurfacePointFromCenterTest, SpawnClearanceSurvivesIntegerRoundingFor
             Vec3<double> normal{};
             Length penetration{};
             EXPECT_FALSE(sphereCapsuleOverlap(rounded, ball.collisionVolume().radius_mm,
-                                              capsule_bottom, capsule_top, suit.radiusMm(), &normal,
-                                              &penetration))
+                                              capsule_bottom, capsule_top,
+                                              suit::describe(suit).radius, &normal, &penetration))
                 << "polar=" << polar << " azimuth=" << azimuth;
         }
     }

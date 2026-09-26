@@ -123,6 +123,8 @@ OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale)
             glyph.disc_radius_px = std::max(r, o + thickness * 0.5f);
             break;
         }
+        case SuitType::k_count:
+            break;
     }
     glyph.disc_grown = glyph.disc_radius_px > radius_px;
     return glyph;

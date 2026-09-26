@@ -168,15 +168,15 @@ struct PlayerState {
     /// it. Authoritative, rides the wire.
     std::uint8_t dash_flash_ticks = 0;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
-    /// `suit.jumpMinIntervalNs()` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
+    /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held), same shape as
     /// `melee_cooldown_remaining`. `step()`'s jump gate additionally requires this at or below 0,
     /// so a `jump_pressed` press while it is still running is silently ignored, not queued --
     /// PLAN-night10-ski-jump-exploit fix round 2: closes the ski+direction+jump-spam speed exploit
     /// the directional top-up alone left open (repeated landings were minting horizontal speed that
     /// neither ski friction nor leg drive claws back at speed, only air drag over time -- see
-    /// `physics_world.cpp`'s own jump-impulse comment and `suit.hpp`'s `k_shared_jump_min_interval_
-    /// ns` for the measurement). A fresh spawn's PlayerState is always
+    /// `physics_world.cpp`'s own jump-impulse comment and `suit.hpp`'s `k_jump_min_interval` for
+    /// the measurement). A fresh spawn's PlayerState is always
     /// default-constructed (see `last_shield_block`'s own comment for the guarantee), so a
     /// respawned body never inherits a stale cooldown from its previous life and its first jump is
     /// always immediate. Authoritative, rides the wire.

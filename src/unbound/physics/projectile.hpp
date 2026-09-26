@@ -705,10 +705,10 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   `flat_hit_damage`. Called by runPhysicsThread/stepWorld exactly when
 ///   PlayerState::fire_requested_this_tick is set by step(), once per
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
-/// \pre pellet_index < weapon::describe(currentWeapon(state)).firing.pellets.
-template <SuitEntityType Suit>
+/// \pre `state.suit_type` valid (see suit::describe); pellet_index <
+///   weapon::describe(currentWeapon(state)).firing.pellets.
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint,
+                                     MovementConstraint const& constraint,
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
@@ -734,9 +734,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   flies).
 /// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm_weapon`'s legal set
-///   guarantees it whenever `arm_item == k_grenade`).
-template <SuitEntityType Suit>
+///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      Suit const& suit, MovementConstraint const& constraint);
+                                      MovementConstraint const& constraint);
 
 }  // namespace unbound

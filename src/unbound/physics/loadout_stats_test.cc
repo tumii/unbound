@@ -35,10 +35,10 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
     Loadout const heavy = defaultLoadout(SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
 
-    EXPECT_EQ(stats.suit_name, HeavySuit::name());
-    EXPECT_DOUBLE_EQ(stats.mass_kg, HeavySuit::mass().numerical_value_in(kg));
-    EXPECT_EQ(stats.energy_max, HeavySuit::energyMax());
-    EXPECT_EQ(stats.armor_max, HeavySuit::armorMax());
+    EXPECT_EQ(stats.suit_name, suit::displayName(SuitType::k_heavy));
+    EXPECT_DOUBLE_EQ(stats.mass_kg, suit::describe(SuitType::k_heavy).mass.numerical_value_in(kg));
+    EXPECT_EQ(stats.energy_max, suit::describe(SuitType::k_heavy).energy);
+    EXPECT_EQ(stats.armor_max, suit::describe(SuitType::k_heavy).armor);
 
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -209,12 +209,15 @@ TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit)
         int dash_energy_cost;
     };
     Case const cases[] = {
-        {SuitType::k_light, LightSuit::energyRegenPerSecond(), LightSuit::thrusterCount(),
-         LightSuit::dashEnergyCost()},
-        {SuitType::k_medium, MediumSuit::energyRegenPerSecond(), MediumSuit::thrusterCount(),
-         MediumSuit::dashEnergyCost()},
-        {SuitType::k_heavy, HeavySuit::energyRegenPerSecond(), HeavySuit::thrusterCount(),
-         HeavySuit::dashEnergyCost()},
+        {SuitType::k_light, suit::describe(SuitType::k_light).energy_regen_per_second,
+         suit::describe(SuitType::k_light).thruster_count,
+         suit::describe(SuitType::k_light).dash_energy_cost},
+        {SuitType::k_medium, suit::describe(SuitType::k_medium).energy_regen_per_second,
+         suit::describe(SuitType::k_medium).thruster_count,
+         suit::describe(SuitType::k_medium).dash_energy_cost},
+        {SuitType::k_heavy, suit::describe(SuitType::k_heavy).energy_regen_per_second,
+         suit::describe(SuitType::k_heavy).thruster_count,
+         suit::describe(SuitType::k_heavy).dash_energy_cost},
     };
     for (Case const& c : cases) {
         LoadoutStats const stats = loadoutStats(defaultLoadout(c.suit));

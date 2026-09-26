@@ -16,6 +16,8 @@ namespace unbound {
             return "bot_medium";
         case SuitType::k_heavy:
             return "bot_heavy";
+        case SuitType::k_count:
+            break;
     }
     return "bot";
 }

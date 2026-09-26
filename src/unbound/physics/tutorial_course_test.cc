@@ -22,7 +22,7 @@
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
-// maps/tutorial.fpsmap and its course zones: step<LightSuit>/stepWorld directly, scripted inputs,
+// maps/tutorial.fpsmap and its course zones: step/stepWorld directly, scripted inputs,
 // no director involved.
 namespace unbound::tutorial {
 namespace {
@@ -480,7 +480,7 @@ PlayerState makeEgo(double x_mm, double z_mm) {
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = LightSuit::energyMax();
+    state.energy = suit::describe(SuitType::k_light).energy;
     return state;
 }
 
@@ -488,7 +488,7 @@ double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
-    return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
+    return step(s, input, tutorialMap());
 }
 
 // Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
@@ -496,7 +496,7 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
 // parcours's own stations move away from).
 PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
-    return step<LightSuit>(s, input, tutorialMap(), LightSuit{}, freeHeading());
+    return step(s, input, tutorialMap(), freeHeading());
 }
 
 // Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
@@ -508,7 +508,7 @@ PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
                                             exactLengthFromMm(std::llround(y_mm)),
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = LightSuit::energyMax();
+    state.energy = suit::describe(SuitType::k_light).energy;
     return state;
 }
 

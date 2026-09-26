@@ -352,7 +352,8 @@ TEST(GameClientTest,
 
     ASSERT_EQ(server.state().agents.size(), 1u);
     ASSERT_EQ(server.state().agents[0].suit_type, SuitType::k_light) << "test setup";
-    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns, LightSuit::dashOverchargeNs());
+    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns,
+              dashOverchargeNs(SuitType::k_light));
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);
