@@ -405,6 +405,15 @@ struct ContactRule {
 ///   Every other field keeps its default. Pure.
 [[nodiscard]] ContactRule contactRule(ProjectileState const& p, TickPoint now);
 
+/// \brief Whether `p` ends at a contact with another projectile (true) or keeps flying (false):
+///   `!contactRule(p, now).bounces`.
+/// \pre `p.weapon != k_none`; `now >= p.spawn_timestamp` (contactRule's own).
+/// \detail True for every `k_impact` and `k_sticky` weapon, for a `k_bouncy` weapon from its
+///   `weapon::Fuse::bounce_window` on, and for `k_placed`/`k_none`. False for `k_hover`,
+///   `k_landing` (the flag) and a `k_bouncy` weapon inside its bounce window or without a Fuse.
+///   Pure.
+[[nodiscard]] bool triggersOnProjectileContact(ProjectileState const& p, TickPoint now);
+
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
 /// \detail Pure function of (prev, map, now, constraint), like step() for the player, and like

@@ -159,6 +159,10 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
     return rule;
 }
 
+bool triggersOnProjectileContact(ProjectileState const& p, TickPoint now) {
+    return !contactRule(p, now).bounces;
+}
+
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
     return stepProjectile(prev, map, now, constraint, map.structures);
