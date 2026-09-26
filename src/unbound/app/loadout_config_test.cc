@@ -263,6 +263,8 @@ TEST(LoadoutFromConfigTest, EverySuitNameReadsAsThatSuit) {
     }
 }
 
+// loadoutFromConfig doc: a suit token is recognized iff it is exactly a suit::name
+// (case-sensitive); anything else, including a display name, reads as k_light.
 TEST(LoadoutFromConfigTest, DisplayNameSuitTokenReadsAsLight) {
     GameConfig config;
     config.loadout_1_suit = "Heavy";

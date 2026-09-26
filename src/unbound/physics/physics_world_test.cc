@@ -9293,7 +9293,10 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     EXPECT_TRUE(isOvercharged(*b_after));
 }
 
-// PLAN-suit-common-table: step reads the suit from prev.suit_type alone.
+// PLAN-suit-common-table: step reads the suit from prev.suit_type alone. step's doc: a directed
+// jet accelerates by the unit jet direction times thrustAccel(prev.suit_type) (times the same
+// ground-effect gain for both states here, which differ only in suit), and every jetting tick
+// drains k_energy_drain_per_second.
 
 PlayerInputState jetStraightUpInput() {
     PlayerInputState input;

@@ -199,12 +199,18 @@ TEST(ParseSceneArgsTest, SuitHeavyParses) {
     EXPECT_EQ(std::get<SceneScript>(result).suit, unbound::suit::SuitType::k_heavy);
 }
 
-TEST(ParseSceneArgsTest, SuitDisplayNameIsAnErrorNamingTheFlag) {
+TEST(ParseSceneArgsTest, SuitDisplayNameIsTheDocumentedUnknownSuitError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit", "Heavy"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
-    EXPECT_NE(std::get<std::string>(result).find("--suit"), std::string::npos)
-        << std::get<std::string>(result);
+    EXPECT_EQ(std::get<std::string>(result), "unknown --suit 'Heavy'");
+}
+
+TEST(ParseSceneArgsTest, AgentSuitDisplayNameIsTheDocumentedUnknownSuitError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=Heavy"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--agent: unknown suit 'Heavy'");
 }
 
 TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
