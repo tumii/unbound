@@ -14,6 +14,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 namespace {
@@ -162,6 +163,22 @@ TEST(RemoteProjectileReconstructor, DespawnEventRemovesProjectile) {
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 5 * k_physics_tick_ns), map, constraint,
                        {});
     EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// A remote k_fire whose weapon fires no body (only a malformed peer sends one) is ignored, for
+// every such weapon.
+TEST(RemoteProjectileReconstructor, FireEventWhoseWeaponFiresNoBodyIsIgnored) {
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    std::uint64_t id = 1;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.projectile != weapon::ProjectileType::k_none) continue;
+        NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, id++);
+        fire.weapon = d.type;
+        RemoteProjectileReconstructor reconstructor(k_local_id);
+        reconstructor.ingest({fire}, constraint);
+        EXPECT_TRUE(reconstructor.projectiles().empty()) << d.name;
+    }
 }
 
 // k_explosion event removes a tracked projectile.
