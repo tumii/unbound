@@ -195,6 +195,7 @@ cc_test(
         ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -645,6 +646,17 @@ cc_library(
         "//src/unbound/world:game_mode",
         "//third_party/sdl3",
         "@imgui",
+    ],
+)
+
+cc_test(
+    name = "hud_common_test",
+    srcs = ["hud_common_test.cc"],
+    deps = [
+        ":api",
+        ":hud_common",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

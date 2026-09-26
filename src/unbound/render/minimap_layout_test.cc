@@ -549,5 +549,42 @@ TEST(MinimapFovRaysTest, ZeroInnerRadiusStartsBothRaysAtTheCentre) {
     }
 }
 
+// -- minimapFovAlpha ---------------------------------------------------------------------------
+
+TEST(MinimapFovAlphaTest, AtTheEgoRayIsOpaqueAndFillIsItsNearAlpha) {
+    FovAlpha const a = minimapFovAlpha(0.0);
+    EXPECT_FLOAT_EQ(a.ray, 1.0f);
+    EXPECT_FLOAT_EQ(a.fill, k_fov_fill_near_alpha);
+}
+
+TEST(MinimapFovAlphaTest, AtTheOuterEndRayIsItsFarAlphaAndFillIsZero) {
+    FovAlpha const a = minimapFovAlpha(1.0);
+    EXPECT_FLOAT_EQ(a.ray, k_fov_ray_far_alpha);
+    EXPECT_FLOAT_EQ(a.fill, 0.0f);
+}
+
+TEST(MinimapFovAlphaTest, OutOfRangeFractionsClampToTheEnds) {
+    for (double below : {-0.001, -1.0, -100.0}) {
+        EXPECT_FLOAT_EQ(minimapFovAlpha(below).ray, minimapFovAlpha(0.0).ray) << below;
+        EXPECT_FLOAT_EQ(minimapFovAlpha(below).fill, minimapFovAlpha(0.0).fill) << below;
+    }
+    for (double above : {1.001, 2.0, 100.0}) {
+        EXPECT_FLOAT_EQ(minimapFovAlpha(above).ray, minimapFovAlpha(1.0).ray) << above;
+        EXPECT_FLOAT_EQ(minimapFovAlpha(above).fill, minimapFovAlpha(1.0).fill) << above;
+    }
+}
+
+TEST(MinimapFovAlphaTest, BothFadeOutwardAndTheRayStaysAtLeastThreeTimesTheFill) {
+    FovAlpha previous = minimapFovAlpha(0.0);
+    for (int i = 0; i <= 100; ++i) {
+        double const f = i / 100.0;
+        FovAlpha const a = minimapFovAlpha(f);
+        EXPECT_LE(a.ray, previous.ray) << f;
+        EXPECT_LE(a.fill, previous.fill) << f;
+        EXPECT_GE(a.ray, 3.0f * a.fill) << f;
+        previous = a;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
