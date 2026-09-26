@@ -371,6 +371,9 @@ class GameHost {
     SpawnFactory m_spawn_factory;
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
+    // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
+    // batch produced before the latest map change it has seen.
+    std::uint32_t m_map_generation = 0;
     // Two-tier cadence: every k_full_snapshot_period-th snapshot on cadence is
     // FULL (agents + projectiles + explosions); the others are LEAN (agents
     // only). ~5 Hz full, ~20 Hz lean at default cadence.

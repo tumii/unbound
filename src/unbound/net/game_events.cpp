@@ -111,10 +111,13 @@ std::int64_t checkedOffset(Reader& r) {
 
 }  // namespace
 
-std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events) {
+std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
+                                        std::uint32_t map_generation) {
     Bytes out;
-    out.reserve(2 + events.size() * 106);
+    out.reserve(6 + events.size() * 106);
     putU8(out, static_cast<std::uint8_t>(MessageType::k_game_events));
+    for (int i = 0; i < 4; ++i)
+        putU8(out, static_cast<std::uint8_t>((map_generation >> (8 * i)) & 0xFF));
     putU8(out, static_cast<std::uint8_t>(events.size()));
     for (NetGameEvent const& ev : events) {
         putU8(out, static_cast<std::uint8_t>(ev.kind));
@@ -140,7 +143,7 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
     if (messageType(datagram) != MessageType::k_game_events) {
         throw std::runtime_error("net message: unexpected type");
     }
-    Reader r(datagram, 1);
+    Reader r(datagram, 1 + 4);
     std::uint8_t const count = r.u8();
     std::vector<NetGameEvent> out;
     out.reserve(count);
@@ -177,6 +180,16 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
         out.push_back(ev);
     }
     return out;
+}
+
+std::uint32_t decodeGameEventsMapGeneration(std::vector<std::byte> const& datagram) {
+    if (messageType(datagram) != MessageType::k_game_events) {
+        throw std::runtime_error("net message: unexpected type");
+    }
+    Reader r(datagram, 1);
+    std::uint32_t generation = 0;
+    for (int i = 0; i < 4; ++i) generation |= static_cast<std::uint32_t>(r.u8()) << (8 * i);
+    return generation;
 }
 
 }  // namespace unbound

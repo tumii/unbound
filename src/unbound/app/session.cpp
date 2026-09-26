@@ -1873,6 +1873,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // costs one tick, not a round trip.
     ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
+    // The highest map generation a k_game_events batch carried: older batches were produced
+    // before a map change the host has since made and are dropped.
+    std::uint32_t highest_event_generation = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
     // Remote explosions render from the reliable event stream at full rate
     // (see client/remote_explosion_feed.hpp), not sampled from snapshots.
@@ -2007,13 +2010,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // at 1; keeping the old delivered mark would reject
                             // the whole new stream as duplicates.
                             reliable.reset();
-                        } else if (had_map_wait_hello || was_map_change) {
-                            // GameHost::changeMap restarts this joiner's reliable sequence (so no
-                            // old-map game event is ever delivered), and so does onHello when the
-                            // map-change Welcome/SessionInfo pair was lost and we re-Helloed while
-                            // waiting (see the !client branch below) -- ours must restart too.
+                        } else if (had_map_wait_hello) {
+                            // The map-change Welcome/SessionInfo pair was lost, so we re-Helloed
+                            // while waiting (see the !client branch below) -- GameHost::onHello
+                            // restarts this joiner's reliable sequence exactly like a genuine
+                            // reconnect's Hello does, so ours must restart too.
                             reliable.reset();
                         }
+                        // A reconnect may meet a restarted host whose map generation starts over.
+                        if (was_reconnect) highest_event_generation = 0;
                         last_welcome_ns = world_ns;
                         std::uint64_t const new_local_id = decodeWelcomeAgentId(datagram);
                         // True exactly once per session: the Welcome that hands
@@ -2204,6 +2209,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Reliable game events (fire/explosion/despawn) for remote projectile
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
+                        // A batch from before the host's latest map change is stale: dropped.
+                        std::uint32_t const generation = decodeGameEventsMapGeneration(datagram);
+                        if (generation < highest_event_generation) break;
+                        highest_event_generation = generation;
                         std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});

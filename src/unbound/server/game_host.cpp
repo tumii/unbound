@@ -286,11 +286,11 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.last_acked_ns.reset();
         joiner.sent_snapshots.clear();
         joiner.snapshots_sent = 0;
-        // The event backlog restarts with the new world: nothing from the old map is delivered.
-        // The joiner resets its own stream on this map change's Welcome, in lockstep.
+        // The event backlog restarts with the new world; a batch still in flight from the old
+        // map carries the old generation and the joiner drops it.
         joiner.pending_events.clear();
-        joiner.reliable.reset();
     }
+    ++m_map_generation;
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
@@ -848,9 +848,10 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                  first += k_max_game_events_per_message) {
                 std::size_t const last =
                     std::min(first + k_max_game_events_per_message, pending.size());
-                joiner.reliable.send(encodeGameEvents(std::vector<NetGameEvent>(
-                    pending.begin() + static_cast<std::ptrdiff_t>(first),
-                    pending.begin() + static_cast<std::ptrdiff_t>(last))));
+                joiner.reliable.send(encodeGameEvents(
+                    std::vector<NetGameEvent>(pending.begin() + static_cast<std::ptrdiff_t>(first),
+                                              pending.begin() + static_cast<std::ptrdiff_t>(last)),
+                    m_map_generation));
             }
             pending.clear();
         }
