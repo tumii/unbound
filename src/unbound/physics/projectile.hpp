@@ -119,13 +119,19 @@ struct ProjectileState {
     // every weapon at once (fire a chaingun burst, then throw a grenade -- both coexist).
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
     // The projectile's current motion regime -- k_free for every round but a sticky one that has
-    // stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own comment.
-    // Drives stepProjectile's per-motion rules.
+    // stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
+    // (k_hover); see ProjectileMotion's own comment. Drives stepProjectile's per-motion rules.
     ProjectileMotion motion = ProjectileMotion::k_free;
-    // Countdown to detonation once armed (a sticky round after it has stuck): decremented by
-    // stepProjectile each tick while it is > 0 (stuck, or flying again after coming loose), 0
-    // meaning "not armed", and reaching 0 detonates it. Stays 0 for every non-sticky weapon.
+    // Countdown to detonation once armed (a sticky round after it has stuck or attached):
+    // decremented by stepProjectile each tick while it is > 0 (stuck, attached, or flying again
+    // after coming loose), 0 meaning "not armed", and reaching 0 detonates it. Stays 0 for every
+    // non-sticky weapon.
     NanosecondI64 armed_remaining_ns = 0 * ns;
+    /// The agent a k_attached round rides on (`PlayerState::agent_id`); 0 and unread otherwise.
+    std::uint64_t attached_agent = 0;
+    /// A k_attached round's offset from its agent's `position` in world axes (exact mm); zero
+    /// otherwise.
+    Vec3<ExactLength> attach_offset{};
     // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
     // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
     // (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
@@ -424,6 +430,9 @@ struct ContactRule {
 ///   - `prev.motion == k_stuck`: no motion; velocity zero, position and `prev_position` both the
 ///     held position, `impact_solid` -1; `armed_remaining_ns` counts down by `tick` (floored at 0)
 ///     and `should_despawn` is set once it reaches 0.
+///   - `prev.motion == k_attached`: as `k_stuck` (no motion of its own, `prev_position` = position,
+///     `impact_solid` -1, countdown, despawn at 0), except its velocity, `attached_agent` and
+///     `attach_offset` are kept -- `carryAttachedProjectiles` moves it, never this function.
 ///   - `prev.motion == k_hover`: held in place (velocity zero, `prev_position == position`), never
 ///     despawned here (`stepWorld` turns a settled mine into a deployable the tick it settles).
 ///   - `prev.motion == k_free`: flies under its body's gravity and drag. A running countdown
@@ -471,7 +480,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 /// \brief Whether `projectile_state` has outlived its weapon's lifetime at `now` -- the pure
 ///   lifetime backstop for a round that flew off without ever hitting anything.
 /// \detail False for an infinite lifetime (`weapon::k_infinite_lifetime`), while
-///   `projectile_state.motion != k_free` (a stuck round ends by its countdown only), and while
+///   `projectile_state.motion != k_free` (a stuck or attached round ends by its countdown only),
+///   and while
 ///   `projectile_state.armed_remaining_ns > 0` (a sticky round's countdown, not its lifetime, ends
 ///   it); else `now - projectile_state.spawn_timestamp >= weapon::describe(weapon).lifetime`.
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now);
@@ -482,8 +492,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
 ///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
 ///   this function has the agents available, so agent contact has to happen here).
-/// \detail Only `k_free` rounds take part in the proximity and agent passes: a `k_stuck` round
-///   sitting inside an agent's capsule neither hits nor detonates by it. Proximity detonation:
+/// \detail Only `k_free` rounds take part in the proximity and agent passes: a `k_stuck` or
+///   `k_attached` round sitting inside an agent's capsule neither hits nor detonates by it.
+///   Proximity detonation:
 ///   a `k_free` round not already despawning whose `contactRule(p, now).proximity_radius` is
 ///   positive (a bouncy fused round past its bounce window) despawns when its swept centre comes
 ///   within that radius of any agent's swept capsule (owner included), without touching it or
@@ -528,6 +539,18 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with the
 ///   round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so a
 ///   ricochet still points back at the wall it bounced off, not at the agent's own capsule surface.
+/// \detail Sticky rounds (`contactRule(p, now).sticks`): a `k_free` one with
+///   `armed_remaining_ns == 0` that hits an agent deals the direct hit above (damage, shock
+///   overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and then,
+///   instead of despawning, attaches: `motion = k_attached`, `attached_agent = agent.agent_id`,
+///   `position` the hit point (rounded to whole mm), `attach_offset = position - agent.position`,
+///   `velocity = agent.velocity`, `armed_remaining_ns` the weapon's
+///   `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now, owner, id, agent_id,
+///   attach_offset}` goes to `attach_out` (if non-null). A weapon whose `fuse_after_impact` is 0
+///   (or that has no `Fuse`) instead despawns at the hit point, like an impact round, and records
+///   no `AttachEvent`. A `k_free` sticky round with `armed_remaining_ns > 0` (one that came loose
+///   from a dead agent) passes through agents: no hit, no attach. The attach does not depend on
+///   `friendly_fire` (a teammate still carries the round, only its damage is gated).
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
@@ -552,7 +575,19 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
-                                 bool friendly_fire = false);
+                                 bool friendly_fire = false,
+                                 std::vector<AttachEvent>* attach_out = nullptr);
+
+/// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
+/// \detail For each `p` with `p.motion == k_attached`: if `agents` holds an agent with
+///   `agent_id == p.attached_agent`, `armor > 0` and `spawn_hold_remaining_ns == 0`, then
+///   `p.prev_position = p.position`, `p.position = agent.position + p.attach_offset`,
+///   `p.velocity = agent.velocity`. Otherwise `p` detaches: `motion = k_free`,
+///   `attached_agent = 0`, `attach_offset = 0`, position, `prev_position` and velocity unchanged,
+///   and its `armed_remaining_ns` is kept (not reset), so it keeps counting down in free flight.
+///   Every other projectile is untouched. Pure; order-independent.
+void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
+                              std::vector<ProjectileState>* projectiles);
 
 /// \brief Hitpoints a direct hit by `projectile` deals at relative impact velocity
 ///   `relative_velocity`: `max(1, llround((k_damage_per_joule * 0.5 * mass * |v|^2 +

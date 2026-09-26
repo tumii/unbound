@@ -563,6 +563,10 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.weapon));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
+    putU64(b, p.attached_agent);
+    putLen(b, p.attach_offset.x);
+    putLen(b, p.attach_offset.y);
+    putLen(b, p.attach_offset.z);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -578,6 +582,10 @@ ProjectileState getProjectile(Reader& r) {
     p.weapon = checkedProjectileWeapon(r);
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
+    p.attached_agent = r.u64();
+    p.attach_offset.x = getLen(r);
+    p.attach_offset.y = getLen(r);
+    p.attach_offset.z = getLen(r);
     return p;
 }
 

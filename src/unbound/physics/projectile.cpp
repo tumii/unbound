@@ -194,13 +194,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     NanosecondI64 const counted_down =
         countdown_running ? std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - tick)
                           : prev.armed_remaining_ns;
-    if (prev.motion == ProjectileMotion::k_stuck || prev.motion == ProjectileMotion::k_hover) {
+    if (prev.motion != ProjectileMotion::k_free) {
         ProjectileState out = prev;
         out.prev_position = prev.position;
-        out.velocity = Vec3<ExactSpeed>{};
+        if (prev.motion != ProjectileMotion::k_attached) out.velocity = Vec3<ExactSpeed>{};
         out.impact_solid = -1;
         out.should_despawn = false;
-        if (prev.motion == ProjectileMotion::k_stuck) {
+        if (prev.motion != ProjectileMotion::k_hover) {
             out.armed_remaining_ns = counted_down;
             out.should_despawn = counted_down <= 0 * ns;
         }
@@ -526,8 +526,30 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.weapon = prev.weapon;
     out.motion = motion_out;
     out.armed_remaining_ns = armed_remaining_out;
+    out.attached_agent = prev.attached_agent;
+    out.attach_offset = prev.attach_offset;
     out.impact_solid = impact_solid_out;
     return out;
+}
+
+void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
+                              std::vector<ProjectileState>* projectiles) {
+    for (ProjectileState& p : *projectiles) {
+        if (p.motion != ProjectileMotion::k_attached) continue;
+        auto const carrier = std::ranges::find_if(
+            agents, [&](PlayerState const& agent) { return agent.agent_id == p.attached_agent; });
+        bool const rides = carrier != agents.end() && carrier->armor > 0 &&
+                           carrier->spawn_hold_remaining_ns == 0 * ns;
+        if (rides) {
+            p.prev_position = p.position;
+            p.position = carrier->position + p.attach_offset;
+            p.velocity = carrier->velocity;
+        } else {
+            p.motion = ProjectileMotion::k_free;
+            p.attached_agent = 0;
+            p.attach_offset = Vec3<ExactLength>{};
+        }
+    }
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
@@ -551,7 +573,8 @@ std::int32_t projectileImpactDamage(ProjectileState const& projectile,
 
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
-                                 std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+                                 std::vector<DamageEvent>* damage_out, bool friendly_fire,
+                                 std::vector<AttachEvent>* attach_out) {
     std::size_t const count = projectiles->size();
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
@@ -626,8 +649,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // (stepProjectile's own contact or fuse this tick); the direct hit sweep just below still
         // runs for it (see ISSUES.md "Fast projectiles can tunnel past an agent above a ground
         // hit").
+        ContactRule const rule = contactRule(projectile, now);
         if (!should_despawn[i]) {
-            MilliMeterF64 const proximity_radius_mm = contactRule(projectile, now).proximity_radius;
+            MilliMeterF64 const proximity_radius_mm = rule.proximity_radius;
             if (proximity_radius_mm > 0.0 * mm) {
                 bool detonated = false;
                 for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
@@ -646,6 +670,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 }
             }
         }
+        bool const came_loose = rule.sticks && projectile.armed_remaining_ns > 0 * ns;
+        if (came_loose) continue;
 
         // Direct hit: scan every agent, keep the one this projectile's swept
         // sphere touches earliest (smallest hit_t), and resolve against only
@@ -758,8 +784,27 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
                                  agent_masses[best_agent], best_normal, properties[i].restitution);
             positions[i] = positions[i] + best_normal * best_penetration;
-        } else {
+            continue;
+        }
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(projectile.weapon);
+        NanosecondI64 const attach_fuse =
+            fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
+        if (!rule.sticks || attach_fuse <= 0 * ns) {
             should_despawn[i] = true;
+            continue;
+        }
+        Vec3Point<ExactLength> const hit_point = toExactLengthPoint(positions[i]);
+        Vec3<ExactLength> const offset = hit_point - agent.position;
+        std::uint64_t const projectile_id = projectile.id;
+        ProjectileState& attached = (*projectiles)[i];
+        attached.motion = ProjectileMotion::k_attached;
+        attached.attached_agent = agent.agent_id;
+        attached.attach_offset = offset;
+        attached.armed_remaining_ns = attach_fuse;
+        positions[i] = toLengthVec(hit_point);
+        velocities[i] = agent_velocities[best_agent];
+        if (attach_out != nullptr) {
+            attach_out->push_back(AttachEvent{now, owner, projectile_id, agent.agent_id, offset});
         }
     }
 

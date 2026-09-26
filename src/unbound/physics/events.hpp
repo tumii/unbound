@@ -157,6 +157,18 @@ struct DespawnEvent {
     Vec3Point<ExactLength> position;  // impact/despawn point, mm
 };
 
+/// \brief A sticky round attached to an agent this tick (see `resolveProjectileCollisions`):
+///   `offset` is its position minus the agent's, in world axes, at the attach tick.
+/// \detail `owner`/`projectile_id` name the round as in `FireEvent`; `agent_id` is the agent it
+///   rides on (`PlayerState::agent_id`).
+struct AttachEvent {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    std::uint64_t agent_id = 0;
+    Vec3<ExactLength> offset{};
+};
+
 /// \brief A melee swing was committed this tick.
 /// \detail `owner` is the attacker's stable agent id, `position` its own position at the commit
 ///   tick (the sound origin), and `yaw` the same quantized heading step() wrote to
@@ -205,6 +217,7 @@ struct WorldStepEvents {
     std::vector<DamageEvent> damage;
     std::vector<DeathEvent> deaths;
     std::vector<FireEvent> fires;
+    std::vector<AttachEvent> attaches;
     std::vector<ExplosionEvent> explosions;
     std::vector<DespawnEvent> despawns;
     std::vector<MeleeSwingEvent> melee_swings;
