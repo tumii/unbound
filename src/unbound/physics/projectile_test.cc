@@ -307,10 +307,10 @@ TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStampIt) {
         99000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
     state.velocity = Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};
 
-    for (int i = 0; i < 400; ++i) {
+    for (int i = 0; i < 50; ++i) {
         ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
         if (next.left_map_at.has_value()) {
-            EXPECT_GT(Length{next.position.x}, half_width);
+            EXPECT_GE(Length{next.position.x}, half_width);
             EXPECT_FALSE(next.should_despawn);
             return;
         }
@@ -1778,8 +1778,6 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
 }
 
 // --- stepProjectile vs. structures ---
-
-namespace {}  // namespace
 
 TEST(StepProjectileTest, BouncesOffAStructureWallWithRestitution) {
     GameMap map = makeFlatGroundMap();

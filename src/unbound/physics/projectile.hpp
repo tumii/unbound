@@ -152,7 +152,9 @@ struct ProjectileState {
     /// behavior is `k_landing`.
     bool stuck_this_tick = false;
     /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
-    /// empty while it never has. Set once by stepProjectile, never cleared. Rides the wire.
+    /// empty while it never has. Set once by stepProjectile and never cleared by it; cleared only
+    /// by resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
+    /// there). Rides the wire.
     std::optional<TickPoint> left_map_at;
 };
 
@@ -162,7 +164,7 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
 
 /// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
 ///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
-/// \pre `now >= *p.left_map_at` when it is set (an earlier `now` yields 1 through the clamp).
+/// \detail An earlier `now` than `*p.left_map_at` yields 1 through the clamp.
 [[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
     if (!p.left_map_at.has_value()) return 1.0;
     double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
@@ -515,9 +517,16 @@ struct ContactRule {
 ///   (centre `|x| <= width/2`, `|y| <= depth/2`, edges inside) is resolved against every other
 ///   contact (region boundaries, pinches, ground and ceiling, rock, structures, deployables) on
 ///   the part of its segment up to the segment's first crossing of that rectangle's boundary (the
-///   start, for a round already outside); with such a contact the result is the ordinary one for
-///   that contact and no stamp is set; without one the round takes its full unconstrained motion
-///   (position and velocity under gravity and drag, unclamped), `left_map_at = now`,
+///   start, for a round already outside). A contact there holds the round back only when, after
+///   resolving it, the round's horizontal position lies more than `k_ground_epsilon_mm` from the
+///   crossing point, or its resolved horizontal velocity no longer points along the segment's
+///   horizontal direction (dot product `<= 0`): then the result is the ordinary one for that
+///   contact and no stamp is set. A contact that leaves the round at the crossing and still moving
+///   outward (a round resting, rolling or sliding on ground or on a structure top at the edge, a
+///   grazing hit at the crossing itself) does not: it crosses like a round without contact.
+///   Without a holding contact the round (its stored position rounded to whole mm, so on the
+///   crossing tick a slow round's centre can sit exactly on the edge) takes its full unconstrained
+///   motion (position and velocity under gravity and drag, unclamped), `left_map_at = now`,
 ///   `should_despawn` false, motion `k_free`, `armed_remaining_ns` unchanged (a running countdown
 ///   does not count down that tick), `impact_solid` -1, `stuck_this_tick` false, no hard fuse and
 ///   no hover settle. A round inside the rectangle whose surface pokes over the edge touches

@@ -16,7 +16,9 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -216,13 +218,17 @@ TEST(MapEdgeStepTest, AStampedRoundHeadingBackInsideIsNotRestamped) {
 
 TEST(MapEdgeStepTest, AStampedBouncyRoundPastItsHardFuseDoesNotDespawn) {
     GameMap const map = flatFloor();
-    // Spawned 10 s ago: far past any grenade's or mortar's hard fuse.
-    TickPoint const now = at(1000 * k_tick);
+    // Spawned 30 s ago: past both rows' hard fuses (asserted below).
+    TickPoint const now = at(3000 * k_tick);
     for (WeaponType const w : {WeaponType::k_grenade_bouncy_explosive, WeaponType::k_mortar}) {
         SCOPED_TRACE(label(w));
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w);
+        ASSERT_NE(fuse, nullptr);
+        ASSERT_GT(fuse->hard_fuse, 0 * ns);
+        ASSERT_LT(fuse->hard_fuse, now - at(0));
         ProjectileState prev =
             flyingRound(w, Vec3Point<ExactLength>{9000 * mm, 0 * mm, 3000 * mm}, k_out_x, at(0));
-        prev.left_map_at = at(999 * k_tick);
+        prev.left_map_at = at(2999 * k_tick);
         EXPECT_FALSE(stepProjectile(prev, map, now).should_despawn);
 
         // The crossing tick itself does not fire the hard fuse either.
