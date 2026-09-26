@@ -146,30 +146,67 @@ cc_test(
     ],
 )
 
-# Reliable game-event delivery: sender ring, receiver dedup/ordering, and
-# wire serialization for the included-until-acked event channel.
+# The game events every joiner receives (fires, attaches, explosions, despawns): the wire-neutral
+# event form and the k_game_events datagram that carries a batch through the reliable stream.
 cc_library(
-    name = "reliable_events",
-    srcs = ["reliable_events.cpp"],
-    hdrs = ["reliable_events.hpp"],
+    name = "game_events",
+    srcs = ["game_events.cpp"],
+    hdrs = ["game_events.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/common:weapon",
         ":messages",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:weapon",
     ],
 )
 
 cc_test(
-    name = "reliable_events_test",
-    srcs = ["reliable_events_test.cc"],
+    name = "game_events_test",
+    srcs = ["game_events_test.cc"],
     deps = [
-        "//unbound/common:weapon",
+        ":game_events",
         ":messages",
-        ":reliable_events",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-client-actions' smoke: a real GameHost and a predicting joiner over a lossy link, per suit.
+cc_test(
+    name = "client_actions_smoke_test",
+    srcs = ["client_actions_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":net",
+        ":reliable_stream",
+        "//src/unbound/client:game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs.
+cc_test(
+    name = "action_messages_test",
+    srcs = ["action_messages_test.cc"],
+    deps = [
+        ":messages",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -211,7 +248,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
-        ":reliable_events",
+        ":game_events",
         ":reliable_stream",
         "//src/unbound/client:game_client",
         "//src/unbound/physics:sim",

@@ -78,7 +78,7 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
         if (agent.agent_id == self) continue;
         Capsule const volume = suitCapsule(agent.suit_type);
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        Vec3<Length> const center = toLengthVec(agent.position) + center_offset;
+        Vec3<Length> const center = toLengthVec(agent.body.position) + center_offset;
         Vec3<Length> bottom{};
         Vec3<Length> top{};
         capsuleAxisEndpoints(center, volume, bottom, top);

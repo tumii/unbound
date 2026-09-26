@@ -28,6 +28,19 @@
 namespace unbound::tutorial {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
+
 // -- taskGroup/taskGroupStart: the checklist groups -------------------------------------------
 
 TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
@@ -477,20 +490,20 @@ double gapZoneWestEdgeMm() {
 }
 
 PlayerState makeEgo(double x_mm, double z_mm) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
-    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                            exactLengthFromMm(std::llround(z_mm))};
-    state.prev_position = state.position;
-    state.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                 exactLengthFromMm(std::llround(z_mm))};
+    state.body.prev_position = state.body.position;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
-    return step(s, input, tutorialMap());
+    return step(s, input, k_step_now, tutorialMap()).state;
 }
 
 // Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
@@ -498,26 +511,27 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
 // parcours's own stations move away from).
 PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
-    return step(s, input, tutorialMap(), freeHeading());
+    return step(s, input, k_step_now, tutorialMap(), freeHeading()).state;
 }
 
 // Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
 // the y = 0 course line).
 PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
-    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                            exactLengthFromMm(std::llround(y_mm)),
-                                            exactLengthFromMm(std::llround(z_mm))};
-    state.prev_position = state.position;
-    state.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                 exactLengthFromMm(std::llround(y_mm)),
+                                                 exactLengthFromMm(std::llround(z_mm))};
+    state.body.prev_position = state.body.position;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
 bool insideZone(MapZone const& zone, PlayerState const& s) {
-    return mapZoneContains(tutorialMap(), zone, static_cast<double>(toMillimeters(s.position.x)),
-                           static_cast<double>(toMillimeters(s.position.y)),
-                           static_cast<double>(toMillimeters(s.position.z)));
+    return mapZoneContains(tutorialMap(), zone,
+                           static_cast<double>(toMillimeters(s.body.position.x)),
+                           static_cast<double>(toMillimeters(s.body.position.y)),
+                           static_cast<double>(toMillimeters(s.body.position.z)));
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
@@ -536,11 +550,11 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
     bool landed_in_valley = false;
     for (int t = 0; t < 2000; ++t) {
         PlayerInputState input;
-        input.move_right = true;
-        input.ski_held = true;
+        input.controls.move_right = true;
+        input.controls.ski_held = true;
         state = stepEgo(state, input);
         if (xMm(state) >= 16000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
+        if (state.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
         ASSERT_LT(xMm(state), gap_west_mm)
@@ -557,21 +571,21 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
     bool landed_far_side = false;
     for (int t = 0; t < 1500 && !landed_far_side; ++t) {
         PlayerInputState input;
-        input.move_right = true;
-        input.ski_held = true;
+        input.controls.move_right = true;
+        input.controls.ski_held = true;
         if (xMm(state) >= 6000.0) {
-            input.jet_held = true;
-            input.thrust_z = 1;
+            input.controls.jet_held = true;
+            input.controls.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
+        if (state.body.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
             zMm(state) >= 6000.0) {
             landed_far_side = true;
         }
     }
     EXPECT_TRUE(landed_far_side) << "never landed grounded on the ledge/shore within 15 s; ended "
                                  << "at x=" << xMm(state) << " z=" << zMm(state)
-                                 << " grounded=" << state.grounded;
+                                 << " grounded=" << state.body.grounded;
 }
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
@@ -587,8 +601,8 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
     double max_z_mm = zMm(state);
     for (int t = 0; t < 400; ++t) {
         PlayerInputState input;
-        input.jet_held = true;
-        input.thrust_z = 1;
+        input.controls.jet_held = true;
+        input.controls.thrust_z = 1;
         state = stepEgo(state, input);
         max_z_mm = std::max(max_z_mm, zMm(state));
     }
@@ -621,7 +635,7 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
         PlayerInputState ego_input;
-        ego_input.move_right = true;
+        ego_input.controls.move_right = true;
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
@@ -644,7 +658,7 @@ TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBl
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
         PlayerInputState ego_input;
-        ego_input.move_right = true;
+        ego_input.controls.move_right = true;
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
@@ -667,8 +681,8 @@ TEST(TutorialCourseSimTest,
     bool entered = false;
     for (int t = 0; t < 300 && !entered; ++t) {
         PlayerInputState input;
-        input.jet_held = true;
-        input.thrust_z = 1;
+        input.controls.jet_held = true;
+        input.controls.thrust_z = 1;
         state = stepEgoFreeHeading(state, input);
         entered = insideZone(beacon, state);
     }
@@ -684,10 +698,10 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
     double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
                                  .height_mm.numerical_value_in(mm);
     PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 50.0);
-    state.grounded = true;
+    state.body.grounded = true;
     for (int t = 0; t < 300; ++t) {
         PlayerInputState input;
-        input.jump_pressed = (t == 0);
+        input.intents.jump_pressed = (t == 0);
         state = stepEgoFreeHeading(state, input);
         ASSERT_FALSE(insideZone(beacon, state))
             << "a jump alone entered the beacon's checkpoint at tick " << t;
@@ -696,20 +710,20 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
 // (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
-// path is what reads PlayerState::arm_weapon, so this is the integration check that the sticky/
-// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm_weapon =
+// path is what reads PlayerState::arm.weapon, so this is the integration check that the sticky/
+// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm.weapon =
 // armWeapon(loadout)) through to the spawned ProjectileState.)
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);
-    boss.arm_weapon = armWeapon(bossLoadout());
+    boss.arm.weapon = armWeapon(bossLoadout());
     world.agents = {boss};
 
     bool found = false;
     for (int t = 0; t < 60 && !found; ++t) {
         WorldInput input;
         PlayerInputState in;
-        in.throw_held = (t == 0);
+        in.intents.throw_held = (t == 0);
         input.agent_inputs = {in};
         world = stepWorld(world, input, tutorialMap());
         for (ProjectileState const& p : world.projectiles) {

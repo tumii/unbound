@@ -25,9 +25,9 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -68,7 +68,7 @@ constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 // in-process Channel; UdpChannel is the drop-in for actual remote play.
 //
 // Inputs are tick-tagged (GameClient::predict stamps each with the tick it
-// produces; GameServer::queueInput applies it at exactly that tick), and the
+// produces; GameServer::queueControls applies it at exactly that tick), and the
 // client runs a fixed lead ahead of the server so tags arrive in time -- with
 // that alignment a correct prediction reconciles as a no-op (covered by
 // net_session_test). Genuinely mispredicted corrections are eased out
@@ -99,7 +99,7 @@ constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
 // correction moved the predicted ego.
 std::optional<Vec3i> localAgentPositionMm(WorldState const& world, std::uint64_t id) {
     for (PlayerState const& agent : world.agents) {
-        if (agent.agent_id == id) return toRenderVec3i(agent.position);
+        if (agent.agent_id == id) return toRenderVec3i(agent.body.position);
     }
     return std::nullopt;
 }
@@ -238,11 +238,10 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
                      NanosecondI64 spawn_hold) {
     WorldState world;
     world.slice = slice;
-    world.tick = ego.timestamp;
     world.agents.push_back(ego);  // ego keeps its default agent_id == k_ego_agent_id (0)
     std::array<SpawnPoint, 1> const ego_occupied = {
-        SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),
-                   static_cast<double>(toMillimeters(ego.position.y)), ego.team_id}};
+        SpawnPoint{static_cast<double>(toMillimeters(ego.body.position.x)),
+                   static_cast<double>(toMillimeters(ego.body.position.y)), ego.team_id}};
     for (PlayerState const& bot : spawnBots(map, slice, constraint, bot_rng, bot_count, bot_team,
                                             spawn_hold, ego_occupied)) {
         world.agents.push_back(bot);
@@ -389,29 +388,30 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
                                     Loadout const& loadout, NanosecondI64 spawn_hold) {
     assert(spawn_hold >= 0 * ns);
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{
+    state.body.position = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
-    state.energy = suit::describe(loadout.suit).energy;
-    state.armor = suit::describe(loadout.suit).armor;
+    state.vitals.energy = suit::describe(loadout.suit).energy;
+    state.vitals.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
-    state.arm_weapon = armWeapon(loadout);
-    state.arm_item = armItemForWeapon(state.arm_weapon);
-    state.weapons = loadout.weapons;
-    if (state.arm_item != ArmItem::k_weapon) {
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
+    state.arm.weapon = armWeapon(loadout);
+    state.arm.item = armItemForWeapon(state.arm.weapon);
+    state.loadout.weapons = loadout.weapons;
+    if (state.arm.item != ArmItem::k_weapon) {
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_none;
     }
-    state.current_slot = defaultSpawnSlot(state.weapons);
-    state.slot_cooldown_remaining.fill(0 * ns);
+    state.slots.current = defaultSpawnSlot(state.loadout.weapons);
+    state.slots.cooldown_remaining.fill(0 * ns);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.magazine_rounds[i] = magazineRounds(state.weapons[i]);
+        state.slots.magazine_rounds[i] = magazineRounds(state.loadout.weapons[i]);
     }
-    state.magazine_reload_remaining.fill(0 * ns);
-    state.grenades_ready = armCapacity(loadout.suit, state.arm_item);
-    state.grenade_reload_remaining_ns = 0 * ns;
-    state.spawn_hold_remaining_ns = spawn_hold;
+    state.slots.magazine_reload_remaining.fill(0 * ns);
+    state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
+    state.arm.refill_remaining_ns = 0 * ns;
+    state.vitals.spawn_hold_remaining_ns = spawn_hold;
     return state;
 }
 
@@ -566,10 +566,10 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
     std::vector<LoopSource> loops;
     std::map<std::uint64_t, Vec3d> next_velocity;  // rebuilt so departed agents prune themselves
     for (PlayerState const& a : agents) {
-        SoundVec3 const pos = toSoundVec3(a.position);
-        Vec3d const vel = velocityMmPerS(a.velocity);
+        SoundVec3 const pos = toSoundVec3(a.body.position);
+        Vec3d const vel = velocityMmPerS(a.body.velocity);
         next_velocity[a.agent_id] = vel;
-        if (a.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
+        if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
         if (ui::isFaceGripLoaded(a)) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
@@ -631,9 +631,7 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
             input.agent_inputs.push_back(ego_input);
             continue;
         }
-        PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.current_slot;
-        input.agent_inputs.push_back(fallback_input);
+        input.agent_inputs.push_back(PlayerInputState{});
     }
     return input;
 }
@@ -929,13 +927,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // bookkeeping auto-spawn a session that never walked the funnel at all).
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
-    // Armed on every respawn to the fresh body's own current_slot, and forced onto every tick's
-    // ego_input.desired_slot until input_buffer's OWN (render-thread-mirrored) value naturally
-    // agrees with it -- see its use below for why (the render thread cannot have observed the
-    // fresh spawn yet, possibly for several ticks while the networked path's client races to
-    // rebuild its lead, so its still-stale mirror of the OLD, bodiless or previous-life ego would
-    // otherwise read as an explicit switch away from the loadout's own default slot).
-    std::optional<std::uint8_t> ego_slot_override;
 
     // Only constructed in networked mode; sit empty otherwise.
     std::optional<LoopbackLink> link;
@@ -959,7 +950,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
-        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity);
+        std::uint64_t const next_action_seq = client ? client->nextActionSeq() : 1;
+        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity,
+                       next_action_seq);
+        // The predicting ego authors its actions; the in-process server applies them.
+        server.setAuthored(k_ego_agent_id);
         // The fresh predicted client inherits the session's movement mode --
         // snapshots can't carry it (see GameClient's constraint-override
         // landmine), so the sticky override is how it survives every
@@ -997,7 +992,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-            ego_slot_override = respawn.initial_state.current_slot;
+
             // The respawn rebuild preserves the session's movement mode:
             // clamped re-points at the freshly picked slice (the plane a
             // MovementConstraint stores is never its own source of truth --
@@ -1141,28 +1136,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
         if (tutorial.director != nullptr) {
             tutorial.director->beforeTick(server, tutorial.app_in->read());
-            // The director writes the ego's PlayerState directly (never through
-            // respawn_buffer), so nothing above armed ego_slot_override for it -- arm it here
-            // instead, exactly like a RespawnRequest would (see ego_slot_override's own
-            // declaration comment).
-            if (std::optional<std::uint8_t> const fresh_slot =
-                    tutorial.director->takeFreshEgoSlot()) {
-                ego_slot_override = *fresh_slot;
-            }
         }
 
-        PlayerInputState ego_input = input_buffer->consume();
-        // See ego_slot_override's own declaration comment: self-disarms the instant the render
-        // thread's own mirrored value agrees, so it never suppresses a genuine switch once caught
-        // up, and stays armed for as many ticks as it takes otherwise (the networked path below
-        // may predict several ticks per iteration while rebuilding its lead after a respawn).
-        if (ego_slot_override) {
-            if (ego_input.desired_slot == *ego_slot_override) {
-                ego_slot_override.reset();
-            } else {
-                ego_input.desired_slot = *ego_slot_override;
-            }
-        }
+        PlayerInputState const ego_input = input_buffer->consume();
         WorldStepTiming step_timing;
         if (k_networked) {
             link->advance();
@@ -1170,14 +1146,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // older, reordered one must never roll the prediction backwards.
             for (auto const& [from, datagram] : link->client().receive()) {
                 SnapshotSections sections{};
-                WorldState snapshot = deserializeWorldState(datagram, &sections);
+                WorldState snapshot = decodeSnapshot(datagram, &sections);
                 std::int64_t const snapshot_ns = toNanos(snapshot.tick);
                 if (snapshot_ns > last_applied_snapshot_ns) {
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
                     bool const full = (sections == SnapshotSections::k_full);
-                    client->applySnapshot(snapshot, full);
+                    client->applySnapshot(snapshot, full, decodeSnapshotActionsReceived(datagram));
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
                     if (before && after) {
                         smoother.onCorrection(*before, *after);
@@ -1193,23 +1169,50 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // tick-tag names the exact tick the server must apply it at.
             target_client_ns += k_tick_ns;
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
-                PlayerInputState const stamped = client->predict(ego_input);
-                link->client().send(serializePlayerInput(stamped));
+                std::vector<AgentDebugSample> predicted_debug;
+                PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
+                session_view.setAgentDebug(std::move(predicted_debug));
+                link->client().send(encodeInputs({predicted.controls}));
+                // The link only delays (no drop), so the actions need no reliable wrapper here.
+                if (!predicted.actions.empty()) {
+                    link->client().send(encodeActions(predicted.actions));
+                }
             }
-            // (3) Server buffers the tick-tagged inputs (bots stand: no input),
-            // advances, and emits a snapshot on cadence.
+            // (3) Server buffers the tick-tagged controls and the authored actions (bots stand:
+            // no input), advances, and emits a snapshot on cadence.
             for (auto const& [from, datagram] : link->server().receive()) {
-                server.queueInput(k_ego_agent_id, deserializePlayerInput(datagram));
+                if (messageType(datagram) == MessageType::k_actions) {
+                    server.queueActions(k_ego_agent_id, decodeActions(datagram));
+                    continue;
+                }
+                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                    server.queueControls(k_ego_agent_id, controls);
+                }
             }
             server.tick(&step_timing);
+            // Verdicts on the ego's actions reach the predicting client directly (no simulated
+            // delay; they are rare).
+            std::vector<ActionVerdict> ego_verdicts;
+            for (auto const& [agent_id, verdict] : server.takeActionVerdicts()) {
+                if (agent_id == k_ego_agent_id) ego_verdicts.push_back(verdict);
+            }
+            if (!ego_verdicts.empty()) client->applyVerdicts(ego_verdicts);
+            // Loadouts never ride a snapshot: the in-process server's changes reach the predicting
+            // client directly (no simulated delay, like the server's own verdicts later).
+            for (AgentLoadoutEntryData const& entry : server.loadoutChanges()) {
+                client->setAgentLoadout(entry.agent_id, entry.loadout);
+            }
             std::int64_t const server_tick_index = toNanos(server.state().tick) / k_tick_ns;
             if (server_tick_index % k_snapshot_period_ticks == 0) {
-                link->server().send(server.snapshot());
+                link->server().send(encodeSnapshot(server.state(), SnapshotSections::k_full,
+                                                   server.highestActionSeq(k_ego_agent_id)));
             }
         } else {
             // Host renders authoritative directly: no channel, no prediction.
             server.setInput(k_ego_agent_id, ego_input);
-            server.tick(&step_timing);
+            std::vector<AgentDebugSample> server_debug;
+            server.tick(&step_timing, &server_debug);
+            session_view.setAgentDebug(std::move(server_debug));
         }
 
         if (tutorial.director != nullptr) {
@@ -1288,14 +1291,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                              last_spawn_state.has_value()),
                               sound_now_ns)) {
             server.resetAgent(k_ego_agent_id, *last_spawn_state);
-            // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
-            // too, and the render thread has had no chance to observe it yet.
-            ego_slot_override = last_spawn_state->current_slot;
         }
         // The server itself is always authoritative truth for this thread (even
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
+        session_view.setAttachRefused(
+            std::ranges::find(server.events().attach_refused, k_ego_agent_id) !=
+            server.events().attach_refused.end());
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
@@ -1439,8 +1442,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
     Vec3d last_spawn_direction{1.0, 0.0, 0.0};
-    // See runPhysicsThread's identical field for why (its own declaration comment).
-    std::optional<std::uint8_t> ego_slot_override;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
@@ -1472,7 +1473,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
             host.respawnLocal(respawn.initial_state, respawn.direction, respawn.reserve_only);
-            if (!respawn.reserve_only) ego_slot_override = respawn.initial_state.current_slot;
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the
@@ -1527,15 +1527,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalChat(chat_request.scope, chat_request.text);
         }
 
-        PlayerInputState local_input = input_buffer->consume();
-        // See ego_slot_override's declaration and runPhysicsThread's identical use for why.
-        if (ego_slot_override) {
-            if (local_input.desired_slot == *ego_slot_override) {
-                ego_slot_override.reset();
-            } else {
-                local_input.desired_slot = *ego_slot_override;
-            }
-        }
+        PlayerInputState const local_input = input_buffer->consume();
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         // A /map command (the host's own chat, or a joiner's over k_chat) resolved a unique
@@ -1567,7 +1559,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             }
         }
         WorldStepTiming step_timing;
-        host.tick(&step_timing);
+        std::vector<AgentDebugSample> host_debug;
+        host.tick(&step_timing, &host_debug);
+        session_view.setAgentDebug(std::move(host_debug));
         publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
@@ -1610,12 +1604,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                last_spawn_state.has_value()),
                 host_now_ns)) {
             host.respawnLocal(*last_spawn_state, last_spawn_direction, /*reserve_only=*/false);
-            // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
-            // too, and the render thread has had no chance to observe it yet.
-            ego_slot_override = last_spawn_state->current_slot;
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
+        session_view.setAttachRefused(
+            std::ranges::find(host.events().attach_refused, k_ego_agent_id) !=
+            host.events().attach_refused.end());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, sound_queue);
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
@@ -1665,6 +1659,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // FOREVER (Hello every 500ms): "--connect before the host is up" simply
     // waits for the host to appear, same as a reconnect after an outage.
     std::optional<GameClient> client;
+    // The seq the next authored action gets, carried into every rebuilt client so seqs never
+    // repeat within the session (a stale verdict must never name a fresh action).
+    std::uint64_t next_action_seq = 1;
+    // The map generation of the world the last adopted Welcome carried: a k_game_events batch of
+    // any other generation belongs to another world (one the host has since changed away from,
+    // still being resent by the reliable stream) and is dropped.
+    std::uint32_t event_generation = 0;
     std::uint64_t local_id = k_unspawned_agent_id;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
@@ -1678,9 +1679,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint8_t session_team = 0;
     // Set by adopt_session_info when an announced map change drops an already-built `client`;
     // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
-    // fresh world's tick starts back near zero, like a genuine reconnect) and rebuilds the
-    // remote-event receiver/reconstructor/explosion-feed in lockstep with the host's own
-    // GameHost::changeMap (a fresh ReliableEventSender per joiner).
+    // fresh world's tick starts back near zero, like a genuine reconnect) and resets the reliable
+    // stream and rebuilds the reconstructor/explosion-feed in lockstep with the host's own
+    // GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
     bool awaiting_map_welcome = false;
     // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
     // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
@@ -1732,6 +1733,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // The world we are predicting is about to be replaced under us (PLAN-chat-commands'
             // /map): drop it and wait for the fresh k_welcome the host sends in the same tick --
             // client.emplace there rebuilds against the NEW map, never this stale one.
+            if (client) next_action_seq = client->nextActionSeq();
             client.reset();
             local_id = k_unspawned_agent_id;
             awaiting_map_welcome = true;
@@ -1763,7 +1765,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
-                                   k_input_log_capacity);
+                                   k_input_log_capacity, next_action_seq);
+                    event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->phase,
@@ -1840,11 +1843,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // funnel actually sends a SpawnRequest -- see runPhysicsThread's
     // identical field for why this must not default to a placeholder.
     std::optional<SpawnRequestData> last_spawn_request;
-    // See runPhysicsThread's identical field for why: armed to the fresh spawn's own current_slot
-    // by the k_welcome case below, forced onto every predicted input until input_buffer's own
-    // (render-thread-mirrored) value naturally agrees -- this thread's ego mirror is exactly as
-    // stale right after a Welcome as runPhysicsThread's is right after a local respawn.
-    std::optional<std::uint8_t> ego_slot_override;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
     // Client lead over the server, in ticks: an input tagged for tick T must be
@@ -1873,12 +1871,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // explosion they spawn survives, since it's static). Reconstructed from
     // reliable events at full rate instead (RemoteProjectileReconstructor,
     // RemoteExplosionFeed below), never sampled from 20 Hz snapshots.
-    // Reliable event channel: fire/explosion/despawn events from the host.
-    ReliableEventReceiver event_receiver;
-    // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms
-    // today) and acks them. Its clock is this loop's own iteration count -- the
-    // stream never reads a wall clock.
-    ReliableStream reliable;
+    // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms,
+    // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
+    // count -- the stream never reads a wall clock. Resent every iteration until acked: an authored
+    // action lost on the wire must still arrive before (or barely after) its tick, so a lost one
+    // costs one tick, not a round trip.
+    ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
     // Remote explosions render from the reliable event stream at full rate
@@ -1890,7 +1888,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // fire edge -- is routinely dropped, while a held signal (chaingun)
     // survives.
     constexpr std::size_t k_input_redundancy = 8;
-    std::deque<PlayerInputState> input_history;
+    std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
     // Baselines for delta snapshots: the canonical serialized bytes of
     // recently applied snapshots, keyed by tick. The ack we send names which
@@ -1918,7 +1916,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the correction smoother, re-anchors the lead target, stores the
     // baseline, and acks the tick.
-    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections) {
+    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections,
+                                         std::uint64_t actions_received) {
         // A snapshot in flight from before an announced map change, arriving after
         // adopt_session_info dropped `client` and before the fresh k_welcome rebuilds it: there
         // is nothing to apply it to yet.
@@ -1929,7 +1928,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
-        client->applySnapshot(snapshot, full);
+        client->applySnapshot(snapshot, full, actions_received);
         auto const after = localAgentPositionMm(client->state(), local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -2020,6 +2019,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // reconnect's Hello does, so ours must restart too.
                             reliable.reset();
                         }
+                        // Set, not raised: a reconnect may meet a restarted host whose map
+                        // generation starts over.
+                        event_generation = decodeWelcomeMapGeneration(datagram);
                         last_welcome_ns = world_ns;
                         std::uint64_t const new_local_id = decodeWelcomeAgentId(datagram);
                         // True exactly once per session: the Welcome that hands
@@ -2029,25 +2031,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const first_real_id = local_id == k_unspawned_agent_id &&
                                                    new_local_id != k_unspawned_agent_id;
                         local_id = new_local_id;
-                        // Read BEFORE world moves into the client below: a spawned body's own
-                        // current_slot (see ego_slot_override's own declaration comment) -- a
-                        // bodiless Welcome (still unspawned, or a spectator) arms nothing, since
-                        // there is no slot to protect.
-                        ego_slot_override.reset();
-                        if (local_id != k_unspawned_agent_id) {
-                            for (PlayerState const& agent : world.agents) {
-                                if (agent.agent_id != local_id) continue;
-                                ego_slot_override = agent.current_slot;
-                                break;
-                            }
-                        }
                         // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
                         // and this Welcome are sent the same host tick, in that order); this is
                         // the defensive fallback for the rare reorder where the Welcome is
                         // processed first -- a no-op once the right map is already loaded.
                         reload_map_for(last_announced_map_name);
+                        if (client) next_action_seq = client->nextActionSeq();
                         client.emplace(*active_map, local_id, std::move(world),
-                                       k_input_log_capacity);
+                                       k_input_log_capacity, next_action_seq);
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -2059,31 +2050,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                      announced_sim_rules->friendly_fire);
                         }
                         last_applied_snapshot_ns = -1;
-                        // Remote-entity state (the reliable event stream's
+                        // Remote-entity state (the reliable stream's
                         // delivered-seq cursor, the reconstructed projectiles,
                         // the snapshot interpolation buffer) is about OTHER
                         // agents, not this body -- an ordinary respawn must
-                        // leave it alone. The host's ReliableEventSender for
-                        // this joiner is keyed by a seq counter that starts the
-                        // moment it connects (it now feeds a bodiless spectator
-                        // too, not just a spawned body) and only resets on
-                        // Hello (GameHost::onHello) -- never on
-                        // respawn/SpawnRequest. Resetting our receiver's
-                        // delivered-seq to 0 on every such Welcome desynced it
-                        // from the server's still-advancing counter and
-                        // silently killed the event stream for the rest of the
-                        // session -- reconstructed projectiles would freeze,
-                        // then flash back in whenever a later Welcome (e.g. the
-                        // next respawn) reset it again, reading as remote shots
-                        // being "re-inserted over and over" (playtest
-                        // 2026-08-10). Only a genuine reconnect (the server's
-                        // own event_sender truly restarted, via Hello) may
-                        // reset the receiver.
-                        // A map change resets the host's per-joiner ReliableEventSender exactly
-                        // like a reconnect resets it (GameHost::changeMap/onHello) -- the
-                        // receiver must restart its own seq expectation in lockstep.
-                        if (was_reconnect || was_map_change)
-                            event_receiver = ReliableEventReceiver{};
+                        // leave it alone. The host's reliable stream for this
+                        // joiner is keyed by a seq counter that starts the
+                        // moment it connects (its game events feed a bodiless
+                        // spectator too, not just a spawned body) and only
+                        // resets on Hello or a map change -- never on
+                        // respawn/SpawnRequest. Resetting our delivered seq on
+                        // every such Welcome would desync it from the host's
+                        // still-advancing counter and silently kill the event
+                        // stream for the rest of the session (playtest
+                        // 2026-08-10, "remote shots re-inserted over and
+                        // over"); the reset above covers exactly the reconnect
+                        // and map-change cases.
                         // The reconstructor and the explosion feed hold no seq
                         // state -- just cached remote entities -- so it's safe
                         // (and, for the reconstructor, necessary to start
@@ -2112,7 +2094,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     }
                     case MessageType::k_snapshot: {
                         SnapshotSections sections{};
-                        apply_authoritative(decodeSnapshot(datagram, &sections), sections);
+                        apply_authoritative(decodeSnapshot(datagram, &sections), sections,
+                                            decodeSnapshotActionsReceived(datagram));
                         break;
                     }
                     case MessageType::k_delta_snapshot: {
@@ -2127,7 +2110,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             deserializeWorldState(
                                 decodeByteDelta(it->second, decodeDeltaSnapshotDelta(datagram)),
                                 &delta_sections),
-                            delta_sections);
+                            delta_sections, decodeDeltaSnapshotActionsReceived(datagram));
                         break;
                     }
                     case MessageType::k_roster: {
@@ -2225,10 +2208,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_events: {
-                        // Reliable game events (fire/explosion/despawn) for
-                        // remote projectile reconstruction + remote sounds.
-                        auto const delivered = decodeDeliveredEvents(datagram, &event_receiver);
+                    case MessageType::k_game_events: {
+                        // Reliable game events (fire/explosion/despawn) for remote projectile
+                        // reconstruction + remote sounds, through the reliable stream (which
+                        // acks them).
+                        // A batch of another world than the adopted Welcome's is stale: dropped.
+                        if (decodeGameEventsMapGeneration(datagram) != event_generation) break;
+                        std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
@@ -2248,7 +2234,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                              toSoundVec3(e.position), nowNs()});
                             }
                         }
-                        link.send(encodeEventAck(event_receiver.ackSeq()));
                         break;
                     }
                     case MessageType::k_team_assigned:
@@ -2256,6 +2241,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // team it put us on, learned here because an id-less
                         // joiner has no roster/stats row to read one from.
                         session_team = decodeTeamAssigned(datagram).team_id;
+                        break;
+                    case MessageType::k_agent_loadouts:
+                        // Loadouts ride only the Welcome and these reliable change rows; without
+                        // a client yet, the next Welcome carries them anyway.
+                        for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                            if (client) client->setAgentLoadout(entry.agent_id, entry.loadout);
+                        }
+                        break;
+                    case MessageType::k_action_verdicts:
+                        // The host's answers about our authored actions: a late one replays at
+                        // its applied tick, a refused one (and its predicted rounds) goes now.
+                        if (client) client->applyVerdicts(decodeActionVerdicts(datagram));
                         break;
                     case MessageType::k_join_refused:
                         // Refused mid-session (a reconnect into a now-full
@@ -2341,12 +2338,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_processed_request_id = respawn.request_id;
                 SpawnRequestData request;
                 request.loadout =
-                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.weapons};
-                request.x_mm = toMillimeters(respawn.initial_state.position.x);
+                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.loadout.weapons};
+                request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
                 // Clamped session: everyone shares the y=0 slice, so snap y.
                 // Unclamped: the pick's own y is the real spawn point.
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
-                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
+                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.body.position.y);
                 request.dir_x_milli =
                     static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
                 request.dir_y_milli =
@@ -2424,28 +2421,29 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // resync above re-anchors the target to the authoritative tick
             // either way. Each step logs + ships the STAMPED input; the
             // tick-tag is what the server applies it at.
-            PlayerInputState input = input_buffer->consume();
-            // See ego_slot_override's own declaration comment.
-            if (ego_slot_override) {
-                if (input.desired_slot == *ego_slot_override) {
-                    ego_slot_override.reset();
-                } else {
-                    input.desired_slot = *ego_slot_override;
-                }
-            }
+            PlayerInputState const input = input_buffer->consume();
             target_ns += k_tick_ns;
             for (int steps = 0;
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
-                PlayerInputState const stamped = client->predict(input);
-                input_history.push_back(stamped);
+                std::vector<AgentDebugSample> predicted_debug;
+                PredictedTick const predicted = client->predict(input, &predicted_debug);
+                session_view.setAgentDebug(std::move(predicted_debug));
+                if (predicted.attach_refused) session_view.setAttachRefused(true);
+                input_history.push_back(predicted.controls);
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
+                // The tick's authored actions ride the reliable stream (resent every tick until
+                // acked), one k_actions message per predicted tick that acted.
+                if (!predicted.actions.empty()) reliable.send(encodeActions(predicted.actions));
             }
-            // Ship the last N stamped inputs (redundant) so the server never
+            // Ship the last N stamped controls (redundant) so the server never
             // misses one; duplicate tags collapse server-side.
             if (!input_history.empty()) {
                 link.send(encodeInputs(
-                    std::vector<PlayerInputState>(input_history.begin(), input_history.end())));
+                    std::vector<PlayerControls>(input_history.begin(), input_history.end())));
+            }
+            for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
+                link.send(std::move(outgoing));
             }
         }
 
@@ -2506,6 +2504,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
         session_view.publish(session_view_buffer);
+        // The refusal cue is per predicted tick: cleared once published.
+        session_view.setAttachRefused(false);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

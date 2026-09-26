@@ -14,7 +14,7 @@ namespace unbound {
 // a leaf. Not sim state -- selection happens between ticks, never inside
 // stepWorld.
 //
-// A fresh spawn's own invulnerability (PlayerState::spawn_hold_remaining_ns,
+// A fresh spawn's own invulnerability (PlayerState::vitals.spawn_hold_remaining_ns,
 // physics/physics_world.hpp) is what protects it from a camper; this module's
 // only remaining job is keeping teammates' reservations apart so two players
 // don't materialise on top of each other.
@@ -51,8 +51,8 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
 ///   legal (inside the same zone footprint, or effectivePlayBounds(map) when no zone applied) and
 ///   not blocked. When no visited point is unblocked it returns the legal visited point (candidate
 ///   included) FARTHEST from the nearest same-side reservation. Same inputs, same answer, bit for
-///   bit. Live bodies play no part any more: the spawn orb (PlayerState::spawn_hold_remaining_ns)
-///   is what protects a fresh spawn.
+///   bit. Live bodies play no part any more: the spawn orb
+///   (PlayerState::vitals.spawn_hold_remaining_ns) is what protects a fresh spawn.
 ///
 ///   `clamp_plane` is the session's movement clamp (MovementConstraint::plane): std::nullopt for
 ///   free heading walks concentric square rings around the candidate

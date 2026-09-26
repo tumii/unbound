@@ -47,7 +47,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.third_person_camera_pitch = input.third_person_camera_pitch;
 
     auto const interpolate_agent = [frac = input.agent_frac](PlayerState agent) {
-        agent.position = lerpPoint(agent.prev_position, agent.position, frac);
+        agent.body.position = lerpPoint(agent.body.prev_position, agent.body.position, frac);
         return agent;
     };
 
@@ -81,6 +81,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.explosions = input.explosions;
     scene.deployables = input.deployables;
     scene.flags = input.flags;
+    scene.agent_debug = input.agent_debug;
     scene.flag_stands = input.flag_stands;
     scene.mouse_x = input.mouse_x;
     scene.mouse_y = input.mouse_y;

@@ -15,7 +15,7 @@ namespace unbound {
 ///   grappling hook -- F release casts a line, no physics effect yet; `k_flag` (PLAN-flag) is never
 ///   requested by a loadout (`validateLoadout` rejects it, `sanitizeLoadout` resets it) and is set
 ///   only by a grab (physics/flag_step.hpp's `resolveFlagTouches`), which overwrites whatever the
-///   arm held -- release restores `armItemForWeapon(PlayerState::arm_weapon)`. roughball later adds
+///   arm held -- release restores `armItemForWeapon(PlayerState::arm.weapon)`. roughball later adds
 ///   the ball the same way.
 enum class ArmItem : std::uint8_t {
     k_grenade,

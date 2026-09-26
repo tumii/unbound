@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
     // deployPlacement would otherwise run.
     std::vector<unbound::DeployableState> scene_deployables;
     if (script.deployables) {
-        unbound::ExactLength const ground_z = initial_state.position.z;
+        unbound::ExactLength const ground_z = initial_state.body.position.z;
 
         unbound::DeployableState protector;
         protector.id = 1;
@@ -324,8 +324,8 @@ int main(int argc, char** argv) {
         protector.half_extents =
             unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
         protector.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.position.x + unbound::exactLengthFromMm(3000),
-            initial_state.position.y + unbound::exactLengthFromMm(-1500),
+            initial_state.body.position.x + unbound::exactLengthFromMm(3000),
+            initial_state.body.position.y + unbound::exactLengthFromMm(-1500),
             ground_z + protector.half_extents.z};
         protector.hitpoints =
             unbound::extension<unbound::weapon::Protector>(unbound::weapon::WeaponType::k_protector)
@@ -349,8 +349,8 @@ int main(int argc, char** argv) {
         mine.kind = unbound::DeployableKind::k_mine;
         mine.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
         mine.center = unbound::Vec3Point<unbound::ExactLength>{
-            initial_state.position.x + unbound::exactLengthFromMm(2000),
-            initial_state.position.y + unbound::exactLengthFromMm(1500),
+            initial_state.body.position.x + unbound::exactLengthFromMm(2000),
+            initial_state.body.position.y + unbound::exactLengthFromMm(1500),
             ground_z + mine.half_extents.z};
         mine.hitpoints = unbound::k_mine_hitpoints;
         mine.hitpoints_max = unbound::k_mine_hitpoints;
@@ -562,12 +562,15 @@ int main(int argc, char** argv) {
 
     CameraPlan const camera_plan = cameraPlanFor(script.camera);
 
+    // The most recent stepWorld's per-agent force breakdown (thruster flames, debug overlays).
+    std::vector<unbound::AgentDebugSample> agent_debug;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
-        double const look_yaw = camera_plan.scripted_look ? unbound::yawFromQuantum(in.view_yaw)
-                                                          : camera_plan.fixed_yaw;
+        double const look_yaw = camera_plan.scripted_look
+                                    ? unbound::yawFromQuantum(in.controls.view_yaw)
+                                    : camera_plan.fixed_yaw;
         double const look_pitch = camera_plan.scripted_look
-                                      ? unbound::pitchFromQuantum(in.view_pitch)
+                                      ? unbound::pitchFromQuantum(in.controls.view_pitch)
                                       : camera_plan.fixed_pitch;
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
@@ -612,6 +615,7 @@ int main(int argc, char** argv) {
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
         scene_input.flags = world.flags;
+        scene_input.agent_debug = agent_debug;
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
@@ -632,6 +636,7 @@ int main(int argc, char** argv) {
         session_view_builder.setWorld(world, scripted_local_agent_id, unbound::Vec3i{},
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
+        session_view_builder.setAgentDebug(agent_debug);
         unbound::SessionView const& session_view = session_view_builder.current();
 
         unbound::app::ShellHudInputs shell_hud_inputs;
@@ -742,10 +747,13 @@ int main(int argc, char** argv) {
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         unbound::WorldInput const world_input =
             unbound::tools::sceneInputsForTick(script, world, tick);
-        unbound::PlayerInputState const ego_input = world_input.agent_inputs.empty()
-                                                        ? unbound::PlayerInputState{}
-                                                        : world_input.agent_inputs.front();
-        world = unbound::stepWorld(world, world_input, map);
+        unbound::PlayerInputState const ego_input =
+            world_input.agent_inputs.empty()
+                ? unbound::PlayerInputState{}
+                : unbound::PlayerInputState{
+                      world_input.agent_inputs.front().controls,
+                      std::get<unbound::PlayerIntents>(world_input.agent_inputs.front().decisions)};
+        world = unbound::stepWorld(world, world_input, map, nullptr, nullptr, &agent_debug);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
             render_tick(tick, ego_input, /*want_screenshot=*/true);

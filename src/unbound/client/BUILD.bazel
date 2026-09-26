@@ -30,6 +30,24 @@ cc_test(
     ],
 )
 
+# PLAN-client-actions: predict's seqs, remotes, applyVerdicts, the replay rule, setAgentLoadout.
+cc_test(
+    name = "client_actions_test",
+    srcs = ["client_actions_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "remote_projectile_reconstructor",
     srcs = ["remote_projectile_reconstructor.cpp"],
@@ -39,7 +57,7 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:weapon",
         "//src/unbound/core",
-        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "//src/unbound/world",
     ],
@@ -52,7 +70,7 @@ cc_test(
         "//unbound/common:weapon",
         ":remote_projectile_reconstructor",
         "//src/unbound/core",
-        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         # Test-only: PLAN-prenet-visual-fixes review round 1's tie-together test pins
         # RemoteProjectileReconstructor::ingest's own SPAWN-TICK CONVENTION against
@@ -67,7 +85,7 @@ cc_test(
 )
 
 # PLAN-rail-beam-visibility smoke test: a full server+client session over a LATENCY-BEARING
-# LoopbackLink, driving the real reliable-event wire (net:messages/net:reliable_events) into the
+# LoopbackLink, driving the real game-event wire (net:game_events over net:reliable_stream) into the
 # reconstructor exactly like app/session.cpp's client thread -- needs server:game_server (a real
 # GameServer to fire from) on top of the unit test's own deps.
 cc_test(
@@ -78,8 +96,9 @@ cc_test(
         ":remote_projectile_reconstructor",
         "//src/unbound/core",
         "//src/unbound/net",
+        "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
-        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:reliable_stream",
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/testing:net_test_util",
@@ -96,7 +115,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
     ],
 )
@@ -109,7 +128,7 @@ cc_test(
         "//unbound/common:weapon",
         ":remote_explosion_feed",
         "//src/unbound/core",
-        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "@googletest//:gtest_main",
     ],

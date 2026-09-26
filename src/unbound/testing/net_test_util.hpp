@@ -11,6 +11,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Shared fixtures for the netcode test suites (client, server, host, session):
 // one flat map, agent/input factories, and a compact world signature for
@@ -38,7 +39,8 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
 /// \brief A PlayerState at position `(x_mm, 0, z_mm)` mm (`prev_position` set
 /// equal to `position`), with the given `id` and `suit`, its small inventory
-/// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`.
+/// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`,
+/// and the suit's own energy/armor maxima and a full arm pouch (`armCapacity`), like a spawn.
 /// \detail Every suite that fires through this fixture gets the old
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
@@ -46,11 +48,14 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
                                            suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
+    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                             exactLengthFromMm(std::llround(z_mm))};
+    p.body.prev_position = p.body.position;
     p.suit_type = suit;
-    p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    p.vitals.energy = suit::describe(suit).energy;
+    p.vitals.armor = suit::describe(suit).armor;
+    p.arm.items_ready = armCapacity(suit, p.arm.item);
+    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     return p;
 }
@@ -58,19 +63,19 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// \brief A firing, moving, jetting input pattern, deterministic per tick
 /// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
 /// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
-/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `desired_slot =
-/// InventorySlot::k_weapon_2`; `aim_target = (6000, 0, 1500)` mm.
+/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `select_slot =
+/// InventorySlot::k_weapon_2` every tick; `aim_target = (6000, 0, 1500)` mm.
 /// \detail The timestamp is overwritten with the tick-tag by
 /// `GameClient::predict`; it only matters for tests that queue inputs
 /// directly.
 [[nodiscard]] inline PlayerInputState egoInput(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-    in.move_right = (t / 12) % 2 == 0;
-    in.jet_held = (t % 3) != 0;
-    in.fire_held = (t % 6) < 2;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+    in.controls.move_right = (t / 12) % 2 == 0;
+    in.controls.jet_held = (t % 3) != 0;
+    in.intents.fire_held = (t % 6) < 2;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
 
@@ -82,9 +87,9 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// correction has to fix.
 [[nodiscard]] inline PlayerInputState botInput(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-    in.move_left = (t / 8) % 2 == 0;
-    in.jet_held = (t % 2) == 0;
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+    in.controls.move_left = (t / 8) % 2 == 0;
+    in.controls.jet_held = (t % 2) == 0;
     return in;
 }
 
@@ -113,12 +118,12 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     sig.push_back(static_cast<std::int64_t>(w.agents.size()));
     for (PlayerState const& a : w.agents) {
         sig.push_back(static_cast<std::int64_t>(a.agent_id));
-        sig.push_back(toMillimeters(a.position.x));
-        sig.push_back(toMillimeters(a.position.z));
-        sig.push_back(a.velocity.x.numerical_value_in(mm / s));
-        sig.push_back(a.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(a.armor);
-        sig.push_back(a.shield);
+        sig.push_back(toMillimeters(a.body.position.x));
+        sig.push_back(toMillimeters(a.body.position.z));
+        sig.push_back(a.body.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(a.body.velocity.z.numerical_value_in(mm / s));
+        sig.push_back(a.vitals.armor);
+        sig.push_back(a.vitals.shield);
     }
     sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
     for (ProjectileState const& p : w.projectiles) {

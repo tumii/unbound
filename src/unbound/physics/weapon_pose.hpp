@@ -111,10 +111,12 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return {cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad), std::sin(pitch_rad)};
 }
 
-/// \brief `aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch))`
+/// \brief `aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
+/// pitchFromQuantum(state.look.view_pitch))`
 ///   -- a remote agent's authoritative aim for every presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
-    return aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch));
+    return aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
+                              pitchFromQuantum(state.look.view_pitch));
 }
 
 /// \brief Unit direction of the melee swing at sweep angle \p sweep_rad (0 = centre of the arc,
@@ -143,7 +145,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 
 /// \brief The suit's eye point: `feet + (0, 0, eyeHeightMm(state.suit_type))`.
 [[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
 }
 
@@ -158,8 +160,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.
-/// \pre `aim_dir` is a unit vector; `state.weapons[slot] != weapon::WeaponType::k_none` (an empty
-/// slot's
+/// \pre `aim_dir` is a unit vector; `state.loadout.weapons[slot] != weapon::WeaponType::k_none` (an
+/// empty slot's
 ///   pose is meaningless -- callers skip it; the function still returns a finite pose with zero
 ///   half extents).
 /// \detail Hand and shoulder: muzzle-anchored in the aim frame per the "Eye-frame poses" section
@@ -190,7 +192,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     double const f = suitOffsetScale(state.suit_type);
 
@@ -217,7 +219,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     }
 
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(state.suit_type).height * 0.5};
     Length const radius = suit::describe(state.suit_type).radius;
@@ -323,20 +325,21 @@ struct WeaponPartPoses {
 }
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
-///   AND `state.slot_cooldown_remaining[slot] > 0` (the slot is cycling); then
-///   `2*pi * ((toNanos(state.timestamp) mod period) / period)` with `period =
+///   AND `state.slots.cooldown_remaining[slot] > 0` (the slot is cycling); then
+///   `2*pi * ((toNanos(now) mod period) / period)` with `period =
 ///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
 ///   Pure; in [0, 2*pi).
 /// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot) {
-    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+[[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
+                                              TickPoint now) {
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
-    if (state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
+    if (state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
-    std::int64_t const t_ns = toNanos(state.timestamp);
+    std::int64_t const t_ns = toNanos(now);
     std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
     double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
     return 2.0 * std::numbers::pi_v<double> * fraction;
@@ -345,31 +348,32 @@ struct WeaponPartPoses {
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
 ///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
 ///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
-///   state.magazine_rounds[slot]`: while `state.magazine_reload_remaining[slot] > 0` the angle is
-///   frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step * (fired - 1 +
-///   progress)` with `progress = spec.cooldown > 0 ? 1 - state.slot_cooldown_remaining[slot]
-///   / spec.cooldown : 1` -- one step advances smoothly over each burst interval. Wrapped to
-///   [0, 2*pi). Positive is counter-clockwise looking along `forward` (right-hand rotation about
-///   `forward`), matching `weaponPartPoses`' own `roll` convention. Pure.
+///   state.slots.magazine_rounds[slot]`: while `state.slots.magazine_reload_remaining[slot] > 0`
+///   the angle is frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step *
+///   (fired - 1 + progress)` with `progress = spec.cooldown > 0 ? 1 -
+///   state.slots.cooldown_remaining[slot] / spec.cooldown : 1` -- one step advances smoothly over
+///   each burst interval. Wrapped to [0, 2*pi). Positive is counter-clockwise looking along
+///   `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
+///   convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    weapon::WeaponType const weapon = state.weapons[i];
+    weapon::WeaponType const weapon = state.loadout.weapons[i];
     int const limbs = crossbowLimbCount(weapon);
     if (limbs <= 0) return 0.0;
 
     weapon::WeaponDescription const& spec = weapon::describe(weapon);
     double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
     std::uint8_t const fired =
-        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.magazine_rounds[i]);
+        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.slots.magazine_rounds[i]);
     if (fired == 0) return 0.0;
 
     double angle;
-    if (state.magazine_reload_remaining[i] > 0 * ns) {
+    if (state.slots.magazine_reload_remaining[i] > 0 * ns) {
         angle = step * static_cast<double>(fired);
     } else {
         std::int64_t const cooldown_ns = toNanos(spec.cooldown);
-        std::int64_t const remaining_ns = toNanos(state.slot_cooldown_remaining[i]);
+        std::int64_t const remaining_ns = toNanos(state.slots.cooldown_remaining[i]);
         double const progress = cooldown_ns > 0 ? 1.0 - static_cast<double>(remaining_ns) /
                                                             static_cast<double>(cooldown_ns)
                                                 : 1.0;
@@ -380,15 +384,16 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
-/// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.weapons)` -- the
+/// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.loadout.weapons)` --
+/// the
 ///   pose the muzzle is read from, unaffected by any swap in flight. For
-///   `state.current_slot == InventorySlot::k_arm` this is the right-shoulder mount
+///   `state.slots.current == InventorySlot::k_arm` this is the right-shoulder mount
 ///   (PLAN-arm-alternatives).
-/// \pre `aim_dir` is a unit vector; `state.current_slot < k_inventory_slot_count`.
+/// \pre `aim_dir` is a unit vector; `state.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
-    auto const slot = static_cast<InventorySlot>(state.current_slot);
-    WeaponMount const mount = heldMountForSlot(slot, state.weapons);
+    auto const slot = static_cast<InventorySlot>(state.slots.current);
+    WeaponMount const mount = heldMountForSlot(slot, state.loadout.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -396,7 +401,7 @@ struct WeaponPartPoses {
 /// \pre As `weaponPose`.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir, InventorySlot slot) {
-    WeaponMount const mount = idleMountForSlot(slot, state.weapons);
+    WeaponMount const mount = idleMountForSlot(slot, state.loadout.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -432,8 +437,9 @@ struct WeaponPartPoses {
 }
 
 /// \brief The arm-slot launcher's own muzzle -- today's `k_right_shoulder` muzzle formula, read
-///   independently of whatever `state.weapons[k_arm]`/`state.current_slot` actually are: `eye +
-///   suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right * k_shoulder_muzzle_left_mm
+///   independently of whatever `state.loadout.weapons[k_arm]`/`state.slots.current` actually are:
+///   `eye + suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right *
+///   k_shoulder_muzzle_left_mm
 ///   + up * k_shoulder_muzzle_up_mm)`. The grapple's own cast origin (PLAN-weapon-presentation,
 ///   `world_step.cpp`) and the rope's player end in both renderers (`grappleRopeGeometry(state,
 ///   grappleMuzzlePoint(state, aim_dir))`).
@@ -447,11 +453,16 @@ struct WeaponPartPoses {
                       basis.right * k_shoulder_muzzle_left_mm + basis.up * k_shoulder_muzzle_up_mm);
 }
 
-/// \brief Fraction of the swap animation elapsed: `1 - slot_switch_ticks / k_slot_switch_ticks`,
-///   so 0 on the tick of the switch and 1 (idle) when `slot_switch_ticks == 0`.
-[[nodiscard]] constexpr double slotSwitchProgress(PlayerState const& state) {
-    return 1.0 -
-           static_cast<double>(state.slot_switch_ticks) / static_cast<double>(k_slot_switch_ticks);
+/// \brief Fraction of the weapon-swap animation elapsed at `now`: 0 on the switch tick, rising
+///   linearly to 1 after `k_slot_switch_ticks` ticks, 1 when `state.slots.switched_at` is empty.
+/// \detail `clamp((now - switched_at) / (k_slot_switch_ticks * one tick), 0, 1)`.
+/// \pre `now >= *state.slots.switched_at` when it is set.
+[[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
+    if (!state.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
+    double const duration_ns =
+        static_cast<double>(k_slot_switch_ticks) * static_cast<double>(k_physics_tick_ns);
+    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
 /// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
@@ -484,22 +495,22 @@ struct WeaponPartPoses {
 }
 
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.melee_cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
+///   `nullopt` when `state.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
 ///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
-    if (state.melee_cooldown_remaining <= 0 * ns) return std::nullopt;
+    if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee_cooldown_remaining;
+    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
     return std::clamp(progress, 0.0, 1.0);
 }
 
 /// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
-///   (`state.melee_swing_yaw`, `state.melee_swing_pitch`) -- `forward =
+///   (`state.melee.swing_yaw`, `state.melee.swing_pitch`) -- `forward =
 ///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
 ///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
 ///   the pivot to `meleeOf(...).range` (`half_extents.z = range / 2`), blade half
@@ -511,10 +522,10 @@ struct WeaponPartPoses {
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
-    double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     double const sweep = half_angle - 2.0 * half_angle * progress;
 
@@ -536,20 +547,22 @@ struct WeaponPartPoses {
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress`
 ///   is below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
-///   slotSwitchProgress)`; `previous_slot` (when it differs from `current_slot`, is occupied and
-///   `slot_switch_ticks > 0`) -> `blendWeaponPose(held-as-if-current, idle, slotSwitchProgress)`;
-///   every other slot -> its idle pose. Colour is the caller's (`weaponColor(state.weapons[i])`).
-///   Pure; both renderers draw exactly this set (plus their own separate `armWeaponBoxPose` draw).
-/// \pre `aim_dir` is a unit vector; `state.current_slot`, `state.previous_slot` <
+///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
+///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(held-as-if-current,
+///   idle, slotSwitchProgress(state, now))`;
+///   every other slot -> its idle pose. Colour is the caller's
+///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
+///   their own separate `armWeaponBoxPose` draw).
+/// \pre `aim_dir` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
-weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
+weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
-    double const progress = slotSwitchProgress(state);
+    double const progress = slotSwitchProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (state.weapons[i] == weapon::WeaponType::k_none) continue;
+        if (state.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
         if (slot == InventorySlot::k_arm) continue;
 
@@ -559,16 +572,16 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
             continue;
         }
 
-        if (i == state.current_slot) {
+        if (i == state.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
             result[i] = blendWeaponPose(idle, held, progress);
             continue;
         }
 
-        if (state.previous_slot != state.current_slot && i == state.previous_slot &&
-            state.slot_switch_ticks > 0) {
-            WeaponMount const held_mount = heldMountForSlot(slot, state.weapons);
+        if (state.slots.previous != state.slots.current && i == state.slots.previous &&
+            progress < 1.0) {
+            WeaponMount const held_mount = heldMountForSlot(slot, state.loadout.weapons);
             WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);

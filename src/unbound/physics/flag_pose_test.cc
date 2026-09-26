@@ -18,6 +18,9 @@
 namespace unbound {
 namespace {
 
+// The tick every pose below is evaluated at.
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
 double magnitude3(Vec3<double> const& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
 // --- flagPoseAt ---
@@ -65,12 +68,12 @@ TEST(FlagPoseAtTest, PatchNormalIsUnitAndPerpendicularToTbarAxisAndUp) {
 // idle (no charge, no cooldown) the pole's foot equals the throwing arm's own hand exactly.
 TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
     PlayerState holder;
-    holder.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
     holder.suit_type = suit::SuitType::k_medium;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level, world +x
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
-    Vec3<Length> const hand = armPose(holder, aim_dir).hand;
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
 
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
@@ -83,14 +86,14 @@ TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
 TEST(HeldFlagPoseTest, LeanDirectionIsIndependentOfViewPitch) {
     PlayerState level;
     PlayerState pitched = level;
-    pitched.view_pitch = 8000;
+    pitched.look.view_pitch = 8000;
 
     Vec3<double> const level_aim = aimDirFromViewAngles(level);
     Vec3<double> const pitched_aim = aimDirFromViewAngles(pitched);
     ASSERT_NE(level_aim.z, pitched_aim.z) << "the two holders must actually aim differently";
 
-    FlagPose const level_pose = heldFlagPose(level, level_aim);
-    FlagPose const pitched_pose = heldFlagPose(pitched, pitched_aim);
+    FlagPose const level_pose = heldFlagPose(level, level_aim, k_now);
+    FlagPose const pitched_pose = heldFlagPose(pitched, pitched_aim, k_now);
 
     Vec3<double> const level_lean = normalized(level_pose.pole_top - level_pose.pole_bottom);
     Vec3<double> const pitched_lean = normalized(pitched_pose.pole_top - pitched_pose.pole_bottom);
@@ -104,11 +107,11 @@ TEST(HeldFlagPoseTest, LeanDirectionIsIndependentOfViewPitch) {
 // back".
 TEST(HeldFlagPoseTest, WindupPullsTheFootBackFromTheHandByThePullbackTimesProgress) {
     PlayerState holder;
-    holder.arm_charge_ns = k_arm_spinup_ns / 2;
+    holder.arm.charge_ns = k_arm_spinup_ns / 2;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
-    Vec3<Length> const hand = armPose(holder, aim_dir).hand;
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
     Vec3<double> const offset{pose.pole_bottom.x - hand.x.numerical_value_in(mm),
                               pose.pole_bottom.y - hand.y.numerical_value_in(mm),
                               pose.pole_bottom.z - hand.z.numerical_value_in(mm)};
@@ -120,23 +123,23 @@ TEST(HeldFlagPoseTest, NoChargeMeansNoPullback) {
     PlayerState holder;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
-    Vec3<Length> const hand = armPose(holder, aim_dir).hand;
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
 }
 
 // A positive cooldown (throw/return phase) is not a windup: no pullback either, even though
-// arm_cooldown_remaining is positive.
+// arm.cooldown_remaining is positive.
 TEST(HeldFlagPoseTest, CooldownPhasesHaveNoPullback) {
     PlayerState holder;
-    holder.arm_item = ArmItem::k_flag;
-    holder.arm_cooldown_remaining = armFireCooldownNs(holder.arm_item) / 2;
+    holder.arm.item = ArmItem::k_flag;
+    holder.arm.cooldown_remaining = armFireCooldownNs(holder.arm.item) / 2;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
-    Vec3<Length> const hand = armPose(holder, aim_dir).hand;
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
@@ -145,7 +148,7 @@ TEST(HeldFlagPoseTest, CooldownPhasesHaveNoPullback) {
 TEST(HeldFlagPoseTest, PoleSpansExactlyThePoleHeightFromBottomToTop) {
     PlayerState holder;
     Vec3<double> const aim_dir{0.0, 1.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
 
     double const dx = pose.pole_top.x - pose.pole_bottom.x;
     double const dy = pose.pole_top.y - pose.pole_bottom.y;
@@ -158,7 +161,7 @@ TEST(HeldFlagPoseTest, PoleSpansExactlyThePoleHeightFromBottomToTop) {
 TEST(HeldFlagPoseTest, TbarAxisIsTheYawOnlyFramesHorizontalRightUnitAndPerpendicularToItsForward) {
     PlayerState holder;  // default view_yaw == 0, i.e. yaw_forward == world +x
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level aim, consistent with the default view_yaw
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
 
     EXPECT_NEAR(magnitude3(pose.tbar_axis), 1.0, 1e-9);
     EXPECT_NEAR(pose.tbar_axis.z, 0.0, 1e-9) << "the T-bar stays horizontal";
@@ -171,7 +174,7 @@ TEST(HeldFlagPoseTest, TbarAxisIsTheYawOnlyFramesHorizontalRightUnitAndPerpendic
 TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
     PlayerState holder;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
 
     Vec3<double> const pole_to_patch{pose.patch_center.x - pose.pole_top.x,
                                      pose.patch_center.y - pose.pole_top.y,
@@ -218,9 +221,9 @@ TEST(ProjectedPatchFractionTest,
      MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
     PlayerState holder;
     holder.suit_type = suit::SuitType::k_medium;
-    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
+    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
     Vec3<Length> const eye_length = eyePoint(holder);
     Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
                               eye_length.y.numerical_value_in(mm),
@@ -237,9 +240,9 @@ TEST(ProjectedPatchFractionTest,
 TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
     PlayerState holder;
     holder.suit_type = suit::SuitType::k_medium;
-    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
+    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
     Vec3<Length> const eye_length = eyePoint(holder);
     Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
                               eye_length.y.numerical_value_in(mm),
@@ -261,8 +264,8 @@ TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPit
     for (suit::SuitType suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
         PlayerState holder;
         holder.suit_type = suit;
-        holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
-        FlagPose const pose = heldFlagPose(holder, aim_dir);
+        holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
+        FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
         Vec3<Length> const eye_length = eyePoint(holder);
         Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
                                   eye_length.y.numerical_value_in(mm),

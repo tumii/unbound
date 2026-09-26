@@ -37,6 +37,8 @@ cc_library(
         "loadout_stats.cpp",
     ],
     hdrs = [
+        "agent_action.hpp",
+        "agent_input.hpp",
         "arm_item.hpp",
         "arm_pose.hpp",
         "attach_grip.hpp",
@@ -60,6 +62,7 @@ cc_library(
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
+        "player_debug.hpp",
         "projectile.hpp",
         "projectile_motion.hpp",
         "projectile_properties.hpp",
@@ -99,6 +102,7 @@ cc_library(
 cc_library(
     name = "sim",
     srcs = [
+        "action_gate.cpp",
         "collision.cpp",
         "deployable_step.cpp",
         "entity.cpp",
@@ -114,6 +118,7 @@ cc_library(
         "world_step.cpp",
     ],
     hdrs = [
+        "action_gate.hpp",
         "deployable_step.hpp",
         "flag_step.hpp",
         "grapple.hpp",
@@ -606,6 +611,24 @@ cc_test(
         ":sim",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-client-actions: decide == apply equivalence, the in-time and late apply paths,
+# checkAuthoredActions and spawnFromBasis, from the public headers.
+cc_test(
+    name = "authored_actions_test",
+    srcs = ["authored_actions_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

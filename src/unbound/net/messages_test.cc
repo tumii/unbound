@@ -26,11 +26,11 @@ WorldState makeWorld() {
     w.tick = tickFromNanos(70'000'000);
     PlayerState ego;
     ego.agent_id = 0;
-    ego.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
-    ego.armor = 100;
+    ego.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
+    ego.vitals.armor = 100;
     PlayerState bot;
     bot.agent_id = 3;
-    bot.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+    bot.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
     w.agents = {ego, bot};
     return w;
 }
@@ -52,29 +52,29 @@ TEST(MessagesTest, WelcomeCarriesAgentIdAndWorld) {
     ASSERT_EQ(got.agents.size(), world.agents.size());
     EXPECT_EQ(got.agents[0].agent_id, 0U);
     EXPECT_EQ(got.agents[1].agent_id, 3U);
-    EXPECT_EQ(toMillimeters(got.agents[1].position.x), toMillimeters(world.agents[1].position.x));
+    EXPECT_EQ(toMillimeters(got.agents[1].body.position.x),
+              toMillimeters(world.agents[1].body.position.x));
 }
 
 TEST(MessagesTest, InputRoundTrips) {
-    PlayerInputState in;
-    in.timestamp = tickFromNanos(50'000'000);
+    PlayerControls in;
+    in.tick = tickFromNanos(50'000'000);
     in.move_right = true;
-    in.fire_held = true;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.thrust_z = -1;
+    in.view_pitch = -1200;
 
-    PlayerInputState in2;
-    in2.timestamp = tickFromNanos(60'000'000);
-    in2.fire_held = false;
+    PlayerControls in2;
+    in2.tick = tickFromNanos(60'000'000);
+    in2.jet_held = true;
     std::vector<std::byte> const dg = encodeInputs({in, in2});
     EXPECT_EQ(messageType(dg), MessageType::k_inputs);
-    std::vector<PlayerInputState> const got = decodeInputs(dg);
+    std::vector<PlayerControls> const got = decodeInputs(dg);
     ASSERT_EQ(got.size(), 2U);
     EXPECT_EQ(got[0].move_right, in.move_right);
-    EXPECT_EQ(got[0].fire_held, in.fire_held);
-    EXPECT_EQ(toMillimeters(got[0].aim_target.x), toMillimeters(in.aim_target.x));
-    EXPECT_EQ(toNanos(got[1].timestamp), toNanos(in2.timestamp));
-    EXPECT_EQ(got[1].fire_held, in2.fire_held);
+    EXPECT_EQ(got[0].thrust_z, in.thrust_z);
+    EXPECT_EQ(got[0].view_pitch, in.view_pitch);
+    EXPECT_EQ(toNanos(got[1].tick), toNanos(in2.tick));
+    EXPECT_EQ(got[1].jet_held, in2.jet_held);
 }
 
 TEST(MessagesTest, SnapshotRoundTrips) {

@@ -10,8 +10,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -36,11 +39,11 @@ using Bytes = std::vector<std::byte>;
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
 // one. Bump k_snapshot_format_version (serialization.hpp) on any wire-layout change -- dev
 // formats are unversioned across commits, so there is no backward-compat reader.
-constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
-constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
-constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
-constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
-constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
+constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;      // "FSWZ"
+constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;      // "FSIZ"
+constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;     // "FSPZ"
+constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;       // "FSCZ" (session clamp)
+constexpr std::uint32_t k_player_controls_magic = 0x5A4B'5346;  // "FSKZ" (controls batch)
 
 // --- Little-endian fixed-width primitives ---
 
@@ -122,8 +125,8 @@ weapon::WeaponType checkedWeapon(Reader& r) {
         throw std::runtime_error("deserialize: bad weapon::WeaponType");
     return static_cast<weapon::WeaponType>(raw);
 }
-// An inventory-slot index off the wire (PlayerState::current_slot, PlayerInputState::
-// desired_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
+// An inventory-slot index off the wire (PlayerState::slots.current, PlayerIntents::
+// select_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
 // anything at or past it, the same as every other index byte this module decodes.
 std::uint8_t checkedInventorySlot(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -172,7 +175,7 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
-/// \brief Reads a `PlayerState::arm_weapon` for an already decoded `arm_item`: `checkedWeapon`,
+/// \brief Reads a `PlayerState::arm.weapon` for an already decoded `arm_item`: `checkedWeapon`,
 ///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
 ///   else throws `std::runtime_error`.
 /// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.
@@ -227,7 +230,7 @@ TickPoint getTick(Reader& r) { return tickFromNanos(r.i64()); }
 void putNanos(Bytes& b, NanosecondI64 n) { putI64(b, toNanos(n)); }
 NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 
-// PlayerState::spawn_hold_remaining_ns is counted down by step() and never negative on any
+// PlayerState::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
 // legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
 // checked* enum readers above.
 NanosecondI64 checkedNonNegativeNanos(Reader& r) {
@@ -236,53 +239,53 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     return fromNanos(raw);
 }
 
-// PlayerState::grapple_remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
+// PlayerState::grapple.remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
 // negative on any legitimately produced state -- reject a forged/corrupt negative value here,
 // same spirit as checkedNonNegativeNanos above.
 NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
     std::int64_t const raw = r.i64();
-    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_remaining_ns");
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.remaining_ns");
     return fromNanos(raw);
 }
 
-// PlayerState::grapple_target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
+// PlayerState::grapple.target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
 // raw value at/past k_grapple_target_kind_count, same spirit as the checked* enum readers above.
 GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_grapple_target_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple_target");
+        throw std::runtime_error("deserialize: bad grapple.target");
     }
     return static_cast<GrappleTargetKind>(raw);
 }
 
-// PlayerState::grapple_rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
+// PlayerState::grapple.rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
 // distance, never negative on any legitimately produced state.
 std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     std::int32_t const raw = r.i32();
-    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_rest_length_mm");
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.rest_length_mm");
     return raw;
 }
 
-// PlayerState::grapple_bend_count (PLAN-grapple-rope) never legitimately exceeds
+// PlayerState::grapple.bend_count (PLAN-grapple-rope) never legitimately exceeds
 // k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
 // above.
 std::uint8_t checkedGrappleBendCount(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple_bend_count");
+    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple.bend_count");
     return raw;
 }
 
-// PlayerState::grapple_miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
+// PlayerState::grapple.miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
 // at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
 GrappleMissKind checkedGrappleMissKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_grapple_miss_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple_miss");
+        throw std::runtime_error("deserialize: bad grapple.miss");
     }
     return static_cast<GrappleMissKind>(raw);
 }
 
-// Shared by PlayerState::view_pitch and PlayerState::melee_swing_pitch, both of which mirror
+// Shared by PlayerState::look.view_pitch and PlayerState::melee.swing_pitch, both of which mirror
 // PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
 // outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
 // `field_name` names the offending field in the thrown message so a decode failure points at the
@@ -314,7 +317,7 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
 }
 
 // A narrower point encoding (i32 per axis, PLAN-grapple-rope's own wire spec) for
-// PlayerState::grapple_bends/grapple_cast_origin -- these never legitimately leave a map's own
+// PlayerState::grapple.bends/grapple.cast_origin -- these never legitimately leave a map's own
 // +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
 // never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
@@ -393,172 +396,347 @@ Slice getSlice(Reader& r) {
     return s;
 }
 
+void putControls(Bytes& b, PlayerControls const& controls) {
+    putTick(b, controls.tick);
+    putBool(b, controls.move_left);
+    putBool(b, controls.move_right);
+    putBool(b, controls.move_forward);
+    putBool(b, controls.move_back);
+    putBool(b, controls.jet_held);
+    putI8(b, controls.thrust_z);
+    putBool(b, controls.ski_held);
+    putBool(b, controls.attach_held);
+    putU16(b, controls.view_yaw);
+    putI16(b, controls.view_pitch);
+}
+PlayerControls getControls(Reader& r) {
+    PlayerControls controls;
+    controls.tick = getTick(r);
+    controls.move_left = r.boolean();
+    controls.move_right = r.boolean();
+    controls.move_forward = r.boolean();
+    controls.move_back = r.boolean();
+    controls.jet_held = r.boolean();
+    controls.thrust_z = r.i8();
+    controls.ski_held = r.boolean();
+    controls.attach_held = r.boolean();
+    controls.view_yaw = r.u16();
+    controls.view_pitch = r.i16();
+    return controls;
+}
+
+/// \brief Reads PlayerControls from the wire; throws on a thrust_z outside {-1, 0, 1} or a
+///   view_pitch outside the view-pitch range.
+PlayerControls getCheckedControls(Reader& r) {
+    PlayerControls controls;
+    controls.tick = getTick(r);
+    controls.move_left = r.boolean();
+    controls.move_right = r.boolean();
+    controls.move_forward = r.boolean();
+    controls.move_back = r.boolean();
+    controls.jet_held = r.boolean();
+    controls.thrust_z = r.i8();
+    if (controls.thrust_z < -1 || controls.thrust_z > 1) {
+        throw std::runtime_error("deserialize: thrust_z out of range");
+    }
+    controls.ski_held = r.boolean();
+    controls.attach_held = r.boolean();
+    controls.view_yaw = r.u16();
+    controls.view_pitch = checkedViewPitch(r, "view_pitch");
+    return controls;
+}
+
+void putIntents(Bytes& b, PlayerIntents const& intents) {
+    putBool(b, intents.jump_pressed);
+    putBool(b, intents.dash_pressed);
+    putBool(b, intents.fire_held);
+    putBool(b, intents.fire_pressed);
+    putBool(b, intents.melee_pressed);
+    putBool(b, intents.reload_pressed);
+    putBool(b, intents.throw_held);
+    putBool(b, intents.select_slot.has_value());
+    putU8(b, intents.select_slot.value_or(0));
+    putPoint(b, intents.aim_target);
+}
+/// \brief Reads PlayerIntents; throws on a select-slot presence byte other than 0/1 or a present
+///   slot at/past k_inventory_slot_count.
+PlayerIntents getIntents(Reader& r) {
+    PlayerIntents intents;
+    intents.jump_pressed = r.boolean();
+    intents.dash_pressed = r.boolean();
+    intents.fire_held = r.boolean();
+    intents.fire_pressed = r.boolean();
+    intents.melee_pressed = r.boolean();
+    intents.reload_pressed = r.boolean();
+    intents.throw_held = r.boolean();
+    std::uint8_t const has_select = r.u8();
+    if (has_select > 1) throw std::runtime_error("deserialize: bad select_slot flag");
+    std::uint8_t const select = checkedInventorySlot(r);
+    if (has_select == 1) intents.select_slot = select;
+    intents.aim_target = getPoint(r);
+    return intents;
+}
+
 void putInput(Bytes& b, PlayerInputState const& in) {
-    putTick(b, in.timestamp);
-    putBool(b, in.move_left);
-    putBool(b, in.move_right);
-    putBool(b, in.move_forward);
-    putBool(b, in.move_back);
-    putBool(b, in.jet_held);
-    putI8(b, in.thrust_z);
-    putBool(b, in.jump_pressed);
-    putBool(b, in.ski_held);
-    putBool(b, in.attach_held);
-    putBool(b, in.dash_pressed);
-    putPoint(b, in.aim_target);
-    putBool(b, in.fire_held);
-    putBool(b, in.fire_pressed);
-    putBool(b, in.melee_pressed);
-    putBool(b, in.throw_held);
-    putU8(b, in.desired_slot);
-    putBool(b, in.reload_pressed);
-    putU16(b, in.view_yaw);
-    putI16(b, in.view_pitch);
+    putControls(b, in.controls);
+    putIntents(b, in.intents);
 }
 PlayerInputState getInput(Reader& r) {
     PlayerInputState in;
-    in.timestamp = getTick(r);
-    in.move_left = r.boolean();
-    in.move_right = r.boolean();
-    in.move_forward = r.boolean();
-    in.move_back = r.boolean();
-    in.jet_held = r.boolean();
-    in.thrust_z = r.i8();
-    in.jump_pressed = r.boolean();
-    in.ski_held = r.boolean();
-    in.attach_held = r.boolean();
-    in.dash_pressed = r.boolean();
-    in.aim_target = getPoint(r);
-    in.fire_held = r.boolean();
-    in.fire_pressed = r.boolean();
-    in.melee_pressed = r.boolean();
-    in.throw_held = r.boolean();
-    in.desired_slot = checkedInventorySlot(r);
-    in.reload_pressed = r.boolean();
-    in.view_yaw = r.u16();
-    in.view_pitch = r.i16();
+    in.controls = getControls(r);
+    in.intents = getIntents(r);
     return in;
 }
 
-void putPlayer(Bytes& b, PlayerState const& p) {
-    putTick(b, p.timestamp);
+void putAction(Bytes& b, AgentAction const& action) {
+    putU8(b, static_cast<std::uint8_t>(action.kind));
+    putTick(b, action.tick);
+    putU64(b, action.seq);
+    putU8(b, action.slot);
+    putU64(b, action.first_projectile_id);
+    putPoint(b, action.basis.origin);
+    putPoint(b, action.basis.aim_target);
+    putVel(b, action.basis.shooter_velocity);
+    putU16(b, action.basis.yaw);
+    putI16(b, action.basis.pitch);
+    for (std::int8_t const component : action.thrust) putI8(b, component);
+}
+/// \brief Reads one AgentAction; throws on a kind at/past k_action_kind_count, a slot at/past
+///   k_inventory_slot_count, a basis pitch outside the view-pitch range or a thrust component
+///   outside {-1, 0, 1}.
+AgentAction getAction(Reader& r) {
+    AgentAction action;
+    std::uint8_t const kind = r.u8();
+    if (kind >= k_action_kind_count) throw std::runtime_error("deserialize: bad action kind");
+    action.kind = static_cast<ActionKind>(kind);
+    action.tick = getTick(r);
+    action.seq = r.u64();
+    action.slot = checkedInventorySlot(r);
+    action.first_projectile_id = r.u64();
+    action.basis.origin = getPoint(r);
+    action.basis.aim_target = getPoint(r);
+    action.basis.shooter_velocity = getVel(r);
+    action.basis.yaw = r.u16();
+    action.basis.pitch = checkedViewPitch(r, "action pitch");
+    for (std::int8_t& component : action.thrust) {
+        component = r.i8();
+        if (component < -1 || component > 1) {
+            throw std::runtime_error("deserialize: action thrust out of range");
+        }
+    }
+    return action;
+}
+
+void putAgentInput(Bytes& b, AgentInput const& in) {
+    putControls(b, in.controls);
+    if (PlayerIntents const* intents = std::get_if<PlayerIntents>(&in.decisions)) {
+        putU8(b, 0);
+        putIntents(b, *intents);
+        return;
+    }
+    std::vector<AgentAction> const& actions = std::get<std::vector<AgentAction>>(in.decisions);
+    putU8(b, 1);
+    putU32(b, static_cast<std::uint32_t>(actions.size()));
+    for (AgentAction const& action : actions) putAction(b, action);
+}
+/// \brief Reads one AgentInput; throws on a decisions tag other than 0 (intents) or 1 (actions).
+AgentInput getAgentInput(Reader& r) {
+    PlayerControls const controls = getControls(r);
+    std::uint8_t const tag = r.u8();
+    if (tag == 0) return AgentInput{PlayerInputState{controls, getIntents(r)}};
+    if (tag != 1) throw std::runtime_error("deserialize: bad AgentInput tag");
+    std::uint32_t const count = checkedCount(r);
+    std::vector<AgentAction> actions;
+    actions.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) actions.push_back(getAction(r));
+    return AgentInput{controls, std::move(actions)};
+}
+
+void putLoadout(Bytes& b, AgentLoadout const& loadout) {
+    for (weapon::WeaponType const& weapon : loadout.weapons)
+        putU8(b, static_cast<std::uint8_t>(weapon));
+}
+AgentLoadout getLoadout(Reader& r) {
+    AgentLoadout loadout;
+    for (weapon::WeaponType& weapon : loadout.weapons) weapon = checkedWeapon(r);
+    return loadout;
+}
+
+void putBody(Bytes& b, AgentBody const& body) {
+    putPoint(b, body.position);
+    putPoint(b, body.prev_position);
+    putVel(b, body.velocity);
+    putBool(b, body.grounded);
+    putBool(b, body.structure_supported);
+    putBool(b, body.wall_supported);
+    putNormal(b, body.attach_normal);
+    putI32(b, body.edge_hold_drain_millis);
+    putI32(b, body.jet_drain_millis);
+    putBool(b, body.jetting);
+    putBool(b, body.skiing);
+    putOptTick(b, body.last_dash_at);
+    putNanos(b, body.jump_cooldown_remaining);
+}
+AgentBody getBody(Reader& r) {
+    AgentBody body;
+    body.position = getPoint(r);
+    body.prev_position = getPoint(r);
+    body.velocity = getVel(r);
+    body.grounded = r.boolean();
+    body.structure_supported = r.boolean();
+    body.wall_supported = r.boolean();
+    body.attach_normal = getNormal(r);
+    body.edge_hold_drain_millis = r.i32();
+    body.jet_drain_millis = r.i32();
+    body.jetting = r.boolean();
+    body.skiing = r.boolean();
+    body.last_dash_at = getOptTick(r);
+    body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
+    return body;
+}
+
+void putVitals(Bytes& b, AgentVitals const& vitals) {
+    putI32(b, vitals.energy);
+    putI32(b, vitals.armor);
+    putI32(b, vitals.shield);
+    putOptTick(b, vitals.last_damage);
+    putU16(b, vitals.last_damage_yaw);
+    putOptTick(b, vitals.last_shield_block);
+    putNanos(b, vitals.spawn_hold_remaining_ns);
+    putNanos(b, vitals.overcharge_remaining_ns);
+}
+AgentVitals getVitals(Reader& r) {
+    AgentVitals vitals;
+    vitals.energy = r.i32();
+    vitals.armor = r.i32();
+    vitals.shield = r.i32();
+    vitals.last_damage = getOptTick(r);
+    vitals.last_damage_yaw = r.u16();
+    vitals.last_shield_block = getOptTick(r);
+    vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
+    vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    return vitals;
+}
+
+void putSlots(Bytes& b, AgentSlots const& slots) {
+    putU8(b, slots.current);
+    putU8(b, slots.previous);
+    putOptTick(b, slots.switched_at);
+    for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
+    for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
+    for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
+}
+AgentSlots getSlots(Reader& r) {
+    AgentSlots slots;
+    slots.current = checkedInventorySlot(r);
+    slots.previous = checkedInventorySlot(r);
+    slots.switched_at = getOptTick(r);
+    for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
+    for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
+    for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
+    return slots;
+}
+
+void putArm(Bytes& b, AgentArm const& arm) {
+    putNanos(b, arm.charge_ns);
+    putNanos(b, arm.cooldown_remaining);
+    putU8(b, static_cast<std::uint8_t>(arm.item));
+    putU8(b, static_cast<std::uint8_t>(arm.weapon));
+    putU8(b, arm.items_ready);
+    putNanos(b, arm.refill_remaining_ns);
+}
+AgentArm getArm(Reader& r) {
+    AgentArm arm;
+    arm.charge_ns = getNanos(r);
+    arm.cooldown_remaining = getNanos(r);
+    arm.item = checkedArmItem(r);
+    arm.weapon = checkedArmWeapon(r, arm.item);
+    arm.items_ready = r.u8();
+    arm.refill_remaining_ns = getNanos(r);
+    return arm;
+}
+
+void putGrapple(Bytes& b, AgentGrapple const& grapple) {
+    putPoint(b, grapple.anchor);
+    putNanos(b, grapple.remaining_ns);
+    putU8(b, static_cast<std::uint8_t>(grapple.target));
+    putU64(b, grapple.target_id);
+    putI32(b, grapple.rest_length_mm);
+    putU8(b, grapple.bend_count);
+    for (Vec3Point<ExactLength> const& bend : grapple.bends) putI32Point(b, bend);
+    putU8(b, static_cast<std::uint8_t>(grapple.miss));
+    putI32Point(b, grapple.cast_origin);
+}
+AgentGrapple getGrapple(Reader& r) {
+    AgentGrapple grapple;
+    grapple.anchor = getPoint(r);
+    grapple.remaining_ns = checkedGrappleRemainingNs(r);
+    grapple.target = checkedGrappleTargetKind(r);
+    grapple.target_id = r.u64();
+    grapple.rest_length_mm = checkedGrappleRestLengthMm(r);
+    grapple.bend_count = checkedGrappleBendCount(r);
+    for (Vec3Point<ExactLength>& bend : grapple.bends) bend = getI32Point(r);
+    grapple.miss = checkedGrappleMissKind(r);
+    grapple.cast_origin = getI32Point(r);
+    return grapple;
+}
+
+void putMelee(Bytes& b, AgentMelee const& melee) {
+    putNanos(b, melee.swing_remaining_ns);
+    putNanos(b, melee.cooldown_remaining);
+    putU16(b, melee.swing_yaw);
+    putI16(b, melee.swing_pitch);
+}
+AgentMelee getMelee(Reader& r) {
+    AgentMelee melee;
+    melee.swing_remaining_ns = getNanos(r);
+    melee.cooldown_remaining = getNanos(r);
+    melee.swing_yaw = r.u16();
+    melee.swing_pitch = checkedViewPitch(r, "melee.swing_pitch");
+    return melee;
+}
+
+void putLook(Bytes& b, AgentLook const& look) {
+    putU16(b, look.view_yaw);
+    putI16(b, look.view_pitch);
+}
+AgentLook getLook(Reader& r) {
+    AgentLook look;
+    look.view_yaw = r.u16();
+    look.view_pitch = checkedViewPitch(r, "view_pitch");
+    return look;
+}
+
+/// \brief Writes `p`; its loadout only when `with_loadout` (SnapshotSections::k_loadouts).
+void putPlayer(Bytes& b, PlayerState const& p, bool with_loadout) {
     putU64(b, p.agent_id);
     putU64(b, p.projectiles_spawned);
-    putPoint(b, p.position);
-    putPoint(b, p.prev_position);
-    putVel(b, p.velocity);
-    putI32(b, p.energy);
-    putI32(b, p.armor);
-    putI32(b, p.shield);
-    putOptTick(b, p.last_damage);
-    putU16(b, p.last_damage_yaw);
-    putOptTick(b, p.last_shield_block);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
-    putBool(b, p.grounded);
-    putBool(b, p.structure_supported);
-    putBool(b, p.wall_supported);
-    putNormal(b, p.attach_normal);
-    putI32(b, p.edge_hold_drain_millis);
-    putI32(b, p.jet_drain_millis);
-    putBool(b, p.jetting);
-    putBool(b, p.skiing);
-    putU8(b, p.dash_flash_ticks);
-    putNanos(b, p.jump_cooldown_remaining);
-    for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
-    putU8(b, p.current_slot);
-    putU8(b, p.previous_slot);
-    putU8(b, p.slot_switch_ticks);
-    for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
-    for (std::uint8_t const& rounds : p.magazine_rounds) putU8(b, rounds);
-    for (NanosecondI64 const& reload : p.magazine_reload_remaining) putNanos(b, reload);
-    putBool(b, p.fire_requested_this_tick);
-    putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
-    putNanos(b, p.arm_charge_ns);
-    putNanos(b, p.arm_cooldown_remaining);
-    putU8(b, static_cast<std::uint8_t>(p.arm_item));
-    putU8(b, static_cast<std::uint8_t>(p.arm_weapon));
-    putU8(b, p.grenades_ready);
-    putNanos(b, p.grenade_reload_remaining_ns);
-    putBool(b, p.throw_requested_this_tick);
-    putPoint(b, p.grapple_anchor);
-    putNanos(b, p.grapple_remaining_ns);
-    putU8(b, static_cast<std::uint8_t>(p.grapple_target));
-    putU64(b, p.grapple_target_id);
-    putI32(b, p.grapple_rest_length_mm);
-    putU8(b, p.grapple_bend_count);
-    for (Vec3Point<ExactLength> const& bend : p.grapple_bends) putI32Point(b, bend);
-    putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
-    putI32Point(b, p.grapple_cast_origin);
-    putNanos(b, p.melee_swing_remaining_ns);
-    putNanos(b, p.melee_cooldown_remaining);
-    putU16(b, p.melee_swing_yaw);
-    putI16(b, p.melee_swing_pitch);
-    putU16(b, p.view_yaw);
-    putI16(b, p.view_pitch);
-    putNanos(b, p.spawn_hold_remaining_ns);
-    putNanos(b, p.overcharge_remaining_ns);
-    // PlayerState::debug intentionally omitted (render-side, recomputed).
+    if (with_loadout) putLoadout(b, p.loadout);
+    putBody(b, p.body);
+    putVitals(b, p.vitals);
+    putSlots(b, p.slots);
+    putArm(b, p.arm);
+    putGrapple(b, p.grapple);
+    putMelee(b, p.melee);
+    putLook(b, p.look);
 }
-PlayerState getPlayer(Reader& r) {
+/// \brief Reads an agent; its loadout only when `with_loadout`, else `AgentLoadout{}`.
+PlayerState getPlayer(Reader& r, bool with_loadout) {
     PlayerState p;
-    p.timestamp = getTick(r);
     p.agent_id = r.u64();
     p.projectiles_spawned = r.u64();
-    p.position = getPoint(r);
-    p.prev_position = getPoint(r);
-    p.velocity = getVel(r);
-    p.energy = r.i32();
-    p.armor = r.i32();
-    p.shield = r.i32();
-    p.last_damage = getOptTick(r);
-    p.last_damage_yaw = r.u16();
-    p.last_shield_block = getOptTick(r);
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
-    p.grounded = r.boolean();
-    p.structure_supported = r.boolean();
-    p.wall_supported = r.boolean();
-    p.attach_normal = getNormal(r);
-    p.edge_hold_drain_millis = r.i32();
-    p.jet_drain_millis = r.i32();
-    p.jetting = r.boolean();
-    p.skiing = r.boolean();
-    p.dash_flash_ticks = r.u8();
-    p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
-    for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
-    p.current_slot = checkedInventorySlot(r);
-    p.previous_slot = checkedInventorySlot(r);
-    p.slot_switch_ticks = r.u8();
-    for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
-    for (std::uint8_t& rounds : p.magazine_rounds) rounds = r.u8();
-    for (NanosecondI64& reload : p.magazine_reload_remaining) reload = getNanos(r);
-    p.fire_requested_this_tick = r.boolean();
-    p.fired_weapon = checkedWeapon(r);
-    p.arm_charge_ns = getNanos(r);
-    p.arm_cooldown_remaining = getNanos(r);
-    p.arm_item = checkedArmItem(r);
-    p.arm_weapon = checkedArmWeapon(r, p.arm_item);
-    p.grenades_ready = r.u8();
-    p.grenade_reload_remaining_ns = getNanos(r);
-    p.throw_requested_this_tick = r.boolean();
-    p.grapple_anchor = getPoint(r);
-    p.grapple_remaining_ns = checkedGrappleRemainingNs(r);
-    p.grapple_target = checkedGrappleTargetKind(r);
-    p.grapple_target_id = r.u64();
-    p.grapple_rest_length_mm = checkedGrappleRestLengthMm(r);
-    p.grapple_bend_count = checkedGrappleBendCount(r);
-    for (Vec3Point<ExactLength>& bend : p.grapple_bends) bend = getI32Point(r);
-    p.grapple_miss = checkedGrappleMissKind(r);
-    p.grapple_cast_origin = getI32Point(r);
-    p.melee_swing_remaining_ns = getNanos(r);
-    p.melee_cooldown_remaining = getNanos(r);
-    p.melee_swing_yaw = r.u16();
-    p.melee_swing_pitch = checkedViewPitch(r, "melee_swing_pitch");
-    p.view_yaw = r.u16();
-    p.view_pitch = checkedViewPitch(r, "view_pitch");
-    p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
-    p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    if (with_loadout) p.loadout = getLoadout(r);
+    p.body = getBody(r);
+    p.vitals = getVitals(r);
+    p.slots = getSlots(r);
+    p.arm = getArm(r);
+    p.grapple = getGrapple(r);
+    p.melee = getMelee(r);
+    p.look = getLook(r);
     return p;
 }
 
@@ -782,7 +960,8 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     putNanos(b, state.flag_return_ns);
     putSlice(b, state.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
-    for (PlayerState const& a : state.agents) putPlayer(b, a);
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    for (PlayerState const& a : state.agents) putPlayer(b, a, with_loadouts);
     if (hasSection(sections, SnapshotSections::k_projectiles)) {
         putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
         for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
@@ -828,7 +1007,10 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     state.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
-    for (std::uint32_t i = 0; i < agent_count; ++i) state.agents.push_back(getPlayer(r));
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    for (std::uint32_t i = 0; i < agent_count; ++i) {
+        state.agents.push_back(getPlayer(r, with_loadouts));
+    }
     std::uint32_t const projectile_count = checkedCount(r);
     state.projectiles.reserve(projectile_count);
     for (std::uint32_t i = 0; i < projectile_count; ++i)
@@ -852,7 +1034,7 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input) {
     putU32(b, k_world_input_magic);
     putU8(b, k_snapshot_format_version);
     putU32(b, static_cast<std::uint32_t>(input.agent_inputs.size()));
-    for (PlayerInputState const& in : input.agent_inputs) putInput(b, in);
+    for (AgentInput const& in : input.agent_inputs) putAgentInput(b, in);
     return b;
 }
 
@@ -865,7 +1047,7 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
     WorldInput input;
     std::uint32_t const count = checkedCount(r);
     input.agent_inputs.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getInput(r));
+    for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getAgentInput(r));
     return input;
 }
 
@@ -886,26 +1068,26 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes) {
     return getInput(r);
 }
 
-std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs) {
+std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls) {
     Bytes b;
-    putU32(b, k_player_inputs_magic);
+    putU32(b, k_player_controls_magic);
     putU8(b, k_snapshot_format_version);
-    putU32(b, static_cast<std::uint32_t>(inputs.size()));
-    for (PlayerInputState const& in : inputs) putInput(b, in);
+    putU32(b, static_cast<std::uint32_t>(controls.size()));
+    for (PlayerControls const& entry : controls) putControls(b, entry);
     return b;
 }
 
-std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes) {
+std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes) {
     Reader r(bytes);
-    if (r.u32() != k_player_inputs_magic)
-        throw std::runtime_error("deserialize: bad PlayerInputs magic");
+    if (r.u32() != k_player_controls_magic)
+        throw std::runtime_error("deserialize: bad PlayerControls magic");
     if (r.u8() != k_snapshot_format_version)
         throw std::runtime_error("deserialize: unsupported version");
-    std::vector<PlayerInputState> inputs;
+    std::vector<PlayerControls> controls;
     std::uint32_t const count = checkedCount(r);
-    inputs.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) inputs.push_back(getInput(r));
-    return inputs;
+    controls.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) controls.push_back(getCheckedControls(r));
+    return controls;
 }
 
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint) {

@@ -40,8 +40,8 @@ unbound::render3d::Vec3 toRenderVec3(unbound::Vec3Point<unbound::ExactLength> co
 }
 
 float shieldFraction(unbound::PlayerState const& state) {
-    return static_cast<float>(
-        std::clamp(static_cast<double>(state.shield) / unbound::k_shield_max_hitpoints, 0.0, 1.0));
+    return static_cast<float>(std::clamp(
+        static_cast<double>(state.vitals.shield) / unbound::k_shield_max_hitpoints, 0.0, 1.0));
 }
 
 bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,

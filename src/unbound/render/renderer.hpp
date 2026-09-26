@@ -12,6 +12,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_pose.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -145,10 +146,11 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
 ///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
+///   `now` is the published world tick a carried flag's hand pose reads.
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents);
+                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
@@ -180,9 +182,10 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   including the hand, in `body_color` darkened by `render::k_arm_darken_scale` (`effect_color`
 ///   is unused, kept for the same signature every other `draw*` function in this file shares).
 /// \pre `aim_dir` is a unit vector.
+///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color);
+             PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+             SDL_FColor const& body_color, SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s capsule on the slice.
 /// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
@@ -191,7 +194,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
-///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
+///   (`PlayerState::body.skiing`). `aim_dir` feeds the held weapon box's pose (see
 ///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
 ///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
 ///   is a function of `state` alone. The shield border itself only appears while
@@ -200,8 +203,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
 ///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
 ///   regardless of whether the shield border above is currently drawing.
+///   `now` is the published world tick those sim-timed cues read.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, Vec3<double> const& aim_dir,
+                PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
@@ -229,8 +233,10 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
 ///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
+/// \detail `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
 /// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`.
-void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state);
+void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
+                      PlayerDebugInfo const& debug);
 
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
 ///   colorForProjectileKind/weapon::describe).

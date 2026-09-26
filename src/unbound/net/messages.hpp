@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -54,9 +55,10 @@ enum class MessageType : std::uint8_t {
     // 17 retired (PLAN-spawn-funnel): k_spawn_request is now the reservation announcement itself,
     // so a separate client -> server marker message is gone. Left unnumbered on purpose -- never
     // renumber a retired value.
-    k_spawn_markers = 18,     ///< server -> client: agent_id -> chosen spawn for known players
-    k_events = 19,            ///< server -> client: reliable game-event batch
-    k_event_ack = 20,         ///< client -> server: highest contiguous event seq
+    k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
+    // 19 and 20 retired (PLAN-client-actions): the game events ride k_game_events through the
+    // reliable stream, which owns the acks. Left unnumbered on purpose -- never renumber a retired
+    // value.
     k_reliable = 21,          ///< both ways: sequenced envelope around an inner datagram
     k_reliable_ack = 22,      ///< both ways: highest contiguous reliable seq received
     k_match_state = 23,       ///< server -> client: mode/phase/scores/round (convergent)
@@ -72,6 +74,10 @@ enum class MessageType : std::uint8_t {
     k_overview = 33,          ///< server -> querier: OverviewFrame (never latches)
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
+    k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
+    k_actions = 37,                   ///< client -> server: one predicted tick's actions (reliable)
+    k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
+    k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
     k_num_messages,                   ///< always keep unnumbered at back
 };
 
@@ -169,7 +175,7 @@ struct ScoreEntryData {
 ///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
 ///   Reservations are permanent (the draft's own word) -- there is no "spawning_now" flag any
-///   more, since the spawn orb (PlayerState::spawn_hold_remaining_ns) is drawn from the
+///   more, since the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns) is drawn from the
 ///   snapshot's own hold field, not from this join-metadata message.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;
@@ -177,6 +183,12 @@ struct SpawnMarkerData {
     std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
     std::int32_t dir_y_milli = 0;     // unit direction y * 1000
     suit::SuitType suit = suit::SuitType::k_light;
+};
+
+/// \brief One k_agent_loadouts row: `agent_id`'s current loadout.
+struct AgentLoadoutEntryData {
+    std::uint64_t agent_id = 0;
+    AgentLoadout loadout;
 };
 
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
@@ -267,10 +279,25 @@ struct TeamAssignedData {
 /// Encoders for the message set above -- each builds one complete, tagged
 /// datagram from its payload struct/args, ready for Channel::send/sendTo.
 std::vector<std::byte> encodeHello();
-std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
-std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
+/// \brief The Welcome: `agent_id` then `world` serialized with `SnapshotSections::k_full |
+///   SnapshotSections::k_loadouts` -- the one snapshot that carries every agent's loadout.
+/// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
+///   changes: the generation every k_game_events batch for this world carries), then the world.
+std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
+                                     std::uint32_t map_generation = 0);
+/// \brief A k_inputs datagram: the redundant batch of the client's recent stamped controls
+///   (oldest first), `serializePlayerControls` after the type byte.
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
+/// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
+///   highest action seq of the receiving joiner's own agent the server had taken when it produced
+///   this state, see GameServer::highestActionSeq; `k_every_action_received` when no author is
+///   concerned), then `world` serialized with `sections`.
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
-                                      SnapshotSections sections = SnapshotSections::k_full);
+                                      SnapshotSections sections = SnapshotSections::k_full,
+                                      std::uint64_t actions_received = k_every_action_received);
+/// \brief encodeSnapshot around already serialized world bytes (`serializeWorldState` output).
+std::vector<std::byte> encodeSerializedSnapshot(std::vector<std::byte> const& world_bytes,
+                                                std::uint64_t actions_received);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 /// \brief The stamp is opaque to the server (the client uses its own monotonic
 ///   clock and measures RTT when the echo returns) -- the server just echoes
@@ -285,8 +312,11 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   can never desync the two ends -- worst case the server falls back to full
 ///   snapshots.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
-std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
-                                           std::vector<std::byte> const& delta);
+/// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
+///   (as encodeSnapshot's, outside the delta body), then the byte-delta.
+std::vector<std::byte> encodeDeltaSnapshot(
+    std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
+    std::uint64_t actions_received = k_every_action_received);
 std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
 std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
@@ -406,9 +436,20 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
-std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
+/// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
+std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
+/// \brief Decodes k_inputs; throws std::runtime_error on a wrong type tag or whatever
+///   `deserializePlayerControls` rejects (bad magic/version, an implausible count, truncation, a
+///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range).
+std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);
+/// \brief The actions-received marker of a k_snapshot datagram (throws like decodeSnapshot on a
+///   wrong type or a cut-short header).
+std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagram);
+/// \brief The actions-received marker of a k_delta_snapshot datagram (throws on a wrong type or a
+///   cut-short header).
+std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_spawn_request datagram.
 /// \detail Also throws std::runtime_error on a suit byte >=
 /// `toUnderlying(suit::SuitType::k_count)`.
@@ -478,5 +519,37 @@ std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 ///   k_count)` (the same range check the snapshot and spawn-request decoders apply).
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
+
+/// \brief Encodes a k_agent_loadouts datagram: the type byte, `u8 count`, then per row
+///   `u64 agent_id` (little-endian) and `k_inventory_slot_count x u8` weapon (the loadout's
+///   `weapons`, slot order).
+/// \pre `entries.size() <= 255`.
+std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> const& entries);
+/// \brief Decodes k_agent_loadouts. Throws std::runtime_error on a wrong type tag, a truncated
+///   payload (any row cut short, or the count byte missing), or a weapon byte at/past
+///   `toUnderlying(weapon::WeaponType::k_count)`. Bytes after the last row are ignored.
+std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram);
+
+/// \brief A complete k_actions datagram: the type byte, `u8 count`, then per action `u8 kind,
+///   i64 tick_ns, u64 seq, u8 slot, u64 first_projectile_id`, the basis (`3 x i64` origin mm,
+///   `3 x i64` aim target mm, `3 x i64` shooter velocity mm/s, `u16 yaw`, `i16 pitch`) and `3 x
+///   i8` thrust, every multi-byte field little-endian.
+/// \pre `1 <= actions.size() <= k_max_actions_per_message`.
+std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions);
+/// \brief Decodes k_actions. Throws std::runtime_error on a wrong type tag, a truncated payload,
+///   a count of 0 or above `k_max_actions_per_message`, a kind byte at/past
+///   `k_action_kind_count`, a seq of 0, a slot at/past `k_inventory_slot_count`, a thrust
+///   component outside {-1, 0, 1}, or a basis pitch outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units]. Bytes after the last action are ignored.
+std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram);
+
+/// \brief A complete k_action_verdicts datagram: the type byte, `u8 count`, then per verdict
+///   `u64 seq, u8 kind, i64 applied_at_ns, u8 reason`, little-endian.
+/// \pre `verdicts.size() <= 255`.
+std::vector<std::byte> encodeActionVerdicts(std::vector<ActionVerdict> const& verdicts);
+/// \brief Decodes k_action_verdicts. Throws std::runtime_error on a wrong type tag, a truncated
+///   payload, a kind byte at/past `k_verdict_kind_count` or a reason byte at/past
+///   `k_action_reject_reason_count`. Bytes after the last verdict are ignored.
+std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

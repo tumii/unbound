@@ -49,14 +49,14 @@ HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
 
 HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
     HudKeyLevels keys;
-    keys.move_left = input.move_left;
-    keys.move_right = input.move_right;
-    keys.move_forward = input.move_forward;
-    keys.move_back = input.move_back;
-    keys.jump = input.jump_pressed;
-    keys.ski = input.ski_held;
-    keys.jet = input.jet_held;
-    keys.attach = input.attach_held;
+    keys.move_left = input.controls.move_left;
+    keys.move_right = input.controls.move_right;
+    keys.move_forward = input.controls.move_forward;
+    keys.move_back = input.controls.move_back;
+    keys.jump = input.intents.jump_pressed;
+    keys.ski = input.controls.ski_held;
+    keys.jet = input.controls.jet_held;
+    keys.attach = input.controls.attach_held;
     return keys;
 }
 
@@ -64,6 +64,8 @@ HudState buildHudState(HudStateInput const& input) {
     HudState hud_state;
     hud_state.has_player_state = !input.spectating || input.followed != nullptr;
     hud_state.snapshot = input.followed != nullptr ? *input.followed : input.snapshot;
+    hud_state.snapshot_debug = agentDebugOf(input.agent_debug, hud_state.snapshot.agent_id);
+    hud_state.now = input.world_tick;
     hud_state.app_mode = input.app_mode;
     hud_state.pending_suit_type = input.pending_suit_type;
     hud_state.fps = input.fps;
@@ -92,7 +94,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.fov_deg = input.fov_deg;
     hud_state.compass_yaw_rad =
         hud_state.has_player_state
-            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.view_yaw))
+            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.look.view_yaw))
             : std::nullopt;
     hud_state.announcements = input.announcements;
     hud_state.event_log = input.event_log;
@@ -102,6 +104,8 @@ HudState buildHudState(HudStateInput const& input) {
 HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell) {
     HudStateInput input;
     input.snapshot = view.local.state;
+    input.agent_debug = *view.agent_debug;
+    input.world_tick = view.local.world_tick;
     input.spectating = shell.spectating;
     input.followed = shell.followed;
     input.app_mode = shell.app_mode;

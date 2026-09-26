@@ -4,9 +4,13 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -15,35 +19,87 @@
 
 namespace unbound {
 
+/// \brief What one predicted tick produced, for the caller to send: the local agent's controls
+///   stamped with the produced tick, its performed actions with their seqs assigned, and its ski
+///   grab refusal cue of this tick.
+struct PredictedTick {
+    PlayerControls controls;
+    std::vector<AgentAction> actions;
+    bool attach_refused = false;
+};
+
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
 ///   ahead of the authoritative server, then reconciles on each snapshot by rolling back to it and
-///   replaying the client's own logged inputs forward.
-/// \detail Every other agent is predicted with no input between snapshots. Headless (no SDL) so
+///   replaying the client's own logged controls and actions forward.
+/// \detail Every other agent is predicted with default controls and an empty action list between
+///   snapshots, so a remote never fires, switches or dashes in prediction. Headless (no SDL) so
 ///   it's unit-testable and the app can wrap it.
 class GameClient {
    public:
     /// \brief Constructs from the server's initial state.
     /// \detail `initial` is the world as of the server's tick-0 snapshot (the client and server
-    ///   must start from the same state). `local_agent_id` is the server-assigned id of the agent
-    ///   this client controls.
+    ///   must start from the same state) -- in practice the Welcome, which carries every agent's
+    ///   loadout: the loadout of every agent in `initial` is remembered as if setAgentLoadout had
+    ///   been called for it. `local_agent_id` is the server-assigned id of the agent this client
+    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on.
+    /// \pre `first_action_seq > 0`.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
-               std::size_t input_log_capacity);
+               std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);
 
-    /// \brief Advances one tick: local agent uses `local_input`, others get no input.
-    /// \detail Stamps the input with the tick it produces (the tag GameServer::queueInput applies
-    ///   it at) before stepping -- required for reconciliation replay to converge. Logs the
-    ///   stamped input and returns it: the caller must transmit the returned value, not the one
-    ///   passed in.
-    [[nodiscard]] PlayerInputState predict(PlayerInputState local_input);
+    /// \brief Remembers `loadout` for `agent_id` and writes it into that agent now, if present.
+    /// \detail Every later applySnapshot (full or lean) writes the remembered loadout into the
+    ///   agent with that id before replaying (a snapshot never carries loadouts); an agent with no
+    ///   remembered loadout keeps the snapshot's own value-initialised one. A full snapshot
+    ///   without that id forgets it.
+    void setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout);
 
-    /// \brief Server-authoritative correction: adopts `authoritative` (tick <= the client's
-    ///   current tick) and replays the logged local inputs after it, so prediction continues from
-    ///   corrected ground truth. Log entries at/before the snapshot tick are dropped.
-    /// \detail When `full` is true (default), the entire world is adopted including projectiles
-    ///   and explosions (server-truth correction). When false (lean snapshot), projectiles and
-    ///   explosions are preserved from the client's predicted state so own predicted shots survive
-    ///   across lean applies.
-    void applySnapshot(WorldState const& authoritative, bool full = true);
+    /// \brief Predicts one tick: the local agent DECIDES from `local_input` (its intents), every
+    ///   other agent gets default controls and an empty action list.
+    /// \detail Stamps the controls with the tick this step produces (the tag the server applies
+    ///   them at) -- required for reconciliation replay to converge. The local agent's performed
+    ///   actions (`WorldStepEvents::actions` of this step) get consecutive seqs starting at
+    ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
+    ///   actions and returns them with the local agent's `attach_refused` cue of this tick (false
+    ///   when it has no body). `debug_out`, if non-null, receives the predicted tick's per-agent
+    ///   debug samples (see stepWorld's `debug_out`).
+    [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
+                                        std::vector<AgentDebugSample>* debug_out = nullptr);
+
+    /// \brief The seq the next authored action gets; pass it to a rebuilt client.
+    [[nodiscard]] std::uint64_t nextActionSeq() const { return m_next_action_seq; }
+
+    /// \brief Applies the server's verdicts on logged actions, in order.
+    /// \detail `k_rejected`: the action leaves the log and its predicted projectiles (ids
+    ///   `first_projectile_id` .. `+ rounds - 1`, rounds = `roundsSpawnedBy` the local agent's
+    ///   current state, or 1 when it has no body; none for `first_projectile_id` 0) are removed
+    ///   from state() now; a rejected predicted placement's deployable stays until the next full
+    ///   snapshot (a lean one keeps the predicted deployables). `k_applied_late`: the action is
+    ///   replayed at `applied_at` (as a late action, with its own tick) instead of at its own
+    ///   tick. A verdict for a seq not in the log is ignored.
+    void applyVerdicts(std::vector<ActionVerdict> const& verdicts);
+
+    /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
+    ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
+    ///   prediction continues from corrected ground truth.
+    /// \detail `actions_received` is the snapshot's marker: the highest seq of this client's
+    ///   actions the server had taken when it produced S (`k_every_action_received`, the default,
+    ///   when every logged action counts as received). Each replayed tick t gets the logged
+    ///   controls of t and, in this order, the logged actions with no verdict whose tick is t;
+    ///   for t = S + 1 only, the logged actions with no verdict, tick at/before S and a seq above
+    ///   `actions_received` (still in flight: the server may yet apply them late), in tick order
+    ///   and passed with their own tick, i.e. late; then the logged actions with a
+    ///   `k_applied_late` verdict whose `applied_at` is t (passed late the same way); remotes get
+    ///   default controls and no actions. Controls logged at/before S are dropped; a no-verdict
+    ///   action at/before S with a seq at/below `actions_received` is not replayed (it is in the
+    ///   snapshot); a no-verdict action leaves the log once `S >= tick +
+    ///   k_action_late_window_ticks ticks`; an applied-late action leaves it once `S >=
+    ///   applied_at`. A correct prediction still reconciles as a bit-identical no-op. When `full`
+    ///   is true (default), the entire world is adopted including projectiles and explosions
+    ///   (server-truth correction). When false (lean snapshot), projectiles, explosions and
+    ///   deployables are preserved from the client's predicted state so own predicted shots
+    ///   survive across lean applies.
+    void applySnapshot(WorldState const& authoritative, bool full = true,
+                       std::uint64_t actions_received = k_every_action_received);
 
     /// \brief Sticky session-constraint override: WorldState::constraint is not serialized, so
     ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before
@@ -66,10 +122,8 @@ class GameClient {
 
    private:
     // Order must match m_world.agents (WorldInput is parallel-by-index); every agent but the
-    // local one gets a no-input default, EXCEPT desired_slot, seeded from that agent's own
-    // current_slot (mirrors GameServer::tick()'s fallback) so predicting a remote never reads
-    // as "switch to slot 0" and momentarily equips melee ahead of the correcting snapshot.
-    WorldInput buildInput(PlayerInputState const& local_input) const;
+    // local one gets default controls and an empty action list, so a remote never acts.
+    WorldInput buildInput(AgentInput const& local_input) const;
 
     // Applies the sticky constraint override (if set) to m_world -- see
     // setConstraintOverride.
@@ -78,6 +132,10 @@ class GameClient {
     // Applies the sticky match override (if set) to m_world -- see
     // setMatchOverride.
     void applyMatchOverride();
+
+    // Writes every remembered loadout into the m_world agent with the same id -- see
+    // setAgentLoadout.
+    void applyLoadouts();
 
     GameMap m_map;
     std::uint64_t m_local_agent_id;
@@ -92,12 +150,23 @@ class GameClient {
     // Sticky match state (nullopt = never overridden: snapshot defaults rule).
     // See setMatchOverride.
     std::optional<MatchOverride> m_match_override;
-    // (produced tick, the local input used) per predicted tick, for replay on
-    // reconcile. Keyed by the local input only (other agents are always
-    // no-input predictions), so replay rebuilds the WorldInput against whatever
+    // (produced tick, the local controls used) per predicted tick, for replay on
+    // reconcile. Keyed by the local controls only (other agents are always
+    // no-action predictions), so replay rebuilds the WorldInput against whatever
     // agent set the snapshot has -- robust to agents joining/leaving.
-    std::deque<std::pair<TickPoint, PlayerInputState>> m_input_log;
+    std::deque<std::pair<TickPoint, PlayerControls>> m_input_log;
     std::size_t m_log_capacity;
+    // One performed local action and its verdict state (nullopt = none yet, else the tick a
+    // k_applied_late verdict names).
+    struct LoggedAction {
+        AgentAction action;
+        std::optional<TickPoint> applied_at;
+    };
+    std::deque<LoggedAction> m_action_log;
+    std::uint64_t m_next_action_seq;
+    // Every agent's loadout as the Welcome and k_agent_loadouts delivered it (agent id ->
+    // loadout); see setAgentLoadout.
+    std::unordered_map<std::uint64_t, AgentLoadout> m_loadouts;
 };
 
 }  // namespace unbound

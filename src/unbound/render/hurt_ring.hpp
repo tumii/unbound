@@ -41,10 +41,10 @@ inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 /// Outer radius as a fraction of the viewport height.
 inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
-/// \brief The hurt ring's overall alpha for `state` at its own `timestamp`: 0 when `last_damage`
-///   is unset, when `armor <= 0`, or when `timestamp - *last_damage >= k_hurt_ring_duration_ns`;
+/// \brief The hurt ring's overall alpha for `state` at tick `now`: 0 when `last_damage`
+///   is unset, when `armor <= 0`, or when `now - *last_damage >= k_hurt_ring_duration_ns`;
 ///   otherwise `k_hurt_ring_peak_alpha * (1 - t)^2`, `t = age / k_hurt_ring_duration_ns` (peak at
-///   age/t 0, strictly decreasing, 0 at t == 1). A `last_damage` later than `timestamp` counts as
+///   age/t 0, strictly decreasing, 0 at t == 1). A `last_damage` later than `now` counts as
 ///   age 0.
 /// \detail The quadratic (not linear) ease-out is deliberate: sustained fire re-touches
 ///   `last_damage` every hit, and a linear fade sat above 90% of peak for the whole span between
@@ -53,10 +53,10 @@ inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 ///   plateauing" intent. The quadratic drops faster early (t == 0.25 gives (0.75)^2 == 0.5625 of
 ///   peak) and levels out approaching 0, so successive hits visibly pulse instead of holding a
 ///   near-constant glow.
-[[nodiscard]] inline float hurtRingAlpha(unbound::PlayerState const& state) {
-    if (!state.last_damage.has_value()) return 0.0f;
-    if (state.armor <= 0) return 0.0f;
-    NanosecondI64 age = state.timestamp - *state.last_damage;
+[[nodiscard]] inline float hurtRingAlpha(unbound::PlayerState const& state, TickPoint now) {
+    if (!state.vitals.last_damage.has_value()) return 0.0f;
+    if (state.vitals.armor <= 0) return 0.0f;
+    NanosecondI64 age = now - *state.vitals.last_damage;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_hurt_ring_duration_ns) return 0.0f;
     double const t =
@@ -127,11 +127,11 @@ namespace detail {
 inline constexpr float k_overcharge_ring_alpha = 0.6f;
 
 /// \brief The overcharge part of the ring for `state`: `k_overcharge_ring_alpha` while
-///   `isOvercharged(state)` and `state.armor > 0`, else 0.
+///   `isOvercharged(state)` and `state.vitals.armor > 0`, else 0.
 /// \detail Constant for the whole overcharge -- independent of `last_damage`, of the time left
 ///   and of what caused the overcharge (a shock hit or the agent's own dash). Pure.
 [[nodiscard]] constexpr float overchargeRingAlpha(unbound::PlayerState const& state) {
-    if (!isOvercharged(state) || state.armor <= 0) return 0.0f;
+    if (!isOvercharged(state) || state.vitals.armor <= 0) return 0.0f;
     return k_overcharge_ring_alpha;
 }
 

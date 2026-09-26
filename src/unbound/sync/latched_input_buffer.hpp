@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <mutex>
+#include <optional>
 
 #include "src/unbound/physics/state.hpp"
 
@@ -12,8 +14,9 @@ namespace unbound {
 // can be published and then overwritten between two sim reads, so the sim
 // never sees the rising edge. Here every boolean button LATCHES once pressed
 // and stays reported-held until the next consume(), so no press is ever lost;
-// everything else (aim target, weapon choice, timestamp, thrust_z) stays
-// latest-wins.
+// the slot selection (an edge, see PlayerIntents::select_slot) latches its most
+// recent value the same way; everything else (aim target, tick, thrust_z, view
+// angles) stays latest-wins.
 //
 // Granularity: multiple full click-release-click cycles inside ONE tick still
 // collapse to a single held tick -- the sim is only defined at tick boundaries
@@ -25,18 +28,20 @@ class LatchedInputBuffer {
     void publish(PlayerInputState const& sampled) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_latest = sampled;
-        m_fire_held_latch |= sampled.fire_held;
-        m_fire_pressed_latch |= sampled.fire_pressed;
-        m_jump_pressed_latch |= sampled.jump_pressed;
-        m_ski_held_latch |= sampled.ski_held;
-        m_throw_held_latch |= sampled.throw_held;
-        m_attach_held_latch |= sampled.attach_held;
-        m_jet_held_latch |= sampled.jet_held;
-        m_dash_pressed_latch |= sampled.dash_pressed;
-        m_left_pressed_latch |= sampled.move_left;
-        m_right_pressed_latch |= sampled.move_right;
-        m_forward_pressed_latch |= sampled.move_forward;
-        m_back_pressed_latch |= sampled.move_back;
+        m_fire_held_latch |= sampled.intents.fire_held;
+        m_fire_pressed_latch |= sampled.intents.fire_pressed;
+        m_jump_pressed_latch |= sampled.intents.jump_pressed;
+        m_ski_held_latch |= sampled.controls.ski_held;
+        m_throw_held_latch |= sampled.intents.throw_held;
+        m_attach_held_latch |= sampled.controls.attach_held;
+        m_jet_held_latch |= sampled.controls.jet_held;
+        m_dash_pressed_latch |= sampled.intents.dash_pressed;
+        m_left_pressed_latch |= sampled.controls.move_left;
+        m_right_pressed_latch |= sampled.controls.move_right;
+        m_forward_pressed_latch |= sampled.controls.move_forward;
+        m_back_pressed_latch |= sampled.controls.move_back;
+        if (sampled.intents.select_slot.has_value())
+            m_select_slot_latch = sampled.intents.select_slot;
     }
 
     /// Sim thread's side: returns the latest sample with latched buttons
@@ -46,18 +51,19 @@ class LatchedInputBuffer {
     PlayerInputState consume() {
         std::lock_guard<std::mutex> lock(m_mutex);
         PlayerInputState out = m_latest;
-        out.fire_held |= m_fire_held_latch;
-        out.fire_pressed |= m_fire_pressed_latch;
-        out.jump_pressed |= m_jump_pressed_latch;
-        out.ski_held |= m_ski_held_latch;
-        out.throw_held |= m_throw_held_latch;
-        out.attach_held |= m_attach_held_latch;
-        out.jet_held |= m_jet_held_latch;
-        out.dash_pressed |= m_dash_pressed_latch;
-        out.move_left |= m_left_pressed_latch;
-        out.move_right |= m_right_pressed_latch;
-        out.move_forward |= m_forward_pressed_latch;
-        out.move_back |= m_back_pressed_latch;
+        out.intents.fire_held |= m_fire_held_latch;
+        out.intents.fire_pressed |= m_fire_pressed_latch;
+        out.intents.jump_pressed |= m_jump_pressed_latch;
+        out.controls.ski_held |= m_ski_held_latch;
+        out.intents.throw_held |= m_throw_held_latch;
+        out.controls.attach_held |= m_attach_held_latch;
+        out.controls.jet_held |= m_jet_held_latch;
+        out.intents.dash_pressed |= m_dash_pressed_latch;
+        out.controls.move_left |= m_left_pressed_latch;
+        out.controls.move_right |= m_right_pressed_latch;
+        out.controls.move_forward |= m_forward_pressed_latch;
+        out.controls.move_back |= m_back_pressed_latch;
+        out.intents.select_slot = m_select_slot_latch;
         m_fire_held_latch = false;
         m_fire_pressed_latch = false;
         m_jump_pressed_latch = false;
@@ -70,6 +76,7 @@ class LatchedInputBuffer {
         m_right_pressed_latch = false;
         m_forward_pressed_latch = false;
         m_back_pressed_latch = false;
+        m_select_slot_latch.reset();
         return out;
     }
 
@@ -89,6 +96,9 @@ class LatchedInputBuffer {
     bool m_right_pressed_latch = false;
     bool m_forward_pressed_latch = false;
     bool m_back_pressed_latch = false;
+    // The most recent slot selection published since the last consume() -- select_slot is an
+    // edge, so a frame that selected must not be overwritten by the next frame's empty one.
+    std::optional<std::uint8_t> m_select_slot_latch;
 };
 
 }  // namespace unbound

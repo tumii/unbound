@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
@@ -36,22 +37,39 @@ void requireType(std::vector<std::byte> const& datagram, MessageType want) {
 
 std::vector<std::byte> encodeHello() { return {static_cast<std::byte>(MessageType::k_hello)}; }
 
-std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world) {
-    std::vector<std::byte> payload(8);
+std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
+                                     std::uint32_t map_generation) {
+    std::vector<std::byte> payload(8 + 4);
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
     }
-    std::vector<std::byte> const world_bytes = serializeWorldState(world);
+    for (int i = 0; i < 4; ++i) {
+        payload[8 + i] = static_cast<std::byte>((map_generation >> (8 * i)) & 0xFFU);
+    }
+    std::vector<std::byte> const world_bytes =
+        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts);
     payload.insert(payload.end(), world_bytes.begin(), world_bytes.end());
     return withType(MessageType::k_welcome, std::move(payload));
 }
 
-std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs) {
-    return withType(MessageType::k_inputs, serializePlayerInputs(inputs));
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls) {
+    return withType(MessageType::k_inputs, serializePlayerControls(controls));
 }
 
-std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections) {
-    return withType(MessageType::k_snapshot, serializeWorldState(world, sections));
+std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections,
+                                      std::uint64_t actions_received) {
+    return encodeSerializedSnapshot(serializeWorldState(world, sections), actions_received);
+}
+
+std::vector<std::byte> encodeSerializedSnapshot(std::vector<std::byte> const& world_bytes,
+                                                std::uint64_t actions_received) {
+    std::vector<std::byte> payload;
+    payload.reserve(8 + world_bytes.size());
+    for (int i = 0; i < 8; ++i) {
+        payload.push_back(static_cast<std::byte>((actions_received >> (8 * i)) & 0xFFU));
+    }
+    payload.insert(payload.end(), world_bytes.begin(), world_bytes.end());
+    return withType(MessageType::k_snapshot, std::move(payload));
 }
 
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
@@ -83,10 +101,12 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
 MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
-    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel): the number is never reused, and a
-    // datagram still tagged with it is rejected exactly like any other unknown type.
+    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel), 19/20 the retired k_events/
+    // k_event_ack (PLAN-client-actions): a number is never reused, and a datagram still tagged
+    // with one is rejected exactly like any other unknown type.
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17) {
+        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17 || raw == 19 ||
+        raw == 20) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -104,17 +124,47 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram) {
 
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_welcome);
-    return deserializeWorldState(payloadOf(datagram, 1 + 8));
+    return deserializeWorldState(payloadOf(datagram, 1 + 8 + 4));
 }
 
-std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram) {
+std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_welcome);
+    if (datagram.size() < 1 + 8 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::uint32_t generation = 0;
+    for (int i = 0; i < 4; ++i) {
+        generation |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[1 + 8 + i]))
+                      << (8 * i);
+    }
+    return generation;
+}
+
+std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
-    return deserializePlayerInputs(payloadOf(datagram, 1));
+    return deserializePlayerControls(payloadOf(datagram, 1));
 }
 
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out) {
     requireType(datagram, MessageType::k_snapshot);
-    return deserializeWorldState(payloadOf(datagram, 1), sections_out);
+    return deserializeWorldState(payloadOf(datagram, 1 + 8), sections_out);
+}
+
+namespace {
+
+/// \brief The little-endian u64 at byte `offset` of `datagram`; throws when it is cut short.
+std::uint64_t u64At(std::vector<std::byte> const& datagram, std::size_t offset) {
+    if (datagram.size() < offset + 8) throw std::runtime_error("net message: truncated");
+    std::uint64_t u = 0;
+    for (std::size_t i = 0; i < 8; ++i) {
+        u |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(datagram[offset + i])) << (8 * i);
+    }
+    return u;
+}
+
+}  // namespace
+
+std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_snapshot);
+    return u64At(datagram, 1);
 }
 
 namespace {
@@ -162,13 +212,16 @@ std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
 }
 
 std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
-                                           std::vector<std::byte> const& delta) {
-    // Same layout family as Welcome: type byte, an i64 header (the base tick),
-    // then the payload (the byte-delta).
-    std::vector<std::byte> payload(8);
+                                           std::vector<std::byte> const& delta,
+                                           std::uint64_t actions_received) {
+    // Same layout family as Welcome: type byte, the header (the base tick, the actions-received
+    // marker), then the payload (the byte-delta).
+    std::vector<std::byte> payload(16);
     auto const u = static_cast<std::uint64_t>(base_tick_ns);
     for (int i = 0; i < 8; ++i) {
         payload[static_cast<std::size_t>(i)] = static_cast<std::byte>((u >> (8 * i)) & 0xFFU);
+        payload[static_cast<std::size_t>(8 + i)] =
+            static_cast<std::byte>((actions_received >> (8 * i)) & 0xFFU);
     }
     payload.insert(payload.end(), delta.begin(), delta.end());
     return withType(MessageType::k_delta_snapshot, std::move(payload));
@@ -186,7 +239,12 @@ std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram)
 
 std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_delta_snapshot);
-    return payloadOf(datagram, 1 + 8);
+    return payloadOf(datagram, 1 + 8 + 8);
+}
+
+std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_delta_snapshot);
+    return u64At(datagram, 1 + 8);
 }
 
 namespace {
@@ -778,6 +836,179 @@ std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> cons
         entries.push_back(entry);
     }
     return entries;
+}
+
+std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> const& entries) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(entries.size())));
+    for (AgentLoadoutEntryData const& entry : entries) {
+        putU64le(payload, entry.agent_id);
+        for (weapon::WeaponType const weapon : entry.loadout.weapons) {
+            payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(weapon)));
+        }
+    }
+    return withType(MessageType::k_agent_loadouts, std::move(payload));
+}
+
+std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_agent_loadouts);
+    std::size_t pos = 1;
+    if (pos >= datagram.size()) throw std::runtime_error("net message: truncated agent loadouts");
+    std::uint8_t const count = static_cast<std::uint8_t>(datagram[pos++]);
+    std::vector<AgentLoadoutEntryData> entries;
+    entries.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        AgentLoadoutEntryData entry;
+        entry.agent_id = getU64le(datagram, &pos);
+        if (pos + k_inventory_slot_count > datagram.size()) {
+            throw std::runtime_error("net message: truncated agent loadouts");
+        }
+        for (weapon::WeaponType& weapon : entry.loadout.weapons) {
+            std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[pos++]);
+            if (weapon_byte >= toUnderlying(weapon::WeaponType::k_count)) {
+                throw std::runtime_error("net message: bad weapon");
+            }
+            weapon = static_cast<weapon::WeaponType>(weapon_byte);
+        }
+        entries.push_back(entry);
+    }
+    return entries;
+}
+
+namespace {
+
+/// \brief Reads one byte at `*pos`, advancing it; throws on truncation.
+std::uint8_t getActionByte(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos >= b.size()) throw std::runtime_error("net message: truncated actions");
+    return static_cast<std::uint8_t>(b[(*pos)++]);
+}
+
+void putI64le(std::vector<std::byte>& out, std::int64_t v) {
+    putU64le(out, std::bit_cast<std::uint64_t>(v));
+}
+
+std::int64_t getI64le(std::vector<std::byte> const& b, std::size_t* pos) {
+    return std::bit_cast<std::int64_t>(getU64le(b, pos));
+}
+
+void putPointMm(std::vector<std::byte>& out, Vec3Point<ExactLength> const& p) {
+    putI64le(out, toMillimeters(p.x));
+    putI64le(out, toMillimeters(p.y));
+    putI64le(out, toMillimeters(p.z));
+}
+
+Vec3Point<ExactLength> getPointMm(std::vector<std::byte> const& b, std::size_t* pos) {
+    std::int64_t const x = getI64le(b, pos);
+    std::int64_t const y = getI64le(b, pos);
+    std::int64_t const z = getI64le(b, pos);
+    return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
+}
+
+}  // namespace
+
+std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(actions.size())));
+    for (AgentAction const& action : actions) {
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(action.kind)));
+        putI64le(payload, toNanos(action.tick));
+        putU64le(payload, action.seq);
+        payload.push_back(static_cast<std::byte>(action.slot));
+        putU64le(payload, action.first_projectile_id);
+        putPointMm(payload, action.basis.origin);
+        putPointMm(payload, action.basis.aim_target);
+        putI64le(payload, action.basis.shooter_velocity.x.numerical_value_in(mm / s));
+        putI64le(payload, action.basis.shooter_velocity.y.numerical_value_in(mm / s));
+        putI64le(payload, action.basis.shooter_velocity.z.numerical_value_in(mm / s));
+        putU16le(payload, action.basis.yaw);
+        putU16le(payload, std::bit_cast<std::uint16_t>(action.basis.pitch));
+        for (std::int8_t const component : action.thrust) {
+            payload.push_back(static_cast<std::byte>(std::bit_cast<std::uint8_t>(component)));
+        }
+    }
+    return withType(MessageType::k_actions, std::move(payload));
+}
+
+std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_actions);
+    std::size_t pos = 1;
+    std::uint8_t const count = getActionByte(datagram, &pos);
+    if (count == 0 || count > k_max_actions_per_message) {
+        throw std::runtime_error("net message: bad action count");
+    }
+    std::vector<AgentAction> actions;
+    actions.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        AgentAction action;
+        std::uint8_t const kind = getActionByte(datagram, &pos);
+        if (kind >= k_action_kind_count) throw std::runtime_error("net message: bad action kind");
+        action.kind = static_cast<ActionKind>(kind);
+        action.tick = tickFromNanos(getI64le(datagram, &pos));
+        action.seq = getU64le(datagram, &pos);
+        if (action.seq == 0) throw std::runtime_error("net message: action seq 0");
+        action.slot = getActionByte(datagram, &pos);
+        if (action.slot >= k_inventory_slot_count) {
+            throw std::runtime_error("net message: bad action slot");
+        }
+        action.first_projectile_id = getU64le(datagram, &pos);
+        action.basis.origin = getPointMm(datagram, &pos);
+        action.basis.aim_target = getPointMm(datagram, &pos);
+        std::int64_t const vx = getI64le(datagram, &pos);
+        std::int64_t const vy = getI64le(datagram, &pos);
+        std::int64_t const vz = getI64le(datagram, &pos);
+        action.basis.shooter_velocity =
+            Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
+        if (pos + 4 > datagram.size()) throw std::runtime_error("net message: truncated actions");
+        action.basis.yaw = getU16le(datagram, &pos);
+        action.basis.pitch = std::bit_cast<std::int16_t>(getU16le(datagram, &pos));
+        if (action.basis.pitch < -k_pitch_quarter_turn_units ||
+            action.basis.pitch > k_pitch_quarter_turn_units) {
+            throw std::runtime_error("net message: action pitch out of range");
+        }
+        for (std::int8_t& component : action.thrust) {
+            component = std::bit_cast<std::int8_t>(getActionByte(datagram, &pos));
+            if (component < -1 || component > 1) {
+                throw std::runtime_error("net message: action thrust out of range");
+            }
+        }
+        actions.push_back(action);
+    }
+    return actions;
+}
+
+std::vector<std::byte> encodeActionVerdicts(std::vector<ActionVerdict> const& verdicts) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(verdicts.size())));
+    for (ActionVerdict const& verdict : verdicts) {
+        putU64le(payload, verdict.seq);
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(verdict.kind)));
+        putI64le(payload, toNanos(verdict.applied_at));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(verdict.reason)));
+    }
+    return withType(MessageType::k_action_verdicts, std::move(payload));
+}
+
+std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_action_verdicts);
+    std::size_t pos = 1;
+    std::uint8_t const count = getActionByte(datagram, &pos);
+    std::vector<ActionVerdict> verdicts;
+    verdicts.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        ActionVerdict verdict;
+        verdict.seq = getU64le(datagram, &pos);
+        std::uint8_t const kind = getActionByte(datagram, &pos);
+        if (kind >= k_verdict_kind_count) throw std::runtime_error("net message: bad verdict kind");
+        verdict.kind = static_cast<VerdictKind>(kind);
+        verdict.applied_at = tickFromNanos(getI64le(datagram, &pos));
+        std::uint8_t const reason = getActionByte(datagram, &pos);
+        if (reason >= k_action_reject_reason_count) {
+            throw std::runtime_error("net message: bad verdict reason");
+        }
+        verdict.reason = static_cast<ActionRejectReason>(reason);
+        verdicts.push_back(verdict);
+    }
+    return verdicts;
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

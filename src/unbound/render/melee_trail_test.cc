@@ -20,7 +20,7 @@ using namespace mp_units::si::unit_symbols;
 
 TEST(BuildMeleeTrailTest, RestIsEmpty) {
     PlayerState state;
-    state.melee_cooldown_remaining = 0 * ns;
+    state.melee.cooldown_remaining = 0 * ns;
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }
 
@@ -28,7 +28,7 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.melee_cooldown_remaining =
+    state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
@@ -66,8 +66,8 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.melee_swing_yaw = 0;
-    state.melee_cooldown_remaining =
+    state.melee.swing_yaw = 0;
+    state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
@@ -93,7 +93,7 @@ TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
     NanosecondI64 const elapsed =
         spec.swing + NanosecondI64{static_cast<std::int64_t>(k_melee_trail_window_ns) * ns};
     ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(weapon::WeaponType::k_melee)));
-    state.melee_cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - elapsed;
+    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - elapsed;
 
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }

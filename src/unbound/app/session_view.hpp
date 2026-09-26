@@ -11,6 +11,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -44,6 +45,10 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// The force breakdown of every agent the publishing thread stepped this tick (the local
+    /// server's, the host's or the predicting client's own world), by agent id.
+    std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
+        std::make_shared<std::vector<AgentDebugSample> const>();
     std::shared_ptr<std::vector<PlayerTag> const> roster =
         std::make_shared<std::vector<PlayerTag> const>();
     std::shared_ptr<std::vector<PlayerScore> const> stats =
@@ -58,6 +63,9 @@ struct SessionView {
     NetworkPing ping;
     PhysicsTickTiming timing;
     HitConfirmation hit;
+    /// The local agent's ski-grab refusal cue this tick (`WorldStepEvents::attach_refused` names
+    /// it): true on exactly the published ticks whose step refused a grab.
+    bool attach_refused = false;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
 };
@@ -75,7 +83,7 @@ class SessionViewBuilder {
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
     ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
-    ///   zeros `local.state.armor` for display parity, same as before.
+    ///   zeros `local.state.vitals.armor` for display parity, same as before.
     void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
                   ui::BodilessKind bodiless_kind, std::uint8_t server_team);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
@@ -96,6 +104,10 @@ class SessionViewBuilder {
     void setTiming(PhysicsTickTiming timing);
     /// \brief Replaces `SessionView::hit`.
     void setHit(HitConfirmation hit);
+    /// \brief Replaces `SessionView::attach_refused`.
+    void setAttachRefused(bool refused);
+    /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
+    void setAgentDebug(std::vector<AgentDebugSample> samples);
     /// \brief Replaces `SessionView::tutorial`.
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.

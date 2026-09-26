@@ -418,7 +418,7 @@ INSTANTIATE_TEST_SUITE_P(ZoomOneAndZoomThreePanned, BirdsEyeRoundTripTest,
 
 TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint) {
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.suit_type = suit::SuitType::k_light;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
     double const half_height_mm =
@@ -434,7 +434,7 @@ TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint
 
 TEST(WeaponAimDirFromWorldPointTest, DirectionIsNormalizedForAnyDistance) {
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.suit_type = suit::SuitType::k_light;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
     double const half_height_mm =
@@ -450,7 +450,7 @@ TEST(WeaponAimDirFromWorldPointTest, DirectionIsNormalizedForAnyDistance) {
 
 TEST(WeaponAimDirFromWorldPointTest, FallsBackToSliceDirectionWhenAimPointIsTheCapsuleCenter) {
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{5000 * mm, -2000 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{5000 * mm, -2000 * mm, 0 * mm};
     state.suit_type = suit::SuitType::k_heavy;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
     double const half_height_mm =
@@ -475,13 +475,13 @@ TEST(WeaponAimDirFromWorldPointTest, SuitHeightSetsHowFarTheCapsuleCenterSitsAbo
     Vec3d const aim{1000.0, 0.0, light_half_mm};  // level with the LIGHT suit's capsule center only
 
     PlayerState light_state;
-    light_state.position = position;
+    light_state.body.position = position;
     light_state.suit_type = suit::SuitType::k_light;
     Vec3<double> const light_dir = weaponAimDirFromWorldPoint(light_state, slice, aim);
     EXPECT_NEAR(light_dir.z, 0.0, 1e-9);
 
     PlayerState heavy_state;
-    heavy_state.position = position;
+    heavy_state.body.position = position;
     heavy_state.suit_type = suit::SuitType::k_heavy;
     Vec3<double> const heavy_dir = weaponAimDirFromWorldPoint(heavy_state, slice, aim);
     EXPECT_LT(heavy_dir.z, 0.0) << "the heavy suit's taller capsule center should aim below level "

@@ -1,0 +1,181 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+/// \file
+/// \brief The gates step() judges each action kind by, the LaunchBasis derivations every spawn
+///   goes through, and the spawn from a basis -- one set of rules both the deciding path
+///   (intents) and the applying path (authored actions) call, so the two cannot drift.
+namespace unbound {
+
+/// \brief How far an authored spawn's `basis.origin` may lie from the origin the server derives
+///   from its own stepped author state (the client correction smoother's teleport threshold).
+inline constexpr ExactLength k_action_origin_tolerance_mm = 2000 * mm;
+
+/// \brief How far an authored spawn's `basis.shooter_velocity` may differ from the server's
+///   stepped author velocity (covers a mispredicted splash knock; a tuning value).
+inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm / s);
+
+/// \brief The dash gate: some direction is asked for (any `thrust` component nonzero) and the
+///   author's START-of-tick energy covers its suit's `dash_energy_cost`.
+[[nodiscard]] bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust);
+
+/// \brief The jump gate: the body is on the ground and not jetting this tick
+///   (`grounded_not_jetting`) and the jump cooldown, already decayed by this tick, is at or below
+///   0.
+[[nodiscard]] bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown);
+
+/// \brief The slot-switch gate: `slot` names an inventory slot (`< k_inventory_slot_count`) whose
+///   weapon is not `k_none` and that is not `prev.slots.current`.
+[[nodiscard]] bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot);
+
+/// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0 and
+///   the START-of-tick energy covers the melee weapon's `energy_cost` (0 for the blade).
+[[nodiscard]] bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown);
+
+/// \brief Everything the fire gate reads besides the request itself, computed by step() before it.
+struct FireGateInputs {
+    bool melee_locks_weapons = false;          ///< a melee swing is out this tick
+    bool arm_slot_overcharge_blocked = false;  ///< overcharged with the arm slot equipped
+    NanosecondI64 slot_cooldown = 0 * ns;      ///< the slot's cooldown after this tick's decay
+    bool railgun_has_ammo = true;              ///< not the railgun, or its pouch is not empty
+    bool magazine_can_fire = true;             ///< `stepMagazine`'s `can_fire` for the slot
+};
+
+/// \brief The fire gate (the request itself -- the held level for an automatic weapon, the press
+///   edge otherwise, or an authored `k_fire` -- is the caller's): no melee lock, not an
+///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire.
+[[nodiscard]] bool fireGate(FireGateInputs const& inputs);
+
+/// \brief The grapple-cut gate: the arm holds the grapple and its cord is attached.
+[[nodiscard]] bool grappleCutGate(PlayerState const& prev);
+
+/// \brief The arm-throw gate: the throw swing reaches its release this tick -- `prev`'s arm
+///   cooldown is above `armFireCooldownNs(item) - k_arm_throw_swing_ns` and `next_cooldown` (this
+///   tick's) is at or below it but still positive -- the item is not the grapple, and the author
+///   is not overcharged at the START of the tick.
+[[nodiscard]] bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown);
+
+/// \brief The basis a hand-weapon shot of `author` toward `aim_target` leaves from: `origin` the
+///   held weapon's muzzle (`muzzlePoint(author, spawnAimDirection(author, aim_target,
+///   author.look.view_yaw, constraint))`, rounded to mm), `aim_target`, `shooter_velocity` the
+///   author's velocity, `yaw`/`pitch` the author's view.
+/// \pre `currentWeapon(author)` is a projectile weapon.
+[[nodiscard]] LaunchBasis fireLaunchBasis(PlayerState const& author,
+                                          Vec3Point<ExactLength> aim_target,
+                                          MovementConstraint const& constraint);
+
+/// \brief As `fireLaunchBasis`, for a thrown arm projectile: `origin` is `throwOrigin` along the
+///   same capsule-relative aim direction.
+[[nodiscard]] LaunchBasis throwLaunchBasis(PlayerState const& author,
+                                           Vec3Point<ExactLength> aim_target,
+                                           MovementConstraint const& constraint);
+
+/// \brief The basis a flag throw of `author` leaves from: `origin` =
+///   `throwOrigin(author, aimDirFromViewAngles(author))` rounded to mm, `aim_target`,
+///   `shooter_velocity` the author's velocity, `yaw`/`pitch` the author's view.
+[[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,
+                                               Vec3Point<ExactLength> aim_target);
+
+/// \brief The basis a grapple cast of `author` leaves from: `origin` =
+///   `grappleMuzzlePoint(author, aimDirFromViewAngles(author))` rounded to mm, `aim_target`,
+///   `shooter_velocity` the author's velocity, `yaw`/`pitch` the author's view.
+[[nodiscard]] LaunchBasis grappleLaunchBasis(PlayerState const& author,
+                                             Vec3Point<ExactLength> aim_target);
+
+/// \brief The basis a placement of `kind` by `author` uses: `origin` = `deployPlacement(author,
+///   aim_target, view_yaw, map, kind)` (the placed centre), `aim_target`, `shooter_velocity` the
+///   author's velocity, `yaw` = `view_yaw`, `pitch` the author's view pitch.
+[[nodiscard]] LaunchBasis placementLaunchBasis(PlayerState const& author,
+                                               Vec3Point<ExactLength> aim_target,
+                                               std::uint16_t view_yaw, GameMap const& map,
+                                               DeployableKind kind);
+
+/// \brief The direction a basis launches along from its own origin: toward `basis.aim_target`,
+///   or `aimDirFromYawPitch(basis.yaw, basis.pitch)` (the author's view) when the aim point lies
+///   within 1 mm of the origin. The flag throw's and the grapple cast's direction.
+[[nodiscard]] Vec3<double> basisViewAimDirection(LaunchBasis const& basis);
+
+/// \brief The projectile a spawning action produces for pellet `pellet_index`: position =
+///   `basis.origin`; velocity = `basis.shooter_velocity` plus the launch speed of the weapon
+///   (`author.loadout.weapons[action.slot]` for `k_fire`, `author.arm.weapon` for `k_arm_throw`)
+///   along normalize(basis.aim_target - basis.origin), rotated by the pellet pattern
+///   (`k_shotgun_pattern[pellet_index]`); `weapon` that weapon; `damage_percent` its table value;
+///   `spawn_timestamp` = `action.tick`; `id` = `action.first_projectile_id + pellet_index`;
+///   `owner`/`owner_team` the author's id and team.
+/// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
+///   or behind it along the fallback -- launches along the fallback direction instead: the
+///   capsule-centre-relative `spawnAimDirection(author, basis.aim_target, basis.yaw, constraint)`,
+///   exactly as the deciding path's own spawn.
+/// \pre `action.kind` is `k_fire` (with a projectile weapon in `action.slot`) or a projectile
+///   `k_arm_throw` (`author.arm.weapon` flies); `pellet_index` is below that weapon's pellets.
+[[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
+                                             std::size_t pellet_index,
+                                             MovementConstraint const& constraint);
+
+/// \brief How many projectiles `action` spawns for `author` (its state after the step that
+///   performs it): the weapon's `pellets` in `action.slot` for a `k_fire`, 1 for a `k_arm_throw`
+///   whose arm item neither carries a flag nor places (`armPlaces`), 0 for every other action.
+[[nodiscard]] std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action);
+
+/// \brief step() of an author whose input is the action list `actions` (apply mode, see step()),
+///   with every performed spawning action (`k_fire`, `k_arm_throw`, `k_grapple_cast`) also judged:
+///   the late ones first, in tick order (performed order among equal ticks), then the in-time
+///   ones in performed order.
+/// \detail An IN-TIME spawn (tick `now`) is judged for plausibility and projectile ids, a LATE
+///   one (tick before `now`, its plausibility judged when it was queued) for projectile ids only.
+///   The server origin of an in-time spawn is the basis the decide path derives from the stepped
+///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
+///   `fireLaunchBasis` for a fire, `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw
+///   `basis.yaw`)/`throwLaunchBasis` for a throw by the arm item it holds, `grappleLaunchBasis`
+///   for a cast. Refused: `k_implausible_origin` when `basis.origin` lies farther than
+///   `k_action_origin_tolerance_mm` from it; `k_implausible_velocity` when
+///   `basis.shooter_velocity` differs from the stepped velocity by more than
+///   `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile spawn's
+///   (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half other than
+///   the author's `agent_id` or a low half below the running spawn count (the start-of-tick
+///   `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged spawn of this
+///   tick) -- a late spawn whose ids a later spawn already used is refused. A refused spawn is
+///   dropped from the list and the step rerun without it, so it has no effect; its
+///   `RejectedAction` joins the result's `output.rejected`.
+[[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
+                                     std::vector<AgentAction> actions, TickPoint now,
+                                     GameMap const& map, MovementConstraint const& constraint,
+                                     std::span<StructurePrimitive const> solids,
+                                     std::uint8_t live_owned_mines_count);
+
+/// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's
+///   in-time apply path would at that tick: one entry per action, nullopt = passes.
+/// \pre `before` is the author's state at `tick - 1 tick` where `tick` is the common tick of every
+///   action in `actions`; `controls` are the author's controls for that tick; every `seq != 0` and
+///   the seqs are distinct; `actions` is non-empty.
+/// \detail `stepAuthored(before, controls, actions, tick, map, constraint, map.structures, 0)`:
+///   the author's own step() in apply mode from `before` (other agents, projectiles and
+///   deployables are not consulted), so a later action sees the effect of an earlier one (a
+///   switch then a fire judges the fire against the new slot) and a refused action has no effect
+///   on the following ones. Reasons: `k_gate_closed` when the decide path would not perform this
+///   kind in the running state (cooldown, melee lock, overcharge, spawn hold, unoccupied slot, not
+///   grounded for a jump, no charge ready for a release, rounds/arm items/energy short, a second
+///   action of a kind, ...); `k_implausible_origin`, `k_implausible_velocity` and
+///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
+[[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
+    PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
+    GameMap const& map, MovementConstraint const& constraint);
+
+}  // namespace unbound

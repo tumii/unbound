@@ -6,6 +6,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <string>
 #include <thread>
@@ -134,6 +135,7 @@ int main(int argc, char** argv) {
     int const duration_ticks = args.duration_s * 100;
 
     std::atomic<bool> stop{false};
+    auto const shared_map = std::make_shared<unbound::GameMap const>(map);
     std::vector<unbound::StressClient> clients;
     clients.reserve(args.num_clients);
 
@@ -142,6 +144,7 @@ int main(int argc, char** argv) {
                                              unbound::suit::SuitType::k_heavy};
     for (int i = 0; i < args.num_clients; ++i) {
         unbound::StressClientConfig cfg;
+        cfg.map = shared_map;
         cfg.host_address = "127.0.0.1";
         cfg.port = args.port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);

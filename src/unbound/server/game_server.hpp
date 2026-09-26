@@ -10,9 +10,12 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -79,15 +82,16 @@ class GameServer {
     /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded from `map`'s own
     ///   `k_flag_stand` objectives (`initialFlags`), same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
-    ///   buffered/queued input, the pending slot-grant table, `lateInputsDropped()`, `stats()`,
-    ///   every uid association (`setAgentUid`'s bookkeeping), `teamScores()`, the current round's
-    ///   eliminations, and the match-over flag/winner. Also drops `nameOf`/`isPresent`
-    ///   bookkeeping for every currently departed id (its name and stats row are gone for good); a
-    ///   PRESENT id's own name survives. KEEPS team assignments (`teamOf`), `recentChat()`, the
-    ///   match queue/ladder, the next agent id counter, the active ModeRules and the auto-join
-    ///   parity cursor. Finishes by calling `setModeRules(modeRules())`, which re-seeds the phase
-    ///   clock (warmup, or live for k_roam), `m_world.friendly_fire`/`flag_return_ns`, the round
-    ///   index and the live zone owners against the NEW map's own zones.
+    ///   buffered/queued input, the `lateControlsDropped()`, `lateActionsApplied()`,
+    ///   `actionsRejected()`, `stats()`, every uid association (`setAgentUid`'s bookkeeping),
+    ///   `teamScores()`, the current round's eliminations, and the match-over flag/winner. Also
+    ///   drops `nameOf`/`isPresent` bookkeeping for every currently departed id (its name and stats
+    ///   row are gone for good); a PRESENT id's own name survives. KEEPS team assignments
+    ///   (`teamOf`), `recentChat()`, the match queue/ladder, the next agent id counter, the active
+    ///   ModeRules and the auto-join parity cursor. Finishes by calling
+    ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
+    ///   `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone owners against
+    ///   the NEW map's own zones.
     /// \pre Between ticks, same discipline as setConstraint.
     void resetWorld(GameMap map, WorldState initial);
 
@@ -150,7 +154,7 @@ class GameServer {
     ///   picks a team. Likewise a no-op while that id is eliminated from the current round (see
     ///   isEliminated) -- that is how LifeKind::k_round_based keeps a downed player down until the
     ///   next round starts. When `state`'s own loadout is not a mine loadout
-    ///   (`!armCarriesMines(state.arm_item, state.arm_weapon)`, weapon.hpp), every one of
+    ///   (`!armCarriesMines(state.arm.item, state.arm.weapon)`, weapon.hpp), every one of
     ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
@@ -165,13 +169,10 @@ class GameServer {
     ///   `weapons[current_slot] != weapon::WeaponType::k_none`; a violation returns false and
     ///   changes nothing.
     /// \detail Returns false when `agent_id` has no body. The change reaches a predicting client
-    ///   on its next snapshot like any authoritative overwrite. Also arms a one-tick override
-    ///   (consumed by the very next tick()) forcing that tick's input to carry `desired_slot ==
-    ///   current_slot` for this agent: the caller's own already-buffered/about-to-be-set input for
-    ///   this tick was necessarily built before this call (it cannot know the grant happened yet),
-    ///   so without the override stepWorld's ordinary "input.desired_slot names an occupied slot
-    ///   other than current_slot" rule would read that stale input as an explicit switch and
-    ///   revert the grant one tick after it was made.
+    ///   on its next snapshot like any authoritative overwrite (and the loadout through
+    ///   `loadoutChanges`). No input carries a slot level (`select_slot` is an edge), so no input
+    ///   of the agent can undo the grant: `slots.current` stays the granted slot until the agent
+    ///   itself selects another.
     [[nodiscard]] bool setAgentWeapons(
         std::uint64_t agent_id,
         std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
@@ -184,24 +185,77 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    /// \brief Buffers an agent's latest input, consumed on the next tick().
-    /// \detail Latest-wins (like the render-side SnapshotBuffer); an agent with no buffered input
-    ///   is stepped with a default (no-keys) input. This is the zero-latency staging path (the
-    ///   listen-server host's own ego, scripted bots, tests).
+    /// \brief Buffers a non-authored agent's latest input, consumed on the next tick().
+    /// \detail Latest-wins (like the render-side SnapshotBuffer); the agent DECIDES its actions
+    ///   from the input's intents (`AgentInput{input.controls, input.intents}`) and coasts on it
+    ///   until the next one; an agent with no buffered input is stepped with a default (no-keys)
+    ///   input. This is the zero-latency staging path (the listen-server host's own ego, scripted
+    ///   bots, the tutorial boss, tests). Ignored for an agent marked setAuthored.
     void setInput(std::uint64_t agent_id, PlayerInputState input);
 
-    /// \brief The remote-client path: buffers an input to be applied at EXACTLY the tick its
-    ///   timestamp names (GameClient::predict stamps each input with the tick it produces).
-    /// \detail Applying inputs at their tagged tick -- the same tick the client predicted with
-    ///   them -- is what makes reconciliation replay converge. A tag at/before the current tick is
-    ///   dropped as late (counted below); re-sends of an already-queued tag overwrite it, so
-    ///   redundant input batches collapse naturally.
-    void queueInput(std::uint64_t agent_id, PlayerInputState input);
+    /// \brief Marks `agent_id` as client-driven: from the next tick() its input is its queued
+    ///   controls plus its authored actions, never intents (its setInput input is ignored).
+    /// \detail resetAgent keeps the mark; removeAgent and resetWorld clear it. Its controls coast
+    ///   like an input: the controls tagged for the produced tick, else the last applied ones
+    ///   (default controls before the first).
+    void setAuthored(std::uint64_t agent_id);
 
-    /// Tick-tagged inputs that arrived too late to be applied -- a rising count means the
-    ///   client's lead over the server is too small (or the link stalled). Diagnostic; also
-    ///   steers the future adaptive-lead work.
-    std::int64_t lateInputsDropped() const { return m_late_inputs_dropped; }
+    /// \brief Buffers controls tagged for a future tick, applied at exactly that tick (the last
+    ///   applied controls coast otherwise).
+    /// \detail Controls for an already-produced tick are dropped and counted in
+    ///   lateControlsDropped(); a re-send of an already-queued tag overwrites it; at most
+    ///   64 tags are kept per agent (the oldest dropped).
+    void queueControls(std::uint64_t agent_id, PlayerControls controls);
+
+    /// \brief Takes one tick's authored actions of `agent_id`.
+    /// \pre `agent_id` was marked setAuthored; `actions` is non-empty.
+    /// \detail `actions` is meant as one tick's list (all share one tick T), in author order, as
+    ///   one k_actions message carries it; a list whose actions do not all share the first one's
+    ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
+    ///   `k_rejected`/`k_no_body` for every action.
+    ///   Whatever the outcome, the list's highest seq raises highestActionSeq(agent_id).
+    ///   A future T (after the current world tick) waits for its tick, appended in arrival order
+    ///   (at most 64 ticks are kept per agent; the oldest tick's actions are dropped with
+    ///   `k_rejected`/`k_too_late` verdicts). An already-produced T is late, with lateness `L =
+    ///   state().tick - T` in ticks: every action is rejected `k_too_late` when `L >=
+    ///   k_action_late_window_ticks` or the history lacks the entries at `T - 1 tick` or `T`, and
+    ///   `k_no_body` when the author had no body at `T - 1 tick`; otherwise the list is judged
+    ///   together by `checkAuthoredActions` against the history's author state at `T - 1 tick`, the
+    ///   author's controls of the history's input at `T` and the world's movement constraint: each
+    ///   action is either rejected with its reason or scheduled for the next tick() (applied there
+    ///   late, after that tick's own in-time actions) with a `k_applied_late` verdict whose
+    ///   `applied_at` is that tick. There its resources are re-checked and every spawn's projectile
+    ///   ids judged against the running spawn count (a late spawn whose ids a later spawn already
+    ///   used is refused `k_bad_projectile_id`, see stepAuthored); a refusal there adds a
+    ///   `k_rejected` after the `k_applied_late`. Every verdict is queued for takeActionVerdicts().
+    void queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions);
+
+    /// \brief Drains every verdict produced since the last call, as (agent id, verdict) pairs, in
+    ///   production order: the verdicts from queueActions; a `k_rejected` for every authored
+    ///   action tick() refused (with the reason stepWorld gave, including a late action whose
+    ///   resource ran out or whose projectile ids were already used at application -- after its
+    ///   own `k_applied_late`); `k_rejected`/`k_too_late` for a queued action whose tick passed
+    ///   without being applied or that the 64-tick queue bound dropped; `k_rejected`/`k_no_body`
+    ///   for every queued or accepted-late action that resetAgent, removeAgent, a
+    ///   team/spectator/elimination removal or a death dropped with its author's body.
+    ///   resetWorld drops every queued action and pending verdict without one.
+    [[nodiscard]] std::vector<std::pair<std::uint64_t, ActionVerdict>> takeActionVerdicts();
+
+    /// \brief The highest action seq queueActions ever took for `agent_id` (0 when none), whatever
+    ///   its outcome. Read right after tick(), it names every action received before that tick's
+    ///   state was produced -- what a snapshot of that state tells its author.
+    /// \detail Survives resetAgent; removeAgent and resetWorld clear it.
+    [[nodiscard]] std::uint64_t highestActionSeq(std::uint64_t agent_id) const;
+
+    /// \brief Tick-tagged controls that arrived too late to be applied (queueControls, and a
+    ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
+    ///   over the server is too small (or the link stalled). Diagnostic; also steers the future
+    ///   adaptive-lead work.
+    std::int64_t lateControlsDropped() const { return m_late_controls_dropped; }
+    /// \brief How many late actions queueActions scheduled with a `k_applied_late` verdict.
+    std::int64_t lateActionsApplied() const { return m_late_actions_applied; }
+    /// \brief How many `k_rejected` verdicts this server produced.
+    std::int64_t actionsRejected() const { return m_actions_rejected; }
 
     /// \brief Session movement-mode switch: flips the authoritative world between clamped and
     ///   free-heading.
@@ -296,7 +350,7 @@ class GameServer {
 
     /// \brief Adds a deployable to the authoritative world and returns its id.
     /// \pre Call between ticks (setConstraint's discipline). `state.half_extents` > 0 on every
-    ///   axis, `state.hitpoints >= 1`, `0 <= state.shield <= state.shield_max`,
+    ///   axis, `state.hitpoints >= 1`, `0 <= state.vitals.shield <= state.shield_max`,
     ///   `state.hitpoints <= state.hitpoints_max`, `state.team_id` is 0 or in [1, k_max_teams]
     ///   (never k_spectator_team), `state.kind < k_deployable_kind_count` -- a violation returns 0
     ///   and adds nothing.
@@ -385,12 +439,19 @@ class GameServer {
     ///   input) and records the result to history.
     /// \detail `timing_out`, if non-null, receives the per-phase step cost. An agent with no input
     ///   on record (its very first tick, or the tick right after `resetAgent` erases the old
-    ///   life's) steps on an otherwise-neutral `PlayerInputState` whose `desired_slot` is seeded to
-    ///   that agent's own `current_slot` -- never the struct's own default 0, which would read as
-    ///   an unwanted switch to slot 0 (melee) the instant `current_slot` is anything else. An
-    ///   agent with a pending grant (see setAgentWeapons) has this tick's `desired_slot` forced to
-    ///   the granted slot regardless of what input is on record, once, then the override is spent.
-    WorldState const& tick(WorldStepTiming* timing_out = nullptr);
+    ///   life's) steps on a default `PlayerInputState` (no command, no slot selection).
+    ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
+    ///   stepWorld's `debug_out`).
+    WorldState const& tick(WorldStepTiming* timing_out = nullptr,
+                           std::vector<AgentDebugSample>* debug_out = nullptr);
+
+    /// \brief Every loadout change since the previous tick() and during it -- `addAgent`,
+    ///   `resetAgent`, `setAgentWeapons`, and every agent of a `resetWorld`'s fresh world -- one
+    ///   row per agent (ascending agent id) holding its latest loadout; rebuilt by each tick(),
+    ///   empty after a tick with no change. What `GameHost` broadcasts as k_agent_loadouts.
+    [[nodiscard]] std::vector<AgentLoadoutEntryData> const& loadoutChanges() const {
+        return m_loadout_changes;
+    }
 
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
@@ -416,16 +477,41 @@ class GameServer {
     GameMap m_map;
     WorldState m_world;
     StateHistory m_history;
-    // Latest applied/staged input per agent -- what a tick falls back to when
-    // no tick-tagged input is queued for it (coasting on the last known input).
+    // Latest staged input per non-authored agent (setInput) -- what every tick applies until
+    // the next one arrives (coasting on the last known input).
     std::unordered_map<std::uint64_t, PlayerInputState> m_inputs;
-    // Tick-tagged future inputs per agent (tag ns -> input, ascending), fed by
-    // queueInput and consumed by tick() at exactly their tagged tick.
-    std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
-    // agent_id -> the slot setAgentWeapons just moved current_slot to, spent by the very next
-    // tick() (see both functions' own doc) -- never survives more than one tick() call.
-    std::unordered_map<std::uint64_t, std::uint8_t> m_pending_slot_grant;
-    std::int64_t m_late_inputs_dropped = 0;
+    // Client-driven agents (setAuthored), their last applied controls, their tick-tagged future
+    // controls and actions (tag ns -> value, ascending) and their late actions accepted for the
+    // next tick.
+    std::unordered_set<std::uint64_t> m_authored;
+    std::unordered_map<std::uint64_t, PlayerControls> m_controls;
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerControls>> m_queued_controls;
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, std::vector<AgentAction>>>
+        m_queued_actions;
+    std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
+    std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
+    /// \brief Forgets every buffered control and action of `agent_id` (not the authored mark nor
+    ///   the highest seq), rejecting each dropped queued or accepted-late action `k_no_body`.
+    void dropAuthoredQueues(std::uint64_t agent_id);
+    /// \brief The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged
+    ///   for that tick (else the last applied ones) and its actions queued for that tick, then its
+    ///   accepted late actions; consumes both and rejects `k_too_late` every queued action of an
+    ///   earlier tick.
+    AgentInput authoredInput(std::uint64_t agent_id, std::int64_t produced_ns);
+    /// \brief Queues a `k_rejected` verdict with `reason` for every action in `actions`.
+    void rejectAll(std::uint64_t agent_id, std::vector<AgentAction> const& actions,
+                   ActionRejectReason reason);
+
+    std::int64_t m_late_controls_dropped = 0;
+    std::int64_t m_late_actions_applied = 0;
+    std::int64_t m_actions_rejected = 0;
+    // Loadout changes since the last tick() (agent id -> latest loadout), drained into
+    // m_loadout_changes at the end of the next tick(); see loadoutChanges().
+    std::map<std::uint64_t, AgentLoadout> m_pending_loadout_changes;
+    std::vector<AgentLoadoutEntryData> m_loadout_changes;
+    // Queues `loadout` as `agent_id`'s latest change for the next loadoutChanges() list.
+    void recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout);
     std::unordered_map<std::uint64_t, PlayerStats> m_stats;
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
     // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops

@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -532,12 +533,12 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
         if (p.motion != ProjectileMotion::k_attached) continue;
         auto const carrier = std::ranges::find_if(
             agents, [&](PlayerState const& agent) { return agent.agent_id == p.attached_agent; });
-        bool const rides = carrier != agents.end() && carrier->armor > 0 &&
-                           carrier->spawn_hold_remaining_ns == 0 * ns;
+        bool const rides = carrier != agents.end() && carrier->vitals.armor > 0 &&
+                           carrier->vitals.spawn_hold_remaining_ns == 0 * ns;
         if (rides) {
             p.prev_position = p.position;
-            p.position = carrier->position + p.attach_offset;
-            p.velocity = carrier->velocity;
+            p.position = carrier->body.position + p.attach_offset;
+            p.velocity = carrier->body.velocity;
         } else {
             p.motion = ProjectileMotion::k_free;
             p.attached_agent = 0;
@@ -622,11 +623,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         agent_masses[a] = suit::describe(agent.suit_type).mass;
         agent_radii[a] = volume.radius_mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.body.prev_position) + center_offset, volume,
                              capsule_bottom_prev[a], capsule_top_prev[a]);
-        capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.body.position) + center_offset, volume,
                              capsule_bottom_now[a], capsule_top_now[a]);
-        agent_velocities[a] = agent.velocity;
+        agent_velocities[a] = agent.body.velocity;
     }
 
     for (std::size_t i = 0; i < count; ++i) {
@@ -734,13 +735,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
         std::int32_t const direct_hit_damage =
-            is_shock_grenade ? shockHitpoints(agent.energy, 1.0)
+            is_shock_grenade ? shockHitpoints(agent.vitals.energy, 1.0)
                              : projectileImpactDamage((*projectiles)[i], impact_velocity);
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             if (is_shock_grenade) {
-                agent.overcharge_remaining_ns =
-                    std::max(agent.overcharge_remaining_ns, k_overcharge_ns);
+                agent.vitals.overcharge_remaining_ns =
+                    std::max(agent.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             if (removed > 0) {
@@ -761,7 +762,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
             // only the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
-            if (owner != agent.agent_id && agent.spawn_hold_remaining_ns <= 0 * ns &&
+            if (owner != agent.agent_id && agent.vitals.spawn_hold_remaining_ns <= 0 * ns &&
                 weapon::isArmThrowable((*projectiles)[i].weapon)) {
                 if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;
@@ -794,7 +795,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             continue;
         }
         Vec3Point<ExactLength> const hit_point = toExactLengthPoint(positions[i]);
-        Vec3<ExactLength> const offset = hit_point - agent.position;
+        Vec3<ExactLength> const offset = hit_point - agent.body.position;
         std::uint64_t const projectile_id = projectile.id;
         ProjectileState& attached = (*projectiles)[i];
         attached.motion = ProjectileMotion::k_attached;
@@ -810,7 +811,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t a = 0; a < agent_count; ++a) {
-        (*agents)[a].velocity = toExactSpeedVec(agent_velocities[a]);
+        (*agents)[a].body.velocity = toExactSpeedVec(agent_velocities[a]);
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
@@ -883,93 +884,31 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 namespace {
 
-// Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
-// capsule-center-relative `aim_direction` off `state`/`input`/`constraint`, use it to place the
-// spawn position (the held box's muzzle, or the eye-frame throw origin), then re-derive the
-// launch direction from THAT spawn position toward the same aim point -- `target_direction` --
-// since a suit's muzzle/throw offset would otherwise send the shot flying parallel to, but never
-// through, the point under the crosshair. They differ only in which WeaponFiringProperties/
-// weapon::ProjectileType pair drives the launch -- the hand weapon's own lookup for the former,
-// ArmThrow's for the latter (see each caller). `pellet_mix` rotates `target_direction` off a
-// right/up basis into `direction` (a no-op {0,0} mix for every caller but a multi-pellet shotgun
-// round) for the LAUNCH VELOCITY only -- the hand-weapon spawn position below is muzzlePoint(state,
-// aim_direction), the unrotated capsule-center-relative direction, since every pellet of one shot
-// leaves the same held box's same muzzle. `damage_percent` is copied onto the returned
-// state as-is. `out.id` is deliberately left at its default (0): a fresh,
-// never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
-// counter for it), not something this otherwise-pure function should mint
-// itself. `is_thrown` (spawnThrownProjectile only, default false) spawns at
-// `throwOrigin(state, aim_direction)` (physics/weapon_pose.hpp) -- the top-right eye-frame offset
-// -- instead of the hand path's `muzzlePoint`, since the arm has no held box to leave from.
-// `weapon` is the firing catalogue row (or an arm throwable for a thrown item), copied onto the
-// returned state's own `weapon` field -- resolveProjectileCollisions reads
-// weapon::describe(weapon).firing.flat_hit_damage off it, and its body, behavior and payload are
-// that weapon's.
-ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
-                                          MovementConstraint const& constraint,
-                                          WeaponFiringProperties const& firing,
-                                          ShotgunPelletMix const& pellet_mix,
-                                          std::uint8_t damage_percent, weapon::WeaponType weapon,
-                                          bool is_thrown = false) {
-    Vec3<Length> const ego_position = toLengthVec(state.position);
-    Capsule const ego_volume = suitCapsule(state.suit_type);
-    MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
-    Vec3<Length> const ego_capsule_center =
-        ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5};
-
-    // aim_target is the fixed-point world point the crosshair is on; lift it to
-    // a typed length vector and take the {base = ego center -> target}
-    // displacement. Direction is its normalization -- one subtraction + one
-    // sqrt, no trig (see PlayerInputState::aim_target).
-    Vec3<Length> const aim = toLengthVec(input.aim_target);
-    Vec3<Length> const to_aim = aim - ego_capsule_center;
-    Length const dir_len = magnitude(to_aim);
-    // Degenerate aim (target exactly on the capsule center) falls back to the
-    // session's horizontal heading: the clamped plane's direction, or the
-    // input's view_yaw heading when unclamped.
-    auto const fallback_direction = [&]() -> Vec3<double> {
-        if (constraint.clamped()) {
-            Slice const& plane = constraint.slice();
-            return {plane.direction.x, plane.direction.y, plane.direction.z};
-        }
-        double const heading = yawFromQuantum(input.view_yaw);
-        return {std::cos(heading), std::sin(heading), 0.0};
-    };
-    Vec3<double> const aim_direction =
-        dir_len > 1e-6 * mm ? normalized(to_aim) : fallback_direction();
-
-    // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint), from
-    // `aim_direction` -- the capsule-center-relative direction -- so the box's own basis (and
-    // therefore the muzzle's lateral offset) comes out the same regardless of the correction
-    // below. A thrown item (is_thrown) is the one exception: it is thrown from the body, not a
-    // held box, so it spawns at `throwOrigin(state, aim_direction)` instead -- the eye-frame
-    // top-right offset, suit-scaled the same way the hand/shoulder muzzles are (weapon_pose.hpp's
-    // "Eye-frame poses" section).
-    Vec3<Length> const spawn_position =
-        is_thrown ? throwOrigin(state, aim_direction) : muzzlePoint(state, aim_direction);
-
-    // The launch direction must pass through the aim point from the ACTUAL spawn position, not
-    // from the capsule center aim_direction is relative to -- otherwise a suit whose muzzle sits
-    // off to the side of (or below/above) the eye line fires parallel to, but never through, the
-    // point under the crosshair (the bug this fixes: PLAN-weapon-models-2 gave every suit its own
-    // muzzle/throw offset without correcting for it here). Falls back to `aim_direction` when the
-    // aim point is degenerate relative to the spawn position -- behind the muzzle along
-    // `aim_direction`, or within `k_degenerate_aim_from_spawn_mm` of it -- since normalizing a
-    // near-zero or backward-pointing displacement would either blow up or fire back through the
-    // wielder.
-    Vec3<Length> const to_aim_from_spawn = aim - spawn_position;
+/// \brief The projectile `basis` launches for `weapon`: position = `basis.origin`, velocity =
+///   `basis.shooter_velocity` + `launch_speed` along the corrected aim direction rotated by
+///   `pellet_mix`, `spawn_timestamp` = `spawn_tick`.
+/// \detail The launch direction passes through `basis.aim_target` from the spawn position itself
+///   (a suit's muzzle/throw offset would otherwise send the shot parallel to, never through, the
+///   point under the crosshair); it falls back to `fallback_direction` (the capsule-centre-relative
+///   aim) when the aim point is within `k_degenerate_aim_from_spawn_mm` of the origin or behind it
+///   along the fallback -- normalizing a near-zero or backward displacement would blow up or fire
+///   back through the wielder. `pellet_mix` rotates that direction off a right/up basis (a no-op
+///   {0,0} mix for every weapon but a multi-pellet shotgun): right = normalize(target x world_up),
+///   up = right x target, a fixed world x/y pair for a near-vertical target.
+ProjectileState projectileFromBasis(LaunchBasis const& basis,
+                                    Vec3<double> const& fallback_direction,
+                                    double launch_speed_mm_per_second,
+                                    ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
+                                    weapon::WeaponType weapon, TickPoint spawn_tick) {
+    Vec3<Length> const spawn_position = toLengthVec(basis.origin);
+    Vec3<Length> const to_aim_from_spawn = toLengthVec(basis.aim_target) - spawn_position;
     Length const spawn_dist = magnitude(to_aim_from_spawn);
-    Length const forward_component = dot(to_aim_from_spawn, aim_direction);
+    Length const forward_component = dot(to_aim_from_spawn, fallback_direction);
     Vec3<double> const target_direction =
         (spawn_dist > k_degenerate_aim_from_spawn_mm && forward_component > 0.0 * mm)
             ? normalized(to_aim_from_spawn)
-            : aim_direction;
+            : fallback_direction;
 
-    // Pellet spread basis, built off the corrected `target_direction` so the spread fans out
-    // around the line that actually passes through the crosshair: right = normalize(target x
-    // world_up), up = right x target -- degenerates for a near-vertical target (world_up parallel
-    // to it), where a fixed world x/y pair stands in instead. A {0,0} mix (every non-shotgun
-    // caller) leaves `direction` bit-identical to `target_direction`.
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(target_direction.z) > 0.999;
     Vec3<double> const right =
@@ -985,11 +924,11 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
                   target_direction.z + right.z * pellet_mix.right_mix + up.z * pellet_mix.up_mix});
 
     Vec3<Speed> const launch_velocity =
-        Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
+        Vec3<Speed>{basis.shooter_velocity} + direction * (launch_speed_mm_per_second * mm / s);
 
     ProjectileState out;
-    out.spawn_timestamp = state.timestamp;
-    out.position = toExactLengthPoint(spawn_position);
+    out.spawn_timestamp = spawn_tick;
+    out.position = basis.origin;
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);
     out.damage_percent = damage_percent;
@@ -997,32 +936,91 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     return out;
 }
 
+/// \brief The basis a spawn of `state` toward `aim_target` leaves from `origin`: the author's
+///   velocity and view, `origin` rounded to mm.
+LaunchBasis basisAt(PlayerState const& state, Vec3<Length> const& origin,
+                    Vec3Point<ExactLength> aim_target) {
+    LaunchBasis basis;
+    basis.origin = toExactLengthPoint(origin);
+    basis.aim_target = aim_target;
+    basis.shooter_velocity = state.body.velocity;
+    basis.yaw = state.look.view_yaw;
+    basis.pitch = state.look.view_pitch;
+    return basis;
+}
+
 }  // namespace
 
-ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     MovementConstraint const& constraint,
-                                     std::size_t pellet_index) {
-    weapon::WeaponType const weapon_type = currentWeapon(state);
-    weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
-    ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
+Vec3<double> spawnAimDirection(PlayerState const& state, Vec3Point<ExactLength> aim_target,
+                               std::uint16_t view_yaw, MovementConstraint const& constraint) {
+    Capsule const volume = suitCapsule(state.suit_type);
+    Vec3<Length> const capsule_center = toLengthVec(state.body.position) +
+                                        Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+    Vec3<Length> const to_aim = toLengthVec(aim_target) - capsule_center;
+    if (magnitude(to_aim) > 1e-6 * mm) return normalized(to_aim);
+    if (constraint.clamped()) {
+        Slice const& plane = constraint.slice();
+        return {plane.direction.x, plane.direction.y, plane.direction.z};
+    }
+    double const heading = yawFromQuantum(view_yaw);
+    return {std::cos(heading), std::sin(heading), 0.0};
+}
+
+LaunchBasis fireLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
+                            MovementConstraint const& constraint) {
+    Vec3<double> const aim_direction =
+        spawnAimDirection(author, aim_target, author.look.view_yaw, constraint);
+    return basisAt(author, muzzlePoint(author, aim_direction), aim_target);
+}
+
+LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
+                             MovementConstraint const& constraint) {
+    Vec3<double> const aim_direction =
+        spawnAimDirection(author, aim_target, author.look.view_yaw, constraint);
+    return basisAt(author, throwOrigin(author, aim_direction), aim_target);
+}
+
+ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
+                               std::size_t pellet_index, MovementConstraint const& constraint) {
+    bool const thrown = action.kind == ActionKind::k_arm_throw;
+    weapon::WeaponType const weapon =
+        thrown ? author.arm.weapon : author.loadout.weapons[action.slot];
+    ShotgunPelletMix const mix = !thrown && pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(state, input, constraint,
-                                     firingPropertiesForWeapon(weapon_type), mix,
-                                     damagePercent(spec.type), weapon_type);
+    Vec3<double> const fallback =
+        spawnAimDirection(author, action.basis.aim_target, action.basis.yaw, constraint);
+    ProjectileState out =
+        projectileFromBasis(action.basis, fallback, launchSpeedMmPerSecond(weapon), mix,
+                            damagePercent(weapon), weapon, action.tick);
+    out.id = action.first_projectile_id + pellet_index;
+    out.owner = author.agent_id;
+    out.owner_team = author.team_id;
+    return out;
+}
+
+ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
+                                     TickPoint spawn_tick, MovementConstraint const& constraint,
+                                     std::size_t pellet_index) {
+    PlayerState author = state;
+    author.look = AgentLook{input.controls.view_yaw, input.controls.view_pitch};
+    AgentAction action;
+    action.kind = ActionKind::k_fire;
+    action.tick = spawn_tick;
+    action.slot = author.slots.current;
+    action.basis = fireLaunchBasis(author, input.intents.aim_target, constraint);
+    return spawnFromBasis(author, action, pellet_index, constraint);
 }
 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      MovementConstraint const& constraint) {
-    weapon::WeaponType const arm_weapon = state.arm_weapon;
-    weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
-    WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
-    // The arm weapon's own damage_percent -- already halved for an impulse payload
-    // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
-    // read the halved value.
-    std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(state, input, constraint, firing, ShotgunPelletMix{},
-                                     damage_percent, arm_weapon, /*is_thrown=*/true);
+                                      TickPoint spawn_tick, MovementConstraint const& constraint) {
+    PlayerState author = state;
+    author.look = AgentLook{input.controls.view_yaw, input.controls.view_pitch};
+    AgentAction action;
+    action.kind = ActionKind::k_arm_throw;
+    action.tick = spawn_tick;
+    action.basis = throwLaunchBasis(author, input.intents.aim_target, constraint);
+    return spawnFromBasis(author, action, 0, constraint);
 }
 
 }  // namespace unbound

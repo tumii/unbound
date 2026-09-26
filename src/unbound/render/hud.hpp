@@ -13,12 +13,12 @@
 namespace unbound {
 
 /// \brief Fill fraction per arm pip (HUD `weapons` element's arm row), indices
-///   `< armCapacity(state.suit_type, state.arm_item)` meaningful, the rest always 0. Pure.
-/// \detail Pip `i < state.grenades_ready` -> 1.0 (ready); pip `i == state.grenades_ready`, only
-///   when the pouch isn't already full (`state.grenades_ready < armCapacity(state.suit_type,
-///   state.arm_item)`) -> the refill progress `1 - grenade_reload_remaining_ns /
-///   armReloadNs(state.arm_item)` (weapon.hpp); every other pip (including `i ==
-///   state.grenades_ready` on a full pouch) -> 0.0.
+///   `< armCapacity(state.suit_type, state.arm.item)` meaningful, the rest always 0. Pure.
+/// \detail Pip `i < state.arm.items_ready` -> 1.0 (ready); pip `i == state.arm.items_ready`, only
+///   when the pouch isn't already full (`state.arm.items_ready < armCapacity(state.suit_type,
+///   state.arm.item)`) -> the refill progress `1 - arm.refill_remaining_ns /
+///   armReloadNs(state.arm.item)` (weapon.hpp); every other pip (including `i ==
+///   state.arm.items_ready` on a full pouch) -> 0.0.
 [[nodiscard]] std::array<float, 5> grenadePipFills(PlayerState const& state);
 
 // The free-floating "Player Debug" window (Player/Timing/Controls tabs):

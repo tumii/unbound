@@ -49,10 +49,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
 /// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own
-///   xy footprint (`suit::describe(state.suit_type).radius`), queried from `state.position.z` (the
-///   height to fall from -- comfortably above any realistic map geometry when `state` was just
+///   xy footprint (`suit::describe(state.suit_type).radius`), queried from `state.body.position.z`
+///   (the height to fall from -- comfortably above any realistic map geometry when `state` was just
 ///   built by `makeSpawnState`).
-/// \detail `PlayerState::position` is the capsule's FEET (its lowest point), so no suit-height
+/// \detail `PlayerState::body.position` is the capsule's FEET (its lowest point), so no suit-height
 ///   offset is added on top -- resting means the feet sit exactly at the bearing face's height,
 ///   same as `stepAgent`'s own ground clamp. The surface itself is found by
 ///   `classifyVolumeContact` -- the ACTUAL ground-contact code `stepAgent` resolves against --
@@ -92,14 +92,14 @@ struct SceneSetup {
 ///   `script.spawn == SceneSpawn::k_air` (preserved exactly as before this plan added per-agent
 ///   placement), reset to the surface via `spawnOnSurface`. `world.constraint = freeHeading()`.
 ///   Then the legacy seeding exactly as scene_viewer.cpp did before this plan: `--flags` forces
-///   `agents[0].arm_item = k_flag`/`grenades_ready = 1` and appends a
+///   `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a
 ///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
 ///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
 ///   left, `return_remaining_ns` 42s; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
 ///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
 ///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
 ///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
-///   `armItemForWeapon(arm_weapon)`), `grenades_ready = 1`, and a `FlagState{k_carried, holder =
+///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,

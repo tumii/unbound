@@ -10,6 +10,7 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
@@ -40,6 +41,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    return state;
+}
+
 constexpr NanosecondI64 k_dt = 10'000'000 * ns;  // one 100 Hz tick
 
 Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
@@ -49,10 +60,10 @@ Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
 }
 
 PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm) {
-    PlayerState p;
+    PlayerState p = freshAgent();
     p.agent_id = id;
-    p.position = pointAt(x_mm, y_mm, z_mm);
-    p.prev_position = p.position;
+    p.body.position = pointAt(x_mm, y_mm, z_mm);
+    p.body.prev_position = p.body.position;
     return p;
 }
 
@@ -107,9 +118,9 @@ TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
     advanceFlags(&next, map, k_dt, nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(holder.position.x));
-    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(holder.position.y));
-    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(holder.position.z));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(holder.body.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(holder.body.position.y));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(holder.body.position.z));
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
 }
 
@@ -146,17 +157,17 @@ TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
 }
 
 // (c) carried + holder present but armor <= 0 -> same drop, and the holder's arm is restored
-// (arm_item == armItemForWeapon(arm_weapon), grenades_ready == 0).
+// (arm_item == armItemForWeapon(arm_weapon), arm.items_ready == 0).
 TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) {
     GameMap const map = flatFloor();
     WorldState next;
     next.flag_return_ns = 10'000'000'000 * ns;
     PlayerState holder = agentAt(9, 0.0, 0.0, 0.0);
-    holder.armor = 0;
-    holder.arm_item = ArmItem::k_flag;
-    holder.arm_weapon = weapon::WeaponType::k_protector;
-    holder.grenades_ready = 1;
-    holder.grenade_reload_remaining_ns = 5'000'000'000 * ns;
+    holder.vitals.armor = 0;
+    holder.arm.item = ArmItem::k_flag;
+    holder.arm.weapon = weapon::WeaponType::k_protector;
+    holder.arm.items_ready = 1;
+    holder.arm.refill_remaining_ns = 5'000'000'000 * ns;
     next.agents = {holder};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -169,8 +180,8 @@ TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_protector_turret);
-    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_protector_turret);
+    EXPECT_EQ(next.agents[0].arm.items_ready, 0);
 
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
@@ -394,10 +405,10 @@ TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
-    enemy.arm_item = ArmItem::k_grenade;
-    enemy.arm_charge_ns = 250'000'000 * ns;
-    enemy.arm_cooldown_remaining = 100'000'000 * ns;
-    enemy.grenade_reload_remaining_ns = 500'000'000 * ns;
+    enemy.arm.item = ArmItem::k_grenade;
+    enemy.arm.charge_ns = 250'000'000 * ns;
+    enemy.arm.cooldown_remaining = 100'000'000 * ns;
+    enemy.arm.refill_remaining_ns = 500'000'000 * ns;
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -408,12 +419,12 @@ TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].holder, 1u);
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(next.agents[0].arm_weapon, enemy.arm_weapon) << "the grab never touches arm_weapon";
-    EXPECT_EQ(next.agents[0].grenades_ready, 1);
-    EXPECT_EQ(next.agents[0].arm_charge_ns, 0 * ns);
-    EXPECT_EQ(next.agents[0].arm_cooldown_remaining, 0 * ns);
-    EXPECT_EQ(next.agents[0].grenade_reload_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].arm.weapon, enemy.arm.weapon) << "the grab never touches arm_weapon";
+    EXPECT_EQ(next.agents[0].arm.items_ready, 1);
+    EXPECT_EQ(next.agents[0].arm.charge_ns, 0 * ns);
+    EXPECT_EQ(next.agents[0].arm.cooldown_remaining, 0 * ns);
+    EXPECT_EQ(next.agents[0].arm.refill_remaining_ns, 0 * ns);
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
 }
@@ -423,8 +434,8 @@ TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndKeepsTheProtectorAsIts
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
-    enemy.arm_weapon = weapon::WeaponType::k_protector;
-    enemy.arm_item = ArmItem::k_protector_turret;
+    enemy.arm.weapon = weapon::WeaponType::k_protector;
+    enemy.arm.item = ArmItem::k_protector_turret;
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -432,8 +443,8 @@ TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndKeepsTheProtectorAsIts
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(next.agents[0].arm_weapon, weapon::WeaponType::k_protector);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].arm.weapon, weapon::WeaponType::k_protector);
 }
 
 // (c) a weapon or grapple arm never grabs.
@@ -442,14 +453,14 @@ TEST(ResolveFlagTouchesTest, WeaponOrGrappleArmNeverGrabs) {
         WorldState next;
         PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
         enemy.team_id = 2;
-        enemy.arm_item = item;
+        enemy.arm.item = item;
         next.agents = {enemy};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
         resolveFlagTouches(&next, nullptr);
 
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home) << static_cast<int>(item);
-        EXPECT_EQ(next.agents[0].arm_item, item) << static_cast<int>(item);
+        EXPECT_EQ(next.agents[0].arm.item, item) << static_cast<int>(item);
     }
 }
 
@@ -458,7 +469,7 @@ TEST(ResolveFlagTouchesTest, TeamZeroAgentGrabsAnyFlag) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.team_id = 0;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     next.agents = {agent};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -473,7 +484,7 @@ TEST(ResolveFlagTouchesTest, OwnTeamAtOwnHomeFlagDoesNothing) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     next.agents = {agent};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -481,7 +492,7 @@ TEST(ResolveFlagTouchesTest, OwnTeamAtOwnHomeFlagDoesNothing) {
     resolveFlagTouches(&next, &events);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -490,7 +501,7 @@ TEST(ResolveFlagTouchesTest, OwnTeamReturnsItsOwnDroppedFlagByTouch) {
     WorldState next;
     PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     next.agents = {agent};
     FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);  // stand far away
     flag.phase = FlagPhase::k_dropped;
@@ -513,7 +524,7 @@ TEST(ResolveFlagTouchesTest, FlyingFlagIsNeverTouched) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
-    enemy.arm_item = ArmItem::k_grenade;
+    enemy.arm.item = ArmItem::k_grenade;
     next.agents = {enemy};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_flying;
@@ -522,7 +533,7 @@ TEST(ResolveFlagTouchesTest, FlyingFlagIsNeverTouched) {
     resolveFlagTouches(&next, nullptr);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
 }
 
 // (h) a dead agent, and a spawn-held one, both do nothing.
@@ -531,8 +542,8 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         WorldState next;
         PlayerState dead = agentAt(1, 0.0, 0.0, 0.0);
         dead.team_id = 2;
-        dead.arm_item = ArmItem::k_grenade;
-        dead.armor = 0;
+        dead.arm.item = ArmItem::k_grenade;
+        dead.vitals.armor = 0;
         next.agents = {dead};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
         resolveFlagTouches(&next, nullptr);
@@ -542,8 +553,8 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         WorldState next;
         PlayerState held = agentAt(1, 0.0, 0.0, 0.0);
         held.team_id = 2;
-        held.arm_item = ArmItem::k_grenade;
-        held.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        held.arm.item = ArmItem::k_grenade;
+        held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
         next.agents = {held};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
         resolveFlagTouches(&next, nullptr);
@@ -559,8 +570,8 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotGrabAnEnemyHomeFlag) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
-    enemy.arm_item = ArmItem::k_grenade;
-    enemy.overcharge_remaining_ns = k_overcharge_ns;
+    enemy.arm.item = ArmItem::k_grenade;
+    enemy.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -568,7 +579,7 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotGrabAnEnemyHomeFlag) {
     resolveFlagTouches(&next, &events);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -577,8 +588,8 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotReturnItsOwnDroppedFlag) {
     WorldState next;
     PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.arm.item = ArmItem::k_grenade;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
     FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);  // stand far away
     flag.phase = FlagPhase::k_dropped;
@@ -598,8 +609,8 @@ TEST(ResolveFlagTouchesTest, TheSameTouchGrabsOnceOverchargeHasExpired) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
-    enemy.arm_item = ArmItem::k_grenade;
-    enemy.overcharge_remaining_ns = 0 * ns;  // just expired
+    enemy.arm.item = ArmItem::k_grenade;
+    enemy.vitals.overcharge_remaining_ns = 0 * ns;  // just expired
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -615,8 +626,8 @@ TEST(ResolveFlagTouchesTest, CaptureAtTheOwnHomeStandReturnsTheCarriedFlagAndCre
     WorldState next;
     PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
     carrier.team_id = 1;
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.grenades_ready = 1;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.arm.items_ready = 1;
     next.agents = {carrier};
 
     FlagState own_flag = homeFlag(1, 0.0, 0.0, 0.0);  // team 1's own stand, home
@@ -633,8 +644,8 @@ TEST(ResolveFlagTouchesTest, CaptureAtTheOwnHomeStandReturnsTheCarriedFlagAndCre
     EXPECT_EQ(next.flags[1].phase, FlagPhase::k_home) << "the carried flag returns to ITS stand";
     EXPECT_EQ(toMillimeters(next.flags[1].position.x), toMillimeters(next.flags[1].stand.x));
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
-    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.items_ready, 0);
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
     EXPECT_EQ(events.flags[0].agent, 4u);
@@ -649,7 +660,7 @@ TEST(ResolveFlagTouchesTest, CaptureIsRefusedWhileTheOwnFlagIsAway) {
         WorldState next;
         PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
         carrier.team_id = 1;
-        carrier.arm_item = ArmItem::k_flag;
+        carrier.arm.item = ArmItem::k_flag;
         next.agents = {carrier};
 
         FlagState own_flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -665,7 +676,7 @@ TEST(ResolveFlagTouchesTest, CaptureIsRefusedWhileTheOwnFlagIsAway) {
 
         EXPECT_EQ(next.flags[1].phase, FlagPhase::k_carried)
             << "own flag phase " << static_cast<int>(own_phase);
-        EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+        EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
         EXPECT_TRUE(events.flags.empty());
     }
 }
@@ -675,10 +686,10 @@ TEST(ResolveFlagTouchesTest, TwoEnemiesAtOneFlagOnlyTheLowerIndexAgentGrabsIt) {
     WorldState next;
     PlayerState first = agentAt(10, 0.0, 0.0, 0.0);
     first.team_id = 2;
-    first.arm_item = ArmItem::k_grenade;
+    first.arm.item = ArmItem::k_grenade;
     PlayerState second = agentAt(11, 0.0, 0.0, 0.0);
     second.team_id = 2;
-    second.arm_item = ArmItem::k_grenade;
+    second.arm.item = ArmItem::k_grenade;
     next.agents = {first, second};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -687,8 +698,8 @@ TEST(ResolveFlagTouchesTest, TwoEnemiesAtOneFlagOnlyTheLowerIndexAgentGrabsIt) {
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
     EXPECT_EQ(next.flags[0].holder, 10u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(next.agents[1].arm_item, ArmItem::k_grenade) << "the second agent got nothing";
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[1].arm.item, ArmItem::k_grenade) << "the second agent got nothing";
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].agent, 10u);
 }
@@ -699,7 +710,7 @@ TEST(ResolveFlagTouchesTest, GrabOfAnEnemyFlagBeatsReturnOfOnesOwnWhenBothAreInR
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     next.agents = {agent};
 
     FlagState own_dropped = homeFlag(1, 9000.0, 9000.0, 0.0);
@@ -714,7 +725,7 @@ TEST(ResolveFlagTouchesTest, GrabOfAnEnemyFlagBeatsReturnOfOnesOwnWhenBothAreInR
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "not returned this tick";
     EXPECT_EQ(next.flags[1].phase, FlagPhase::k_carried) << "grabbed instead";
     EXPECT_EQ(next.flags[1].holder, 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
     ASSERT_EQ(events.flags.size(), 1u) << "exactly one action for the agent this tick";
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
 }
@@ -726,9 +737,10 @@ TEST(ResolveFlagTouchesTest, GrabOfAnEnemyFlagBeatsReturnOfOnesOwnWhenBothAreInR
 TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_flag;
-    agent.grenades_ready = 1;
-    agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 300 * (mm / s)};  // straight up
+    agent.arm.item = ArmItem::k_flag;
+    agent.arm.items_ready = 1;
+    agent.body.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 300 * (mm / s)};  // straight up
     next.agents = {agent};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -738,10 +750,11 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);  // level, world +x
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
+    input.intents.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
 
     WorldStepEvents events;
-    launchFlag(&next, next.agents[0], input, &events);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
 
     ASSERT_EQ(next.flags.size(), 1u);
     FlagState const& thrown = next.flags[0];
@@ -758,8 +771,8 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     EXPECT_EQ(thrown.return_remaining_ns, next.flag_return_ns);
 
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
-    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.items_ready, 0);
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_thrown);
 }
@@ -768,10 +781,10 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
 TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_flag;
-    agent.grenades_ready = 1;
+    agent.arm.item = ArmItem::k_flag;
+    agent.arm.items_ready = 1;
     // A view straight up (pitch = +90deg -> quarter turn): aimDirFromViewAngles gives (0, 0, 1).
-    agent.view_pitch = k_pitch_quarter_turn_units;
+    agent.look.view_pitch = k_pitch_quarter_turn_units;
     next.agents = {agent};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -781,9 +794,10 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.aim_target = roundedToMm(origin);  // exactly the origin
+    input.intents.aim_target = roundedToMm(origin);  // exactly the origin
 
-    launchFlag(&next, next.agents[0], input, nullptr);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
     double const launch_speed = flagThrowSpeed().numerical_value_in(mm / s);
@@ -799,19 +813,20 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
 TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_flag;
-    agent.grenades_ready = 1;
+    agent.arm.item = ArmItem::k_flag;
+    agent.arm.items_ready = 1;
     next.agents = {agent};
     next.flags = {};  // inconsistent: nothing is actually held
 
     PlayerInputState input;
-    input.aim_target = pointAt(1000.0, 0.0, 0.0);
+    input.intents.aim_target = pointAt(1000.0, 0.0, 0.0);
     WorldStepEvents events;
-    launchFlag(&next, next.agents[0], input, &events);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
 
     EXPECT_TRUE(next.flags.empty());
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
-    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.items_ready, 0);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -833,8 +848,8 @@ DamageEvent forcedDropEventAt(std::uint64_t target_agent, FlagDropKind flag_drop
 TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpeedAndDirection) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.velocity = Vec3<ExactSpeed>{500 * (mm / s), -200 * (mm / s), 0 * (mm / s)};
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.body.velocity = Vec3<ExactSpeed>{500 * (mm / s), -200 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -857,18 +872,18 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
     EXPECT_EQ(dropped.return_remaining_ns, next.flag_return_ns);
 
     double const dvx = dropped.velocity.x.numerical_value_in(mm / s) -
-                       carrier.velocity.x.numerical_value_in(mm / s);
+                       carrier.body.velocity.x.numerical_value_in(mm / s);
     double const dvy = dropped.velocity.y.numerical_value_in(mm / s) -
-                       carrier.velocity.y.numerical_value_in(mm / s);
+                       carrier.body.velocity.y.numerical_value_in(mm / s);
     double const dvz = dropped.velocity.z.numerical_value_in(mm / s) -
-                       carrier.velocity.z.numerical_value_in(mm / s);
+                       carrier.body.velocity.z.numerical_value_in(mm / s);
     double const delta_magnitude = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
     EXPECT_NEAR(delta_magnitude, static_cast<double>(k_flag_conc_speed_mm_s), 1.0);
     double const dot_with_hit_direction = (dvx * 0.6 + dvy * 0.8) / delta_magnitude;  // (3,4,0)/5
     EXPECT_NEAR(dot_with_hit_direction, 1.0, 1e-3);
 
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade) << "the carrier's arm is released";
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade) << "the carrier's arm is released";
 
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
@@ -880,7 +895,7 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
 TEST(ApplyForcedFlagDropsTest, ConcDropWithZeroEventVelocityGoesStraightUp) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -904,8 +919,8 @@ TEST(ApplyForcedFlagDropsTest, ConcDropWithZeroEventVelocityGoesStraightUp) {
 TEST(ApplyForcedFlagDropsTest, InPlaceDropSetsExactlyZeroVelocity) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 500 * (mm / s), 0 * (mm / s)};
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.body.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 500 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -931,7 +946,7 @@ TEST(ApplyForcedFlagDropsTest, InPlaceDropSetsExactlyZeroVelocity) {
 TEST(ApplyForcedFlagDropsTest, TargetNotCurrentlyHoldingAFlagDoesNothing) {
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_grenade;  // not holding any flag
+    agent.arm.item = ArmItem::k_grenade;  // not holding any flag
     next.agents = {agent};
     next.flags = {homeFlag(2, 0.0, 0.0, 0.0)};  // k_home, held by no one
 
@@ -950,8 +965,8 @@ TEST(ApplyForcedFlagDropsTest, TargetNotCurrentlyHoldingAFlagDoesNothing) {
 TEST(ApplyForcedFlagDropsTest, DeadTargetStillDropsTheFlag) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.armor = 0;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.vitals.armor = 0;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -989,7 +1004,7 @@ TEST(ApplyForcedFlagDropsTest, MissingAgentDoesNothing) {
 TEST(ApplyForcedFlagDropsTest, TwoEventsOnTheSameCarrierYieldOnlyOneDrop) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1016,7 +1031,7 @@ TEST(ApplyForcedFlagDropsTest, TwoEventsOnTheSameCarrierYieldOnlyOneDrop) {
 TEST(ApplyForcedFlagDropsTest, KNoneDoesNothing) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1037,7 +1052,7 @@ TEST(ApplyForcedFlagDropsTest, KNoneDoesNothing) {
 TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1060,10 +1075,10 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
     WorldState next;
     next.flag_return_ns = 20'000'000'000 * ns;
     PlayerState carrier = agentAt(5, 1000.0, 2000.0, 300.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.grenades_ready = 1;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
-    carrier.velocity = Vec3<ExactSpeed>{4000 * (mm / s), -1000 * (mm / s), 500 * (mm / s)};
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.arm.items_ready = 1;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.body.velocity = Vec3<ExactSpeed>{4000 * (mm / s), -1000 * (mm / s), 500 * (mm / s)};
     next.agents = {carrier};
 
     FlagState flag = homeFlag(2, 9000.0, 9000.0, 0.0);
@@ -1077,16 +1092,16 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
     EXPECT_EQ(next.flags[0].holder, 0u);
-    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(carrier.position.x));
-    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(carrier.position.y));
-    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(carrier.position.z));
-    EXPECT_QUANTITY_EQ(carrier.velocity.x, next.flags[0].velocity.x);
-    EXPECT_QUANTITY_EQ(carrier.velocity.y, next.flags[0].velocity.y);
-    EXPECT_QUANTITY_EQ(carrier.velocity.z, next.flags[0].velocity.z);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(carrier.body.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(carrier.body.position.y));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(carrier.body.position.z));
+    EXPECT_QUANTITY_EQ(carrier.body.velocity.x, next.flags[0].velocity.x);
+    EXPECT_QUANTITY_EQ(carrier.body.velocity.y, next.flags[0].velocity.y);
+    EXPECT_QUANTITY_EQ(carrier.body.velocity.z, next.flags[0].velocity.z);
     EXPECT_EQ(next.flags[0].return_remaining_ns, next.flag_return_ns);
 
     ASSERT_EQ(next.agents.size(), 1u);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
 
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
@@ -1098,7 +1113,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
 TEST(DropFlagsOfOverchargedCarriersTest, NotOverchargedCarrierIsUntouched) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1109,7 +1124,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, NotOverchargedCarrierIsUntouched) {
     dropFlagsOfOverchargedCarriers(&next, &events);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -1118,9 +1133,9 @@ TEST(DropFlagsOfOverchargedCarriersTest, NotOverchargedCarrierIsUntouched) {
 TEST(DropFlagsOfOverchargedCarriersTest, DeadOverchargedCarrierIsLeftToAdvanceFlags) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
-    carrier.armor = 0;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.armor = 0;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1131,7 +1146,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, DeadOverchargedCarrierIsLeftToAdvanceFl
     dropFlagsOfOverchargedCarriers(&next, &events);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried) << "left for advanceFlags' own death drop";
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -1140,9 +1155,9 @@ TEST(DropFlagsOfOverchargedCarriersTest, DeadOverchargedCarrierIsLeftToAdvanceFl
 TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEntirely) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
-    carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1153,7 +1168,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEnti
     dropFlagsOfOverchargedCarriers(&next, &events);
 
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag) << "arm untouched too -- fully exempt";
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag) << "arm untouched too -- fully exempt";
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -1162,8 +1177,8 @@ TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEnti
 TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyReleasesTheArm) {
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_flag;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.arm.item = ArmItem::k_flag;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
     next.flags = {};  // inconsistent: nothing actually held
 
@@ -1171,7 +1186,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyR
     dropFlagsOfOverchargedCarriers(&next, &events);
 
     EXPECT_TRUE(next.flags.empty());
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -1179,14 +1194,14 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyR
 TEST(DropFlagsOfOverchargedCarriersTest, OverchargedAgentNotHoldingTheFlagArmIsUntouched) {
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
-    agent.arm_item = ArmItem::k_grenade;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.arm.item = ArmItem::k_grenade;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
 
     WorldStepEvents events;
     dropFlagsOfOverchargedCarriers(&next, &events);
 
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
     EXPECT_TRUE(events.flags.empty());
 }
 
@@ -1194,8 +1209,8 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedAgentNotHoldingTheFlagArmIsU
 TEST(DropFlagsOfOverchargedCarriersTest, NullEventsOutIsAccepted) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1214,8 +1229,8 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
     GameMap const map = flatFloor();
     WorldState world;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
-    enemy.arm_item = ArmItem::k_flag;
-    enemy.grenades_ready = 1;
+    enemy.arm.item = ArmItem::k_flag;
+    enemy.arm.items_ready = 1;
     world.agents = {enemy};
     FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
     carried.phase = FlagPhase::k_carried;
@@ -1225,18 +1240,18 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
 
     WorldInput input;
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.intents.throw_held = true;
+    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     // Reach spin-up (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s) well before releasing.
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     input.agent_inputs = {released};
 
     // The commit (release) tick starts the arm's own throw-swing cooldown; the flag actually
-    // leaves only once that swing finishes (state.hpp's own doc on throw_requested_this_tick),
+    // leaves only once that swing finishes (AgentStepOutput::throw_released's own doc),
     // some ticks later -- so poll rather than assume the very next tick.
     bool left = false;
     for (int t = 0; t < 200 && !left; ++t) {
@@ -1253,7 +1268,7 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
 // physics_world.hpp's step() doc both call out -- a throw already committed (charge reached
 // spin-up, the pouch already spent, the cooldown already started) on an earlier, not-yet-
 // overcharged tick is still mid-swing when overcharge lands before the swing's own end: the
-// release itself is suppressed (step()'s own throw_requested_this_tick forced false, so
+// release itself is suppressed (step()'s own AgentStepOutput::throw_released forced false, so
 // stepWorld's throw loop never calls launchFlag), and dropFlagsOfOverchargedCarriers -- reading
 // the POST-step state later in that SAME stepWorld tick -- picks the still-carried flag up
 // instead: dropped at the carrier's own velocity (never flagThrowSpeed()-boosted), a k_dropped
@@ -1262,8 +1277,8 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
     GameMap const map = flatFloor();
     WorldState world;
     PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
-    carrier.grenades_ready = 1;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.arm.items_ready = 1;
     world.agents = {carrier};
     FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
     carried.phase = FlagPhase::k_carried;
@@ -1272,17 +1287,17 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
 
     WorldInput input;
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.intents.throw_held = true;
+    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);  // past spin-up
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     input.agent_inputs = {released};
     world = stepWorld(world, input, map);  // the commit tick: cooldown starts, pouch spent
-    ASSERT_EQ(world.agents[0].arm_item, ArmItem::k_flag) << "test setup: still mid-swing";
-    std::uint8_t const ready_after_commit = world.agents[0].grenades_ready;
+    ASSERT_EQ(world.agents[0].arm.item, ArmItem::k_flag) << "test setup: still mid-swing";
+    std::uint8_t const ready_after_commit = world.agents[0].arm.items_ready;
     ASSERT_LT(ready_after_commit, 1) << "test setup: the commit must already have spent the pouch";
 
     // Run the swing to exactly one tick short of its own natural end -- still mid-swing,
@@ -1291,16 +1306,16 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
         (toNanos(k_arm_throw_swing_ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
     for (std::int64_t t = 1; t < swing_ticks; ++t) {
         world = stepWorld(world, input, map);
-        ASSERT_EQ(world.agents[0].arm_item, ArmItem::k_flag) << "tick " << t;
+        ASSERT_EQ(world.agents[0].arm.item, ArmItem::k_flag) << "tick " << t;
     }
 
     // Lifted off the ground with a known velocity right before the swing's own end. Overcharged
     // the same way an ordinary mid-swing shock hit would (this test is about the race with the
     // throw, not about how overcharge itself is raised).
-    world.agents[0].position.z = 5000 * mm;
-    world.agents[0].prev_position = world.agents[0].position;
-    world.agents[0].velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    world.agents[0].overcharge_remaining_ns = k_overcharge_ns;
+    world.agents[0].body.position.z = 5000 * mm;
+    world.agents[0].body.prev_position = world.agents[0].body.position;
+    world.agents[0].body.velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.agents[0].vitals.overcharge_remaining_ns = k_overcharge_ns;
 
     WorldStepEvents events;
     world = stepWorld(world, input, map, nullptr, &events);  // the swing's own end -- suppressed
@@ -1317,8 +1332,8 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
         << "must be the carrier's own gentle drift, never a flagThrowSpeed()-boosted throw";
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents[0].arm_item, ArmItem::k_grenade) << "the arm is released either way";
-    EXPECT_EQ(world.agents[0].grenades_ready, ready_after_commit)
+    EXPECT_EQ(world.agents[0].arm.item, ArmItem::k_grenade) << "the arm is released either way";
+    EXPECT_EQ(world.agents[0].arm.items_ready, ready_after_commit)
         << "the pouch cost already paid at commit is never refunded";
 
     bool dropped_event = false;
@@ -1341,7 +1356,7 @@ TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOver
     GameMap const map = flatFloor();
     WorldState world;
     PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);  // grounded: the dash needs it
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     world.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1351,9 +1366,9 @@ TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOver
     ASSERT_FALSE(isOvercharged(world.agents[0])) << "test setup: not overcharged yet";
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     WorldInput input;
     input.agent_inputs = {dash_input};
 
@@ -1474,8 +1489,8 @@ TEST(StepWorldFlagIntegrationTest,
     prev.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.energy = 0;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.vitals.energy = 0;
+    carrier.arm.item = ArmItem::k_flag;
     prev.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1531,7 +1546,7 @@ TEST(StepWorldFlagIntegrationTest,
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.team_id = 1;
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     world.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);  // an enemy (team 2) flag, being carried
@@ -1546,7 +1561,7 @@ TEST(StepWorldFlagIntegrationTest,
     for (int t = 0; t < 30; ++t) world = stepWorld(world, input, map);
     ASSERT_FALSE(world.agents.empty());
     ASSERT_EQ(world.flags[0].phase, FlagPhase::k_carried) << "still carried right before the hit";
-    Vec3Point<ExactLength> const settled_position = world.agents[0].position;
+    Vec3Point<ExactLength> const settled_position = world.agents[0].body.position;
 
     // A shock grenade round overlapping the now-settled carrier's own capsule -- same contact
     // geometry as ApplyForcedFlagDropsTest's own stepWorld cases above (aimed at half the suit's
@@ -1608,8 +1623,8 @@ TEST(StepWorldFlagIntegrationTest,
         prev.flag_return_ns = 20'000'000'000 * ns;
 
         PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-        carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
-        carrier.arm_item = ArmItem::k_flag;
+        carrier.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        carrier.arm.item = ArmItem::k_flag;
         prev.agents = {carrier};
 
         FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1643,7 +1658,7 @@ TEST(StepWorldFlagIntegrationTest,
             << "payload " << static_cast<int>(payload);
         EXPECT_EQ(next.flags[0].holder, 5u) << "payload " << static_cast<int>(payload);
         ASSERT_FALSE(next.agents.empty()) << "payload " << static_cast<int>(payload);
-        EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag)
+        EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_flag)
             << "payload " << static_cast<int>(payload) << " -- the arm is never released";
     }
 }
@@ -1663,7 +1678,7 @@ TEST(StepWorldFlagIntegrationTest,
     prev.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     prev.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1714,7 +1729,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
 
     PlayerState agent = agentAt(1, k_start_x, 0.0, 0.0);  // standing right on the enemy flag
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     world.agents = {agent};
 
     // Aimed steeply down (a small forward nudge only to stay clear of launchFlag's own "aim_target
@@ -1722,7 +1737,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     Vec3<double> const throw_view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const throw_origin = throwOrigin(agent, throw_view_dir);
     PlayerInputState player_input;
-    player_input.aim_target =
+    player_input.intents.aim_target =
         roundedToMm(throw_origin + Vec3<Length>{300.0 * mm, 0.0 * mm, -5000.0 * mm});
     WorldInput input;
     input.agent_inputs = {player_input};
@@ -1740,13 +1755,13 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     ASSERT_EQ(observed.back(), FlagPhase::k_carried) << "the flag was not grabbed";
 
     // Charge the throw, then release it (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s at 100Hz).
-    player_input.throw_held = true;
+    player_input.intents.throw_held = true;
     input.agent_inputs = {player_input};
     for (int t = 0; t < 60; ++t) {
         world = stepWorld(world, input, map);
         record();
     }
-    player_input.throw_held = false;
+    player_input.intents.throw_held = false;
     input.agent_inputs = {player_input};
     bool thrown = false;
     for (int t = 0; t < 200 && !thrown; ++t) {
@@ -1758,7 +1773,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     // The thrown arm reverts to a grab-capable item; swap to a non-grabbing arm so the thrower
     // does not grab it right back the instant it plants.
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_item = ArmItem::k_weapon;
+    world.agents[0].arm.item = ArmItem::k_weapon;
 
     bool landed = false;
     for (int t = 0; t < 1000 && !landed; ++t) {
@@ -1825,7 +1840,8 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
     world.agents = {carrier, twin};
 
     PlayerInputState run_toward_home;
-    run_toward_home.move_left = true;  // slice direction is +x by default -- left runs toward -x
+    run_toward_home.controls.move_left =
+        true;  // slice direction is +x by default -- left runs toward -x
     WorldInput input;
     input.agent_inputs = {run_toward_home, run_toward_home};
 
@@ -1836,12 +1852,12 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
         ASSERT_EQ(world.agents.size(), 2u) << "tick " << t;
-        carrier_top_speed_mm_s =
-            std::max(carrier_top_speed_mm_s,
-                     magnitude(Vec3<Speed>{world.agents[0].velocity}).numerical_value_in(mm / s));
-        twin_top_speed_mm_s =
-            std::max(twin_top_speed_mm_s,
-                     magnitude(Vec3<Speed>{world.agents[1].velocity}).numerical_value_in(mm / s));
+        carrier_top_speed_mm_s = std::max(
+            carrier_top_speed_mm_s,
+            magnitude(Vec3<Speed>{world.agents[0].body.velocity}).numerical_value_in(mm / s));
+        twin_top_speed_mm_s = std::max(
+            twin_top_speed_mm_s,
+            magnitude(Vec3<Speed>{world.agents[1].body.velocity}).numerical_value_in(mm / s));
         for (FlagEvent const& e : events.flags) {
             if (e.kind == FlagEventKind::k_captured) captured = true;
         }
@@ -1862,22 +1878,23 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
         WorldState next;
         PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
         enemy.team_id = 2;
-        enemy.arm_weapon = d.type;
-        enemy.arm_item = armItemForWeapon(d.type);
+        enemy.arm.weapon = d.type;
+        enemy.arm.item = armItemForWeapon(d.type);
         next.agents = {enemy};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
         resolveFlagTouches(&next, nullptr);
-        ASSERT_EQ(next.agents[0].arm_item, ArmItem::k_flag) << d.name;
+        ASSERT_EQ(next.agents[0].arm.item, ArmItem::k_flag) << d.name;
         ++grabbed;
 
         PlayerInputState input;
-        input.aim_target = pointAt(5000.0, 0.0, 2000.0);
-        launchFlag(&next, next.agents[0], input, nullptr);
+        input.intents.aim_target = pointAt(5000.0, 0.0, 2000.0);
+        launchFlag(&next, next.agents[0],
+                   flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
 
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying) << d.name;
-        EXPECT_EQ(next.agents[0].arm_weapon, d.type) << d.name;
-        EXPECT_EQ(next.agents[0].arm_item, armItemForWeapon(d.type)) << d.name;
+        EXPECT_EQ(next.agents[0].arm.weapon, d.type) << d.name;
+        EXPECT_EQ(next.agents[0].arm.item, armItemForWeapon(d.type)) << d.name;
     }
     EXPECT_GT(grabbed, 1) << "at least the throwables and the protector can carry a flag";
 }
@@ -2093,9 +2110,9 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
     WorldState world;
     world.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(4, 1000.0, 2000.0, 500.0);
-    holder.armor = 0;
-    holder.arm_item = ArmItem::k_flag;
-    holder.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    holder.vitals.armor = 0;
+    holder.arm.item = ArmItem::k_flag;
+    holder.body.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     world.agents = {holder};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -2287,7 +2304,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagDroppedOntoAMineOrAProtectorLeavesItUnhu
         GameMap const map = flatFloor();
         PlayerState const placer = agentAt(3, -6000.0, 0.0, 0.0);
         DeployableState const solid =
-            placedDeployable(kind, placer, PlayerInputState{}, pointAt(0.0, 0.0, 300.0), 1);
+            placedDeployable(kind, placer, 0, pointAt(0.0, 0.0, 300.0), 1);
         WorldState world =
             flyingFlagWorld(pointAt(0.0, 0.0, 3000.0),
                             Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -8000 * (mm / s)});
@@ -2319,7 +2336,7 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
     WorldState prev;
     prev.flag_return_ns = 20'000'000'000 * ns;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.arm_item = ArmItem::k_flag;
+    carrier.arm.item = ArmItem::k_flag;
     prev.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -2355,7 +2372,7 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
         Vec3<Speed>{dir.x.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s),
                     dir.y.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s),
                     dir.z.numerical_value_in(mm / s) * k_flag_conc_speed_mm_s * (mm / s)} +
-        Vec3<Speed>{next.agents[0].velocity};
+        Vec3<Speed>{next.agents[0].body.velocity};
     Vec3<Speed> const got{next.flags[0].velocity};
     EXPECT_QUANTITY_NEAR(expected.x, got.x, 2.0 * (mm / s));
     EXPECT_QUANTITY_NEAR(expected.y, got.y, 2.0 * (mm / s));
@@ -2376,11 +2393,11 @@ WorldState taughtRopeOnAPlantedFlag() {
     PlayerState grappler = agentAt(1, -2000.0, 0.0, 0.0);
     grappler.team_id = 1;
     grappler.suit_type = suit::SuitType::k_heavy;
-    grappler.arm_item = ArmItem::k_grapple;
-    grappler.grapple_target = GrappleTargetKind::k_flag;
-    grappler.grapple_target_id = 0;
-    grappler.grapple_rest_length_mm = 2000;  // 6 m away: taut
-    grappler.grapple_remaining_ns = 60'000'000'000 * ns;
+    grappler.arm.item = ArmItem::k_grapple;
+    grappler.grapple.target = GrappleTargetKind::k_flag;
+    grappler.grapple.target_id = 0;
+    grappler.grapple.rest_length_mm = 2000;  // 6 m away: taut
+    grappler.grapple.remaining_ns = 60'000'000'000 * ns;
     world.agents = {grappler};
     return world;
 }
@@ -2410,10 +2427,10 @@ TEST(StepWorldFlagIntegrationTest, AFlagDraggedByATautRopeAlternatesFlyingAndPla
 
     // Release the grapple: the flag plants and stays planted.
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grapple_target = GrappleTargetKind::k_none;
-    world.agents[0].grapple_target_id = 0;
-    world.agents[0].grapple_rest_length_mm = 0;
-    world.agents[0].grapple_remaining_ns = 0 * ns;
+    world.agents[0].grapple.target = GrappleTargetKind::k_none;
+    world.agents[0].grapple.target_id = 0;
+    world.agents[0].grapple.rest_length_mm = 0;
+    world.agents[0].grapple.remaining_ns = 0 * ns;
     for (int t = 0; t < 100; ++t) world = stepWorld(world, WorldInput{}, map);
     ASSERT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
     std::int64_t const rest_x = toMillimeters(world.flags[0].position.x);
@@ -2429,7 +2446,7 @@ TEST(StepWorldFlagIntegrationTest, ADefenderStandingOnADraggedFlagReturnsItOnAPl
     WorldState world = taughtRopeOnAPlantedFlag();
     PlayerState defender = agentAt(2, 4000.0, 0.0, 0.0);  // on the flag, its own team
     defender.team_id = 2;
-    defender.arm_item = ArmItem::k_grenade;
+    defender.arm.item = ArmItem::k_grenade;
     world.agents.push_back(defender);
 
     bool returned = false;
@@ -2472,21 +2489,21 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     ASSERT_EQ(world.flags.size(), 2u);
     PlayerState agent = agentAt(1, 4000.0, 0.0, 0.0);  // on the enemy stand
     agent.team_id = 1;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.item = ArmItem::k_grenade;
     world.agents = {agent};
 
     PlayerInputState player_input;
-    player_input.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
+    player_input.intents.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
     WorldInput input;
     input.agent_inputs = {player_input};
 
     world = stepWorld(world, input, map);
     ASSERT_EQ(world.flags[1].phase, FlagPhase::k_carried) << "the flag was not grabbed";
 
-    player_input.throw_held = true;
+    player_input.intents.throw_held = true;
     input.agent_inputs = {player_input};
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
-    player_input.throw_held = false;
+    player_input.intents.throw_held = false;
     input.agent_inputs = {player_input};
 
     bool thrown = false;
@@ -2512,10 +2529,10 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
 
     // Walk (teleport) the thrower onto the planted flag: it grabs it again.
     ASSERT_EQ(world.agents.size(), 1u);
-    world.agents[0].position = planted_flag.position;
-    world.agents[0].prev_position = planted_flag.position;
-    world.agents[0].velocity = Vec3<ExactSpeed>{};
-    ASSERT_TRUE(armCanHandleFlag(world.agents[0].arm_item));
+    world.agents[0].body.position = planted_flag.position;
+    world.agents[0].body.prev_position = planted_flag.position;
+    world.agents[0].body.velocity = Vec3<ExactSpeed>{};
+    ASSERT_TRUE(armCanHandleFlag(world.agents[0].arm.item));
     world = stepWorld(world, WorldInput{}, map);
     EXPECT_EQ(world.flags[1].phase, FlagPhase::k_carried);
     EXPECT_EQ(world.flags[1].holder, 1u);

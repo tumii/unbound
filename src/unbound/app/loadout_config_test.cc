@@ -34,6 +34,13 @@
 namespace unbound::app {
 namespace {
 
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
+
 // Looks up one loadouts-domain EnumField's current choices by key -- fails the calling test if no
 // such field exists.
 std::vector<std::string_view> const& choicesFor(std::string_view key) {
@@ -448,7 +455,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     GameServer server(map, Slice{}, 512);
     PlayerState spawn_state = makeAgent(0.0, 5000.0);
     spawn_state.suit_type = loadout.suit;
-    spawn_state.weapons = loadout.weapons;
+    spawn_state.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(spawn_state);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink link;  // lossless, zero latency -- the config->spawn path is the point
@@ -464,8 +471,8 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -479,17 +486,17 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
         if (a.agent_id != joiner) continue;
         found = true;
         EXPECT_EQ(a.suit_type, suit::SuitType::k_heavy);
-        EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+        EXPECT_EQ(a.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
                   weapon::WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
 }
 
 // PLAN-arm-alternatives smoke: two joiners over a real host/client/link session. The first spawns
-// with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (desired_slot 5) and fires --
+// with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (select_slot 5) and fires --
 // the resulting k_rail_slug must show up both on the host's own authoritative world and on that
 // same client's received snapshot (the wire round trip, not just local prediction). The second
-// spawns with {arm_item: grapple}; a throw-then-release cast's grapple_remaining_ns must reach the
+// spawns with {arm_item: grapple}; a throw-then-release cast's grapple.remaining_ns must reach the
 // host's authoritative world on the exact release tick.
 TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachTheHost) {
     GameMap const map = makeFlatMap();
@@ -497,18 +504,18 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
 
     PlayerState railgunner = makeAgent(0.0, 5000.0);
     railgunner.suit_type = suit::SuitType::k_light;
-    railgunner.arm_item = ArmItem::k_weapon;
-    railgunner.arm_weapon = weapon::WeaponType::k_railgun;
-    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+    railgunner.arm.item = ArmItem::k_weapon;
+    railgunner.arm.weapon = weapon::WeaponType::k_railgun;
+    railgunner.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    railgunner.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
+    railgunner.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
     std::uint64_t const joiner_railgun = server.addAgent(railgunner);
 
     PlayerState grappler = makeAgent(-3000.0, 5000.0);
     grappler.suit_type = suit::SuitType::k_light;
-    grappler.arm_item = ArmItem::k_grapple;
-    grappler.arm_weapon = weapon::WeaponType::k_grapple;
-    grappler.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
+    grappler.arm.item = ArmItem::k_grapple;
+    grappler.arm.weapon = weapon::WeaponType::k_grapple;
+    grappler.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     std::uint64_t const joiner_grapple = server.addAgent(grappler);
 
     GameClient railgun_client(map, joiner_railgun, server.state(), 512);
@@ -546,27 +553,28 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
 
         PlayerInputState railgun_in;
-        railgun_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-        railgun_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        if (t >= 5) railgun_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+        railgun_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        if (t >= 5)
+            railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         if (t >= 15) {
-            railgun_in.fire_held = true;
-            railgun_in.fire_pressed = (t == 15);
+            railgun_in.intents.fire_held = true;
+            railgun_in.intents.fire_pressed = (t == 15);
         }
-        PlayerInputState const railgun_stamped = railgun_client.predict(railgun_in);
+        PlayerInputState const railgun_stamped = predictStamped(railgun_client, railgun_in);
         link.client(0).send(serializePlayerInput(railgun_stamped));
 
         PlayerInputState grapple_in;
-        grapple_in.timestamp = railgun_in.timestamp;
+        grapple_in.controls.tick = railgun_in.controls.tick;
         // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
         // PLAN-grapple-rope's own ground-outcome check (its own
         // Grapple::retract timer) since the flat
         // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the
         // arm hand's own height offset above the feet.
-        grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
-        grapple_in.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
-        PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
+        grapple_in.intents.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
+        grapple_in.intents.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
+        PlayerInputState const grapple_stamped = predictStamped(grapple_client, grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));
 
         for (auto const& [from, dg] : link.server().receive()) {
@@ -583,7 +591,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {
                 if (a.agent_id != joiner_grapple) continue;
-                EXPECT_EQ(a.grapple_remaining_ns,
+                EXPECT_EQ(a.grapple.remaining_ns,
                           weapon::describe(weapon::WeaponType::k_grapple).lifetime)
                     << "the host's own world must carry the cast on the exact release tick";
                 release_tick_ran = true;

@@ -24,19 +24,18 @@ inline constexpr double k_shield_flash_tau_ns = 600'000'000.0;
 /// Alpha at the instant of the block (age 0); also this flash's upper bound for every other age.
 inline constexpr float k_shield_flash_peak_alpha = 1.0f;
 
-/// \brief Opacity in `[0, k_shield_flash_peak_alpha]` of `state`'s shield shell at its own
-///   `timestamp`.
+/// \brief Opacity in `[0, k_shield_flash_peak_alpha]` of `state`'s shield shell at tick `now`.
 /// \detail 0 when `last_shield_block` is unset, when `armor <= 0` (dead), or when
-///   `age = timestamp - *last_shield_block >= k_shield_flash_duration_ns`. Otherwise
+///   `age = now - *last_shield_block >= k_shield_flash_duration_ns`. Otherwise
 ///   `k_shield_flash_peak_alpha * exp(-age / k_shield_flash_tau_ns)`, strictly decreasing in age.
-///   A block stamped later than `timestamp` (client ahead of a snapshot) counts as age 0, i.e.
+///   A block stamped later than `now` (client ahead of a snapshot) counts as age 0, i.e.
 ///   peak. A new block simply overwrites `last_shield_block`, so the next call after one restarts
 ///   the flash at peak -- sustained fire keeps the shell lit and re-peaking rather than fading to
 ///   0 between hits.
-[[nodiscard]] inline float shieldFlashAlpha(unbound::PlayerState const& state) {
-    if (!state.last_shield_block.has_value()) return 0.0f;
-    if (state.armor <= 0) return 0.0f;
-    NanosecondI64 age = state.timestamp - *state.last_shield_block;
+[[nodiscard]] inline float shieldFlashAlpha(unbound::PlayerState const& state, TickPoint now) {
+    if (!state.vitals.last_shield_block.has_value()) return 0.0f;
+    if (state.vitals.armor <= 0) return 0.0f;
+    NanosecondI64 age = now - *state.vitals.last_shield_block;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_shield_flash_duration_ns) return 0.0f;
     double const decay = std::exp(-static_cast<double>(toNanos(age)) / k_shield_flash_tau_ns);

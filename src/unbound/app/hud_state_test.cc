@@ -46,7 +46,7 @@ bool sameKeyLevels(HudKeyLevels const& a, HudKeyLevels const& b) {
 PlayerState makeSnapshot(std::uint64_t agent_id, std::int64_t x_mm) {
     PlayerState s;
     s.agent_id = agent_id;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
     return s;
 }
 
@@ -140,19 +140,21 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
         char const* label;
     };
     std::vector<Case> const cases = {
-        {[](PlayerInputState& s) { s.move_left = true; }, HudKeyLevels{.move_left = true},
+        {[](PlayerInputState& s) { s.controls.move_left = true; }, HudKeyLevels{.move_left = true},
          "move_left"},
-        {[](PlayerInputState& s) { s.move_right = true; }, HudKeyLevels{.move_right = true},
-         "move_right"},
-        {[](PlayerInputState& s) { s.move_forward = true; }, HudKeyLevels{.move_forward = true},
-         "move_forward"},
-        {[](PlayerInputState& s) { s.move_back = true; }, HudKeyLevels{.move_back = true},
+        {[](PlayerInputState& s) { s.controls.move_right = true; },
+         HudKeyLevels{.move_right = true}, "move_right"},
+        {[](PlayerInputState& s) { s.controls.move_forward = true; },
+         HudKeyLevels{.move_forward = true}, "move_forward"},
+        {[](PlayerInputState& s) { s.controls.move_back = true; }, HudKeyLevels{.move_back = true},
          "move_back"},
-        {[](PlayerInputState& s) { s.jump_pressed = true; }, HudKeyLevels{.jump = true},
+        {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, HudKeyLevels{.jump = true},
          "jump_pressed"},
-        {[](PlayerInputState& s) { s.ski_held = true; }, HudKeyLevels{.ski = true}, "ski_held"},
-        {[](PlayerInputState& s) { s.jet_held = true; }, HudKeyLevels{.jet = true}, "jet_held"},
-        {[](PlayerInputState& s) { s.attach_held = true; }, HudKeyLevels{.attach = true},
+        {[](PlayerInputState& s) { s.controls.ski_held = true; }, HudKeyLevels{.ski = true},
+         "ski_held"},
+        {[](PlayerInputState& s) { s.controls.jet_held = true; }, HudKeyLevels{.jet = true},
+         "jet_held"},
+        {[](PlayerInputState& s) { s.controls.attach_held = true; }, HudKeyLevels{.attach = true},
          "attach_held"},
     };
     for (Case const& c : cases) {
@@ -165,8 +167,8 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
 
 TEST(HudKeyLevelsFromInputTest, ThrustZAndDashPressedHaveNoKeyCapAndAreIgnored) {
     PlayerInputState input;
-    input.thrust_z = 1;
-    input.dash_pressed = true;
+    input.controls.thrust_z = 1;
+    input.intents.dash_pressed = true;
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
 }
 
@@ -216,7 +218,7 @@ TEST(BuildHudStateTest, NotSpectatingWithNoFollowedShowsTheEgosOwnSnapshot) {
 
     EXPECT_TRUE(state.has_player_state);
     EXPECT_EQ(state.snapshot.agent_id, input.snapshot.agent_id);
-    EXPECT_EQ(state.snapshot.position.x, input.snapshot.position.x);
+    EXPECT_EQ(state.snapshot.body.position.x, input.snapshot.body.position.x);
 }
 
 TEST(BuildHudStateTest, SpectatingWithNoFollowedHasNoPlayerState) {
@@ -238,7 +240,7 @@ TEST(BuildHudStateTest, SpectatingAndFollowingShowsTheFollowedAgent) {
 
     EXPECT_TRUE(state.has_player_state);
     EXPECT_EQ(state.snapshot.agent_id, other.agent_id);
-    EXPECT_EQ(state.snapshot.position.x, other.position.x);
+    EXPECT_EQ(state.snapshot.body.position.x, other.body.position.x);
 }
 
 TEST(BuildHudStateTest, FollowedWinsEvenWhenNotSpectating) {
@@ -386,29 +388,29 @@ TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
 TEST(BuildHudStateTest, CompassYawRadEqualsYawFromQuantumOfTheEgosOwnSnapshotWithABody) {
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.view_yaw = 16384;  // pi/2
+    input.snapshot.look.view_yaw = 16384;  // pi/2
     input.spectating = false;
     input.followed = nullptr;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadUsesTheFollowedAgentsOwnYawWhileSpectating) {
     PlayerState other = makeSnapshot(42, 2000);
-    other.view_yaw = 8192;  // pi/4
+    other.look.view_yaw = 8192;  // pi/4
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.view_yaw = 16384;  // must NOT be read while a followed agent is present
+    input.snapshot.look.view_yaw = 16384;  // must NOT be read while a followed agent is present
     input.spectating = true;
     input.followed = &other;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {

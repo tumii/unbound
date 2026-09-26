@@ -5,12 +5,14 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -82,10 +84,10 @@ struct WorldState {
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
-/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held) input
-///   -- e.g. the uncontrolled bots.
+/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held,
+///   deciding) input -- e.g. the uncontrolled bots.
 struct WorldInput {
-    std::vector<PlayerInputState> agent_inputs;
+    std::vector<AgentInput> agent_inputs;
 };
 
 /// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
@@ -113,17 +115,17 @@ struct WorldStepTiming {
 ///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
 ///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
-///   `PlayerState::last_damage_yaw` toward the hit's own origin -- see
+///   `PlayerState::vitals.last_damage_yaw` toward the hit's own origin -- see
 ///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
 ///   which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
 ///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
-///   `step()` itself (`throw_requested_this_tick`) for an agent already overcharged this tick, so
-///   an overcharge that lands mid-swing never lets a throw beat the drop below to the flag. A
-///   thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that takes
-///   its first `stepProjectile` this tick. After the deployable prune and before the
+///   `step()` itself (`AgentStepOutput::throw_released`) for an agent already overcharged this
+///   tick, so an overcharge that lands mid-swing never lets a throw beat the drop below to the
+///   flag. A thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that
+///   takes its first `stepProjectile` this tick. After the deployable prune and before the
 ///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
 ///   flag carrier forces the flag out (`applyForcedFlagDrops`, PLAN-shock-payload-flag-drop), then
 ///   PLAN-overcharge-state's `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
@@ -141,7 +143,7 @@ struct WorldStepTiming {
 ///   that never feeds back into the sim; nullptr skips collecting them entirely (client
 ///   prediction / replay). Each agent's own per-tick `step()` (physics_world.hpp) applies the
 ///   carried flag's own mass/drag load to its carrier -- see that function's own doc for exactly
-///   when. Right after stepping each agent, a positive `PlayerState::impact_hitpoints_this_tick`
+///   when. Right after stepping each agent, a positive `AgentStepOutput::impact_hitpoints`
 ///   (the surface impacts that agent's `step()` resolved) is applied with `applyArmorDamage` at the
 ///   world tick (armor only, never shield; nothing while spawn-held) and, when that removed
 ///   hitpoints, the agent's hurt direction is recorded along the reverse of its velocity change
@@ -176,7 +178,50 @@ struct WorldStepTiming {
 ///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
 ///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
 ///   the `damageLands` rule this follows from).
+/// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
+///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
+///   in its action: a `k_fire` takes `fireLaunchBasis` of the post-step agent toward
+///   `intents.aim_target` and `first_projectile_id = (agent_id << 32) | projectiles_spawned`, and
+///   spawns `pellets` rounds with `spawnFromBasis` (FireEvent tick = the action's tick); a
+///   projectile `k_arm_throw` takes `throwLaunchBasis` and the next id; a flag `k_arm_throw` takes
+///   `flagThrowLaunchBasis` (no projectile id: the flag round's id is `flagProjectileId`); a
+///   placement `k_arm_throw` takes `placementLaunchBasis` with the agent's view yaw (centre =
+///   `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes `grappleLaunchBasis` and casts
+///   from `basis.origin` along `basisViewAimDirection`. After a spawn `projectiles_spawned =
+///   low32(first_projectile_id) + rounds spawned`. `events_out->actions` receives every performed
+///   action (bases and ids filled), per agent in agent order.
+/// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
+///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,
+///   every late one (tick < the produced tick) in tick order, each on its own resource against
+///   the running state with its timers back-dated, then at most one in time (tick == the produced
+///   tick) gated as the decide path gates it (see step()) -- every in-time spawn judged for
+///   plausibility and every spawn, late or in time, for projectile ids against the running spawn
+///   count (see stepAuthored). Every performed fire, arm throw and grapple cast spawns, per agent
+///   in performed order. Every refused action is in
+///   `events_out->rejected_actions`; the performed ones are in `events_out->actions` with their
+///   seqs. Spawns use the action's own basis and ids: `spawnFromBasis` for fire and thrown
+///   rounds, `launchFlag` for a flag, `placedDeployable` at `basis.origin` with yaw `basis.yaw`,
+///   the grapple cast from `basis.origin`; `projectiles_spawned` becomes the larger of its value
+///   and `low32(first_projectile_id) + rounds`. A late fire or thrown round is created as at
+///   `action.tick` (`spawn_timestamp` = `action.tick`, its FireEvent stamped `action.tick` with the
+///   spawn position and velocity) and then advanced one `stepProjectile` per tick from
+///   `action.tick` up to but not including the produced tick, each with its own tick as clock and
+///   against this tick's solids, before the protector pass; no agent is judged in the catch-up. A
+///   round that expires on the way is dropped; one that despawns (or a hover mine that settles)
+///   stops there and enters the produced tick in that state -- the projectile step skips it, its
+///   despawn, blast or mine conversion happens at the produced tick. Placements, flag throws,
+///   grapple casts and melee swings of a late action happen at the produced tick. Equivalence:
+///   for any prev and intents, running the decide path, then the apply path from the same prev
+///   with the recorded actions (seqs set) and the same controls, yields the identical WorldState
+///   and FireEvents.
+/// \pre Every authored action has `tick <= the produced tick` and `tick >= the produced tick -
+///   k_action_late_window_ticks ticks`; every authored action has `seq != 0`.
+/// \detail `debug_out` (optional): when non-null it receives one `AgentDebugSample` per agent of
+///   the returned world (every agent that survived this tick's death prune), in agent order, each
+///   the force breakdown of that agent's own step() this tick; its previous contents are
+///   replaced. nullptr skips collecting it. Never affects the returned world.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
-                     WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
+                     WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
+                     std::vector<AgentDebugSample>* debug_out = nullptr);
 
 }  // namespace unbound

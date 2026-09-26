@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -10,9 +9,9 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -38,6 +37,35 @@
 // a whole lossy session is bit-for-bit reproducible.
 namespace unbound {
 namespace {
+
+/// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
+///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
+///   (k_actions).
+void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
+    PredictedTick const predicted = client.predict(input);
+    channel.send(encodeInputs({predicted.controls}));
+    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+}
+
+/// \brief Queues one client datagram on `server` for the authored `agent`, as GameHost routes it:
+///   k_actions to queueActions, k_inputs to queueControls.
+void queueAuthored(GameServer& server, std::uint64_t agent,
+                   std::vector<std::byte> const& datagram) {
+    if (messageType(datagram) == MessageType::k_actions) {
+        server.queueActions(agent, decodeActions(datagram));
+        return;
+    }
+    for (PlayerControls const& controls : decodeInputs(datagram)) {
+        server.queueControls(agent, controls);
+    }
+}
+
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
 
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
@@ -79,7 +107,7 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
         }
 
         // (2) Predict locally and ship the stamped input upstream.
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
 
         // (3) Server ingests whatever inputs arrived, steps, emits snapshots.
@@ -122,7 +150,7 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -155,10 +183,11 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
 
     auto bot_fires = [](int t) {
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.fire_held = true;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.fire_held = true;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.intents.aim_target =
+            Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
         return in;
     };
 
@@ -174,7 +203,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
             }
         }
         PlayerInputState idle;  // the ego (client's agent) does NOT fire
-        PlayerInputState const stamped = client.predict(idle);
+        PlayerInputState const stamped = predictStamped(client, idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -215,7 +244,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
 
     auto joiner_fires = [&](int t) {
         PlayerInputState in = egoInput(t);  // has fire_held + chaingun
-        in.timestamp =
+        in.controls.tick =
             tickFromNanos(toNanos(server.state().tick) + t * k_tick_ns);  // high, wall-ish
         return in;
     };
@@ -233,7 +262,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(joiner_fires(t));
+        PlayerInputState const stamped = predictStamped(client, joiner_fires(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -302,7 +331,7 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -335,7 +364,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     GameServer server(map, Slice{}, 512);
 
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     std::uint64_t const ego = server.addAgent(shooter);
     GameClient client(map, ego, server.state(), 512);
@@ -377,12 +406,12 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         // over 400 ticks, several separate shots converge on the turret.
         PlayerInputState in;
         bool const press = (t % 10) == 1;
-        in.fire_pressed = press;
-        in.fire_held = press;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.aim_target = turret.center;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        in.intents.fire_pressed = press;
+        in.intents.fire_held = press;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.intents.aim_target = turret.center;
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -407,8 +436,8 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
                 last_applied = toNanos(snap.tick);
             }
         }
-        idle.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(idle);
+        idle.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = predictStamped(client, idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -467,6 +496,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     constexpr int k_latency = 3;
@@ -496,18 +526,15 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
         std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw = t <= k_lead + k_latency ? PlayerInputState{} : egoInput(t);
-            PlayerInputState const stamped = client.predict(raw);
-            link.client().send(serializePlayerInput(stamped));
+            sendPredicted(client, raw, link.client());
         }
-        for (auto const& [from, dg] : link.server().receive()) {
-            server.queueInput(ego, deserializePlayerInput(dg));
-        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
     }
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
     // Only the unprimed ramp-up tags may drop as late; steady state loses none.
-    EXPECT_LE(server.lateInputsDropped(), k_lead + k_latency);
+    EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
 }
 
 // An UNCLAMPED (free-heading) networked session must reconcile exactly like a
@@ -522,6 +549,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     GameServer server(map, Slice{}, 512);
     server.setConstraint(freeHeading());
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
     GameClient client(map, ego, server.state(), 512);
     client.setConstraintOverride(freeHeading());  // the server's announcement
@@ -537,11 +565,11 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     // the ego moves off the old y=0 slice (which a re-clamp would snap back).
     auto free_input = [](int t) {
         PlayerInputState in;
-        in.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
-        in.move_forward = (t % 4) < 2;
-        in.move_right = (t / 10) % 2 == 0;
-        in.jet_held = (t % 3) != 0;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
+        in.controls.move_forward = (t % 4) < 2;
+        in.controls.move_right = (t / 10) % 2 == 0;
+        in.controls.jet_held = (t % 3) != 0;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         return in;
     };
 
@@ -568,16 +596,13 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw =
                 t <= k_lead + k_latency ? PlayerInputState{} : free_input(t);
-            PlayerInputState const stamped = client.predict(raw);
-            link.client().send(serializePlayerInput(stamped));
+            sendPredicted(client, raw, link.client());
         }
-        for (auto const& [from, dg] : link.server().receive()) {
-            server.queueInput(ego, deserializePlayerInput(dg));
-        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
         for (PlayerState const& a : server.state().agents) {
-            std::int64_t const y_mm = toMillimeters(a.position.y);
+            std::int64_t const y_mm = toMillimeters(a.body.position.y);
             if (a.agent_id == ego && (y_mm > 100 || y_mm < -100)) moved_off_slice = true;
         }
     }
@@ -633,7 +658,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     PlayerState heavy = makeAgent(0.0, 5000.0);
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     heavy.suit_type = loadout.suit;
-    heavy.weapons = loadout.weapons;
+    heavy.loadout.weapons = loadout.weapons;
     std::uint64_t const joiner = server.addAgent(heavy);
     GameClient client(map, joiner, server.state(), 512);
     LoopbackLink
@@ -651,13 +676,13 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.desired_slot = mortar_slot;
-        in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.select_slot = mortar_slot;
+        in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
         bool const press = (t == 6);  // the slot switch has settled well before this -- one click
-        in.fire_held = press;
-        in.fire_pressed = press;
-        PlayerInputState const stamped = client.predict(in);
+        in.intents.fire_held = press;
+        in.intents.fire_pressed = press;
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -668,7 +693,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
 
     bool switched = false;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == joiner && a.current_slot == mortar_slot) switched = true;
+        if (a.agent_id == joiner && a.slots.current == mortar_slot) switched = true;
     }
     EXPECT_TRUE(switched) << "the agent never switched to the mortar slot";
 
@@ -700,7 +725,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_before = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_before = a.armor;
+        if (a.agent_id == host_ego) armor_before = a.vitals.armor;
     }
     ASSERT_GT(armor_before, 0) << "test setup: the host's ego must spawn with positive armor";
 
@@ -715,11 +740,11 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         // Both agents spawn 5m up (see makeAgent) and fall to the flat ground
         // under gravity; press E well after they've settled.
-        in.melee_pressed = (t == 350);
-        PlayerInputState const stamped = client.predict(in);
+        in.intents.melee_pressed = (t == 350);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -730,7 +755,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_after = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_after = a.armor;
+        if (a.agent_id == host_ego) armor_after = a.vitals.armor;
     }
     ASSERT_NE(armor_after, -1) << "the host's ego must still be alive after a single swing";
     EXPECT_LT(armor_after, armor_before) << "the swing must have reduced the target's armor";
@@ -744,8 +769,8 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 // The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
 // render:weapon_presentation_snapshot_test (ISSUES.md "Weapon-models-2 leftovers" (d)): it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
-// wire-preservation property (current_slot/previous_slot/slot_switch_ticks/
-// melee_cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
+// wire-preservation property (slots.current/slots.previous/slots.switched_at/
+// melee.cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
 // trip, without needing a live client/server/link session for it.
 
 // The entire networked session -- deterministic sim + seeded link -- reproduces
@@ -765,11 +790,12 @@ TEST(NetSessionTest, WholeSessionIsReproducible) {
     EXPECT_EQ(a.last_applied_tick, b.last_applied_tick);
 }
 
-// End-to-end reliable event delivery over a LOSSY simulated session: the
-// server feeds WorldStepEvents through a ReliableEventSender (included-until-
-// acked each snapshot cadence), sends the serialized batch through a
-// LoopbackLink with 25% drop, and the client drains via ReliableEventReceiver
-// + acks. Asserts EVERY produced event is delivered exactly once, in seq order.
+// End-to-end game-event delivery over a LOSSY simulated session: the server
+// accumulates WorldStepEvents and sends them as k_game_events through its
+// ReliableStream on the snapshot cadence (resent until acked), over a
+// LoopbackLink with 25% drop, and the client unwraps them through its own
+// ReliableStream, which acks. Asserts EVERY produced event is delivered
+// exactly once, in production order.
 TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
@@ -784,138 +810,113 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     cond.seed = 0xDEADBEEF;
     LoopbackLink link(cond);
 
-    ReliableEventSender sender;
-    ReliableEventReceiver receiver;
-
     constexpr int k_ticks = 600;
     constexpr int k_snapshot_cadence = 5;
+    ReliableStream server_stream{ReliableStreamConfig{.resend_interval_ticks = k_snapshot_cadence}};
+    ReliableStream client_stream;
 
-    int total_events_pushed = 0;
-    std::vector<std::uint64_t> delivered_owners;  // records owner for order check
-    std::set<std::uint64_t> delivered_seqs;
+    std::vector<NetGameEvent> produced;
+    std::vector<NetGameEvent> pending;
+    std::vector<NetGameEvent> delivered;
     std::int64_t last_applied = -1;
+    std::int64_t stream_ticks = 0;
 
-    for (int t = 1; t <= k_ticks; ++t) {
-        link.advance();
-
-        // --- Client side: receive snapshots + event batches ---
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
-                for (auto const& ev : newly_delivered) {
-                    ASSERT_TRUE(delivered_seqs
-                                    .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)
-                                    .second)
-                        << "Duplicate event delivery";
-                    delivered_owners.push_back(ev.owner);
-                }
-                // Send ack back to server.
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            } else {
-                // Snapshot.
-                WorldState snap =
-                    deserializeWorldState(std::vector<std::byte>(dg.begin() + 1, dg.end()));
+    // Client side: everything goes through its stream (acks owed go back out); game events are
+    // collected, snapshots applied.
+    auto const client_receive = [&] {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) {
+            if (!dg.empty()) client_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_game_events) {
+                std::vector<NetGameEvent> const events = decodeGameEvents(dg);
+                delivered.insert(delivered.end(), events.begin(), events.end());
+            } else if (messageType(dg) == MessageType::k_snapshot) {
+                WorldState const snap = decodeSnapshot(dg);
                 if (toNanos(snap.tick) > last_applied) {
                     client.applySnapshot(snap);
                     last_applied = toNanos(snap.tick);
                 }
             }
         }
-
-        // --- Client predict + send input ---
-        PlayerInputState const stamped = client.predict(egoInput(t));
-        link.client().send(serializePlayerInput(stamped));
-
-        // --- Server side: ingest inputs + acks ---
-        for (auto const& [from, dg] : link.server().receive()) {
+        for (std::vector<std::byte>& out : client_stream.drainOutgoing(stream_ticks)) {
+            link.client().send(std::move(out));
+        }
+    };
+    // Server side: acks retire the stream's outbox; everything else is the ego's (untagged)
+    // input.
+    auto const server_receive = [&] {
+        std::vector<std::vector<std::byte>> acks;
+        for (auto& [from, dg] : link.server().receive()) {
             if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                sender.onAck(decodeEventAck(dg));
+            if (static_cast<std::uint8_t>(dg[0]) ==
+                static_cast<std::uint8_t>(MessageType::k_reliable_ack)) {
+                server_stream.unwrap(std::move(dg), &acks);
             } else {
                 server.setInput(ego, deserializePlayerInput(dg));
             }
         }
+    };
+    auto const server_send = [&] {
+        for (std::vector<std::byte>& out : server_stream.drainOutgoing(stream_ticks)) {
+            link.server().send(std::move(out));
+        }
+    };
+
+    for (int t = 1; t <= k_ticks; ++t) {
+        ++stream_ticks;
+        link.advance();
+        client_receive();
+
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
+        link.client().send(serializePlayerInput(stamped));
+
+        server_receive();
         server.setInput(bot, botInput(t));
         server.tick();
 
-        // Push this tick's events into the reliable sender.
-        auto const& step_events = server.events();
-        auto net = toNetEvents(step_events);
-        total_events_pushed += static_cast<int>(net.size());
-        for (auto& ev : net) sender.push(std::move(ev));
+        std::vector<NetGameEvent> const net = toNetEvents(server.events());
+        produced.insert(produced.end(), net.begin(), net.end());
+        pending.insert(pending.end(), net.begin(), net.end());
 
-        // On snapshot cadence, send event batch + snapshot.
+        // On the snapshot cadence: the accumulated events (at most 255 per message), then the
+        // snapshot.
         if (t % k_snapshot_cadence == 0) {
-            // Event batch (included-until-acked).
-            auto batch = sender.unacked(512);
-            if (!batch.empty()) {
-                auto event_payload = encodeEvents(batch);
-                std::vector<std::byte> event_dg;
-                event_dg.push_back(static_cast<std::byte>(MessageType::k_events));
-                event_dg.insert(event_dg.end(), event_payload.begin(), event_payload.end());
-                link.server().send(event_dg);
+            for (std::size_t first = 0; first < pending.size();
+                 first += k_max_game_events_per_message) {
+                std::size_t const last =
+                    std::min(first + k_max_game_events_per_message, pending.size());
+                server_stream.send(encodeGameEvents(std::vector<NetGameEvent>(
+                    pending.begin() + static_cast<std::ptrdiff_t>(first),
+                    pending.begin() + static_cast<std::ptrdiff_t>(last))));
             }
-            // Snapshot.
+            pending.clear();
             link.server().send(encodeSnapshot(server.state()));
         }
+        server_send();
     }
 
-    // Drain phase: keep exchanging event batches + acks until all events are
-    // delivered (simulates the real session continuing to tick after the last
-    // game event is produced). Cap at 200 extra rounds to avoid infinite loops.
-    for (int drain = 0; drain < 200 && receiver.ackSeq() < sender.nextSeq() - 1; ++drain) {
+    // Drain phase: keep the streams exchanging resends and acks until every event is delivered
+    // (the real session keeps ticking after the last game event). Capped at 200 extra rounds.
+    for (int drain = 0; drain < 200 && delivered.size() < produced.size(); ++drain) {
+        ++stream_ticks;
         link.advance();
-
-        // Server sends unacked events.
-        auto batch = sender.unacked(512);
-        if (!batch.empty()) {
-            auto event_payload = encodeEvents(batch);
-            std::vector<std::byte> event_dg;
-            event_dg.push_back(static_cast<std::byte>(MessageType::k_events));
-            event_dg.insert(event_dg.end(), event_payload.begin(), event_payload.end());
-            link.server().send(event_dg);
-        }
-
-        // Client receives.
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
-                for (auto const& ev : newly_delivered) {
-                    ASSERT_TRUE(delivered_seqs
-                                    .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)
-                                    .second);
-                    delivered_owners.push_back(ev.owner);
-                }
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            }
-        }
-
-        // Server ingests acks.
-        for (auto const& [from, dg] : link.server().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                sender.onAck(decodeEventAck(dg));
-            }
-        }
+        client_receive();
+        server_receive();
+        server_send();
     }
 
-    // The firing pattern produces events -- verify some were pushed.
-    EXPECT_GT(total_events_pushed, 0) << "no events produced (test setup broken)";
-
-    // ALL events must be delivered exactly once and in seq order.
-    EXPECT_EQ(static_cast<int>(delivered_owners.size()), total_events_pushed)
-        << "not all events delivered under 25% loss";
-
-    // Verify monotonic owner pattern (events were pushed in tick order, so
-    // owner ids should be non-decreasing within each event kind, but globally
-    // the seq order is the delivery contract).
-    EXPECT_EQ(receiver.ackSeq(), static_cast<std::uint64_t>(total_events_pushed));
+    ASSERT_GT(produced.size(), 0U) << "no events produced (test setup broken)";
+    ASSERT_EQ(delivered.size(), produced.size()) << "not all events delivered under 25% loss";
+    for (std::size_t i = 0; i < produced.size(); ++i) {
+        EXPECT_EQ(delivered[i].kind, produced[i].kind) << "kind mismatch at index " << i;
+        EXPECT_EQ(delivered[i].owner, produced[i].owner) << "owner mismatch at index " << i;
+        EXPECT_EQ(delivered[i].projectile_id, produced[i].projectile_id)
+            << "projectile id mismatch at index " << i;
+        EXPECT_EQ(toNanos(delivered[i].tick), toNanos(produced[i].tick))
+            << "tick mismatch at index " << i;
+    }
 }
 
 // PLAN-flag smoke test: a fixture map with two flag stands (teams 1 and 2). The joining client's
@@ -975,19 +976,20 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         }
 
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.throw_held = t >= 51 && t <= 110;
-        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
-                                                                               // well clear of the
-                                                                               // grab radius once
-                                                                               // it lands
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.throw_held = t >= 51 && t <= 110;
+        in.intents.aim_target =
+            Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
+                                                                   // well clear of the
+                                                                   // grab radius once
+                                                                   // it lands
         // Walk away from team 1's own stand once the flag is thrown, so the timed return can
         // actually be observed at k_home instead of the carrier re-grabbing it on the spot the
         // instant it reappears there.
         // Away from +x, the direction the flag itself was thrown in, so the escape path
         // never crosses back over where it lands.
-        in.move_left = t > 150;
-        PlayerInputState const stamped = client.predict(in);
+        in.controls.move_left = t > 150;
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
 
         for (auto const& [from, dg] : link.server().receive()) {
@@ -998,11 +1000,11 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
 
         PlayerState const* client_ego = find_ego(client.state());
         PlayerState const* server_ego = find_ego(server.state());
-        if (client_ego != nullptr && client_ego->arm_item == ArmItem::k_flag &&
+        if (client_ego != nullptr && client_ego->arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(client.state().flags, ego).has_value()) {
             client_saw_carried = true;
         }
-        if (server_ego != nullptr && server_ego->arm_item == ArmItem::k_flag &&
+        if (server_ego != nullptr && server_ego->arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(server.state().flags, ego).has_value()) {
             server_saw_carried = true;
         }
@@ -1078,8 +1080,8 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -1113,7 +1115,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
 
     // Teleport the carrier onto its own (team 2) stand.
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    carrying.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
     server.resetAgent(ego, carrying);
     server.tick();  // captures
     link.server().send(server.snapshot());
@@ -1267,7 +1269,7 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     link.client().send(encodeHello());
     std::uint64_t joiner_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && joiner_id == k_unspawned_agent_id; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));  // keep the observer alive
+        observer_link.send(encodeInputs({PlayerControls{}}));  // keep the observer alive
         link.advance();
         host.poll();
         host.tick();
@@ -1289,8 +1291,8 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
 
     // A few more ticks so the reliable k_player_joined has time to reach the observer.
     for (int t = 0; t < 20; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
-        link.client().send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
+        link.client().send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1309,7 +1311,7 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     // the observer sees its k_player_left.
     observed.clear();
     for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1332,8 +1334,8 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     GameMap const map = makeFlatMap();
     WorldState initial;
     PlayerState bot = makeAgent(0.0, 0.0, /*id=*/2);  // a body, never a joiner
-    bot.armor = 1;
-    bot.shield = 0;
+    bot.vitals.armor = 1;
+    bot.vitals.shield = 0;
     initial.agents = {bot};
     ProjectileState round;  // owned by the joiner's own (predictable) id 3 -- ids continue past
                             // the seeded bot's id 2 (GameServer's own doc)
@@ -1452,10 +1454,10 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // the new coasting input" rule keeps A running for the whole window below with no per-tick
     // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
     PlayerInputState move_in;
-    move_in.move_right = true;
-    move_in.jet_held = true;
-    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    a_link.send(encodeInputs({move_in}));
+    move_in.controls.move_right = true;
+    move_in.controls.jet_held = true;
+    move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    a_link.send(encodeInputs({move_in.controls}));
     for (int t = 0; t < 60; ++t) {
         link.advance();
         host.poll();
@@ -1466,8 +1468,8 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // top_speed_mm_s is a running MAX (physics_world.cpp never lowers it), so once the peak above
     // is reached it stays fixed for the rest of this test, however many more ticks pass.
     PlayerInputState stop_in;
-    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    a_link.send(encodeInputs({stop_in}));
+    stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    a_link.send(encodeInputs({stop_in.controls}));
     for (int t = 0; t < 40; ++t) {
         link.advance();
         host.poll();
@@ -1628,8 +1630,8 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
         if (t % 10 == 0) {
             PlayerInputState keep_alive;
-            keep_alive.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-            a_link.send(encodeInputs({keep_alive}));
+            keep_alive.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+            a_link.send(encodeInputs({keep_alive.controls}));
         }
         link.advance();
         host.poll();
@@ -1816,8 +1818,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     // One host tick: the observer (and the restarted client once it exists) stay alive, the
     // newest k_stats each of them receives is kept.
     auto const step = [&]() {
-        observer_link.send(encodeInputs({PlayerInputState{}}));
-        if (new_link != nullptr) new_link->send(encodeInputs({PlayerInputState{}}));
+        observer_link.send(encodeInputs({PlayerControls{}}));
+        if (new_link != nullptr) new_link->send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -1862,17 +1864,17 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     ASSERT_NE(old_id, k_unspawned_agent_id);
     old_link.send(encodePlayerInfo(identity));
     PlayerInputState move_in;
-    move_in.move_right = true;
-    move_in.jet_held = true;
-    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    old_link.send(encodeInputs({move_in}));
+    move_in.controls.move_right = true;
+    move_in.controls.jet_held = true;
+    move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    old_link.send(encodeInputs({move_in.controls}));
     for (int t = 0; t < 60; ++t) {
         step();
         (void)old_link.receive();
     }
     PlayerInputState stop_in;
-    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
-    old_link.send(encodeInputs({stop_in}));
+    stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    old_link.send(encodeInputs({stop_in.controls}));
     for (int t = 0; t < 40; ++t) {
         step();
         (void)old_link.receive();
@@ -2008,7 +2010,7 @@ INSTANTIATE_TEST_SUITE_P(
 // One host tick with every channel in `keep_alive` sending an empty input batch first, so none
 // of them times out while a test waits on the host.
 void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> const& keep_alive) {
-    for (Channel* channel : keep_alive) channel->send(encodeInputs({PlayerInputState{}}));
+    for (Channel* channel : keep_alive) channel->send(encodeInputs({PlayerControls{}}));
     link.advance();
     host.poll();
     host.tick();

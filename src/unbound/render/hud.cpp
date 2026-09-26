@@ -67,8 +67,8 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable -- PLAN-overcharge-
 // visuals introduced this for the arm row while `isOvercharged` (see draw_arm_row's own \detail);
 // PLAN-night8-shock-lance reuses the exact same colour for a shock-lance melee row while
-// `snap.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the same
-// reason: the wielder cannot commit a swing right now).
+// `snap.vitals.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the
+// same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
 // ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
@@ -133,14 +133,13 @@ void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_en
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
     std::array<float, 5> fills{};
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     for (std::size_t i = 0; i < fills.size(); ++i) {
-        if (i < state.grenades_ready) {
+        if (i < state.arm.items_ready) {
             fills[i] = 1.0f;
-        } else if (i == state.grenades_ready && state.grenades_ready < capacity) {
-            double const remaining_ns =
-                static_cast<double>(toNanos(state.grenade_reload_remaining_ns));
-            double const total_ns = static_cast<double>(toNanos(armReloadNs(state.arm_item)));
+        } else if (i == state.arm.items_ready && state.arm.items_ready < capacity) {
+            double const remaining_ns = static_cast<double>(toNanos(state.arm.refill_remaining_ns));
+            double const total_ns = static_cast<double>(toNanos(armReloadNs(state.arm.item)));
             fills[i] = total_ns > 0.0 ? static_cast<float>(1.0 - remaining_ns / total_ns) : 0.0f;
         }
     }
@@ -170,15 +169,18 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                 // each value field is a fixed width -- with the default
                 // (monospace) ImGui font, this keeps the x/y/z columns lined
                 // up between the two rows.
-                ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
-                            static_cast<long long>(snapshot.position.x.numerical_value_in(mm)),
-                            static_cast<long long>(snapshot.position.y.numerical_value_in(mm)),
-                            static_cast<long long>(snapshot.position.z.numerical_value_in(mm)));
-                ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
-                            static_cast<long long>(snapshot.velocity.x.numerical_value_in(mm / s)),
-                            static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
-                            static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
-                ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
+                ImGui::Text(
+                    "position: x=%7lld y=%7lld z=%7lld mm",
+                    static_cast<long long>(snapshot.body.position.x.numerical_value_in(mm)),
+                    static_cast<long long>(snapshot.body.position.y.numerical_value_in(mm)),
+                    static_cast<long long>(snapshot.body.position.z.numerical_value_in(mm)));
+                ImGui::Text(
+                    "velocity: x=%7lld y=%7lld z=%7lld mm/s",
+                    static_cast<long long>(snapshot.body.velocity.x.numerical_value_in(mm / s)),
+                    static_cast<long long>(snapshot.body.velocity.y.numerical_value_in(mm / s)),
+                    static_cast<long long>(snapshot.body.velocity.z.numerical_value_in(mm / s)));
+                ImGui::Text("grounded=%d jetting=%d", snapshot.body.grounded,
+                            snapshot.body.jetting);
                 std::string_view const current_weapon_name =
                     weapon::displayName(currentWeapon(snapshot));
                 ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
@@ -349,14 +351,14 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
 ///   DEPLOYABLE's own world-space shield-border blink uses (renderer.cpp's
 ///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`) -- a suit's own world-space
 ///   shield border/shell no longer blinks at all since PLAN-night9-shield-flash (it fades from a
-///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(PlayerState::timestamp /
+///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(now /
 ///   k_shield_blink_half_period_ns) % 2`, the exact constant and formula the deployable border
 ///   uses too, so this HUD bar and a deployable's in-world border pulse in sync off the
 ///   deterministic sim clock (not wall time).
-void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
-                          ImVec2 size) {
-    if (!render::shieldRegenerating(snap)) return;
-    bool const blink_on = (toNanos(snap.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
+void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
+                          ImVec2 origin, ImVec2 size) {
+    if (!render::shieldRegenerating(snap, now)) return;
+    bool const blink_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
     if (!blink_on) return;
     constexpr float k_regen_pulse_outset_px = 2.0f;
     constexpr float k_regen_pulse_thickness_px = 2.0f;
@@ -377,9 +379,9 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2
 ///   `origin`/`size` rect in `render::k_overcharge_color` at alpha 90/255, plus the same 2px/220
 ///   outline `drawShieldRegenPulse` uses, so the cue reads even where the bar underneath is nearly
 ///   empty.
-void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
-                         ImVec2 size) {
-    if (!render::overchargeBlinkOn(snap)) return;
+void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
+                         ImVec2 origin, ImVec2 size) {
+    if (!render::overchargeBlinkOn(snap, now)) return;
     ImU32 const fill_color = IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
                                       render::k_overcharge_color[2], 90);
     ImU32 const outline_color =
@@ -420,13 +422,13 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 ///   every vertex's own alpha is `render::hurtRingVertexAlpha(hurtRingAlpha(snap), weight,
 ///   overchargeRingAlpha(snap), hurtRingRadialFactor(t))`, `t`
 ///   its row's radial fraction and `weight` `hurtArcWeight` against the bearing
-///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.last_damage_yaw)` and
+///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and
 ///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
 ///   undirected ring). Colour is `render::k_overcharge_color` while
 ///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`.
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
-                  std::optional<double> view_yaw_rad) {
-    float const ring_alpha = render::hurtRingAlpha(snap);
+void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
+                  float viewport_h, std::optional<double> view_yaw_rad) {
+    float const ring_alpha = render::hurtRingAlpha(snap, now);
     float const overcharge_alpha = render::overchargeRingAlpha(snap);
     if (ring_alpha <= 0.0f && overcharge_alpha <= 0.0f) return;
     render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
@@ -435,7 +437,7 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center,
                                                 : render::k_hurt_ring_color;
     double const arc_center_rad =
         view_yaw_rad.has_value()
-            ? render::hurtArcScreenAngle(yawFromQuantum(snap.last_damage_yaw), *view_yaw_rad)
+            ? render::hurtArcScreenAngle(yawFromQuantum(snap.vitals.last_damage_yaw), *view_yaw_rad)
             : 0.0;
     ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
 
@@ -509,13 +511,15 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
     if (e.stat == render::HudBarStat::k_shield) {
-        drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+        drawShieldRegenPulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
+                             ImVec2(rect.w, rect.h));
     }
     // PLAN-overcharge-visuals: the energy bar (why the pool is stuck) and a standalone
     // `bar stat=arm` element if the layout has one (the arm row inside `weapons` gets its own
     // overlay in drawWeaponsElement below).
     if (e.stat == render::HudBarStat::k_energy || e.stat == render::HudBarStat::k_arm) {
-        drawOverchargePulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+        drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
+                            ImVec2(rect.w, rect.h));
     }
     // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
     // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
@@ -611,7 +615,7 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
         // The arm slot (PLAN-arm-alternatives) never gets its own occupied-slot row here -- it
         // draws as the fixed arm row below, whatever it holds (grenade/protector/weapon/grapple).
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
+        if (snap.loadout.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
     }
     return occupied_count + arm_row;
 }
@@ -629,7 +633,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             continue;
         }
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != weapon::WeaponType::k_none) {
+        if (snap.loadout.weapons[i] != weapon::WeaponType::k_none) {
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
@@ -701,7 +705,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
         // ordinary weapon row is never gated by overcharge).
         if (overcharge_overlay) {
-            drawOverchargePulse(draw_list, snap, bar_origin,
+            drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
                                 ImVec2(bar_w, bar_end.y - bar_origin.y));
         }
         if (is_active) {
@@ -715,8 +719,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // protector or grapple item draws armCapacity(snap.suit_type, snap.arm_item) equal pips
     // (k_pip_gap apart) instead of a single reload bar, each filled per grenadePipFills(snap),
     // plus a translucent overlay spanning the whole row. For grenade/protector the overlay is the
-    // "cooking" spin-up charge (arm_charge_ns); for the grapple it is the post-cast reload
-    // (arm_cooldown_remaining / armFireCooldownNs(k_grapple)) -- the same visual, different
+    // "cooking" spin-up charge (arm.charge_ns); for the grapple it is the post-cast reload
+    // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) -- the same visual, different
     // progress. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
     // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
@@ -751,12 +755,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // competing with an already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
-        weapon::WeaponType const arm_weapon = snap.weapons[arm_index];
+        weapon::WeaponType const arm_weapon = snap.loadout.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
-        if (snap.arm_item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
-            bool const is_active = arm_index == snap.current_slot;
+        if (snap.arm.item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
+            bool const is_active = arm_index == snap.slots.current;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
-            std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
+            std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
             float const reload_fraction =
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
@@ -773,13 +777,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                              IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
         }
         std::string item_name;
-        if (snap.arm_item == ArmItem::k_weapon) {
+        if (snap.arm.item == ArmItem::k_weapon) {
             item_name = "Railgun";
-        } else if (snap.arm_item == ArmItem::k_grenade) {
-            item_name = std::string(weapon::displayName(weapon::behavior(snap.arm_weapon))) + " " +
-                        capitalizedToken(weapon::name(weapon::payload(snap.arm_weapon)));
+        } else if (snap.arm.item == ArmItem::k_grenade) {
+            item_name = std::string(weapon::displayName(weapon::behavior(snap.arm.weapon))) + " " +
+                        capitalizedToken(weapon::name(weapon::payload(snap.arm.weapon)));
         } else {
-            item_name = std::string(armItemName(snap.arm_item));
+            item_name = std::string(armItemName(snap.arm.item));
         }
         ImVec2 const name_size =
             calcTextSizeAt(item_name.c_str(), render::k_hud_row_caption_font_px);
@@ -792,13 +796,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
 
-        std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
+        std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm.item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         ImU32 const pip_item_color =
-            snap.arm_item == ArmItem::k_grenade
-                ? imColorForGrenadePayload(weapon::payload(snap.arm_weapon))
-            : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
+            snap.arm.item == ArmItem::k_grenade
+                ? imColorForGrenadePayload(weapon::payload(snap.arm.weapon))
+            : snap.arm.item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
                                                  : imColorForWeapon(weapon::k_default_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
@@ -816,32 +820,32 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                        2.0f);
                 });
         }
-        if (snap.arm_item == ArmItem::k_weapon) {
+        if (snap.arm.item == ArmItem::k_weapon) {
             std::int64_t const cooldown =
                 toNanos(weapon::describe(weapon::WeaponType::k_railgun).cooldown);
-            std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
+            std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
-            if (arm_index == snap.current_slot) {
+            if (arm_index == snap.slots.current) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
                                    imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
             }
-        } else if (snap.arm_item == ArmItem::k_grapple) {
+        } else if (snap.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
-            std::int64_t const remaining = toNanos(snap.arm_cooldown_remaining);
+            std::int64_t const remaining = toNanos(snap.arm.cooldown_remaining);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
-        } else if (snap.arm_charge_ns > 0 * ns) {
-            std::int64_t const charge = toNanos(snap.arm_charge_ns);
+        } else if (snap.arm.charge_ns > 0 * ns) {
+            std::int64_t const charge = toNanos(snap.arm.charge_ns);
             std::int64_t const spinup = toNanos(k_arm_spinup_ns);
             float const cook_fraction =
                 spinup > 0 ? std::clamp(static_cast<float>(charge) / static_cast<float>(spinup),
@@ -851,7 +855,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
         // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
         // pouch), drawn last so it reads over the pips/cook overlay above.
-        drawOverchargePulse(draw_list, snap, bar_origin, ImVec2(bar_w, bar_end.y - bar_origin.y));
+        drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
+                            ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
 
     // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
@@ -861,8 +866,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     std::uint8_t weapon_slot_rank = 0;
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
-        weapon::WeaponType const weapon_type = snap.weapons[slot];
-        bool const is_active = slot == snap.current_slot;
+        weapon::WeaponType const weapon_type = snap.loadout.weapons[slot];
+        bool const is_active = slot == snap.slots.current;
         float const reload_fraction = render::weaponRowFill(snap, slot);
         std::string_view key_label;
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
@@ -882,15 +887,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         // PLAN-night8-shock-lance: the melee row reads `imColorForMeleeBlade` (cyan for the shock
         // lance, `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
         // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
-        // `energy_cost` the current `snap.energy` cannot cover (a swing would be ignored outright,
-        // see step()'s own melee-commit gate), dims to the same `k_item_unavailable_color` the arm
-        // row's own overcharge dimming uses instead of its item colour.
+        // `energy_cost` the current `snap.vitals.energy` cannot cover (a swing would be ignored
+        // outright, see step()'s own melee-commit gate), dims to the same
+        // `k_item_unavailable_color` the arm row's own overcharge dimming uses instead of its item
+        // colour.
         ImU32 bar_color = slot == static_cast<std::uint8_t>(InventorySlot::k_melee)
                               ? imColorForMeleeBlade(weapon_type)
                               : imColorForWeapon(weapon_type);
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
             weapon::Melee const& melee_spec = meleeOf(weapon_type);
-            if (melee_spec.energy_cost > 0 && snap.energy < melee_spec.energy_cost) {
+            if (melee_spec.energy_cost > 0 && snap.vitals.energy < melee_spec.energy_cost) {
                 bar_color = k_item_unavailable_color;
             }
         }
@@ -996,8 +1002,8 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
-        drawHurtRing(draw_list, hud_state.snapshot, ImVec2(rect.x, rect.y), viewport_h,
-                     view_yaw_rad);
+        drawHurtRing(draw_list, hud_state.snapshot, hud_state.now, ImVec2(rect.x, rect.y),
+                     viewport_h, view_yaw_rad);
     }
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
@@ -1062,7 +1068,7 @@ void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& r
     if (e.box) draw_list->AddRect(box_min, box_max, IM_COL32(90, 90, 100, 255));
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
     constexpr double k_px_per_m_per_s2 = 12.0;
-    PlayerDebugInfo const& debug = hud_state.snapshot.debug;
+    PlayerDebugInfo const& debug = hud_state.snapshot_debug;
     auto const arrow_for = [&](Vec3d const& accel, ImU32 color) {
         double const screen_dx = accel.x / 1000.0;
         double const screen_dy = -accel.z / 1000.0;
@@ -1424,9 +1430,9 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
     std::vector<render::CompassTarget> targets;
     for (FlagState const& flag : *hud_state.flags) {
         double const dx = static_cast<double>(toMillimeters(flag.position.x)) -
-                          static_cast<double>(toMillimeters(snapshot.position.x));
+                          static_cast<double>(toMillimeters(snapshot.body.position.x));
         double const dy = static_cast<double>(toMillimeters(flag.position.y)) -
-                          static_cast<double>(toMillimeters(snapshot.position.y));
+                          static_cast<double>(toMillimeters(snapshot.body.position.y));
         // A flag within 1 m horizontally has no meaningful bearing to point at.
         if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;
         targets.push_back(render::CompassTarget{std::atan2(dy, dx), flag.team_id});

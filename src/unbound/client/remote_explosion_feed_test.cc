@@ -5,7 +5,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"

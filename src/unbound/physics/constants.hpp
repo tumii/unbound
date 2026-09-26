@@ -160,8 +160,8 @@ inline constexpr double k_edge_hold_cost_factor = 0.8;
 ///   OWN `energyDrainPerSecond()`, before it may fire at all -- physics_world.hpp's `step()`
 ///   derives the actual energy threshold from this and the suit passed in, so every armor class
 ///   gets the same time-based spin-up rather than a shared absolute energy number. An
-///   already-firing burn (see `PlayerState::jetting`) is exempt: it keeps running down to exactly
-///   0 once started, never cut off mid-burn by this rule.
+///   already-firing burn (see `PlayerState::body.jetting`) is exempt: it keeps running down to
+///   exactly 0 once started, never cut off mid-burn by this rule.
 /// \detail Developer decision 2026-09-05 (PLAN-tutorial-map fix round 2): replaces an earlier
 ///   "wait for a full recharge to restart" latch, which fixed the same bug (a held jet at
 ///   "empty" energy re-firing the instant one regen tick nudged the pool back above 0) but was

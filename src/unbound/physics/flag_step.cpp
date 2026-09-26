@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -18,14 +19,6 @@
 namespace unbound {
 
 namespace {
-
-Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
-
-Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
-    return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
-}
 
 Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
     return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm / s))) * (mm / s),
@@ -65,9 +58,9 @@ PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t ag
 /// \brief Arm release (grab's inverse): restores the arm item of the agent's own arm weapon and
 ///   clears the borrowed single-item pouch -- shared by a capture, a throw, and every drop.
 void releaseFlagArm(PlayerState& agent) {
-    agent.arm_item = armItemForWeapon(agent.arm_weapon);
-    agent.grenades_ready = 0;
-    agent.grenade_reload_remaining_ns = 0 * ns;
+    agent.arm.item = armItemForWeapon(agent.arm.weapon);
+    agent.arm.items_ready = 0;
+    agent.arm.refill_remaining_ns = 0 * ns;
 }
 
 /// \brief Decays the unheld-return timer of a `k_flying`/`k_dropped` flag and, at 0, returns it
@@ -158,14 +151,14 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                 break;
             case FlagPhase::k_carried: {
                 PlayerState* holder = findAgentMutable(next->agents, flag.holder);
-                if (holder != nullptr && holder->armor > 0) {
-                    flag.position = holder->position;
+                if (holder != nullptr && holder->vitals.armor > 0) {
+                    flag.position = holder->body.position;
                     break;
                 }
                 std::uint64_t const old_holder = flag.holder;
                 std::uint8_t const flag_team = flag.team_id;
                 Vec3Point<ExactLength> const pole_base =
-                    holder != nullptr ? holder->position : flag.position;
+                    holder != nullptr ? holder->body.position : flag.position;
                 if (holder != nullptr) releaseFlagArm(*holder);
                 launchFlagProjectile(next, i, pole_base, Vec3<ExactSpeed>{}, old_holder);
                 if (events_out != nullptr) {
@@ -204,11 +197,11 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         if (isOvercharged(agent)) continue;
         bool acted = false;
 
-        if (agent.arm_item == ArmItem::k_flag) {
+        if (agent.arm.item == ArmItem::k_flag) {
             std::optional<std::size_t> own_index;
             for (std::size_t i = 0; i < next->flags.size(); ++i) {
                 if (next->flags[i].team_id == agent.team_id) {
@@ -218,7 +211,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             }
             if (own_index.has_value()) {
                 FlagState& own = next->flags[*own_index];
-                if (own.phase == FlagPhase::k_home && flagTouches(own, agent.position)) {
+                if (own.phase == FlagPhase::k_home && flagTouches(own, agent.body.position)) {
                     std::optional<std::size_t> const carried_index =
                         flagIndexHeldBy(next->flags, agent.agent_id);
                     if (carried_index.has_value()) {
@@ -241,21 +234,21 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             }
         }
 
-        if (!acted && armCanHandleFlag(agent.arm_item)) {
+        if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id == agent.team_id) continue;
                 if (flag.phase != FlagPhase::k_home && flag.phase != FlagPhase::k_dropped) {
                     continue;
                 }
-                if (!flagTouches(flag, agent.position)) continue;
-                agent.arm_item = ArmItem::k_flag;
-                agent.grenades_ready = 1;
-                agent.grenade_reload_remaining_ns = 0 * ns;
-                agent.arm_charge_ns = 0 * ns;
-                agent.arm_cooldown_remaining = 0 * ns;
+                if (!flagTouches(flag, agent.body.position)) continue;
+                agent.arm.item = ArmItem::k_flag;
+                agent.arm.items_ready = 1;
+                agent.arm.refill_remaining_ns = 0 * ns;
+                agent.arm.charge_ns = 0 * ns;
+                agent.arm.cooldown_remaining = 0 * ns;
                 flag.phase = FlagPhase::k_carried;
                 flag.holder = agent.agent_id;
-                flag.position = agent.position;
+                flag.position = agent.body.position;
                 flag.velocity = Vec3<ExactSpeed>{};
                 flag.return_remaining_ns = 0 * ns;
                 if (events_out != nullptr) {
@@ -267,11 +260,11 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             }
         }
 
-        if (!acted && armCanHandleFlag(agent.arm_item)) {
+        if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id != agent.team_id) continue;
                 if (flag.phase != FlagPhase::k_dropped) continue;
-                if (!flagTouches(flag, agent.position)) continue;
+                if (!flagTouches(flag, agent.body.position)) continue;
                 flag.phase = FlagPhase::k_home;
                 flag.position = flag.stand;
                 flag.velocity = Vec3<ExactSpeed>{};
@@ -287,21 +280,19 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
     }
 }
 
-void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& input,
+void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
                 WorldStepEvents* events_out) {
     std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, agent.agent_id);
     if (!index.has_value()) {
         releaseFlagArm(agent);
         return;
     }
-    Vec3<double> const view_dir = aimDirFromViewAngles(agent);
-    Vec3<Length> const origin = throwOrigin(agent, view_dir);
-    Vec3<Length> const to_aim = toLengthVec(input.aim_target) - origin;
-    Vec3<double> const dir = magnitude(to_aim) < 1.0 * mm ? view_dir : normalized(to_aim);
-    Vec3<Speed> const launch_velocity = Vec3<Speed>{agent.velocity} + dir * flagThrowSpeed();
+    Vec3<double> const dir = basisViewAimDirection(basis);
+    Vec3<Speed> const launch_velocity =
+        Vec3<Speed>{basis.shooter_velocity} + dir * flagThrowSpeed();
 
     std::uint8_t const flag_team = next->flags[*index].team_id;
-    launchFlagProjectile(next, *index, toExactLengthPoint(origin), toExactSpeedVec(launch_velocity),
+    launchFlagProjectile(next, *index, basis.origin, toExactSpeedVec(launch_velocity),
                          agent.agent_id);
     releaseFlagArm(agent);
     if (events_out != nullptr) {
@@ -368,7 +359,7 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
         if (event.flag_drop == FlagDropKind::k_none) continue;
         PlayerState* carrier = findAgentMutable(next->agents, event.target_agent);
         if (carrier == nullptr) continue;
-        if (carrier->arm_item != ArmItem::k_flag) continue;
+        if (carrier->arm.item != ArmItem::k_flag) continue;
         std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, carrier->agent_id);
         if (!index.has_value()) continue;
 
@@ -389,14 +380,14 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
                 dir_z = ez / event_speed;
             }
             double const conc_speed = static_cast<double>(k_flag_conc_speed_mm_s);
-            vx = dir_x * conc_speed + carrier->velocity.x.numerical_value_in(mm / s);
-            vy = dir_y * conc_speed + carrier->velocity.y.numerical_value_in(mm / s);
-            vz = dir_z * conc_speed + carrier->velocity.z.numerical_value_in(mm / s);
+            vx = dir_x * conc_speed + carrier->body.velocity.x.numerical_value_in(mm / s);
+            vy = dir_y * conc_speed + carrier->body.velocity.y.numerical_value_in(mm / s);
+            vz = dir_z * conc_speed + carrier->body.velocity.z.numerical_value_in(mm / s);
         }
 
         std::uint64_t const carrier_id = carrier->agent_id;
         std::uint8_t const flag_team = next->flags[*index].team_id;
-        launchFlagProjectile(next, *index, carrier->position, toExactSpeedVecMm(vx, vy, vz),
+        launchFlagProjectile(next, *index, carrier->body.position, toExactSpeedVecMm(vx, vy, vz),
                              carrier_id);
         releaseFlagArm(*carrier);
         if (events_out != nullptr) {
@@ -408,8 +399,8 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
 
 void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
-        if (agent.arm_item != ArmItem::k_flag) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.arm.item != ArmItem::k_flag) continue;
         if (!isOvercharged(agent)) continue;
 
         std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, agent.agent_id);
@@ -419,7 +410,7 @@ void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_ou
         }
         std::uint64_t const carrier_id = agent.agent_id;
         std::uint8_t const flag_team = next->flags[*index].team_id;
-        launchFlagProjectile(next, *index, agent.position, agent.velocity, carrier_id);
+        launchFlagProjectile(next, *index, agent.body.position, agent.body.velocity, carrier_id);
         releaseFlagArm(agent);
         if (events_out != nullptr) {
             events_out->flags.push_back(

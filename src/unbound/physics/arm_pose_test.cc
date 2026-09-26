@@ -26,6 +26,15 @@
 namespace unbound {
 namespace {
 
+// The tick every pose below is evaluated at.
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
+// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+    return k_now -
+           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+}
+
 using namespace mp_units::si::unit_symbols;
 
 inline constexpr Length k_tol = 1e-6 * mm;
@@ -52,7 +61,7 @@ TEST(ArmMotionTest, AllZeroStateIsIdleAtZeroProgress) {
 
 TEST(ArmMotionTest, ChargeBelowSpinupGivesWindupProportionalProgress) {
     PlayerState state;
-    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+    state.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_windup);
     EXPECT_NEAR(motion.progress, 0.5, 1e-9);
@@ -60,19 +69,19 @@ TEST(ArmMotionTest, ChargeBelowSpinupGivesWindupProportionalProgress) {
 
 TEST(ArmMotionTest, ChargeAtOrPastSpinupClampsProgressToOne) {
     PlayerState at_spinup;
-    at_spinup.arm_charge_ns = k_arm_spinup_ns;
+    at_spinup.arm.charge_ns = k_arm_spinup_ns;
     EXPECT_EQ(armMotion(at_spinup).phase, ArmPhase::k_windup);
     EXPECT_NEAR(armMotion(at_spinup).progress, 1.0, 1e-9);
 
     PlayerState past_spinup;
-    past_spinup.arm_charge_ns = toNanos(k_arm_spinup_ns) * 2 * ns;
+    past_spinup.arm.charge_ns = toNanos(k_arm_spinup_ns) * 2 * ns;
     EXPECT_EQ(armMotion(past_spinup).phase, ArmPhase::k_windup);
     EXPECT_NEAR(armMotion(past_spinup).progress, 1.0, 1e-9);
 }
 
 TEST(ArmMotionTest, CooldownAtReloadIsThrowAtZeroProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload;
+    state.arm.cooldown_remaining = k_reload;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(motion.progress, 0.0, 1e-9);
@@ -80,7 +89,7 @@ TEST(ArmMotionTest, CooldownAtReloadIsThrowAtZeroProgress) {
 
 TEST(ArmMotionTest, CooldownPastHalfTheSwingIsThrowAtHalfProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) / 2 * ns;
+    state.arm.cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(motion.progress, 0.5, 1e-9);
@@ -88,7 +97,7 @@ TEST(ArmMotionTest, CooldownPastHalfTheSwingIsThrowAtHalfProgress) {
 
 TEST(ArmMotionTest, CooldownAtTheSwingBoundaryIsReturnAtZeroProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+    state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_return);
     EXPECT_NEAR(motion.progress, 0.0, 1e-9);
@@ -96,7 +105,7 @@ TEST(ArmMotionTest, CooldownAtTheSwingBoundaryIsReturnAtZeroProgress) {
 
 TEST(ArmMotionTest, CooldownMidReturnIsReturnAtHalfProgress) {
     PlayerState state;
-    state.arm_cooldown_remaining =
+    state.arm.cooldown_remaining =
         k_reload - k_arm_throw_swing_ns - toNanos(k_arm_throw_return_ns) / 2 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_return);
@@ -105,14 +114,14 @@ TEST(ArmMotionTest, CooldownMidReturnIsReturnAtHalfProgress) {
 
 TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
     PlayerState state;
-    state.arm_cooldown_remaining = 0 * ns;
+    state.arm.cooldown_remaining = 0 * ns;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_idle);
     EXPECT_DOUBLE_EQ(motion.progress, 0.0);
 }
 
 // PLAN-arm-alternatives: armMotion's own \brief -- the reload armMotion reads off a positive
-// arm_cooldown_remaining is armFireCooldownNs(state.arm_item), not always weapon::describe(an arm
+// arm.cooldown_remaining is armFireCooldownNs(state.arm.item), not always weapon::describe(an arm
 // throwable) .fire_cooldown -- the grapple's own 1.5s cycle
 // (weapon::describe(weapon::WeaponType::k_grapple).cooldown), distinct from the grenade/protector
 // throw cooldown every other ArmMotionTest above measures against.
@@ -122,15 +131,15 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
            "distinguish the two";
 
     PlayerState at_full;
-    at_full.arm_item = ArmItem::k_grapple;
-    at_full.arm_cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
+    at_full.arm.item = ArmItem::k_grapple;
+    at_full.arm.cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
     ArmMotion const at_full_motion = armMotion(at_full);
     EXPECT_EQ(at_full_motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(at_full_motion.progress, 0.0, 1e-9);
 
     PlayerState past_swing;
-    past_swing.arm_item = ArmItem::k_grapple;
-    past_swing.arm_cooldown_remaining =
+    past_swing.arm.item = ArmItem::k_grapple;
+    past_swing.arm.cooldown_remaining =
         weapon::describe(weapon::WeaponType::k_grapple).cooldown - k_arm_throw_swing_ns;
     ArmMotion const past_swing_motion = armMotion(past_swing);
     EXPECT_EQ(past_swing_motion.phase, ArmPhase::k_return);
@@ -140,8 +149,8 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
 // "charge wins if a cooldown is also positive."
 TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
     PlayerState state;
-    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 50 * ns;  // 2% of spinup
-    state.arm_cooldown_remaining = k_reload;
+    state.arm.charge_ns = toNanos(k_arm_spinup_ns) / 50 * ns;  // 2% of spinup
+    state.arm.cooldown_remaining = k_reload;
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_windup);
     EXPECT_NEAR(motion.progress, 0.02, 1e-9);
@@ -195,9 +204,9 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
         for (suit::SuitType suit : suits) {
             for (Vec3<double> const& aim : cardinal_aims) {
                 PlayerState state;
-                state.arm_item = item;
+                state.arm.item = item;
                 state.suit_type = suit;
-                ArmPose const pose = armPose(state, aim);
+                ArmPose const pose = armPose(state, aim, k_now);
                 ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
                 EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
                           ArmPostureViolation::k_none)
@@ -213,8 +222,8 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
 PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapon) {
     PlayerState state;
     state.suit_type = suit;
-    state.arm_item = ArmItem::k_weapon;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
+    state.arm.item = ArmItem::k_weapon;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
     return state;
 }
 
@@ -225,11 +234,11 @@ PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapo
 TEST(ArmWeaponBoxPoseTest,
      AtFullHeldOrientationMatchesHeldWeaponPoseAndGripIsWithinChainTolerance) {
     PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    state.slot_switch_ticks = 0;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.slots.switched_at = switchStampWithTicksLeft(0);
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.2, -0.1});
 
-    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
 
     EXPECT_NEAR(pose.forward.x, held.forward.x, 1e-9);
@@ -256,13 +265,13 @@ TEST(ArmWeaponBoxPoseTest,
 // since the actual idle tilt is much steeper.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
     PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slot_switch_ticks = 0;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.switched_at = switchStampWithTicksLeft(0);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
-    Vec3<Length> const idle_hand = armPose(state, aim_dir).hand;
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
+    Vec3<Length> const idle_hand = armPose(state, aim_dir, k_now).hand;
     Vec3<Length> const grip =
         pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
 
@@ -286,7 +295,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
 // progress)".
 TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWithProgress) {
     PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
 
@@ -295,8 +304,8 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
          {k_slot_switch_ticks, static_cast<std::uint8_t>(k_slot_switch_ticks * 3 / 4),
           static_cast<std::uint8_t>(k_slot_switch_ticks / 2),
           static_cast<std::uint8_t>(k_slot_switch_ticks / 4), static_cast<std::uint8_t>(0)}) {
-        state.slot_switch_ticks = ticks;
-        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+        state.slots.switched_at = switchStampWithTicksLeft(ticks);
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
         double const cos_angle = std::clamp(dot(pose.forward, held.forward), -1.0, 1.0);
         double const angle_to_held = std::acos(cos_angle);
         if (previous_angle_to_held >= 0.0) {
@@ -361,18 +370,18 @@ TEST(ArmWeaponBoxPoseTest,
     for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
-            state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.slot_switch_ticks = 0;
+            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slots.switched_at = switchStampWithTicksLeft(0);
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
             Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
 
-            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir);
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir, k_now);
             Length const top_z = maxCornerZ(box);
             EXPECT_LE(top_z, idleArmWeaponTopZ(state, aim_dir) + one_mm)
                 << static_cast<int>(suit) << " pitch=" << pitch_deg;
 
-            Length const shoulder_z = armPose(state, aim_dir).root.z;
+            Length const shoulder_z = armPose(state, aim_dir, k_now).root.z;
             EXPECT_GT(top_z, shoulder_z) << static_cast<int>(suit) << " pitch=" << pitch_deg;
         }
     }
@@ -385,16 +394,16 @@ TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
     for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
-            state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.slot_switch_ticks = 0;
+            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slots.switched_at = switchStampWithTicksLeft(0);
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
             Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
 
-            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir);
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir, k_now);
             Vec3<Length> const grip =
                 box.center - box.forward * (box.half_extents.z - k_arm_grip_inset_mm);
-            Vec3<Length> const hand = armPose(state, aim_dir).hand;
+            Vec3<Length> const hand = armPose(state, aim_dir, k_now).hand;
             EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol)
                 << static_cast<int>(suit) << " pitch=" << pitch_deg;
             EXPECT_QUANTITY_NEAR(grip.y, hand.y, k_tol);
@@ -411,18 +420,18 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
 
     PlayerState becoming_current =
         makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
-    becoming_current.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    becoming_current.slot_switch_ticks = k_slot_switch_ticks;
-    ASSERT_NEAR(slotSwitchProgress(becoming_current), 0.0, 1e-9);
+    becoming_current.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    becoming_current.slots.switched_at = switchStampWithTicksLeft(k_slot_switch_ticks);
+    ASSERT_NEAR(slotSwitchProgress(becoming_current, k_now), 0.0, 1e-9);
 
     PlayerState never_selected =
         makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
-    never_selected.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    never_selected.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    never_selected.slot_switch_ticks = 0;
+    never_selected.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    never_selected.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    never_selected.slots.switched_at = switchStampWithTicksLeft(0);
 
-    WeaponBoxPose const at_zero = armWeaponBoxPose(becoming_current, aim_dir);
-    WeaponBoxPose const idle = armWeaponBoxPose(never_selected, aim_dir);
+    WeaponBoxPose const at_zero = armWeaponBoxPose(becoming_current, aim_dir, k_now);
+    WeaponBoxPose const idle = armWeaponBoxPose(never_selected, aim_dir, k_now);
 
     EXPECT_NEAR(at_zero.forward.x, idle.forward.x, 1e-9);
     EXPECT_NEAR(at_zero.forward.y, idle.forward.y, 1e-9);
@@ -433,7 +442,7 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
 
     Vec3<Length> const grip =
         at_zero.center - at_zero.forward * (at_zero.half_extents.z - k_arm_grip_inset_mm);
-    Vec3<Length> const hand = armPose(becoming_current, aim_dir).hand;
+    Vec3<Length> const hand = armPose(becoming_current, aim_dir, k_now).hand;
     EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol);
     EXPECT_QUANTITY_NEAR(grip.y, hand.y, k_tol);
     EXPECT_QUANTITY_NEAR(grip.z, hand.z, k_tol);
@@ -485,7 +494,7 @@ TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHei
     for (suit::SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
-        ArmPose const pose = armPose(state, aim);
+        ArmPose const pose = armPose(state, aim, k_now);
 
         Length const radius = suit::describe(suit).radius;
         Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
@@ -521,11 +530,11 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
-            ArmPose const pose = armPose(state, aim);
+            ArmPose const pose = armPose(state, aim, k_now);
 
             Vec3<Length> const root = expectedRoot(suit, aim);
             detail::HeadingBasis const heading = detail::headingBasis(aim);
-            ArmKeyframes const keyframes = armKeyframes(state.arm_item);
+            ArmKeyframes const keyframes = armKeyframes(state.arm.item);
             std::array<Vec3<Length>, 4> const raw = {
                 root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
                 detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
@@ -555,7 +564,7 @@ TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
-            ArmPose const pose = armPose(state, aim);
+            ArmPose const pose = armPose(state, aim, k_now);
             ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
             EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
                       ArmPostureViolation::k_none)
@@ -577,11 +586,11 @@ TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumented
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+            state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
             ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
             ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
 
-            ArmPose const pose = armPose(state, aim);
+            ArmPose const pose = armPose(state, aim, k_now);
             Vec3<Length> const raw_target = throwOrigin(state, aim);
             Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y,
                                                 clampedZ(suit, raw_target.z)};
@@ -633,23 +642,23 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
 
             PlayerState windup;
             windup.suit_type = suit;
-            windup.arm_charge_ns =
+            windup.arm.charge_ns =
                 std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
             states.push_back(windup);
 
             PlayerState throw_state;
             throw_state.suit_type = suit;
-            throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+            throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
             states.push_back(throw_state);
 
             PlayerState return_state;
             return_state.suit_type = suit;
-            return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+            return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
             states.push_back(return_state);
         }
 
         for (PlayerState const& state : states) {
-            ArmPose const pose = armPose(state, aim);
+            ArmPose const pose = armPose(state, aim, k_now);
             EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_1 - pose.root), length_tol)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(armMotion(state).phase);
             EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_2 - pose.joint_1), length_tol)
@@ -664,7 +673,7 @@ TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
     Vec3<double> const aim{0.0, 0.0, 1.0};
-    ArmPose const pose = armPose(state, aim);
+    ArmPose const pose = armPose(state, aim, k_now);
     EXPECT_TRUE(std::isfinite(pose.root.x.numerical_value_in(mm)));
     EXPECT_TRUE(std::isfinite(pose.root.y.numerical_value_in(mm)));
     EXPECT_TRUE(std::isfinite(pose.root.z.numerical_value_in(mm)));
@@ -684,7 +693,7 @@ TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
     for (suit::SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
-        ArmPose const pose = armPose(state, aim);
+        ArmPose const pose = armPose(state, aim, k_now);
         EXPECT_QUANTITY_NEAR(k_arm_segment_radius_mm * suitOffsetScale(suit), pose.segment_radius,
                              k_tol);
     }
@@ -733,23 +742,23 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
 
             PlayerState windup;
             windup.suit_type = suit;
-            windup.arm_charge_ns =
+            windup.arm.charge_ns =
                 std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
             states.push_back(windup);
 
             PlayerState throw_state;
             throw_state.suit_type = suit;
-            throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+            throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
             states.push_back(throw_state);
 
             PlayerState return_state;
             return_state.suit_type = suit;
-            return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+            return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
             states.push_back(return_state);
         }
 
         for (PlayerState const& state : states) {
-            ArmPose const pose = armPose(state, aim);
+            ArmPose const pose = armPose(state, aim, k_now);
             ArmMotion const motion = armMotion(state);
             Length const z_ceiling =
                 (motion.phase == ArmPhase::k_throw || motion.phase == ArmPhase::k_return)
@@ -812,24 +821,24 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
         for (std::int64_t t = 0; t <= toNanos(k_arm_spinup_ns); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_charge_ns = std::max<std::int64_t>(t, 1) * ns;
-            windup_hands.push_back(armPose(state, aim).hand);
+            state.arm.charge_ns = std::max<std::int64_t>(t, 1) * ns;
+            windup_hands.push_back(armPose(state, aim, k_now).hand);
         }
 
         std::vector<Vec3<Length>> throw_hands;
         for (std::int64_t t = 0; t < toNanos(swing); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - t * ns;
-            throw_hands.push_back(armPose(state, aim).hand);
+            state.arm.cooldown_remaining = k_reload - t * ns;
+            throw_hands.push_back(armPose(state, aim, k_now).hand);
         }
 
         std::vector<Vec3<Length>> return_hands;
         for (std::int64_t t = 0; t < toNanos(ret); t += tick_ns) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm_cooldown_remaining = k_reload - swing - t * ns;
-            return_hands.push_back(armPose(state, aim).hand);
+            state.arm.cooldown_remaining = k_reload - swing - t * ns;
+            return_hands.push_back(armPose(state, aim, k_now).hand);
         }
 
         for (auto const& [hands, max_step] :
@@ -879,23 +888,23 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
 
                 PlayerState windup;
                 windup.suit_type = suit;
-                windup.arm_charge_ns =
+                windup.arm.charge_ns =
                     std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
                 states.push_back(windup);
 
                 PlayerState throw_state;
                 throw_state.suit_type = suit;
-                throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+                throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
                 states.push_back(throw_state);
 
                 PlayerState return_state;
                 return_state.suit_type = suit;
-                return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+                return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
                 states.push_back(return_state);
             }
 
             for (PlayerState const& state : states) {
-                ArmPose const pose = armPose(state, aim);
+                ArmPose const pose = armPose(state, aim, k_now);
                 ArmMotion const motion = armMotion(state);
                 std::array<std::pair<Vec3<Length>, Vec3<Length>>, 3> const segments = {
                     {{pose.root, pose.joint_1},
@@ -928,14 +937,14 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
 
     PlayerState idle_state;
     idle_state.suit_type = suit;
-    ArmPose const idle_pose = armPose(idle_state, aim);
+    ArmPose const idle_pose = armPose(idle_state, aim, k_now);
 
     PlayerState full_windup;
     full_windup.suit_type = suit;
-    full_windup.arm_charge_ns = k_arm_spinup_ns;
+    full_windup.arm.charge_ns = k_arm_spinup_ns;
     ASSERT_EQ(armMotion(full_windup).phase, ArmPhase::k_windup);
     ASSERT_NEAR(armMotion(full_windup).progress, 1.0, 1e-9);
-    ArmPose const windup_pose = armPose(full_windup, aim);
+    ArmPose const windup_pose = armPose(full_windup, aim, k_now);
     EXPECT_GT(magnitude(windup_pose.hand - idle_pose.hand), 50.0 * mm)
         << "the hand must have left the idle fold by the top of the windup";
 
@@ -945,9 +954,9 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
     for (std::int64_t t = 0; t < toNanos(swing); t += tick_ns) {
         PlayerState throw_state;
         throw_state.suit_type = suit;
-        throw_state.arm_cooldown_remaining = k_reload - t * ns;
+        throw_state.arm.cooldown_remaining = k_reload - t * ns;
         ASSERT_EQ(armMotion(throw_state).phase, ArmPhase::k_throw) << "t=" << t;
-        ArmPose const pose = armPose(throw_state, aim);
+        ArmPose const pose = armPose(throw_state, aim, k_now);
         if (pose.hand.z > pose.root.z) saw_hand_above_root = true;
     }
     EXPECT_TRUE(saw_hand_above_root)
@@ -955,10 +964,10 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
 
     PlayerState end_of_swing;
     end_of_swing.suit_type = suit;
-    end_of_swing.arm_cooldown_remaining = k_reload - swing;
+    end_of_swing.arm.cooldown_remaining = k_reload - swing;
     ASSERT_EQ(armMotion(end_of_swing).phase, ArmPhase::k_return);
     ASSERT_NEAR(armMotion(end_of_swing).progress, 0.0, 1e-9);
-    ArmPose const release_pose = armPose(end_of_swing, aim);
+    ArmPose const release_pose = armPose(end_of_swing, aim, k_now);
     Vec3<Length> const raw_target = throwOrigin(end_of_swing, aim);
     Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y, clampedZ(suit, raw_target.z)};
     Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);

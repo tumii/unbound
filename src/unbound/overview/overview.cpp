@@ -31,9 +31,9 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
     for (PlayerState const& agent : source.agents) {
         OverviewAgent out;
         out.agent_id = agent.agent_id;
-        out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.position.x));
-        out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.position.y));
-        std::tie(out.heading_milli_x, out.heading_milli_y) = overviewHeading(agent.velocity);
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.body.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.body.position.y));
+        std::tie(out.heading_milli_x, out.heading_milli_y) = overviewHeading(agent.body.velocity);
         out.team_id = agent.team_id;
         out.suit = agent.suit_type;
         out.is_viewer =

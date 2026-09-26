@@ -65,7 +65,7 @@ Vec3<Speed> fromRawMetersPerSecond(Vec3d const& v) {
 }
 
 Vec3<Length> agentCenter(PlayerState const& agent) {
-    return toLengthVec(agent.position) +
+    return toLengthVec(agent.body.position) +
            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
 }
 
@@ -77,12 +77,12 @@ PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent
 }
 
 void detach(PlayerState& owner) {
-    owner.grapple_target = GrappleTargetKind::k_none;
-    owner.grapple_target_id = 0;
-    owner.grapple_rest_length_mm = 0;
-    owner.grapple_remaining_ns = 0 * ns;
-    owner.grapple_bends = {};
-    owner.grapple_bend_count = 0;
+    owner.grapple.target = GrappleTargetKind::k_none;
+    owner.grapple.target_id = 0;
+    owner.grapple.rest_length_mm = 0;
+    owner.grapple.remaining_ns = 0 * ns;
+    owner.grapple.bends = {};
+    owner.grapple.bend_count = 0;
 }
 
 // queryStructureContacts/capsuleStructureOverlap only ever report a contact for STRICT
@@ -92,7 +92,7 @@ void detach(PlayerState& owner) {
 // k_hook_radius_mm, an exact tangent, zero penetration by construction) -- is reported as
 // NOT touching anything. solidsNotTouching below must therefore probe with a strictly LARGER
 // radius than the sweep itself uses, or it would never exclude the very bend point it is meant to
-// exclude. The margin only has to clear rounding noise (grapple_bends is stored rounded to whole
+// exclude. The margin only has to clear rounding noise (grapple.bends is stored rounded to whole
 // mm), so a small fixed pad is enough; solids are never packed closer than that around a live
 // bend in practice.
 inline constexpr MilliMeterF64 k_touch_probe_pad_mm = 1.0 * mm;
@@ -204,18 +204,18 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
 
 bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
                         Vec3<Length> const& far_end, std::span<StructurePrimitive const> solids) {
-    if (owner->grapple_bend_count > 0) {
+    if (owner->grapple.bend_count > 0) {
         Vec3<Length> const beyond_bend0 =
-            owner->grapple_bend_count > 1 ? toLengthVec(owner->grapple_bends[1]) : far_end;
+            owner->grapple.bend_count > 1 ? toLengthVec(owner->grapple.bends[1]) : far_end;
         if (sweepIsClear(solids, beyond_bend0, owner_end)) {
-            if (owner->grapple_bend_count == 2) owner->grapple_bends[0] = owner->grapple_bends[1];
-            owner->grapple_bends[owner->grapple_bend_count - 1] = Vec3Point<ExactLength>{};
-            owner->grapple_bend_count -= 1;
+            if (owner->grapple.bend_count == 2) owner->grapple.bends[0] = owner->grapple.bends[1];
+            owner->grapple.bends[owner->grapple.bend_count - 1] = Vec3Point<ExactLength>{};
+            owner->grapple.bend_count -= 1;
         }
     }
 
     Vec3<Length> const wrap_from =
-        owner->grapple_bend_count > 0 ? toLengthVec(owner->grapple_bends[0]) : far_end;
+        owner->grapple.bend_count > 0 ? toLengthVec(owner->grapple.bends[0]) : far_end;
     std::vector<StructurePrimitive> const wrap_solids = solidsNotTouching(solids, wrap_from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts = sweptStructureContacts(
@@ -228,22 +228,22 @@ bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
 
     SurfaceContact const& contact = contacts.front();
     Vec3<Length> const bend_point = contact.point + contact.normal * k_hook_radius_mm;
-    if (owner->grapple_bend_count >= k_grapple_max_bends) return true;
+    if (owner->grapple.bend_count >= k_grapple_max_bends) return true;
 
-    if (owner->grapple_bend_count == 1) owner->grapple_bends[1] = owner->grapple_bends[0];
-    owner->grapple_bends[0] = toExactLengthPoint(bend_point);
-    owner->grapple_bend_count += 1;
+    if (owner->grapple.bend_count == 1) owner->grapple.bends[1] = owner->grapple.bends[0];
+    owner->grapple.bends[0] = toExactLengthPoint(bend_point);
+    owner->grapple.bend_count += 1;
     return false;
 }
 
-// The polyline length from `owner->grapple_bends[0]` through every further bend to `far_end` --
+// The polyline length from `owner->grapple.bends[0]` through every further bend to `far_end` --
 // applyGrappleTethers's own tail length, subtracted from the owner segment's rest/max. Requires
-// owner.grapple_bend_count > 0.
+// owner.grapple.bend_count > 0.
 Length bendTailLength(PlayerState const& owner, Vec3<Length> const& far_end) {
-    Vec3<Length> prev = toLengthVec(owner.grapple_bends[0]);
+    Vec3<Length> prev = toLengthVec(owner.grapple.bends[0]);
     Length total = 0.0 * mm;
-    for (std::uint8_t i = 1; i < owner.grapple_bend_count; ++i) {
-        Vec3<Length> const next_point = toLengthVec(owner.grapple_bends[i]);
+    for (std::uint8_t i = 1; i < owner.grapple.bend_count; ++i) {
+        Vec3<Length> const next_point = toLengthVec(owner.grapple.bends[i]);
         total = total + magnitude(next_point - prev);
         prev = next_point;
     }
@@ -253,26 +253,26 @@ Length bendTailLength(PlayerState const& owner, Vec3<Length> const& far_end) {
 void applyGrappleTethers(WorldState* next, SecondF64 dt,
                          std::span<StructurePrimitive const> solids) {
     for (PlayerState& owner : next->agents) {
-        if (owner.grapple_target == GrappleTargetKind::k_none) continue;
+        if (owner.grapple.target == GrappleTargetKind::k_none) continue;
 
         Vec3<Length> far_center{};
         std::optional<KilogramF64> far_mass;
         Vec3<Speed> far_velocity{};
 
-        if (owner.grapple_target == GrappleTargetKind::k_world) {
-            far_center = toLengthVec(owner.grapple_anchor);
-        } else if (owner.grapple_target == GrappleTargetKind::k_agent) {
-            PlayerState* target = findAgentById(next->agents, owner.grapple_target_id);
-            if (target == nullptr || target->spawn_hold_remaining_ns > 0 * ns ||
-                target->armor <= 0) {
+        if (owner.grapple.target == GrappleTargetKind::k_world) {
+            far_center = toLengthVec(owner.grapple.anchor);
+        } else if (owner.grapple.target == GrappleTargetKind::k_agent) {
+            PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
+            if (target == nullptr || target->vitals.spawn_hold_remaining_ns > 0 * ns ||
+                target->vitals.armor <= 0) {
                 detach(owner);
                 continue;
             }
             far_center = agentCenter(*target);
-            far_velocity = Vec3<Speed>{target->velocity};
+            far_velocity = Vec3<Speed>{target->body.velocity};
             far_mass = suit::describe(target->suit_type).mass;
         } else {
-            std::size_t const flag_index = static_cast<std::size_t>(owner.grapple_target_id);
+            std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
             if (flag_index >= next->flags.size()) {
                 detach(owner);
                 continue;
@@ -297,40 +297,41 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
         Vec3<Length> const owner_center = agentCenter(owner);
         if (updateGrappleBends(&owner, owner_center, far_center, solids)) {
             detach(owner);
-            owner.arm_charge_ns = 0 * ns;
-            owner.arm_cooldown_remaining =
-                std::max<NanosecondI64>(owner.arm_cooldown_remaining,
+            owner.arm.charge_ns = 0 * ns;
+            owner.arm.cooldown_remaining =
+                std::max<NanosecondI64>(owner.arm.cooldown_remaining,
                                         weapon::describe(weapon::WeaponType::k_grapple).cooldown);
             continue;
         }
 
-        double const rest_total_mm = static_cast<double>(owner.grapple_rest_length_mm);
+        double const rest_total_mm = static_cast<double>(owner.grapple.rest_length_mm);
         double const max_total_mm = grappleMaxLength(rest_total_mm * mm).numerical_value_in(mm);
 
         double owner_rest_mm = rest_total_mm;
         double owner_max_mm = max_total_mm;
         TetherEnd far_end{far_center, far_velocity, far_mass};
-        if (owner.grapple_bend_count > 0) {
+        if (owner.grapple.bend_count > 0) {
             double const tail_mm = bendTailLength(owner, far_center).numerical_value_in(mm);
             owner_rest_mm =
                 static_cast<double>(std::llround(std::max(0.0, rest_total_mm - tail_mm)));
             owner_max_mm = std::max(max_total_mm - tail_mm, owner_rest_mm + 1.0);
-            far_end = TetherEnd{toLengthVec(owner.grapple_bends[0]), Vec3<Speed>{}, std::nullopt};
+            far_end = TetherEnd{toLengthVec(owner.grapple.bends[0]), Vec3<Speed>{}, std::nullopt};
         }
 
-        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.velocity},
+        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.body.velocity},
                                   suit::describe(owner.suit_type).mass};
         TetherImpulse const impulse =
             tetherImpulse(owner_end, far_end, owner_rest_mm * mm, owner_max_mm * mm, dt);
 
-        owner.velocity = toExactSpeedVec(Vec3<Speed>{owner.velocity} + impulse.delta_a);
+        owner.body.velocity = toExactSpeedVec(Vec3<Speed>{owner.body.velocity} + impulse.delta_a);
 
-        if (owner.grapple_bend_count == 0) {
-            if (owner.grapple_target == GrappleTargetKind::k_agent) {
-                PlayerState* target = findAgentById(next->agents, owner.grapple_target_id);
-                target->velocity = toExactSpeedVec(Vec3<Speed>{target->velocity} + impulse.delta_b);
-            } else if (owner.grapple_target == GrappleTargetKind::k_flag) {
-                std::size_t const flag_index = static_cast<std::size_t>(owner.grapple_target_id);
+        if (owner.grapple.bend_count == 0) {
+            if (owner.grapple.target == GrappleTargetKind::k_agent) {
+                PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
+                target->body.velocity =
+                    toExactSpeedVec(Vec3<Speed>{target->body.velocity} + impulse.delta_b);
+            } else if (owner.grapple.target == GrappleTargetKind::k_flag) {
+                std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
                 FlagState& flag = next->flags[flag_index];
                 Vec3<ExactSpeed> const new_velocity =
                     toExactSpeedVec(far_velocity + impulse.delta_b);
@@ -350,7 +351,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             }
         }
 
-        owner.grapple_anchor = toExactLengthPoint(far_center);
+        owner.grapple.anchor = toExactLengthPoint(far_center);
     }
 }
 

@@ -96,7 +96,7 @@ class EntityRenderer {
 
     /// \brief Submits an OPAQUE suit capsule.
     /// \detail `feet_pos_mm` is the ground-contact point (the capsule's LOWEST point) --
-    ///   matching how physics anchors `PlayerState::position` and how the 2D drawCapsule takes
+    ///   matching how physics anchors `PlayerState::body.position` and how the 2D drawCapsule takes
     ///   base_z; the renderer offsets to the mesh's center itself. `suit_index` selects the
     ///   canonical per-suit mesh (out-of-range indices are ignored). Color alpha is ignored
     ///   (opaque pipeline).

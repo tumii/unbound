@@ -20,6 +20,16 @@
 namespace unbound::app {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 std::int32_t cooldownTicks(weapon::WeaponType weapon) {
     return static_cast<std::int32_t>(weapon::describe(weapon).cooldown.numerical_value_in(ns) /
                                      k_physics_tick_ns);
@@ -30,12 +40,12 @@ std::int32_t armSpinupTicks() {
 }
 
 PlayerState makeBoss() {
-    PlayerState boss;
+    PlayerState boss = freshAgent();
     boss.suit_type = suit::SuitType::k_heavy;
-    boss.weapons = tutorial::bossLoadout().weapons;
-    boss.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    boss.prev_position = boss.position;
-    boss.grounded = false;
+    boss.loadout.weapons = tutorial::bossLoadout().weapons;
+    boss.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    boss.body.prev_position = boss.body.position;
+    boss.body.grounded = false;
     return boss;
 }
 
@@ -47,15 +57,15 @@ TEST(BossInputTest, LaunchStageJumpsOnceThenJetsForItsWholeDuration) {
     TickPoint const now = tickFromNanos(0);
 
     PlayerInputState const first = bossInput(boss, std::nullopt, now, &script);
-    EXPECT_TRUE(first.jump_pressed);
-    EXPECT_TRUE(first.jet_held);
-    EXPECT_EQ(first.thrust_z, 1);
+    EXPECT_TRUE(first.intents.jump_pressed);
+    EXPECT_TRUE(first.controls.jet_held);
+    EXPECT_EQ(first.controls.thrust_z, 1);
 
     for (int t = 1; t < k_boss_launch_ticks; ++t) {
         PlayerInputState const in = bossInput(boss, std::nullopt, now, &script);
-        EXPECT_FALSE(in.jump_pressed) << "tick " << t;
-        EXPECT_TRUE(in.jet_held) << "tick " << t;
-        EXPECT_EQ(in.thrust_z, 1) << "tick " << t;
+        EXPECT_FALSE(in.intents.jump_pressed) << "tick " << t;
+        EXPECT_TRUE(in.controls.jet_held) << "tick " << t;
+        EXPECT_EQ(in.controls.thrust_z, 1) << "tick " << t;
     }
 }
 
@@ -70,20 +80,20 @@ TEST(BossInputTest, LaunchEndsInFallWithNothingHeldUntilGrounded) {
     }
 
     // The tick the launch duration elapses: falls, nothing held, while still airborne.
-    boss.grounded = false;
+    boss.body.grounded = false;
     PlayerInputState const falling = bossInput(boss, std::nullopt, now, &script);
-    EXPECT_FALSE(falling.jump_pressed);
-    EXPECT_FALSE(falling.jet_held);
-    EXPECT_EQ(falling.thrust_z, 0);
-    EXPECT_FALSE(falling.fire_pressed);
+    EXPECT_FALSE(falling.intents.jump_pressed);
+    EXPECT_FALSE(falling.controls.jet_held);
+    EXPECT_EQ(falling.controls.thrust_z, 0);
+    EXPECT_FALSE(falling.intents.fire_pressed);
     EXPECT_EQ(script.stage, BossStage::k_fall);
 
     // Stays that way for as long as it's airborne.
     for (int t = 0; t < 10; ++t) {
         PlayerInputState const in = bossInput(boss, std::nullopt, now, &script);
-        EXPECT_FALSE(in.jump_pressed) << t;
-        EXPECT_FALSE(in.jet_held) << t;
-        EXPECT_FALSE(in.fire_pressed) << t;
+        EXPECT_FALSE(in.intents.jump_pressed) << t;
+        EXPECT_FALSE(in.controls.jet_held) << t;
+        EXPECT_FALSE(in.intents.fire_pressed) << t;
     }
     EXPECT_EQ(script.stage, BossStage::k_fall);
 }
@@ -98,10 +108,10 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(boss, std::nullopt, now, &script);
     }
-    boss.grounded = false;
+    boss.body.grounded = false;
     (void)bossInput(boss, std::nullopt, now, &script);  // enters k_fall
 
-    boss.grounded = true;
+    boss.body.grounded = true;
     // Drives one more tick and returns whether it fired this tick.
     auto const drive_one_tick = [&]() {
         PlayerInputState const in = bossInput(boss, std::nullopt, now, &script);
@@ -111,26 +121,28 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
     for (std::size_t shot_index = 0; shot_index < k_boss_volley_slots.size(); ++shot_index) {
         std::uint8_t const expected_slot = k_boss_volley_slots[shot_index];
         std::int32_t const expected_wait_ticks =
-            shot_index == 0 ? k_boss_settle_ticks
-                            : cooldownTicks(boss.weapons[k_boss_volley_slots[shot_index - 1]]) +
-                                  k_boss_volley_gap_ticks;
+            shot_index == 0
+                ? k_boss_settle_ticks
+                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                      k_boss_volley_gap_ticks;
         // expected_wait_ticks non-firing ticks, then the (expected_wait_ticks + 1)-th fires.
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
-            EXPECT_FALSE(in.fire_pressed) << "shot " << shot_index << " tick " << t;
-            EXPECT_EQ(in.desired_slot, expected_slot) << "shot " << shot_index << " tick " << t;
+            EXPECT_FALSE(in.intents.fire_pressed) << "shot " << shot_index << " tick " << t;
+            EXPECT_EQ(in.intents.select_slot, expected_slot)
+                << "shot " << shot_index << " tick " << t;
         }
         PlayerInputState const fired = drive_one_tick();
-        EXPECT_TRUE(fired.fire_pressed) << "shot " << shot_index;
-        EXPECT_TRUE(fired.fire_held) << "shot " << shot_index;
-        EXPECT_EQ(fired.desired_slot, expected_slot) << "shot " << shot_index;
+        EXPECT_TRUE(fired.intents.fire_pressed) << "shot " << shot_index;
+        EXPECT_TRUE(fired.intents.fire_held) << "shot " << shot_index;
+        EXPECT_EQ(fired.intents.select_slot, expected_slot) << "shot " << shot_index;
     }
 
     // The fourth shot's own call already reset the script to k_launch; the very next tick
     // relaunches (jump_pressed on a fresh stage_ticks == 0).
     PlayerInputState const relaunch = drive_one_tick();
-    EXPECT_TRUE(relaunch.jump_pressed);
-    EXPECT_TRUE(relaunch.jet_held);
+    EXPECT_TRUE(relaunch.intents.jump_pressed);
+    EXPECT_TRUE(relaunch.controls.jet_held);
     EXPECT_EQ(script.stage, BossStage::k_launch);
 }
 
@@ -138,12 +150,12 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
 // never affects the launch/fall stages) and leaves the boss grounded, `script` freshly entered
 // into `BossStage::k_volley` (shot 0, wait_ticks == k_boss_settle_ticks).
 void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now) {
-    boss->grounded = false;
+    boss->body.grounded = false;
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         (void)bossInput(*boss, std::nullopt, now, script);
     }
     (void)bossInput(*boss, std::nullopt, now, script);  // enters k_fall
-    boss->grounded = true;
+    boss->body.grounded = true;
 }
 
 // -- Volley stage, target behind (root-cause regression + finding 6's new behaviour) ------------
@@ -156,19 +168,19 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 // the aim computation shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
     PlayerState boss = makeBoss();
-    boss.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
+    boss.body.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
     BossScript script;
     TickPoint const now = tickFromNanos(0);
     Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
 
     PlayerInputState const during_launch = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_launch.aim_target.x, target.x);
-    EXPECT_EQ(during_launch.aim_target.y, target.y);
+    EXPECT_EQ(during_launch.intents.aim_target.x, target.x);
+    EXPECT_EQ(during_launch.intents.aim_target.y, target.y);
 
     driveToGroundedVolley(&boss, &script, now);
     PlayerInputState const during_volley = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_volley.aim_target.x, target.x);
-    EXPECT_EQ(during_volley.aim_target.y, target.y);
+    EXPECT_EQ(during_volley.intents.aim_target.x, target.x);
+    EXPECT_EQ(during_volley.intents.aim_target.y, target.y);
 }
 
 // Finding 6's new behaviour: a target behind the boss (positive x delta, the opposite side from
@@ -198,25 +210,26 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
     for (std::size_t i = 0; i < actions.size(); ++i) {
         for (std::int32_t t = 0; t < actions[i].wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
-            EXPECT_FALSE(in.throw_held) << "action " << i << " tick " << t;
-            EXPECT_FALSE(in.fire_pressed) << "action " << i << " tick " << t;
-            EXPECT_EQ(in.desired_slot, k_boss_sidearm_slot) << "action " << i << " tick " << t;
+            EXPECT_FALSE(in.intents.throw_held) << "action " << i << " tick " << t;
+            EXPECT_FALSE(in.intents.fire_pressed) << "action " << i << " tick " << t;
+            EXPECT_EQ(in.intents.select_slot, k_boss_sidearm_slot)
+                << "action " << i << " tick " << t;
         }
         PlayerInputState const acted = drive_one_tick();
-        EXPECT_EQ(acted.desired_slot, k_boss_sidearm_slot) << "action " << i;
+        EXPECT_EQ(acted.intents.select_slot, k_boss_sidearm_slot) << "action " << i;
         if (actions[i].throws) {
-            EXPECT_TRUE(acted.throw_held) << "action " << i;
-            EXPECT_FALSE(acted.fire_pressed) << "action " << i;
+            EXPECT_TRUE(acted.intents.throw_held) << "action " << i;
+            EXPECT_FALSE(acted.intents.fire_pressed) << "action " << i;
         } else {
-            EXPECT_FALSE(acted.throw_held) << "action " << i;
-            EXPECT_TRUE(acted.fire_pressed) << "action " << i;
-            EXPECT_TRUE(acted.fire_held) << "action " << i;
+            EXPECT_FALSE(acted.intents.throw_held) << "action " << i;
+            EXPECT_TRUE(acted.intents.fire_pressed) << "action " << i;
+            EXPECT_TRUE(acted.intents.fire_held) << "action " << i;
         }
     }
 
     PlayerInputState const relaunch = drive_one_tick();
-    EXPECT_TRUE(relaunch.jump_pressed);
-    EXPECT_TRUE(relaunch.jet_held);
+    EXPECT_TRUE(relaunch.intents.jump_pressed);
+    EXPECT_TRUE(relaunch.controls.jet_held);
     EXPECT_EQ(script.stage, BossStage::k_launch);
 }
 
@@ -270,18 +283,20 @@ TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
     for (std::size_t shot_index = 0; shot_index < k_boss_volley_slots.size(); ++shot_index) {
         std::uint8_t const expected_slot = k_boss_volley_slots[shot_index];
         std::int32_t const expected_wait_ticks =
-            shot_index == 0 ? k_boss_settle_ticks
-                            : cooldownTicks(boss.weapons[k_boss_volley_slots[shot_index - 1]]) +
-                                  k_boss_volley_gap_ticks;
+            shot_index == 0
+                ? k_boss_settle_ticks
+                : cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                      k_boss_volley_gap_ticks;
         for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
             PlayerInputState const in = drive_one_tick();
-            EXPECT_FALSE(in.throw_held) << "shot " << shot_index << " tick " << t;
-            EXPECT_EQ(in.desired_slot, expected_slot) << "shot " << shot_index << " tick " << t;
+            EXPECT_FALSE(in.intents.throw_held) << "shot " << shot_index << " tick " << t;
+            EXPECT_EQ(in.intents.select_slot, expected_slot)
+                << "shot " << shot_index << " tick " << t;
         }
         PlayerInputState const fired = drive_one_tick();
-        EXPECT_TRUE(fired.fire_pressed) << "shot " << shot_index;
-        EXPECT_FALSE(fired.throw_held) << "shot " << shot_index;
-        EXPECT_EQ(fired.desired_slot, expected_slot) << "shot " << shot_index;
+        EXPECT_TRUE(fired.intents.fire_pressed) << "shot " << shot_index;
+        EXPECT_FALSE(fired.intents.throw_held) << "shot " << shot_index;
+        EXPECT_EQ(fired.intents.select_slot, expected_slot) << "shot " << shot_index;
     }
 }
 
@@ -297,13 +312,13 @@ TEST(BossInputTest, VolleyTreatsExactlyZeroXDeltaAsInFront) {
 
     for (std::int32_t t = 0; t < k_boss_settle_ticks; ++t) {
         PlayerInputState const in = bossInput(boss, target, now, &script);
-        EXPECT_FALSE(in.throw_held) << t;
-        EXPECT_EQ(in.desired_slot, k_boss_volley_slots[0]) << t;
+        EXPECT_FALSE(in.intents.throw_held) << t;
+        EXPECT_EQ(in.intents.select_slot, k_boss_volley_slots[0]) << t;
     }
     PlayerInputState const shot0 = bossInput(boss, target, now, &script);
-    EXPECT_TRUE(shot0.fire_pressed);
-    EXPECT_FALSE(shot0.throw_held);
-    EXPECT_EQ(shot0.desired_slot, k_boss_volley_slots[0]);
+    EXPECT_TRUE(shot0.intents.fire_pressed);
+    EXPECT_FALSE(shot0.intents.throw_held);
+    EXPECT_EQ(shot0.intents.select_slot, k_boss_volley_slots[0]);
 }
 
 // Finding 6's own contract: "a target that walks around the boss mid-volley is followed on its
@@ -325,46 +340,46 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
 
     for (std::int32_t t = 0; t < k_boss_settle_ticks; ++t) {
         PlayerInputState const in = drive_one_tick();
-        EXPECT_EQ(in.desired_slot, k_boss_volley_slots[0]) << t;
-        EXPECT_FALSE(in.throw_held) << t;
+        EXPECT_EQ(in.intents.select_slot, k_boss_volley_slots[0]) << t;
+        EXPECT_FALSE(in.intents.throw_held) << t;
     }
     PlayerInputState const shot0 = drive_one_tick();
-    EXPECT_TRUE(shot0.fire_pressed);
-    EXPECT_FALSE(shot0.throw_held);
-    EXPECT_EQ(shot0.desired_slot, k_boss_volley_slots[0]);
+    EXPECT_TRUE(shot0.intents.fire_pressed);
+    EXPECT_FALSE(shot0.intents.throw_held);
+    EXPECT_EQ(shot0.intents.select_slot, k_boss_volley_slots[0]);
     ASSERT_EQ(script.shot, 1);
 
     // The target steps behind before shot 1's wait elapses.
     target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};
     std::int32_t const wait1 =
-        cooldownTicks(boss.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.loadout.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait1; ++t) {
         PlayerInputState const in = drive_one_tick();
-        EXPECT_EQ(in.desired_slot, k_boss_sidearm_slot)
-            << "desired_slot follows the target immediately, even mid-wait: tick " << t;
-        EXPECT_FALSE(in.throw_held) << t;
+        EXPECT_EQ(in.intents.select_slot, k_boss_sidearm_slot)
+            << "select_slot follows the target immediately, even mid-wait: tick " << t;
+        EXPECT_FALSE(in.intents.throw_held) << t;
     }
     // Shot 1 (odd parity): the behind branch's own "fire" half -- shotgun off the sidearm slot --
     // even though shot 0 ran under the front script.
     PlayerInputState const shot1 = drive_one_tick();
-    EXPECT_TRUE(shot1.fire_pressed);
-    EXPECT_FALSE(shot1.throw_held);
-    EXPECT_EQ(shot1.desired_slot, k_boss_sidearm_slot);
-    EXPECT_NE(shot1.desired_slot, k_boss_volley_slots[1])
+    EXPECT_TRUE(shot1.intents.fire_pressed);
+    EXPECT_FALSE(shot1.intents.throw_held);
+    EXPECT_EQ(shot1.intents.select_slot, k_boss_sidearm_slot);
+    EXPECT_NE(shot1.intents.select_slot, k_boss_volley_slots[1])
         << "must not run the front volley's own slot once the target has moved behind";
     ASSERT_EQ(script.shot, 2);
 
     // Shot 2 (even parity), target still behind: throws, continuing the behind alternation. The
     // wait before it follows shot 1's OWN cooldown (a shotgun fire), not the arm's spinup.
     std::int32_t const wait2 =
-        cooldownTicks(boss.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
+        cooldownTicks(boss.loadout.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
     for (std::int32_t t = 0; t < wait2; ++t) {
         PlayerInputState const in = drive_one_tick();
-        EXPECT_FALSE(in.throw_held) << t;
+        EXPECT_FALSE(in.intents.throw_held) << t;
     }
     PlayerInputState const shot2 = drive_one_tick();
-    EXPECT_TRUE(shot2.throw_held);
-    EXPECT_FALSE(shot2.fire_pressed);
+    EXPECT_TRUE(shot2.intents.throw_held);
+    EXPECT_FALSE(shot2.intents.fire_pressed);
 }
 
 // -- Never moves/skis/throws/melees, at any stage -----------------------------------------------
@@ -374,19 +389,19 @@ TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStageWithTheTargetInF
     BossScript script;
     TickPoint const now = tickFromNanos(0);
     auto const check_passive = [](PlayerInputState const& in, char const* where) {
-        EXPECT_FALSE(in.move_left) << where;
-        EXPECT_FALSE(in.move_right) << where;
-        EXPECT_FALSE(in.ski_held) << where;
-        EXPECT_FALSE(in.throw_held) << where;
-        EXPECT_FALSE(in.melee_pressed) << where;
+        EXPECT_FALSE(in.controls.move_left) << where;
+        EXPECT_FALSE(in.controls.move_right) << where;
+        EXPECT_FALSE(in.controls.ski_held) << where;
+        EXPECT_FALSE(in.intents.throw_held) << where;
+        EXPECT_FALSE(in.intents.melee_pressed) << where;
     };
     for (int t = 0; t < k_boss_launch_ticks; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "launch");
     }
-    boss.grounded = false;
+    boss.body.grounded = false;
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall-transition");
     check_passive(bossInput(boss, std::nullopt, now, &script), "fall");
-    boss.grounded = true;
+    boss.body.grounded = true;
     for (int t = 0; t < 400; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "volley");
     }
@@ -403,10 +418,10 @@ TEST(BossInputTest, NeverMovesSkisOrMeleesWithTargetBehind) {
     driveToGroundedVolley(&boss, &script, now);
     for (int t = 0; t < 400; ++t) {
         PlayerInputState const in = bossInput(boss, target_behind, now, &script);
-        EXPECT_FALSE(in.move_left) << t;
-        EXPECT_FALSE(in.move_right) << t;
-        EXPECT_FALSE(in.ski_held) << t;
-        EXPECT_FALSE(in.melee_pressed) << t;
+        EXPECT_FALSE(in.controls.move_left) << t;
+        EXPECT_FALSE(in.controls.move_right) << t;
+        EXPECT_FALSE(in.controls.ski_held) << t;
+        EXPECT_FALSE(in.intents.melee_pressed) << t;
     }
 }
 
@@ -417,8 +432,8 @@ TEST(BossInputTest, AimYawZeroTowardPlusXTarget) {
     BossScript script;
     Vec3Point<ExactLength> const target{50000 * mm, 0 * mm, 0 * mm};
     PlayerInputState const in = bossInput(boss, target, tickFromNanos(0), &script);
-    EXPECT_EQ(in.view_yaw, 0);
-    EXPECT_EQ(in.view_pitch, 0);
+    EXPECT_EQ(in.controls.view_yaw, 0);
+    EXPECT_EQ(in.controls.view_pitch, 0);
 }
 
 TEST(BossInputTest, AimYawHalfTurnTowardMinusXTarget) {
@@ -426,14 +441,14 @@ TEST(BossInputTest, AimYawHalfTurnTowardMinusXTarget) {
     BossScript script;
     Vec3Point<ExactLength> const target{-50000 * mm, 0 * mm, 0 * mm};
     PlayerInputState const in = bossInput(boss, target, tickFromNanos(0), &script);
-    EXPECT_EQ(in.view_yaw, 32768);
+    EXPECT_EQ(in.controls.view_yaw, 32768);
 }
 
 TEST(BossInputTest, NoTargetFallsBackToTheMinusXDirection) {
     PlayerState boss = makeBoss();
     BossScript script;
     PlayerInputState const in = bossInput(boss, std::nullopt, tickFromNanos(0), &script);
-    EXPECT_EQ(in.view_yaw, 32768);
+    EXPECT_EQ(in.controls.view_yaw, 32768);
 }
 
 // -- Determinism: the same (boss, target, now, *script) sequence gives the same inputs ----------
@@ -444,15 +459,15 @@ TEST(BossInputTest, TwoScriptsFedTheIdenticalSequenceAgreeAtEveryTick) {
     BossScript script_b;
     TickPoint const now = tickFromNanos(0);
     for (int t = 0; t < 500; ++t) {
-        boss.grounded = (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
+        boss.body.grounded = (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
         PlayerInputState const a = bossInput(boss, std::nullopt, now, &script_a);
         PlayerInputState const b = bossInput(boss, std::nullopt, now, &script_b);
-        EXPECT_EQ(a.jump_pressed, b.jump_pressed) << t;
-        EXPECT_EQ(a.jet_held, b.jet_held) << t;
-        EXPECT_EQ(a.thrust_z, b.thrust_z) << t;
-        EXPECT_EQ(a.fire_pressed, b.fire_pressed) << t;
-        EXPECT_EQ(a.desired_slot, b.desired_slot) << t;
-        EXPECT_EQ(a.view_yaw, b.view_yaw) << t;
+        EXPECT_EQ(a.intents.jump_pressed, b.intents.jump_pressed) << t;
+        EXPECT_EQ(a.controls.jet_held, b.controls.jet_held) << t;
+        EXPECT_EQ(a.controls.thrust_z, b.controls.thrust_z) << t;
+        EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed) << t;
+        EXPECT_EQ(a.intents.select_slot, b.intents.select_slot) << t;
+        EXPECT_EQ(a.controls.view_yaw, b.controls.view_yaw) << t;
         EXPECT_EQ(script_a.stage, script_b.stage) << t;
         EXPECT_EQ(script_a.stage_ticks, script_b.stage_ticks) << t;
         EXPECT_EQ(script_a.shot, script_b.shot) << t;

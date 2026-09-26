@@ -83,7 +83,7 @@ TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
 // bind_weapon_next to the wheel (PLAN-add-fov: next/prev default unbound so
 // the wheel steps FOV in first person instead, but a config MAY re-bind them
 // -- see PLAYTEST F3) resolves to a wheel-bound Action, a down notch turns
-// into a one-frame action level, and KeyMapper advances desired_slot to the
+// into a one-frame action level, and KeyMapper advances select_slot to the
 // next occupied slot exactly as a real wheel-down would in play.
 TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNextOccupiedSlot) {
     GameConfig config;
@@ -110,7 +110,7 @@ TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNe
 
     PlayerInputState const out =
         mapper.map(levels, ego, KeymapSettings{}, tickFromNanos(0), Vec3d{}, MouseLookAngles{});
-    EXPECT_EQ(out.desired_slot, 2);  // the next occupied slot after sidearm (1) is small (2)
+    EXPECT_EQ(out.intents.select_slot, 2);  // the next occupied slot after sidearm (1) is small (2)
 }
 
 }  // namespace

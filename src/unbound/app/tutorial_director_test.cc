@@ -28,6 +28,16 @@
 namespace unbound::app {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
     return k_map;
@@ -38,8 +48,8 @@ tutorial::CourseMap const& tutorialCourse() {
     return k_course;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
 
 MapZone const& targetZone(tutorial::Phase phase) {
     return tutorialMap().zones[*tutorialCourse().target_zone[static_cast<std::size_t>(phase)]];
@@ -52,16 +62,16 @@ bool insideFootprint(PlanShape const& footprint, PlayerState const& s) {
 }
 
 PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase phase) {
-    PlayerState s;
+    PlayerState s = freshAgent();
     s.agent_id = k_ego_agent_id;
     s.suit_type = suit::SuitType::k_light;
     s.team_id = 0;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    s.prev_position = s.position;
-    s.weapons = tutorial::weaponsForPhase(phase);
-    s.current_slot = tutorial::spawnSlotForPhase(phase);
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    s.body.prev_position = s.body.position;
+    s.loadout.weapons = tutorial::weaponsForPhase(phase);
+    s.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
 
@@ -81,7 +91,7 @@ PlayerState groundedEgoAt(double x_mm, double y_mm, tutorial::Phase phase) {
     double const surface_mm =
         spawnSurfaceHeight(tutorialMap(), x_mm * mm, y_mm * mm).numerical_value_in(mm);
     PlayerState s = egoBodyAt(x_mm, y_mm, surface_mm, phase);
-    s.grounded = true;
+    s.body.grounded = true;
     return s;
 }
 
@@ -166,11 +176,11 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
-        if (phase == Phase::k_p_dash) body.dash_flash_ticks = 15;
-        if (phase == Phase::k_p_grind) body.structure_supported = true;
+        if (phase == Phase::k_p_dash) body.body.last_dash_at = h.server.state().tick;
+        if (phase == Phase::k_p_grind) body.body.structure_supported = true;
         if (phase == Phase::k_p_speed) {
             auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);
-            body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+            body.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
         }
         h.server.resetAgent(k_ego_agent_id, body);
         h.tickWithoutPhysics();
@@ -186,7 +196,7 @@ void completeActivePhase(Harness& h) {
             h.server.resetAgent(k_ego_agent_id, groundedEgoAt(xMm(*ego), yMm(*ego), phase));
             h.tick();
             PlayerInputState in;
-            in.jump_pressed = true;
+            in.intents.jump_pressed = true;
             h.tick(in);
             for (int t = 0; t < 50 && h.director.phase() == phase; ++t) h.tick();
             return;
@@ -199,8 +209,8 @@ void completeActivePhase(Harness& h) {
             h.server.resetAgent(k_ego_agent_id, groundedEgoAt(start.x_mm, start.y_mm, phase));
             for (int t = 0; t < 1500 && h.director.phase() == phase; ++t) {
                 PlayerInputState in;
-                in.move_right = true;
-                in.ski_held = true;
+                in.controls.move_right = true;
+                in.controls.ski_held = true;
                 h.tick(in);
             }
             return;
@@ -326,26 +336,6 @@ TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoInTheStartSpawnZoneOnTeamZ
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
-TEST(TutorialDirectorTest, FirstBeforeTickArmsFreshEgoSlotToTheSpawnedCurrentSlot) {
-    Harness h;
-    h.tick();
-    std::optional<PlayerState> const ego = h.ego();
-    ASSERT_TRUE(ego.has_value());
-    std::optional<std::uint8_t> const fresh_slot = h.director.takeFreshEgoSlot();
-    ASSERT_TRUE(fresh_slot.has_value());
-    EXPECT_EQ(*fresh_slot, ego->current_slot);
-    EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value()) << "must drain, not repeat";
-}
-
-TEST(TutorialDirectorTest, ATickThatDoesNotRespawnTheEgoLeavesFreshEgoSlotUnset) {
-    Harness h;
-    h.tick();
-    ASSERT_TRUE(h.director.takeFreshEgoSlot().has_value());
-    h.answerName("Ben");
-    h.tick();
-    EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value());
-}
-
 TEST(TutorialDirectorTest, FirstBeforeTickAddsEveryBlockerGroupWithItsBlockerSetSize) {
     Harness h;
     h.tick();
@@ -389,8 +379,8 @@ TEST(TutorialDirectorTest, PhaseNeverLeavesKNameWithoutAnAnsweredName) {
     Harness h;
     for (int t = 0; t < 50; ++t) {
         PlayerInputState in;
-        in.move_left = (t % 2 == 0);
-        in.move_right = (t % 2 == 1);
+        in.controls.move_left = (t % 2 == 0);
+        in.controls.move_right = (t % 2 == 1);
         h.tick(in);
     }
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
@@ -483,21 +473,6 @@ TEST(TutorialDirectorTest, DeathAfterCompletingKStepRespawnsInTheSpawnZoneLinked
     h.tick();
     ASSERT_TRUE(h.ego().has_value());
     EXPECT_TRUE(insideFootprint(spawnZone(step_spawn).footprint, *h.ego()));
-}
-
-TEST(TutorialDirectorTest, DeathRespawnArmsFreshEgoSlotAgain) {
-    Harness h;
-    advanceTo(h, tutorial::Phase::k_move_left);
-    (void)h.director.takeFreshEgoSlot();
-    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
-    h.tick();
-    ASSERT_FALSE(h.ego().has_value());
-    EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value()) << "dying is not a fresh spawn";
-    h.tick();
-    ASSERT_TRUE(h.ego().has_value());
-    std::optional<std::uint8_t> const fresh_slot = h.director.takeFreshEgoSlot();
-    ASSERT_TRUE(fresh_slot.has_value());
-    EXPECT_EQ(*fresh_slot, h.ego()->current_slot);
 }
 
 // -- Target zones: complete inside the zone, not outside its footprint or its span
@@ -608,7 +583,7 @@ TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     h.tick();  // entry effects apply in the next beforeTick
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s)
+    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s)
         << "k_disc's grant still follows";
 }
 
@@ -677,7 +652,7 @@ TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[1], weapon::WeaponType::k_pistol);
+    EXPECT_EQ(ego->loadout.weapons[1], weapon::WeaponType::k_pistol);
 }
 
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
@@ -686,8 +661,8 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(ego->current_slot, 2);
+    EXPECT_EQ(ego->loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(ego->slots.current, 2);
 }
 
 TEST(TutorialDirectorTest, PopupIsSetExactlyDuringDiscAndGrenadesWithTheRightKind) {
