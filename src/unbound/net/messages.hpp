@@ -55,9 +55,10 @@ enum class MessageType : std::uint8_t {
     // 17 retired (PLAN-spawn-funnel): k_spawn_request is now the reservation announcement itself,
     // so a separate client -> server marker message is gone. Left unnumbered on purpose -- never
     // renumber a retired value.
-    k_spawn_markers = 18,     ///< server -> client: agent_id -> chosen spawn for known players
-    k_events = 19,            ///< server -> client: reliable game-event batch
-    k_event_ack = 20,         ///< client -> server: highest contiguous event seq
+    k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
+    // 19 and 20 retired (PLAN-client-actions): the game events ride k_game_events through the
+    // reliable stream, which owns the acks. Left unnumbered on purpose -- never renumber a retired
+    // value.
     k_reliable = 21,          ///< both ways: sequenced envelope around an inner datagram
     k_reliable_ack = 22,      ///< both ways: highest contiguous reliable seq received
     k_match_state = 23,       ///< server -> client: mode/phase/scores/round (convergent)

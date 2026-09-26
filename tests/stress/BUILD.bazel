@@ -10,7 +10,6 @@ cc_library(
         "//src/unbound/net",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
-        "//src/unbound/net:reliable_events",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/physics:types",
         "//src/unbound/world",

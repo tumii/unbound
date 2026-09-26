@@ -28,7 +28,6 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -1675,9 +1674,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint8_t session_team = 0;
     // Set by adopt_session_info when an announced map change drops an already-built `client`;
     // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
-    // fresh world's tick starts back near zero, like a genuine reconnect) and rebuilds the
-    // remote-event receiver/reconstructor/explosion-feed in lockstep with the host's own
-    // GameHost::changeMap (a fresh ReliableEventSender per joiner).
+    // fresh world's tick starts back near zero, like a genuine reconnect) and resets the reliable
+    // stream and rebuilds the reconstructor/explosion-feed in lockstep with the host's own
+    // GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
     bool awaiting_map_welcome = false;
     // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
     // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
@@ -1866,13 +1865,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // explosion they spawn survives, since it's static). Reconstructed from
     // reliable events at full rate instead (RemoteProjectileReconstructor,
     // RemoteExplosionFeed below), never sampled from 20 Hz snapshots.
-    // Reliable event channel: fire/explosion/despawn events from the host.
-    ReliableEventReceiver event_receiver;
-    // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms
-    // today) and acks them. Its clock is this loop's own iteration count -- the
-    // stream never reads a wall clock.
-    // Resent every iteration until acked: an authored action lost on the wire must still arrive
-    // before (or barely after) its tick, so a lost one costs one tick, not a round trip.
+    // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms,
+    // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
+    // count -- the stream never reads a wall clock. Resent every iteration until acked: an authored
+    // action lost on the wire must still arrive before (or barely after) its tick, so a lost one
+    // costs one tick, not a round trip.
     ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
@@ -2043,31 +2040,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                      announced_sim_rules->friendly_fire);
                         }
                         last_applied_snapshot_ns = -1;
-                        // Remote-entity state (the reliable event stream's
+                        // Remote-entity state (the reliable stream's
                         // delivered-seq cursor, the reconstructed projectiles,
                         // the snapshot interpolation buffer) is about OTHER
                         // agents, not this body -- an ordinary respawn must
-                        // leave it alone. The host's ReliableEventSender for
-                        // this joiner is keyed by a seq counter that starts the
-                        // moment it connects (it now feeds a bodiless spectator
-                        // too, not just a spawned body) and only resets on
-                        // Hello (GameHost::onHello) -- never on
-                        // respawn/SpawnRequest. Resetting our receiver's
-                        // delivered-seq to 0 on every such Welcome desynced it
-                        // from the server's still-advancing counter and
-                        // silently killed the event stream for the rest of the
-                        // session -- reconstructed projectiles would freeze,
-                        // then flash back in whenever a later Welcome (e.g. the
-                        // next respawn) reset it again, reading as remote shots
-                        // being "re-inserted over and over" (playtest
-                        // 2026-08-10). Only a genuine reconnect (the server's
-                        // own event_sender truly restarted, via Hello) may
-                        // reset the receiver.
-                        // A map change resets the host's per-joiner ReliableEventSender exactly
-                        // like a reconnect resets it (GameHost::changeMap/onHello) -- the
-                        // receiver must restart its own seq expectation in lockstep.
-                        if (was_reconnect || was_map_change)
-                            event_receiver = ReliableEventReceiver{};
+                        // leave it alone. The host's reliable stream for this
+                        // joiner is keyed by a seq counter that starts the
+                        // moment it connects (its game events feed a bodiless
+                        // spectator too, not just a spawned body) and only
+                        // resets on Hello or a map change -- never on
+                        // respawn/SpawnRequest. Resetting our delivered seq on
+                        // every such Welcome would desync it from the host's
+                        // still-advancing counter and silently kill the event
+                        // stream for the rest of the session (playtest
+                        // 2026-08-10, "remote shots re-inserted over and
+                        // over"); the reset above covers exactly the reconnect
+                        // and map-change cases.
                         // The reconstructor and the explosion feed hold no seq
                         // state -- just cached remote entities -- so it's safe
                         // (and, for the reconstructor, necessary to start
@@ -2209,16 +2197,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_events:
                     case MessageType::k_game_events: {
-                        // Reliable game events (fire/explosion/despawn) for
-                        // remote projectile reconstruction + remote sounds; k_game_events arrive
-                        // through the reliable stream, which already acked them.
-                        bool const game_events =
-                            messageType(datagram) == MessageType::k_game_events;
-                        std::vector<NetGameEvent> const delivered =
-                            game_events ? decodeGameEvents(datagram)
-                                        : decodeDeliveredEvents(datagram, &event_receiver);
+                        // Reliable game events (fire/explosion/despawn) for remote projectile
+                        // reconstruction + remote sounds, through the reliable stream (which
+                        // acks them).
+                        std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
@@ -2238,7 +2221,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                              toSoundVec3(e.position), nowNs()});
                             }
                         }
-                        if (!game_events) link.send(encodeEventAck(event_receiver.ackSeq()));
                         break;
                     }
                     case MessageType::k_team_assigned:

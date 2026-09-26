@@ -85,10 +85,12 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
 MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
-    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel): the number is never reused, and a
-    // datagram still tagged with it is rejected exactly like any other unknown type.
+    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel), 19/20 the retired k_events/
+    // k_event_ack (PLAN-client-actions): a number is never reused, and a datagram still tagged
+    // with one is rejected exactly like any other unknown type.
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17) {
+        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17 || raw == 19 ||
+        raw == 20) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
