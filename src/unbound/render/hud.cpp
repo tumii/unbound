@@ -305,8 +305,34 @@ ImVec2 contentSizeFor(render::HudElement const& e) {
     }
 }
 
+/// \brief Draws a white (alpha 220) dashed 1 px line across a bar's short axis at each of
+///   `fractions` along its fill axis (2 px dash, 2 px gap): vertical lines measured from the left
+///   edge for a `horizontal` bar, horizontal lines measured up from the bottom edge otherwise --
+///   the same direction the bar fills.
+void drawBarMarkers(ImDrawList* draw_list, ImVec2 origin, ImVec2 size,
+                    std::span<float const> fractions, bool horizontal) {
+    constexpr float k_dash_px = 2.0f;
+    constexpr float k_gap_px = 2.0f;
+    ImU32 const color = IM_COL32(255, 255, 255, 220);
+    for (float const fraction : fractions) {
+        if (horizontal) {
+            float const x = std::floor(origin.x + size.x * fraction) - 0.5f;
+            for (float y = origin.y; y < origin.y + size.y; y += k_dash_px + k_gap_px) {
+                draw_list->AddLine(ImVec2(x, y),
+                                   ImVec2(x, std::min(y + k_dash_px, origin.y + size.y)), color);
+            }
+        } else {
+            float const y = std::floor(origin.y + size.y * (1.0f - fraction)) + 0.5f;
+            for (float x = origin.x; x < origin.x + size.x; x += k_dash_px + k_gap_px) {
+                draw_list->AddLine(ImVec2(x, y),
+                                   ImVec2(std::min(x + k_dash_px, origin.x + size.x), y), color);
+            }
+        }
+    }
+}
+
 void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fraction,
-                  ImU32 fill_color, bool horizontal, bool box) {
+                  ImU32 fill_color, bool horizontal, bool box, std::span<float const> markers) {
     ImVec2 const end(origin.x + size.x, origin.y + size.y);
     draw_list->AddRectFilled(origin, end, IM_COL32(40, 40, 40, 200));
     if (horizontal) {
@@ -314,6 +340,7 @@ void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fract
     } else {
         draw_list->AddRectFilled(ImVec2(origin.x, end.y - size.y * fraction), end, fill_color);
     }
+    drawBarMarkers(draw_list, origin, size, markers, horizontal);
     if (box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
 }
 
@@ -499,8 +526,11 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
                   render::k_hud_row_caption_font_px);
     }
+    std::vector<float> const dash_markers = e.stat == render::HudBarStat::k_energy
+                                                ? render::dashMarkerFractions(snap.suit_type)
+                                                : std::vector<float>{};
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
-                 e.horizontal, e.box);
+                 e.horizontal, e.box, dash_markers);
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                              ImVec2(rect.w, rect.h));

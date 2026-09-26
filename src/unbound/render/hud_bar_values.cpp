@@ -124,6 +124,17 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
                       1.0f);
 }
 
+std::vector<float> dashMarkerFractions(suit::SuitType t) {
+    auto const& spec = suit::describe(t);
+    auto const energy = spec.energy;
+    auto const cost = spec.dash_energy_cost;
+    std::vector<float> out;
+    for (auto k = decltype(cost){1}; k * cost <= energy; ++k) {
+        out.push_back(static_cast<float>(k * cost) / static_cast<float>(energy));
+    }
+    return out;
+}
+
 Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon) {
     switch (item) {
         case ArmItem::k_grenade:
