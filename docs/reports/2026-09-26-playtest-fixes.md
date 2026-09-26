@@ -1,5 +1,7 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
+Result: all nine merged (last `e9f1157`, main 214/214). One plan used the high pair by its own request (projectile-pair-contacts); no tie-breaker, no third round. New playtest sections §DU-§EC (655-701).
+
 Next: D13, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
@@ -97,6 +99,12 @@ MERGED `f23b625`, 210/210 tests. One fix round, counted, plus a contract-gap rou
 - journals: unchanged: none.
 
 ## Points of attention
+- SendMessage to a pinned coder fails while the session stands in that coder's worktree ("pin-is-protected-checkout"): ExitWorktree first, every time. Leaving a worktree while its own tester or reviewer runs was avoided by running one plan's tester/reviewer/critic at a time.
+- Testers and reviewers cannot show that a new regression test fails on the pre-fix code (read-only guard, no throwaway worktree). Twice this left "would it have caught the bug?" open (map-edge roll tests; the client-session smoke tests, which the reviewer showed could not). Consider letting the tester or reviewer check out the pre-fix `.cpp` in a scratch worktree, or asking the coder for a failing-first commit.
+- Plans carried facts that had drifted: the snapshot format version (44 vs 47), ImGui closing popups on Escape (needs keyboard nav, which is off), `arm_weapon` vs `arm.weapon`, the predicted world as a joiner's source of remote rounds. The coders' Step 0 mapping caught the names; the behavioural assumptions surfaced only in review. A planner check "every library behaviour the design relies on is cited from source" would have caught two.
+- Scene viewer friction cost the most orchestrator time: no `--help`; `--weapons` needs melee first and a fitting suit; the side camera ignores `--distance`; `rolling_hills`' origin sits at the foot of a slope, so level shots hit it (`--spawn air` works); a single `fire` with the chaingun produces nothing (spin-up); the viewer fills no round ledger, so rounds that end between frames cannot be shown. Worth a backlog item alongside `improve-scene-viewer-reach`.
+- Two parallel plans appending tests to the same file (`session_test.cc`) conflicted at merge; the coder merged main into its branch (no rewrite). Plans' conflict notes list source files but not test files.
+- The worktrees of all nine plans are still on disk and their branches kept (removal blocked by the sandbox, root cause deferred by the developer).
 
 - A tester or reviewer spawned without isolation follows the orchestrator session's current worktree, and a coder spawned with isolation branches from it: switching into a second worktree cut off a running tester, and a coder spawned from inside a worktree branched from that branch. Spawn coders only from main; run one plan's tester/reviewer at a time.
 
