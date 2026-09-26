@@ -10,6 +10,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -107,12 +108,16 @@ ImpactRun runTicks(WorldState world, GameMap const& map, int ticks, InputFn inpu
             input.agent_inputs.push_back(input_for(t));
         }
         WorldStepEvents events;
+        WorldState const before = world;
         world = stepWorld(world, input, map, nullptr, &events);
         for (DamageEvent const& e : events.damage) {
             if (run.first_event_tick < 0 && e.target_agent == k_id) {
                 run.first_event_tick = t;
-                if (PlayerState const* a = findAgent(world, k_id)) {
-                    run.demand_on_first_event_tick = a->impact_hitpoints_this_tick;
+                if (PlayerState const* a = findAgent(before, k_id)) {
+                    MovementConstraint const constraint =
+                        before.constraint.clamped() ? clampedTo(before.slice) : freeHeading();
+                    run.demand_on_first_event_tick =
+                        step(*a, input_for(t), map, constraint).output.impact_hitpoints;
                 }
             }
             run.damage.push_back(e);
@@ -347,21 +352,19 @@ TEST(SurfaceImpactTest, SpawnHeldBodyTakesNoImpactDamage) {
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
         EXPECT_EQ(a->armor, body.armor);
-        EXPECT_EQ(a->impact_hitpoints_this_tick, 0);
+        EXPECT_EQ(step(body, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
+        EXPECT_EQ(step(*a, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
         EXPECT_TRUE(run.damage.empty());
         EXPECT_TRUE(run.deaths.empty());
     }
 }
 
-// --- impact_hitpoints_this_tick ---
+// --- AgentStepOutput::impact_hitpoints ---
 
 TEST(SurfaceImpactTest, NoImpactDemandOnATickInMidAir) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const body = bodyAt(suit, 0, 0, 3000, velocityMs(20.0, 0, 0));
-        ImpactRun const run = runIdle(worldWith(body), flatFloor(), 1);
-        PlayerState const* a = findAgent(run.world, k_id);
-        ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->impact_hitpoints_this_tick, 0);
+        EXPECT_EQ(step(body, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
     }
 }
 

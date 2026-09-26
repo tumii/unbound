@@ -96,7 +96,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
 /// \brief The throw of a carried flag by `agent` (called by stepWorld from the throw loop when
-///   `agent.arm_item == k_flag && agent.throw_requested_this_tick`): with `origin =
+///   `agent.arm_item == k_flag && throw_released` of its step output): with `origin =
 ///   throwOrigin(agent, aimDirFromViewAngles(agent))` and `dir` the unit direction from `origin`
 ///   toward `input.aim_target` (the view direction when the target is within 1 mm of `origin`),
 ///   the flag `agent` holds is launched through `launchFlagProjectile` at pole base `origin`

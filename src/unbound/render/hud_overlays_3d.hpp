@@ -31,8 +31,10 @@ void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w
 
 /// \brief Draws the arrowhead swung around the crosshair, pointing at the attached (or nearest
 ///   grabbable) face -- a structure surface or a shaft wall alike.
+/// \detail `attach_refused` is the ego's refusal cue of the current tick; a true value flashes
+///   the refused colour for `k_attach_refused_flash_duration_s` of wall-clock time.
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state,
+                           int viewport_h, unbound::PlayerState const& state, bool attach_refused,
                            unbound::GameMap const& map);
 
 /// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay), at the

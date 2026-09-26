@@ -434,7 +434,8 @@ class Renderer3d final : public Renderer {
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
-            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
+            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, s.ego_attach_refused,
+                                          *m_map);
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {

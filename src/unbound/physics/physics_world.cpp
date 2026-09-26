@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -440,8 +441,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
     }
 }
 
-void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
-                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
+                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::size_t const count = agents->size();
     std::vector<Capsule> volumes(count);
     std::vector<Vec3<Length>> centers(count);
@@ -455,7 +456,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
 
     for (std::size_t a = 0; a < count; ++a) {
         PlayerState const& attacker = (*agents)[a];
-        if (!attacker.melee_requested_this_tick) continue;
+        if (!outputs[a].melee_committed) continue;
         weapon::WeaponType const melee_weapon =
             attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
         weapon::Melee const& spec = meleeOf(melee_weapon);
@@ -587,14 +588,14 @@ PlayerInputState heldInput(PlayerInputState const& input) {
     return held;
 }
 
-PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 MovementConstraint const& constraint) {
+AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+               MovementConstraint const& constraint) {
     return step(prev, input, map, constraint, map.structures);
 }
 
-PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
-                 MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
-                 std::uint8_t live_owned_mines_count) {
+AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
+               MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
+               std::uint8_t live_owned_mines_count) {
     suit::SuitDescription const& suit_row = suit::describe(prev.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
@@ -1770,8 +1771,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.slot_cooldown_remaining = new_cooldowns;
     out.magazine_rounds = new_magazine_rounds;
     out.magazine_reload_remaining = new_magazine_reload_remaining;
-    out.fire_requested_this_tick = fire_requested;
-    out.fired_weapon = new_current_weapon;
     out.arm_charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.arm_cooldown_remaining =
         grapple_cut
@@ -1787,7 +1786,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
                        : decayed_overcharge;
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
-    out.throw_requested_this_tick = arm_releases_this_tick;
     out.grapple_target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple_target;
     out.grapple_target_id = grapple_cut ? 0 : prev.grapple_target_id;
     out.grapple_rest_length_mm = grapple_cut ? 0 : prev.grapple_rest_length_mm;
@@ -1808,14 +1806,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grapple_cast_origin = prev.grapple_cast_origin;
     out.grapple_miss = (grapple_cut || out.grapple_remaining_ns == 0 * ns) ? GrappleMissKind::k_none
                                                                            : prev.grapple_miss;
-    out.grapple_requested_this_tick = arm_launches_grapple;
-    out.attach_refused = attach_refused;
     out.melee_swing_remaining_ns = new_melee_swing;
     out.melee_cooldown_remaining = new_melee_cooldown;
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_swing_pitch = new_melee_swing_pitch;
-    out.melee_requested_this_tick = melee_commits;
-    out.impact_hitpoints_this_tick = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
@@ -1846,7 +1840,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     }
     out.spawn_hold_remaining_ns =
         std::max<NanosecondI64>(0 * ns, prev.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
-    return out;
+
+    AgentStepOutput output;
+    output.fire_requested = fire_requested;
+    output.fired_weapon = fire_requested ? new_current_weapon : weapon::WeaponType::k_none;
+    output.throw_released = arm_releases_this_tick;
+    output.grapple_launched = arm_launches_grapple;
+    output.melee_committed = melee_commits;
+    output.impact_hitpoints = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
+    output.attach_refused = attach_refused;
+    return AgentStep{std::move(out), output};
 }
 
 }  // namespace unbound

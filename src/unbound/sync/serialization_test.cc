@@ -83,8 +83,6 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     for (weapon::WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
     sig.push_back(p.current_slot);
     for (NanosecondI64 const& c : p.slot_cooldown_remaining) sig.push_back(toNanos(c));
-    sig.push_back(p.fire_requested_this_tick ? 1 : 0);
-    sig.push_back(static_cast<std::int64_t>(p.fired_weapon));
 }
 
 std::vector<std::int64_t> signature(WorldState const& w) {
@@ -145,8 +143,6 @@ PlayerState makeAgentAlpha() {
     p.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     p.slot_cooldown_remaining[0] = 10'000'000 * ns;
     p.slot_cooldown_remaining[2] = 250'000'000 * ns;
-    p.fire_requested_this_tick = true;
-    p.fired_weapon = weapon::WeaponType::k_chaingun_l;
     return p;
 }
 

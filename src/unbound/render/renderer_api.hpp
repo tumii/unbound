@@ -171,6 +171,9 @@ struct FrameScene {
     // Ego.
     bool ego_has_body = false;
     PlayerState ego;
+    /// The ego's ski-grab refusal cue this tick (`SessionView::attach_refused`); the 3D attach
+    /// indicator latches it into a short flash.
+    bool ego_attach_refused = false;
     RenderColor ego_body_color;
     RenderColor ego_effect_color;
     std::string ego_name;

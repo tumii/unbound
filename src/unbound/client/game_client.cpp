@@ -1,5 +1,6 @@
 #include "src/unbound/client/game_client.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "src/unbound/physics/sim_constants.hpp"
@@ -34,7 +35,10 @@ PlayerInputState GameClient::predict(PlayerInputState local_input) {
     // application tick from ours -- overwrite it with the tick this input
     // actually produces.
     local_input.timestamp = m_world.tick + k_physics_tick_ns * ns;
-    m_world = stepWorld(m_world, buildInput(local_input), m_map);
+    WorldStepEvents events;
+    m_world = stepWorld(m_world, buildInput(local_input), m_map, /*timing_out=*/nullptr, &events);
+    m_last_attach_refused =
+        std::ranges::find(events.attach_refused, m_local_agent_id) != events.attach_refused.end();
     m_input_log.emplace_back(m_world.tick, local_input);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
     return local_input;

@@ -18,6 +18,31 @@ namespace unbound {
 /// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
 [[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
 
+/// \brief What one agent's step() decided this tick besides its next state; never serialized.
+/// \detail `fire_requested`: the equipped slot fires this tick, with `fired_weapon` (the equipped
+///   weapon after this tick's slot switch; `k_none` when nothing fires). `throw_released`: the
+///   arm's throw swing reaches its release this tick (the tick `stepWorld` spawns the thrown
+///   projectile, places the deployable or throws the flag), not the earlier commit tick.
+///   `grapple_launched`: the arm launched the grapple this tick (`stepWorld` casts the hook).
+///   `melee_committed`: a new melee swing was committed this tick (`resolveMeleeHits` resolves its
+///   arc). `impact_hitpoints` is the armor demand of this tick's surface impacts (0 when none).
+///   `attach_refused` is true when a ski grab was refused as too hard to hold.
+struct AgentStepOutput {
+    bool fire_requested = false;
+    weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
+    bool throw_released = false;
+    bool grapple_launched = false;
+    bool melee_committed = false;
+    std::int32_t impact_hitpoints = 0;
+    bool attach_refused = false;
+};
+
+/// \brief step()'s result: the agent's next state and this tick's outputs.
+struct AgentStep {
+    PlayerState state;
+    AgentStepOutput output;
+};
+
 /// \brief Advances one agent's PlayerState by one physics tick with the tunables of
 ///   `prev.suit_type`: its row of the suit table (`suit::describe`), the shared movement constants
 ///   and the derived free functions of physics/suit.hpp (`thrustAccel`, `groundFrictionCoeff`,
@@ -125,9 +150,9 @@ namespace unbound {
 ///   charge must be committed), an attached grapple is cut unconditionally (as `grapple_cut`
 ///   already does for an explicit `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon
 ///   fire is refused like an empty-cooldown press (cooldown untouched, no `FireEvent`), and
-///   `throw_requested_this_tick` is forced false even on the one tick a PRE-overcharge commit would
-///   otherwise have released its throw (the pouch/ mine-slot decrement already happened at that
-///   earlier commit tick and is never refunded; the cooldown keeps counting down on its own
+///   `AgentStepOutput::throw_released` is forced false even on the one tick a PRE-overcharge commit
+///   would otherwise have released its throw (the pouch/ mine-slot decrement already happened at
+///   that earlier commit tick and is never refunded; the cooldown keeps counting down on its own
 ///   schedule regardless, so the reload still completes on time, but no
 ///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
 ///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.energy >=
@@ -140,12 +165,12 @@ namespace unbound {
 ///   running. PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a
 ///   structure, deployable or region-boundary face including a ski grab, the pinch clip, the
 ///   ceiling and the ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp)
-///   to a tick sum, and `out.impact_hitpoints_this_tick =
+///   to a tick sum, and `AgentStepOutput::impact_hitpoints =
 ///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
 ///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
 ///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
-PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 MovementConstraint const& constraint = MovementConstraint{});
+AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+               MovementConstraint const& constraint = MovementConstraint{});
 
 /// \brief Same as the four-argument step, but resolves every structure push-out/support query
 ///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
@@ -162,9 +187,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 ///   other arm item and for a caller with no world deployables of its own (every existing call
 ///   site but stepWorld's).
 /// \pre `prev.suit_type` is a valid suit (not `k_count`).
-PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
-                 std::uint8_t live_owned_mines_count = 0);
+AgentStep step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+               MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
+               std::uint8_t live_owned_mines_count = 0);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
@@ -417,9 +442,10 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 
 /// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
 ///   was latched into (PLAN-night7-melee-pitch).
-/// \pre `agents` non-null; every attacker's `melee_swing_yaw`/`melee_swing_pitch` were already set
-///   by this tick's step().
-/// \detail For each agent `a` in `*agents` (vector order) with `melee_requested_this_tick`, reads
+/// \pre `agents` non-null; `outputs.size() == agents->size()`; every attacker's
+///   `melee_swing_yaw`/`melee_swing_pitch` were already set by this tick's step().
+/// \detail For each agent `a` in `*agents` (vector order) whose `outputs` entry (same index) has
+///   `melee_committed`, reads
 ///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
 ///   yawFromQuantum(a.melee_swing_yaw)` and `pitch = pitchFromQuantum(a.melee_swing_pitch)`
 ///   (`core/angle.hpp`), and builds the swing frame `physics/weapon_pose.hpp` also draws from:
@@ -466,8 +492,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   neither melee weapon ever forces a carried flag out of a target's arm. An agent is never
 ///   tested against itself. Pure over its arguments; deterministic order (attackers, then targets,
 ///   both in vector order).
-void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
-                      std::vector<DamageEvent>* damage_out, bool friendly_fire);
+void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
+                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 /// \brief The arm's next (charge, cooldown, launch) triple, returned by stepArm.
 struct ArmTick {

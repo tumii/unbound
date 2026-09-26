@@ -81,7 +81,7 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map);
+    PlayerState const next = step(state, input, map).state;
 
     EXPECT_EQ(next.debug.jet_clearance_mm, 0.0);
     double const pre_plan_mag =
@@ -102,7 +102,7 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     input.jet_held = true;
     input.move_forward = true;
 
-    PlayerState const next = step(state, input, map, freeHeading());
+    PlayerState const next = step(state, input, map, freeHeading()).state;
 
     EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // horizontal cast, nothing solid ahead
     double const pre_plan_mag =
@@ -127,7 +127,7 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     input.jet_held = true;
     input.move_forward = true;
 
-    PlayerState const next = step(state, input, map);  // default: clamped
+    PlayerState const next = step(state, input, map).state;  // default: clamped
 
     EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
     double const vx = next.velocity.x.numerical_value_in(mm / s);
@@ -146,7 +146,7 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map);
+    PlayerState const next = step(state, input, map).state;
 
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
@@ -162,7 +162,7 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map);
+    PlayerState const next = step(state, input, map).state;
 
     EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // nothing solid within the cast's range
     double const pre_plan_mag =
@@ -180,7 +180,7 @@ TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
     PlayerInputState input;
     input.jet_held = true;  // no thrust_z, no move keys: hover
 
-    PlayerState const next = step(state, input, map);
+    PlayerState const next = step(state, input, map).state;
 
     EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
 }
@@ -192,10 +192,10 @@ TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
     PlayerInputState jet_input;
     jet_input.jet_held = true;
     jet_input.thrust_z = 1;
-    PlayerState const jetted = step(state, jet_input, map);
+    PlayerState const jetted = step(state, jet_input, map).state;
     ASSERT_EQ(jetted.debug.jet_clearance_mm, 0.0);  // sanity: the branch actually ran
 
-    PlayerState const next = step(jetted, PlayerInputState{}, map);
+    PlayerState const next = step(jetted, PlayerInputState{}, map).state;
 
     EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);
 }
@@ -208,11 +208,11 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
 
     PlayerState grounded;
     grounded.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
-    PlayerState const grounded_next = step(grounded, input, map);
+    PlayerState const grounded_next = step(grounded, input, map).state;
 
     PlayerState high;
     high.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
-    PlayerState const high_next = step(high, input, map);
+    PlayerState const high_next = step(high, input, map).state;
 
     ASSERT_EQ(grounded.energy, high.energy);  // same starting pool
     EXPECT_EQ(grounded.energy - grounded_next.energy, high.energy - high_next.energy);
@@ -229,7 +229,7 @@ TEST(DashFlashTicksTest, DashSetsItToTheConfiguredConstant) {
     input.dash_pressed = true;
     input.move_right = true;
 
-    PlayerState const next = step(state, input, map);
+    PlayerState const next = step(state, input, map).state;
 
     EXPECT_EQ(next.dash_flash_ticks, k_dash_flash_ticks);
 }
@@ -242,18 +242,18 @@ TEST(DashFlashTicksTest, DecaysByOnePerTickToZeroAndStaysThere) {
     dash_input.jet_held = true;
     dash_input.dash_pressed = true;
     dash_input.move_right = true;
-    state = step(state, dash_input, map);
+    state = step(state, dash_input, map).state;
     ASSERT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
 
     PlayerInputState const idle_input;
     for (std::uint8_t remaining = k_dash_flash_ticks; remaining > 0; --remaining) {
-        state = step(state, idle_input, map);
+        state = step(state, idle_input, map).state;
         EXPECT_EQ(state.dash_flash_ticks, remaining - 1)
             << "remaining before this tick=" << static_cast<int>(remaining);
     }
     ASSERT_EQ(state.dash_flash_ticks, 0);
 
-    state = step(state, idle_input, map);  // must not underflow past 0
+    state = step(state, idle_input, map).state;  // must not underflow past 0
     EXPECT_EQ(state.dash_flash_ticks, 0);
 }
 
@@ -265,14 +265,14 @@ TEST(DashFlashTicksTest, ASecondDashResetsItToTheConfiguredConstant) {
     dash_input.jet_held = true;
     dash_input.dash_pressed = true;
     dash_input.move_right = true;
-    state = step(state, dash_input, map);
+    state = step(state, dash_input, map).state;
     ASSERT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
 
     PlayerInputState const idle_input;
-    for (int i = 0; i < 5; ++i) state = step(state, idle_input, map);
+    for (int i = 0; i < 5; ++i) state = step(state, idle_input, map).state;
     ASSERT_LT(state.dash_flash_ticks, k_dash_flash_ticks);  // partially decayed
 
-    state = step(state, dash_input, map);
+    state = step(state, dash_input, map).state;
 
     EXPECT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
 }

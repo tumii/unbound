@@ -120,10 +120,10 @@ struct WorldStepTiming {
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
 ///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
-///   `step()` itself (`throw_requested_this_tick`) for an agent already overcharged this tick, so
-///   an overcharge that lands mid-swing never lets a throw beat the drop below to the flag. A
-///   thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that takes
-///   its first `stepProjectile` this tick. After the deployable prune and before the
+///   `step()` itself (`AgentStepOutput::throw_released`) for an agent already overcharged this
+///   tick, so an overcharge that lands mid-swing never lets a throw beat the drop below to the
+///   flag. A thrown flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that
+///   takes its first `stepProjectile` this tick. After the deployable prune and before the
 ///   death-attribution block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a
 ///   flag carrier forces the flag out (`applyForcedFlagDrops`, PLAN-shock-payload-flag-drop), then
 ///   PLAN-overcharge-state's `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
@@ -141,7 +141,7 @@ struct WorldStepTiming {
 ///   that never feeds back into the sim; nullptr skips collecting them entirely (client
 ///   prediction / replay). Each agent's own per-tick `step()` (physics_world.hpp) applies the
 ///   carried flag's own mass/drag load to its carrier -- see that function's own doc for exactly
-///   when. Right after stepping each agent, a positive `PlayerState::impact_hitpoints_this_tick`
+///   when. Right after stepping each agent, a positive `AgentStepOutput::impact_hitpoints`
 ///   (the surface impacts that agent's `step()` resolved) is applied with `applyArmorDamage` at the
 ///   world tick (armor only, never shield; nothing while spawn-held) and, when that removed
 ///   hitpoints, the agent's hurt direction is recorded along the reverse of its velocity change
