@@ -8,9 +8,10 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 
-// flagAnnouncementFor's own Doxygen: the exact feed-line text and tone for each of the three flag
-// event kinds, split by whose flag it is (own/enemy/neutral), the agent-0 timed-return special
-// case, and nullopt for every other MatchEventKind. announcementAlpha's hold/fade/clamp shape.
+// flagAnnouncementFor's own Doxygen: the viewer-independent feed-line text and the tone for each
+// of the three flag event kinds, split by whose flag it is (own/enemy/neutral), the agent-0
+// timed-return special case, and nullopt for every other MatchEventKind. announcementAlpha's
+// hold/fade/clamp shape.
 namespace unbound::ui {
 namespace {
 
@@ -38,25 +39,25 @@ std::string concatText(FlagAnnouncement const& announcement) {
 TEST(FlagAnnouncementForTest, TakenOwnEnemyNeutralAndSpectatorTexts) {
     MatchEventData const event = makeEvent(MatchEventKind::k_flag_taken, 7, 2);
 
-    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy", "red");
+    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy");
     ASSERT_TRUE(own.has_value());
-    EXPECT_EQ(concatText(*own), "your flag was taken by guy");
+    EXPECT_EQ(concatText(*own), "the flag was taken by guy");
     EXPECT_EQ(own->tone, AnnouncementTone::k_bad);
 
-    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy", "red");
+    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy");
     ASSERT_TRUE(enemy.has_value());
-    EXPECT_EQ(concatText(*enemy), "enemy flag was taken by guy");
+    EXPECT_EQ(concatText(*enemy), "the flag was taken by guy");
     EXPECT_EQ(enemy->tone, AnnouncementTone::k_good);
 
-    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy", "red");
+    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy");
     ASSERT_TRUE(neutral.has_value());
-    EXPECT_EQ(concatText(*neutral), "red flag was taken by guy");
+    EXPECT_EQ(concatText(*neutral), "the flag was taken by guy");
     EXPECT_EQ(neutral->tone, AnnouncementTone::k_neutral);
 
     std::optional<FlagAnnouncement> const spectator =
-        flagAnnouncementFor(event, k_spectator_team, "guy", "red");
+        flagAnnouncementFor(event, k_spectator_team, "guy");
     ASSERT_TRUE(spectator.has_value());
-    EXPECT_EQ(concatText(*spectator), "red flag was taken by guy");
+    EXPECT_EQ(concatText(*spectator), "the flag was taken by guy");
     EXPECT_EQ(spectator->tone, AnnouncementTone::k_neutral);
 }
 
@@ -65,25 +66,25 @@ TEST(FlagAnnouncementForTest, TakenOwnEnemyNeutralAndSpectatorTexts) {
 TEST(FlagAnnouncementForTest, ReturnedOwnEnemyNeutralAndSpectatorTexts) {
     MatchEventData const event = makeEvent(MatchEventKind::k_flag_returned, 7, 2);
 
-    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy", "red");
+    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy");
     ASSERT_TRUE(own.has_value());
-    EXPECT_EQ(concatText(*own), "your flag was returned by guy");
+    EXPECT_EQ(concatText(*own), "the flag was returned by guy");
     EXPECT_EQ(own->tone, AnnouncementTone::k_good);
 
-    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy", "red");
+    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy");
     ASSERT_TRUE(enemy.has_value());
-    EXPECT_EQ(concatText(*enemy), "enemy flag was returned by guy");
+    EXPECT_EQ(concatText(*enemy), "the flag was returned by guy");
     EXPECT_EQ(enemy->tone, AnnouncementTone::k_bad);
 
-    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy", "red");
+    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy");
     ASSERT_TRUE(neutral.has_value());
-    EXPECT_EQ(concatText(*neutral), "red flag was returned by guy");
+    EXPECT_EQ(concatText(*neutral), "the flag was returned by guy");
     EXPECT_EQ(neutral->tone, AnnouncementTone::k_neutral);
 
     std::optional<FlagAnnouncement> const spectator =
-        flagAnnouncementFor(event, k_spectator_team, "guy", "red");
+        flagAnnouncementFor(event, k_spectator_team, "guy");
     ASSERT_TRUE(spectator.has_value());
-    EXPECT_EQ(concatText(*spectator), "red flag was returned by guy");
+    EXPECT_EQ(concatText(*spectator), "the flag was returned by guy");
 }
 
 // subject_agent == 0 (a timed return, no credited agent) drops the " by <name>" suffix, own/
@@ -91,9 +92,9 @@ TEST(FlagAnnouncementForTest, ReturnedOwnEnemyNeutralAndSpectatorTexts) {
 TEST(FlagAnnouncementForTest, ReturnedWithNoSubjectAgentDropsTheBySuffix) {
     MatchEventData const event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
 
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 2, "guy", "red")), "your flag was returned");
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 1, "guy", "red")), "enemy flag was returned");
-    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 0, "guy", "red")), "red flag was returned");
+    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 2, "guy")), "the flag was returned");
+    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 1, "guy")), "the flag was returned");
+    EXPECT_EQ(concatText(*flagAnnouncementFor(event, 0, "guy")), "the flag was returned");
 }
 
 // -- k_flag_captured -------------------------------------------------------------------------
@@ -101,25 +102,25 @@ TEST(FlagAnnouncementForTest, ReturnedWithNoSubjectAgentDropsTheBySuffix) {
 TEST(FlagAnnouncementForTest, CapturedOwnEnemyNeutralAndSpectatorTexts) {
     MatchEventData const event = makeEvent(MatchEventKind::k_flag_captured, 7, 2);
 
-    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy", "red");
+    std::optional<FlagAnnouncement> const own = flagAnnouncementFor(event, 2, "guy");
     ASSERT_TRUE(own.has_value());
-    EXPECT_EQ(concatText(*own), "your flag was captured by guy");
+    EXPECT_EQ(concatText(*own), "the flag was captured by guy");
     EXPECT_EQ(own->tone, AnnouncementTone::k_bad);
 
-    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy", "red");
+    std::optional<FlagAnnouncement> const enemy = flagAnnouncementFor(event, 1, "guy");
     ASSERT_TRUE(enemy.has_value());
-    EXPECT_EQ(concatText(*enemy), "enemy flag was captured by guy");
+    EXPECT_EQ(concatText(*enemy), "the flag was captured by guy");
     EXPECT_EQ(enemy->tone, AnnouncementTone::k_good);
 
-    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy", "red");
+    std::optional<FlagAnnouncement> const neutral = flagAnnouncementFor(event, 0, "guy");
     ASSERT_TRUE(neutral.has_value());
-    EXPECT_EQ(concatText(*neutral), "red flag was captured by guy");
+    EXPECT_EQ(concatText(*neutral), "the flag was captured by guy");
     EXPECT_EQ(neutral->tone, AnnouncementTone::k_neutral);
 
     std::optional<FlagAnnouncement> const spectator =
-        flagAnnouncementFor(event, k_spectator_team, "guy", "red");
+        flagAnnouncementFor(event, k_spectator_team, "guy");
     ASSERT_TRUE(spectator.has_value());
-    EXPECT_EQ(concatText(*spectator), "red flag was captured by guy");
+    EXPECT_EQ(concatText(*spectator), "the flag was captured by guy");
 }
 
 // -- name segment agent id ---------------------------------------------------------------------
@@ -131,8 +132,7 @@ TEST(FlagAnnouncementForTest, NameSegmentCarriesTheEventsSubjectAgentId) {
     for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
                                 MatchEventKind::k_flag_captured}) {
         MatchEventData const event = makeEvent(kind, /*subject_agent=*/7, /*winner_team=*/2);
-        std::optional<FlagAnnouncement> const announcement =
-            flagAnnouncementFor(event, 2, "guy", "red");
+        std::optional<FlagAnnouncement> const announcement = flagAnnouncementFor(event, 2, "guy");
         ASSERT_TRUE(announcement.has_value()) << static_cast<int>(kind);
 
         bool name_segment_seen = false;
@@ -154,8 +154,7 @@ TEST(FlagAnnouncementForTest, EveryNonFlagKindReturnsNullopt) {
          {MatchEventKind::k_round_start, MatchEventKind::k_round_end, MatchEventKind::k_match_end,
           MatchEventKind::k_up_next, MatchEventKind::k_elimination}) {
         MatchEventData const event = makeEvent(kind, 7, 2);
-        EXPECT_FALSE(flagAnnouncementFor(event, 2, "guy", "red").has_value())
-            << static_cast<int>(kind);
+        EXPECT_FALSE(flagAnnouncementFor(event, 2, "guy").has_value()) << static_cast<int>(kind);
     }
 }
 

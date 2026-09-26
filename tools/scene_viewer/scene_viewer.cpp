@@ -420,12 +420,18 @@ int main(int argc, char** argv) {
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
         unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
+        unbound::HudTextSegment const red_flag{"flag", scripted_name_color(2)};
+        unbound::HudTextSegment const blue_flag{"flag", scripted_name_color(1)};
+        scripted_announcements.push_back(
+            unbound::HudAnnouncement{{{"the "}, red_flag, {" was taken by "}, guy},
+                                     unbound::AnnouncementTone::k_good,
+                                     1.0f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"enemy flag was taken by "}, guy}, unbound::AnnouncementTone::k_good, 1.0f});
-        scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"your flag was returned"}}, unbound::AnnouncementTone::k_good, 0.6f});
-        scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"your flag was captured by "}, guy}, unbound::AnnouncementTone::k_bad, 0.2f});
+            {{"the "}, blue_flag, {" was returned"}}, unbound::AnnouncementTone::k_good, 0.6f});
+        scripted_announcements.push_back(
+            unbound::HudAnnouncement{{{"the "}, blue_flag, {" was captured by "}, guy},
+                                     unbound::AnnouncementTone::k_bad,
+                                     0.2f});
     }
 
     // --match's own scripted `eventlog` feed (PLAN-event-feed-polish): seven lines at decreasing

@@ -1327,6 +1327,58 @@ void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font
     addTextWithHalo(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
 }
 
+/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
+///   set, else `tone_color` -- both at `alpha`.
+ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
+    if (segment.color) {
+        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
+                           static_cast<float>(segment.color->g) / 255.0f,
+                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
+        return colorU32FromSDL(c, alpha);
+    }
+    return colorU32FromSDL(tone_color, alpha);
+}
+
+/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
+///   line (drawAnnounceElement) needs before it can place its first segment.
+float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
+    float width = 0.0f;
+    for (HudTextSegment const& segment : segments) {
+        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return width;
+}
+
+/// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
+///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
+///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
+///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
+///   faded most of the way out still needs its dark outline at full strength to stay legible over
+///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
+///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
+///   background. Returns the cursor x past the last segment.
+float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
+                       float y, float font_px, SDL_FColor const& tone_color, float alpha) {
+    float cursor_x = x;
+    for (HudTextSegment const& segment : segments) {
+        ImU32 const color = segmentColorU32(segment, tone_color, alpha);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
+        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return cursor_x;
+}
+
+/// \brief Row 2 of a score-box flag column while that flag is carried: "has the " (untinted,
+///   drawn in the row's grey) then the word "flag" in team `flag_team`'s colour (white when the
+///   team has none) -- the HUD-side twin of ui::flagWordSegment, never a colour word.
+std::vector<HudTextSegment> scoreFlagCarriedSegments(std::uint8_t flag_team) {
+    SDL_FColor const c = teamColor(flag_team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+    return {HudTextSegment{"has the "},
+            HudTextSegment{"flag", SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
+                                                static_cast<std::uint8_t>(c.g * 255.0f),
+                                                static_cast<std::uint8_t>(c.b * 255.0f)}}};
+}
+
 void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
                       render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;
@@ -1391,31 +1443,31 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
         if (!left_side && flag.team_id != 2) continue;
 
         std::string row1_text;
-        std::string row2_text;
+        std::vector<HudTextSegment> row2_segments;
         ImU32 row1_color = IM_COL32(255, 255, 255, 255);
         if (flag.phase == FlagPhase::k_carried) {
             row1_text = flag.carrier_name;
-            row2_text = "has the " + std::string(k_team_names[flag.team_id]) + " flag";
+            row2_segments = scoreFlagCarriedSegments(flag.team_id);
             if (std::optional<SDL_FColor> const c = teamColor(flag.carrier_team)) {
                 row1_color = colorU32FromSDL(*c, 1.0f);
             }
         } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
             row1_text = "dropped";
-            row2_text = "back in " +
-                        std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) +
-                        " s";
+            row2_segments.push_back(HudTextSegment{
+                "back in " +
+                std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) + " s"});
         } else {
             continue;
         }
 
         ImVec2 const row1_size = calcTextSizeAt(row1_text.c_str(), k_score_sub_font_px);
-        ImVec2 const row2_size = calcTextSizeAt(row2_text.c_str(), k_score_sub_font_px);
+        float const row2_w = segmentsWidth(row2_segments, k_score_sub_font_px);
         float const row1_x = left_side ? left_x : right_x - row1_size.x;
-        float const row2_x = left_side ? left_x : right_x - row2_size.x;
+        float const row2_x = left_side ? left_x : right_x - row2_w;
         addTextWithHalo(draw_list, ImVec2(row1_x, side_row1_y), row1_color, row1_text.c_str(),
                         k_score_sub_font_px);
-        addTextWithHalo(draw_list, ImVec2(row2_x, side_row2_y), IM_COL32(220, 220, 220, 255),
-                        row2_text.c_str(), k_score_sub_font_px);
+        drawTextSegments(draw_list, row2_segments, row2_x, side_row2_y, k_score_sub_font_px,
+                         SDL_FColor{220.0f / 255.0f, 220.0f / 255.0f, 220.0f / 255.0f, 1.0f}, 1.0f);
     }
 }
 
@@ -1518,47 +1570,6 @@ SDL_FColor toneColor(AnnouncementTone tone) {
     if (tone == AnnouncementTone::k_good) return k_banner_good_color;
     if (tone == AnnouncementTone::k_bad) return k_banner_bad_color;
     return k_banner_neutral_color;
-}
-
-/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
-///   set, else `tone_color` -- both at `alpha`.
-ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
-    if (segment.color) {
-        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
-                           static_cast<float>(segment.color->g) / 255.0f,
-                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
-        return colorU32FromSDL(c, alpha);
-    }
-    return colorU32FromSDL(tone_color, alpha);
-}
-
-/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
-///   line (drawAnnounceElement) needs before it can place its first segment.
-float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
-    float width = 0.0f;
-    for (HudTextSegment const& segment : segments) {
-        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
-    }
-    return width;
-}
-
-/// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
-///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
-///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
-///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
-///   faded most of the way out still needs its dark outline at full strength to stay legible over
-///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
-///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
-///   background. Returns the cursor x past the last segment.
-float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
-                       float y, float font_px, SDL_FColor const& tone_color, float alpha) {
-    float cursor_x = x;
-    for (HudTextSegment const& segment : segments) {
-        ImU32 const color = segmentColorU32(segment, tone_color, alpha);
-        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
-        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
-    }
-    return cursor_x;
 }
 
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,

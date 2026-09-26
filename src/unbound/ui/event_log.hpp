@@ -38,6 +38,12 @@ struct TextSegment {
     std::uint8_t tint_value = 0;
 };
 
+/// \brief The word "flag" tinted in `team`'s colour: `TextSegment{"flag", 0, SegmentTint::k_team,
+///   team}` (no agent). The one way every feed and HUD line names a flag. Pure.
+[[nodiscard]] inline TextSegment flagWordSegment(std::uint8_t team) {
+    return TextSegment{"flag", 0, SegmentTint::k_team, team};
+}
+
 /// \brief One resolved event-log line: its text, run by run, and the tone it draws in.
 struct EventLogLine {
     std::vector<TextSegment> segments;
@@ -188,7 +194,7 @@ namespace detail {
                                 tone};
         }
         case MatchEventKind::k_flag_taken: {
-            TextSegment const flag_word{"flag", 0, SegmentTint::k_team, event.winner_team};
+            TextSegment const flag_word = flagWordSegment(event.winner_team);
             double const speed = render::speedInUnit(static_cast<double>(event.value), speed_unit);
             std::string const speed_text =
                 std::to_string(static_cast<long long>(std::llround(speed))) + " " +
@@ -200,7 +206,7 @@ namespace detail {
         }
         case MatchEventKind::k_flag_returned:
         case MatchEventKind::k_flag_captured: {
-            TextSegment const flag_word{"flag", 0, SegmentTint::k_team, event.winner_team};
+            TextSegment const flag_word = flagWordSegment(event.winner_team);
             char const* const verb =
                 event.kind == MatchEventKind::k_flag_returned ? "returned" : "captured";
             AnnouncementTone const tone = flagTone(event.kind, viewer_team, event.winner_team);
@@ -214,7 +220,7 @@ namespace detail {
         }
         case MatchEventKind::k_flag_dropped: {
             if (event.subject_agent == 0) return std::nullopt;
-            TextSegment const flag_word{"flag", 0, SegmentTint::k_team, event.winner_team};
+            TextSegment const flag_word = flagWordSegment(event.winner_team);
             char const* const verb = event.detail == 1 ? "threw" : "dropped";
             return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
                                  TextSegment{std::string(" ") + verb + " the "}, flag_word},
