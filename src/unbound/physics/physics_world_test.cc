@@ -23,6 +23,8 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {
@@ -622,8 +624,8 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables.push_back(turret);
     world.next_deployable_id = 6;
 
@@ -685,8 +687,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables.push_back(turret);
     world.next_deployable_id = 6;
 
@@ -996,8 +998,9 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     // Level with the cast origin (throwOrigin, near the shoulder) rather than at a fixed low
     // z: PLAN-arm-kinematics moved the grapple's cast origin from the drawn hand to throwOrigin
     // (physics/world_step.cpp), which sits higher, so an aim tilted down at a fixed low target
-    // now crosses the ground within k_grapple_range_mm -- a k_ground cast, not the open-air miss
-    // this test means to exercise.
+    // now crosses the ground within
+    // Grapple::range -- a k_ground cast, not the
+    // open-air miss this test means to exercise.
     held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
@@ -1013,7 +1016,8 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     WorldState const after_release = stepWorld(after_press, released_input, map);
 
     EXPECT_TRUE(after_release.agents[0].grapple_requested_this_tick);
-    EXPECT_EQ(after_release.agents[0].grapple_remaining_ns, k_grapple_line_ns);
+    EXPECT_EQ(after_release.agents[0].grapple_remaining_ns,
+              weapon::describe(weapon::WeaponType::k_grapple).lifetime);
     // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
     EXPECT_GT(after_release.agents[0].grapple_anchor.x, 30000.0 * mm);
     EXPECT_EQ(after_release.agents[0].grenades_ready, agent.grenades_ready - 1);
@@ -7986,8 +7990,8 @@ TEST(StepWorldDeployablesTest,
     turret.team_id = 2;
     turret.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables = {turret};
 
     PlayerState teammate;
@@ -8681,7 +8685,8 @@ TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGr
 
     EXPECT_TRUE(state.grapple_requested_this_tick);
     EXPECT_EQ(state.grenades_ready, 2);
-    EXPECT_EQ(state.arm_cooldown_remaining, k_grapple_fire_cooldown_ns);
+    EXPECT_EQ(state.arm_cooldown_remaining,
+              weapon::describe(weapon::WeaponType::k_grapple).cooldown);
 }
 
 TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
@@ -8704,11 +8709,12 @@ TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
 TEST(ArmGrappleTest, GrappleRemainingDecaysToZeroAndNeverBelow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
-    state.grapple_remaining_ns = k_grapple_line_ns;
+    state.grapple_remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
 
     PlayerInputState const idle;  // never touches the arm
     std::int64_t const ticks_to_expire =
-        k_grapple_line_ns.numerical_value_in(ns) / k_physics_tick_ns;
+        weapon::describe(weapon::WeaponType::k_grapple).lifetime.numerical_value_in(ns) /
+        k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_expire; ++t) {
         ASSERT_GE(state.grapple_remaining_ns, 0 * ns) << "tick " << t;
         state = step(state, idle, map, LightSuit{});
@@ -8725,8 +8731,9 @@ TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
     state.grenades_ready = 2;
 
     PlayerInputState const idle;
-    std::int64_t const ticks_per_reload =
-        k_grapple_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    std::int64_t const ticks_per_reload = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
+                                              ->pouch_reload.numerical_value_in(ns) /
+                                          k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t) {
         state = step(state, idle, map, LightSuit{});
     }
@@ -8747,8 +8754,9 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     // Straight up (matching StepWorldGrappleSmokeTest's own MissIntoOpenAirLeaves... fixture):
     // armInput()'s own default aim_target sits at ground level, which PLAN-grapple-rope's
     // ground-outcome check now legitimately stops on (a k_ground cast, its own
-    // k_grapple_retract_ns timer) -- this test is about the k_miss/k_flying_off duration, so it
-    // aims somewhere the flat floor can never intercept.
+    // Grapple::retract timer) -- this test is
+    // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
+    // intercept.
     held.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
     held.throw_held = true;
     WorldInput held_msg;
@@ -8764,7 +8772,8 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     world = stepWorld(world, released_msg, map);
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents.front().grapple_remaining_ns, k_grapple_line_ns);
+    EXPECT_EQ(world.agents.front().grapple_remaining_ns,
+              weapon::describe(weapon::WeaponType::k_grapple).lifetime);
 }
 
 // ---------------------------------------------------------------------------
@@ -8800,14 +8809,15 @@ TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCoold
     EXPECT_EQ(next.grapple_rest_length_mm, 0);
     EXPECT_EQ(next.grapple_remaining_ns, 0 * ns);
     EXPECT_EQ(next.arm_charge_ns, 0 * ns);
-    EXPECT_GE(next.arm_cooldown_remaining, k_grapple_fire_cooldown_ns);
+    EXPECT_GE(next.arm_cooldown_remaining,
+              weapon::describe(weapon::WeaponType::k_grapple).cooldown);
     EXPECT_EQ(next.grenades_ready, prev.grenades_ready) << "the cut spends no shot";
     EXPECT_FALSE(next.grapple_requested_this_tick);
 }
 
 // The cut tick's own held press never commits a new cast, even holding well past it: the cooldown
-// the cut itself set (>= k_grapple_fire_cooldown_ns, 1.5s) still blocks a same-press recast a few
-// ticks later.
+// the cut itself set (>= weapon::describe(weapon::WeaponType::k_grapple).cooldown, 1.5s) still
+// blocks a same-press recast a few ticks later.
 TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBlocksIt) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeAttachedGrapplerAtOrigin();
@@ -9122,7 +9132,7 @@ TEST(GrappleCordVisibleTest, AttachedIsVisibleEvenWithNoMissTimerLeft) {
 TEST(GrappleCordVisibleTest, UnattachedWithTimeLeftOnTheMissLineIsVisible) {
     PlayerState state;
     state.grapple_target = GrappleTargetKind::k_none;
-    state.grapple_remaining_ns = k_grapple_line_ns;
+    state.grapple_remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
     EXPECT_TRUE(grappleCordVisible(state));
 }
 

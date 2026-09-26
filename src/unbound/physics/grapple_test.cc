@@ -15,19 +15,22 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
-// grappleCast's own \detail (PLAN-arm-alternatives): a sphere of k_grapple_hook_radius_mm swept
-// from origin along dir for range_mm against solids (map structures + deployables -- carrying no
-// distinction at this layer) and every agent but self; the nearest hit wins, else the full range
-// end. Terrain/regions are never consulted -- grappleCast takes no map at all.
+// grappleCast's own \detail (PLAN-arm-alternatives): a sphere of
+// weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
+// range_mm against solids (map structures + deployables -- carrying no distinction at this layer)
+// and every agent but self; the nearest hit wins, else the full range end. Terrain/regions are
+// never consulted -- grappleCast takes no map at all.
 //
 // The "hits a target" cases below deliberately pass a SHORTER range_mm than the production
-// k_grapple_hook_radius_mm-paired k_grapple_range_mm (40 m): the underlying swept-sphere-vs-
-// capsule primitive picks its substep count from the swept displacement and the combined radius
-// (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m sweep against a
-// suit-sized capsule that cap makes the reported hit position only accurate to within a
-// multi-metre band (verified directly against sweptSphereCapsuleOverlap), which the plan's own
-// "Not verified by the planner: the exact ... substep resolution" already flags as unpinned. A
+// weapon::describe(weapon::ProjectileType::k_grapple_hook).radius-paired
+// extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range (40 m): the underlying
+// swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
+// combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
+// sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
+// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which the plan's
+// own "Not verified by the planner: the exact ... substep resolution" already flags as unpinned. A
 // shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit landed)
 // without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the way,
 // terrain ignored) are exact regardless of range and use the real production constant. See
@@ -120,11 +123,14 @@ TEST(GrappleCastTest, TheCastersOwnCapsuleAtTheOriginIsNeverHit) {
     std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(/*id=*/42, 0.0, 1000.0)};
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/42, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
-    double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+    double const expected_x_mm =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
     EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
     EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
@@ -137,11 +143,14 @@ TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
     std::vector<PlayerState> const agents;
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/0, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
-    double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+    double const expected_x_mm =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
     EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
     EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
@@ -155,13 +164,16 @@ TEST(GrappleCastTest, AimingDownAtOpenGroundStopsAtTheGroundAsAGroundHit) {
     std::vector<PlayerState> const agents;
     Vec3<double> const dir_down{0.0, 0.0, -1.0};
 
-    GrappleHit const hit =
-        grappleCast(k_k_origin, dir_down, k_grapple_range_mm, k_k_flat_map, solids, agents,
-                    /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit = grappleCast(
+        k_k_origin, dir_down, extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range,
+        k_k_flat_map, solids, agents,
+        /*self=*/0, std::span<FlagState const>{});
 
     EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
-    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0, k_grapple_ground_step_mm)
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0,
+                extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
+                    ->ground_step.numerical_value_in(mm))
         << "must stop at the floor (z=0), within one march step";
     EXPECT_NEAR(toMillimeters(hit.anchor.x), 0.0, 1.0);
     EXPECT_NEAR(toMillimeters(hit.anchor.y), 0.0, 1.0);
@@ -191,9 +203,9 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
 // k_flying flag's pole capsule; a k_home/k_carried flag is never hit). ---
 
 // A dropped flag's pole (an upright capsule from its position to +k_flag_pole_height_mm, radius
-// k_grapple_flag_hit_radius_mm) straight ahead is hit: kind k_flag, target_id its index, anchor
-// EXACTLY the pole midpoint (not the sweep's contact point -- same "centre, not surface" rule as
-// an agent hit).
+// extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->flag_hit_radius) straight ahead is
+// hit: kind k_flag, target_id its index, anchor EXACTLY the pole midpoint (not the sweep's contact
+// point -- same "centre, not surface" rule as an agent hit).
 TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
     FlagState flag;
     flag.team_id = 1;
@@ -204,7 +216,9 @@ TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
     std::vector<PlayerState> const agents;
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
@@ -227,12 +241,14 @@ TEST(GrappleCastTest, AHomeOrCarriedFlagIsNeverHit) {
         std::vector<StructurePrimitive> const solids;
         std::vector<PlayerState> const agents;
 
-        GrappleHit const hit =
-            grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids,
-                        agents, /*self=*/0, std::span<FlagState const>{flags});
+        GrappleHit const hit = grappleCast(
+            k_k_origin, k_k_dir_plus_x,
+            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map, solids,
+            agents, /*self=*/0, std::span<FlagState const>{flags});
 
         EXPECT_EQ(hit.kind, GrappleTargetKind::k_none) << "phase " << static_cast<int>(phase);
-        double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+        double const expected_x_mm =
+            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
         EXPECT_NEAR(toMillimeters(hit.anchor.x), expected_x_mm, 1.0)
             << "phase " << static_cast<int>(phase);
     }
@@ -248,7 +264,9 @@ TEST(GrappleCastTest, AFlagBehindABoxYieldsTheBoxInstead) {
     std::vector<PlayerState> const agents;
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
@@ -266,7 +284,9 @@ TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
     std::vector<StructurePrimitive> const solids;
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
@@ -286,12 +306,16 @@ TEST(GrappleCastOutcomeTest, ShallowDownwardAimOverFlatGroundStopsAtTheGroundOut
     Vec3<double> const dir_down_30deg{0.8660254037844387, 0.0, -0.5};
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, dir_down_30deg, k_grapple_range_mm, k_k_flat_map, solids, agents,
+        grappleCast(k_k_origin, dir_down_30deg,
+                    extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, k_k_flat_map,
+                    solids, agents,
                     /*self=*/0, std::span<FlagState const>{});
 
     EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
-    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0, k_grapple_ground_step_mm)
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0,
+                extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
+                    ->ground_step.numerical_value_in(mm))
         << "must stop at the floor (z=0), within one march step";
 }
 
@@ -301,14 +325,16 @@ TEST(GrappleCastOutcomeTest, AimingStraightUpWithNothingAboveIsAMiss) {
     std::vector<PlayerState> const agents;
     Vec3<double> const dir_up{0.0, 0.0, 1.0};
 
-    GrappleHit const hit =
-        grappleCast(k_k_origin, dir_up, k_grapple_range_mm, k_k_flat_map, solids, agents,
-                    /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit = grappleCast(
+        k_k_origin, dir_up, extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range,
+        k_k_flat_map, solids, agents,
+        /*self=*/0, std::span<FlagState const>{});
 
     EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_miss);
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
-    double const expected_z_mm = static_cast<double>(toMillimeters(k_k_origin.z)) +
-                                 k_grapple_range_mm.numerical_value_in(mm);
+    double const expected_z_mm =
+        static_cast<double>(toMillimeters(k_k_origin.z)) +
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(hit.anchor.z), expected_z_mm, 1.0);
 }
 
@@ -371,9 +397,10 @@ TEST(GrappleCastOutcomeTest, RisingTerrainBlocksBeforeAFartherBoxYieldingGround)
     std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
     std::vector<PlayerState> const agents;
 
-    GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, map, solids, agents,
-                    /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit = grappleCast(
+        k_k_origin, k_k_dir_plus_x,
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, map, solids, agents,
+        /*self=*/0, std::span<FlagState const>{});
 
     EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);

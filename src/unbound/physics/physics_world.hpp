@@ -95,12 +95,12 @@ namespace unbound {
 ///   `prev.arm_item == k_grapple` and `prev.grapple_target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
 ///   `grapple_remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `k_grapple_fire_cooldown_ns`; `grenades_ready` is untouched. PLAN-impaler: every inventory
-///   slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`) advances via
-///   `stepMagazine` from `prev`'s own values BEFORE the fire decision, which additionally requires
-///   the equipped slot's `can_fire`; a fire that spends the last round starts that slot's reload
-///   only on the FOLLOWING tick, never the one that just fired. The magazine tick receives
-///   `swapped_in = (slot == new_current_slot && slot != prev.current_slot)`.
+///   `weapon::describe(k_grapple).cooldown`; `grenades_ready` is untouched. PLAN-impaler: every
+///   inventory slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`)
+///   advances via `stepMagazine` from `prev`'s own values BEFORE the fire decision, which
+///   additionally requires the equipped slot's `can_fire`; a fire that spends the last round starts
+///   that slot's reload only on the FOLLOWING tick, never the one that just fired. The magazine
+///   tick receives `swapped_in = (slot == new_current_slot && slot != prev.current_slot)`.
 ///   PLAN-flag-carrier-load: while `prev.arm_item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own

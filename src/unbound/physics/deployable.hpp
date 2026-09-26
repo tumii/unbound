@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -29,12 +28,6 @@ inline constexpr std::size_t k_deployable_kind_count = 3;
 inline constexpr MilliMeterF64 k_mine_radius_mm = 300.0 * mm;
 /// \brief Half the mine disc's thickness -- see `k_mine_radius_mm`.
 inline constexpr MilliMeterF64 k_mine_half_thickness_mm = 50.0 * mm;
-/// \brief The protector turret's tower/hemisphere radius: CSV "50cm radius ... tower".
-inline constexpr MilliMeterF64 k_protector_radius_mm = 500.0 * mm;
-/// \brief The protector turret's tower height (the hemisphere on top adds another
-///   `k_protector_radius_mm`, so the solid the kernel sees is a 1 m cube): CSV "50cm height
-///   tower".
-inline constexpr MilliMeterF64 k_protector_tower_height_mm = 500.0 * mm;
 
 /// \brief The mine's capture radius, as a percent of the grenade blast radius (draft: "once they
 ///   were in 80% of its blast radius"). PLAN-mine-behaviour: arming is now purely timed
@@ -44,50 +37,7 @@ inline constexpr int k_mine_arm_fraction_percent = 80;
 /// \brief Time from creation (placement or settling) until an armed mine's timer expires -- draft
 ///   "arm after 3s (blink red once, beep once)". See `stepMine`.
 inline constexpr NanosecondI64 k_mine_arm_delay_ns = 3'000'000'000 * ns;
-/// \brief The protector's target-tracking radius (draft: "within 10m radius").
-inline constexpr MilliMeterF64 k_protector_track_radius_mm = 10000.0 * mm;
-/// \brief The protector's muzzle offset from its centre: outside the 1m cube's 866mm half-diagonal
-///   plus the chaingun round's 60mm radius, so a round never spawns inside its own turret
-///   (engineering choice).
-inline constexpr MilliMeterF64 k_protector_muzzle_mm = 1100.0 * mm;
 
-/// \brief The protector turret's maximum yaw turn rate, radians/second -- an educated choice
-///   (2026-09-07 developer playtest: "add a maximum turn rate plus maximum turn acceleration to
-///   the gun, ... such that it still hits all projectiles fired from the same side by one player
-///   but starts to struggle when besieged from multiple directions"). Computed from the disc
-///   launcher's own fire_cooldown (CSV "medium+/high-/high dps at equal rate of fire": every
-///   size fires every ~0.667s): a single player at 8m (well inside `k_protector_track_radius_mm`)
-///   strafing at the shared run top speed (10 m/s, suit.hpp's
-///   `k_shared_run_top_speed_mm_per_second`) between two shots displaces the turret's own bearing
-///   by `atan(10 * 0.667 / 8)` ~= 40 degrees, "a few tens of degrees". With
-///   `k_protector_turn_accel_max` below, the turret reaches this full rate in `rate_max /
-///   accel_max` = 0.5s, covering `0.5 * accel_max * 0.5^2` = 45 degrees during the ramp alone,
-///   plus a further `(0.667 - 0.5) * rate_max` ~= 30 degrees cruising at the top rate for the
-///   window's remainder -- comfortably ahead of the ~40 degrees a single strafing player ever
-///   asks for inside one fire_cooldown window, so a lone attacker is "always tracked in time".
-///   Two players 120 degrees apart, alternating, demand a full reversal (decelerate through zero,
-///   then accelerate the other way) every ~0.667s; the ramp-limited turret's own ~75-degree reach
-///   in that same window falls well short of the 120 degree swing, so it "starts to struggle" and
-///   drops shots when besieged from multiple directions.
-inline constexpr double k_protector_turn_rate_max = 4.0 * std::numbers::pi;  // 180 deg/s
-/// \brief The protector turret's maximum yaw turn acceleration, radians/second^2 -- see
-///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
-inline constexpr double k_protector_turn_accel_max = 8.0 * std::numbers::pi;  // 360 deg/s^2
-/// \brief The half-angle (radians) of the cone `stepProtector` fires within: as soon as the lead
-///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires -- 2026-09-07
-///   developer playtest: "let the turret fire as soon as a projectile is within a pi/4 cone".
-inline constexpr double k_protector_fire_cone_rad = std::numbers::pi / 4.0;
-/// \brief How many extra rounds `stepProtector` keeps firing at the last hittable point once its
-///   target is destroyed or leaves range, before it goes idle -- 2026-09-07 developer playtest:
-///   "keep it firing even once the projectile is destroyed for like 3 shots... so the next 1 or 2
-///   projectiles can still pass through" is what this closes.
-inline constexpr std::uint8_t k_protector_burst_shots_after_target_lost = 3;
-/// \brief The protector's hitpoints: the medium suit's armor number (engineering choice, csvs/
-///   unbound - numbers - armors.csv "armor [hitpoints] 500/1500/3500").
-inline constexpr std::int32_t k_protector_hitpoints = 1500;
-/// \brief The protector's shield: the medium suit's shield number (engineering choice, same CSV
-///   row, "shield [hitpoints] 500/500/500").
-inline constexpr std::int32_t k_protector_shield = 500;
 /// \brief A mine's hitpoints: CSV "explodes on ... damage" -- any hit destroys it.
 inline constexpr std::int32_t k_mine_hitpoints = 1;
 /// \brief High bit of a deployable-minted projectile id (`deployableProjectileId`), keeping that
@@ -197,7 +147,7 @@ struct DeployableState {
     /// The turret's current YAW turn rate, signed quantized angle units/second
     /// (`core/angle.hpp`'s `angleUnitsPerSecondFromRadians`, the same unit family `aim_yaw`
     /// itself is quantized in) -- k_protector_turret only; magnitude never exceeds
-    /// `angleUnitsPerSecondFromRadians(k_protector_turn_rate_max)`. Only yaw is turn-rate/
+    /// `angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)`. Only yaw is turn-rate/
     /// turn-acceleration limited; `aim_pitch` still tracks its target instantly. See
     /// `stepProtector`.
     std::int32_t aim_yaw_rate = 0;
@@ -208,7 +158,7 @@ struct DeployableState {
     std::uint32_t rounds_fired = 0;
     /// Rounds still owed at the last hittable point (the current `aim_yaw`/`aim_pitch`) after the
     /// turret's live target disappeared -- k_protector_turret only; topped up to
-    /// `k_protector_burst_shots_after_target_lost` every tick a live target exists, decremented by
+    /// `Protector::burst_shots_after_target_lost` every tick a live target exists, decremented by
     /// one each tick a burst round fires with none, 0 once the burst is spent. See `stepProtector`.
     std::uint8_t burst_remaining = 0;
 };

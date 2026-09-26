@@ -240,15 +240,6 @@ inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 ///   (PLAN-weapons-balance).
 inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
 
-/// \brief Minimum grenade slots the protector turret needs to be selectable -- CSV "needs at
-///   least 5 gren slots" -- so only a heavy suit (5 slots) may equip it (see `validateLoadout`).
-inline constexpr std::uint8_t k_protector_min_grenade_slots = 5;
-
-/// \brief The protector's own refill time, one round trip of the whole pouch: 5x the ordinary
-///   grenade reload -- CSV "alternative to grenades ... takes up all grenade slots", read as one
-///   refill per slot it occupies.
-inline constexpr NanosecondI64 k_protector_reload_ns = 5 * k_grenade_reload_ns;  // 50s
-
 /// \brief The arm's maximum placement reach (draft): a placed deployable's centre is never
 ///   farther than this from the placer's capsule centre.
 inline constexpr MilliMeterF64 k_deploy_reach_max_mm = 2000.0 * mm;  // 2m
@@ -271,60 +262,5 @@ inline constexpr MilliMeterF64 k_deploy_probe_step_mm = 50.0 * mm;
 /// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`) -- draft "a shot takes 30s
 ///   to regenerate".
 inline constexpr NanosecondI64 k_railgun_reload_ns = 30'000'000'000 * ns;  // 30s
-
-/// \brief Refill time of one grapple pouch shot (`ArmItem::k_grapple`) -- draft: "reload
-///   characteristics are as railgun".
-inline constexpr NanosecondI64 k_grapple_reload_ns = 30'000'000'000 * ns;  // 30s
-
-/// \brief The grapple's own reload after a cast, mirroring the railgun's slot cooldown -- draft
-///   "reload characteristics are as railgun" (the railgun's 1.5s `fire_cooldown`).
-inline constexpr NanosecondI64 k_grapple_fire_cooldown_ns = 1'500'000'000 * ns;  // 1.5s
-
-/// \brief Maximum reach of a grapple cast (engineering choice, decision 2: "a miss still draws
-///   the line to its full 40m range").
-inline constexpr MilliMeterF64 k_grapple_range_mm = 40'000.0 * mm;  // 40m
-
-/// \brief Radius of the sphere `grappleCast` sweeps along the aim ray (engineering choice).
-inline constexpr MilliMeterF64 k_grapple_hook_radius_mm = 50.0 * mm;
-
-/// \brief How long the grapple line stays drawn after a cast -- draft "despawns after 1s".
-///   PLAN-grapple-rope reuses this value/symbol as the `k_flying_off` cord's own flight duration
-///   (Numbers table: "today's k_grapple_line_ns (reused)").
-inline constexpr NanosecondI64 k_grapple_line_ns = 1'000'000'000 * ns;  // 1s
-
-/// \brief How long a `k_ground` cast's hook takes to run back to the hand (PLAN-grapple-rope,
-///   engineering choice: readable, shorter than the 1.5s fire cooldown).
-inline constexpr NanosecondI64 k_grapple_retract_ns = 400'000'000 * ns;  // 400ms
-
-/// \brief Speed the whole cord flies off at on a `k_miss` cast (PLAN-grapple-rope, engineering
-///   choice: leaves a 40m range in ~1.3s).
-inline constexpr double k_grapple_flyoff_speed_mm_s = 30'000.0;
-
-/// \brief Marching step of `grappleCast`'s own ground-clearance check (`clearanceAlong`),
-///   PLAN-grapple-rope -- engineering choice, matches the jet ground-effect cast's own step
-///   (`k_jet_clearance_step_mm`).
-inline constexpr double k_grapple_ground_step_mm = 250.0;
-
-/// \brief The grapple band's stretch allowance as a fraction of its rest length -- developer
-///   decision 2026-09-13 ("+20 %, at least +1 m"); see `grappleMaxLength`
-///   (physics/grapple_step.hpp).
-inline constexpr double k_grapple_stretch_ratio = 0.2;
-
-/// \brief The grapple band's minimum stretch allowance in absolute terms -- see
-///   `k_grapple_stretch_ratio`.
-inline constexpr MilliMeterF64 k_grapple_min_stretch_mm = 1000.0 * mm;  // 1m
-
-/// \brief The grapple band's pull at full stretch (developer decision 2026-09-13: 3g on a light
-///   suit, 1g on a medium, 0.43g on a heavy -- masses from the armors CSV).
-inline constexpr NewtonF64 k_grapple_full_stretch_force = 3000.0 * N;
-
-/// \brief Baumgarte stabilization fraction for the grapple's hard stop: the fraction of the
-///   over-length removed per tick (engineering choice -- 10 cm over corrects at 2 m/s).
-inline constexpr double k_grapple_constraint_bias = 0.2;
-
-/// \brief Radius of the sphere `grappleCast` sweeps against a flag's pole capsule (engineering
-///   choice: half the 1 m patch, so the pole+patch are hookable without the 1.5 m grab cylinder's
-///   generosity).
-inline constexpr MilliMeterF64 k_grapple_flag_hit_radius_mm = 500.0 * mm;
 
 }  // namespace unbound

@@ -16,6 +16,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
 // on the chain"). The arm's real reload (weapon::describe(an arm throwable).cooldown) and the
@@ -110,23 +111,25 @@ TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
 
 // PLAN-arm-alternatives: armMotion's own \brief -- the reload armMotion reads off a positive
 // arm_cooldown_remaining is armFireCooldownNs(state.arm_item), not always weapon::describe(an arm
-// throwable) .fire_cooldown -- the grapple's own 1.5s cycle (k_grapple_fire_cooldown_ns), distinct
-// from the grenade/protector throw cooldown every other ArmMotionTest above measures against.
+// throwable) .fire_cooldown -- the grapple's own 1.5s cycle
+// (weapon::describe(weapon::WeaponType::k_grapple).cooldown), distinct from the grenade/protector
+// throw cooldown every other ArmMotionTest above measures against.
 TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
-    ASSERT_NE(k_grapple_fire_cooldown_ns, k_reload)
+    ASSERT_NE(weapon::describe(weapon::WeaponType::k_grapple).cooldown, k_reload)
         << "test setup: the grapple's own cooldown must differ from the arm throw's for this to "
            "distinguish the two";
 
     PlayerState at_full;
     at_full.arm_item = ArmItem::k_grapple;
-    at_full.arm_cooldown_remaining = k_grapple_fire_cooldown_ns;
+    at_full.arm_cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
     ArmMotion const at_full_motion = armMotion(at_full);
     EXPECT_EQ(at_full_motion.phase, ArmPhase::k_throw);
     EXPECT_NEAR(at_full_motion.progress, 0.0, 1e-9);
 
     PlayerState past_swing;
     past_swing.arm_item = ArmItem::k_grapple;
-    past_swing.arm_cooldown_remaining = k_grapple_fire_cooldown_ns - k_arm_throw_swing_ns;
+    past_swing.arm_cooldown_remaining =
+        weapon::describe(weapon::WeaponType::k_grapple).cooldown - k_arm_throw_swing_ns;
     ArmMotion const past_swing_motion = armMotion(past_swing);
     EXPECT_EQ(past_swing_motion.phase, ArmPhase::k_return);
     EXPECT_NEAR(past_swing_motion.progress, 0.0, 1e-9);

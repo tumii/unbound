@@ -8,6 +8,8 @@
 
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {
@@ -258,6 +260,21 @@ TEST(WeaponFitsLoadoutTest,
         EXPECT_FALSE(weaponFitsLoadout(loadout, slot, weapon::WeaponType::k_mortar))
             << static_cast<int>(slot);
     }
+}
+
+// PLAN-arm-item-extensions: Protector::min_grenade_slots never exceeds the largest suit's grenade
+// count, so some suit can put the protector in its arm slot; a suit below the minimum cannot.
+TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGrenadeSlots) {
+    auto const min_slots =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
+    bool some_suit_fits = false;
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        bool const fits = weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm,
+                                            weapon::WeaponType::k_protector);
+        EXPECT_EQ(fits, grenadeCountForSuit(suit) >= min_slots) << static_cast<int>(suit);
+        some_suit_fits = some_suit_fits || fits;
+    }
+    EXPECT_TRUE(some_suit_fits);
 }
 
 // --- validateLoadout ---

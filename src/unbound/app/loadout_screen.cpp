@@ -23,6 +23,7 @@
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound::app {
 
@@ -230,13 +231,15 @@ std::string armItemDisplayLabel(ArmItem item) {
 }
 
 // The arm's item combo: "Utility" (always selectable, the plain grenade arm), "Protector" (CSV:
-// heavy-only, at least k_protector_min_grenade_slots grenade slots -- selectable on a suit that
+// heavy-only, at least Protector::min_grenade_slots grenade slots -- selectable on a suit that
 // qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and "Grapple"
 // (PLAN-arm-alternatives: always selectable, no suit restriction).
 bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
     static constexpr std::array<ArmItem, 4> k_arm_item_options = {
         ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple};
-    bool const protector_available = grenadeCountForSuit(suit) >= k_protector_min_grenade_slots;
+    bool const protector_available =
+        grenadeCountForSuit(suit) >=
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
     bool changed = false;
     ImGui::PushID("arm");
     ImGui::SetNextItemWidth(120.0f);

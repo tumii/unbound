@@ -98,8 +98,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .affected_by_gravity = false,
          .beam = true},
         {//
-         // TODO(review): src models the hook in physics/grapple*.hpp, only its radius is a
-         // projectile number; mass/drag still to be decided
+         // no mass or drag: the hook has no ballistic flight, grappleCast sweeps its radius
+         // along the aim ray within the cast tick
          .type = ProjectileType::k_grapple_hook,
          .name = "grapple_hook",
          .display_name = "Grapple Hook",

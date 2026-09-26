@@ -32,17 +32,18 @@ struct GrappleHit {
     GrappleCastOutcome outcome = GrappleCastOutcome::k_miss;
 };
 
-/// \brief The point and body the grappling hook attaches to: a sphere of `k_grapple_hook_radius_mm`
-///   swept from `origin` along unit `dir` for `range_mm` against `solids` (map structures +
-///   deployables, `worldSolids`), every agent's capsule except `self` (current positions, not
-///   swept), every `k_dropped`/`k_flying` flag's pole (an upright capsule from `flag.position` to
-///   `flag.position + (0,0,k_flag_pole_height_mm)` of radius `k_grapple_flag_hit_radius_mm`;
-///   `k_home`/`k_carried` flags are never hit) and, via `map`, terrain and region walls
+/// \brief The point and body the grappling hook attaches to: a sphere of radius
+///   `weapon::describe(k_grapple_hook).radius` swept from `origin` along unit `dir` for `range_mm`
+///   against `solids` (map structures + deployables, `worldSolids`), every agent's capsule except
+///   `self` (current positions, not swept), every `k_dropped`/`k_flying` flag's pole (an upright
+///   capsule from `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
+///   `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`, terrain
+///   and region walls
 ///   (`world/jet_clearance.hpp`'s `clearanceAlong`, PLAN-grapple-rope).
 /// \pre `dir` is a unit vector; `range_mm > 0`.
 /// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat
 ///   agents beat flags on an exact tie, lower index first within each; infinite if none) and
-///   `d_ground` be `clearanceAlong(map, origin, dir, range_mm, k_grapple_ground_step_mm, 0)`'s own
+///   `d_ground` be `clearanceAlong(map, origin, dir, range_mm, Grapple::ground_step, 0)`'s own
 ///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, same
 ///   `anchor`/`kind`/`target_id` rules as before (a `k_world` anchor is the sweep's contact point
 ///   rounded to int mm; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at cast

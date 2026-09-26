@@ -4,8 +4,10 @@
 
 #include "unbound/common/weapon/explosion.hpp"  // file under test
 #include "unbound/common/weapon/fuse.hpp"       // file under test
+#include "unbound/common/weapon/grapple.hpp"    // file under test
 #include "unbound/common/weapon/magazine.hpp"   // file under test
 #include "unbound/common/weapon/melee.hpp"      // file under test
+#include "unbound/common/weapon/protector.hpp"  // file under test
 
 namespace unbound {
 inline namespace common {
@@ -81,6 +83,19 @@ TEST(WeaponExtensions, RuntimeLookup) {
 TEST(WeaponExtensions, EveryRowReachable) {
     for (auto const& entry : k_explosion_extensions) {
         EXPECT_EQ(extension<Explosion>(entry.key), &entry.value) << name(entry.key);
+    }
+    for (auto const& entry : k_grapple_extensions) {
+        EXPECT_EQ(extension<Grapple>(entry.key), &entry.value) << name(entry.key);
+    }
+    for (auto const& entry : k_protector_extensions) {
+        EXPECT_EQ(extension<Protector>(entry.key), &entry.value) << name(entry.key);
+    }
+}
+
+TEST(WeaponExtensions, OnlyTheGrappleAndTheProtectorHaveTheirExtension) {
+    for (auto const& w : k_weapons) {
+        EXPECT_EQ(hasExtension<Grapple>(w.type), w.type == WeaponType::k_grapple) << w.name;
+        EXPECT_EQ(hasExtension<Protector>(w.type), w.type == WeaponType::k_protector) << w.name;
     }
 }
 
