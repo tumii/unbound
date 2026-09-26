@@ -1836,8 +1836,8 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
 // --- PLAN-projectile-weapon-identity: the weapon is a projectile's, an agent's arm's and a blast's
 // whole identity on the wire (deserializeWorldState's own range checks). ---
 
-// One projectile of every weapon that fires a body, one agent per arm weapon (every row the arm
-// slot can hold, per armItemForWeapon) and one explosion per exploding weapon all survive a
+// One projectile of every weapon that fires a body, one agent per legal arm weapon (fitsArmSlot,
+// with its own arm item and with k_flag) and one explosion per exploding weapon all survive a
 // snapshot.
 TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1854,13 +1854,13 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
             p.weapon = d.type;
             world.projectiles.push_back(p);
         }
-        if (d.type != weapon::WeaponType::k_none &&
-            (weapon::isArmThrowable(d.type) || weapon::isArmItemWeapon(d.type) ||
-             fitsArmSlot(d.type))) {
+        if (fitsArmSlot(d.type)) {  // PlayerState::arm_weapon's documented legal set
             PlayerState a = agent_template;
             a.agent_id = next_id;
             a.arm_weapon = d.type;
             a.arm_item = armItemForWeapon(d.type);
+            world.agents.push_back(a);
+            a.arm_item = ArmItem::k_flag;  // a carried flag is legal with any arm weapon
             world.agents.push_back(a);
         }
         if (hasExtension<weapon::Explosion>(d.type)) {
@@ -1882,6 +1882,39 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
             << weapon::name(world.agents[i].arm_weapon);
         EXPECT_EQ(restored.agents[i].arm_item, world.agents[i].arm_item)
             << weapon::name(world.agents[i].arm_weapon);
+    }
+}
+
+// deserializeWorldState's @throws: an arm_weapon that does not fit the arm slot is rejected.
+TEST(SerializationTest, PlayerArmWeaponThatDoesNotFitTheArmSlotIsRejected) {
+    int checked = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (fitsArmSlot(d.type)) continue;
+        ++checked;
+        WorldState world = makeVariedWorld();
+        world.agents[0].arm_weapon = d.type;
+        world.agents[0].arm_item = armItemForWeapon(d.type);
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error)
+            << d.name;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// deserializeWorldState's @throws: an arm_item other than k_flag must be armItemForWeapon of the
+// arm_weapon; every mismatching item is rejected.
+TEST(SerializationTest, PlayerArmItemThatDoesNotMatchTheArmWeaponIsRejected) {
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (!fitsArmSlot(d.type)) continue;
+        for (std::size_t i = 0; i < k_arm_item_count; ++i) {
+            auto const item = static_cast<ArmItem>(i);
+            if (item == ArmItem::k_flag || item == armItemForWeapon(d.type)) continue;
+            WorldState world = makeVariedWorld();
+            world.agents[0].arm_weapon = d.type;
+            world.agents[0].arm_item = item;
+            EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)),
+                         std::runtime_error)
+                << d.name << " item " << i;
+        }
     }
 }
 

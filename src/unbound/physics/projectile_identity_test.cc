@@ -182,6 +182,23 @@ TEST(ArmThrowOptionsTest, PayloadsAreDistinctAndExactlyTheThrowablesPayloads) {
     expectDistinctAndExactlyTheThrowables(armThrowPayloads(), &weapon::payload);
 }
 
+// Both lists are in weapon::k_weapons order of first appearance among the arm throwables.
+template <typename T>
+std::vector<T> firstAppearanceOrder(T (*field)(weapon::WeaponType)) {
+    std::vector<T> out;
+    for (weapon::WeaponType const w : armThrowables()) {
+        if (std::find(out.begin(), out.end(), field(w)) == out.end()) out.push_back(field(w));
+    }
+    return out;
+}
+
+TEST(ArmThrowOptionsTest, BothListsFollowTheWeaponTablesOrderOfFirstAppearance) {
+    std::vector<weapon::ImpactBehavior> const behaviors = firstAppearanceOrder(&weapon::behavior);
+    std::vector<weapon::PayloadType> const payloads = firstAppearanceOrder(&weapon::payload);
+    EXPECT_TRUE(std::ranges::equal(armThrowBehaviors(), behaviors));
+    EXPECT_TRUE(std::ranges::equal(armThrowPayloads(), payloads));
+}
+
 TEST(ArmThrowOptionsTest, EveryBehaviorPayloadPairHasAThrowable) {
     for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
         for (weapon::PayloadType const p : armThrowPayloads()) {
