@@ -616,6 +616,24 @@ cc_test(
     ],
 )
 
+# PLAN-client-actions: decide == apply equivalence, the in-time and late apply paths,
+# checkAuthoredActions and spawnFromBasis, from the public headers.
+cc_test(
+    name = "authored_actions_test",
+    srcs = ["authored_actions_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A performance safeguard probe (see the file's own doc comment), not a
 # correctness test -- kept separate from collision_test so the fast unit
 # tests stay fast and this can be skipped/run on its own.
