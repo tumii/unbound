@@ -469,58 +469,69 @@ constexpr std::array<int, 2> k_lags{1, k_action_late_window_ticks};
 
 TEST(LateApplyTest, ALateShotsRoundMatchesTheInTimeRoundAtTheProducedTick) {
     GameMap const map = flatFloor();
-    for (int lag = 1; lag <= k_action_late_window_ticks; ++lag) {
-        WorldState const w0 = loneAuthor();
-        PlayerInputState fire = aimUp();
-        fire.intents.fire_pressed = true;
-        Decided const d = decide(w0, fire, map);
-        std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
-        ASSERT_TRUE(shot.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
+    for (suit::SuitType const suit : allSuits())
+        for (int lag = 1; lag <= k_action_late_window_ticks; ++lag) {
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState fire = aimUp();
+            fire.intents.fire_pressed = true;
+            Decided const d = decide(w0, fire, map);
+            std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+            ASSERT_TRUE(shot.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
 
-        WorldState const before = idle(w0, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(before, {*shot}, map, &events);
-        ASSERT_EQ(late.tick, in_time.tick);
-        EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
+            WorldState const before = idle(w0, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(before, {*shot}, map, &events);
+            ASSERT_EQ(late.tick, in_time.tick);
+            EXPECT_TRUE(events.rejected_actions.empty())
+                << "lag " << lag << " suit " << static_cast<int>(suit);
 
-        ProjectileState const* late_round = findRound(late, shot->first_projectile_id);
-        ProjectileState const* ref_round = findRound(in_time, shot->first_projectile_id);
-        ASSERT_NE(late_round, nullptr) << "lag " << lag;
-        ASSERT_NE(ref_round, nullptr) << "lag " << lag;
-        EXPECT_TRUE(samePoint(late_round->position, ref_round->position)) << "lag " << lag;
-        EXPECT_TRUE(sameVelocity(late_round->velocity, ref_round->velocity)) << "lag " << lag;
+            ProjectileState const* late_round = findRound(late, shot->first_projectile_id);
+            ProjectileState const* ref_round = findRound(in_time, shot->first_projectile_id);
+            ASSERT_NE(late_round, nullptr) << "lag " << lag << " suit " << static_cast<int>(suit);
+            ASSERT_NE(ref_round, nullptr) << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_TRUE(samePoint(late_round->position, ref_round->position))
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_TRUE(sameVelocity(late_round->velocity, ref_round->velocity))
+                << "lag " << lag << " suit " << static_cast<int>(suit);
 
-        ASSERT_EQ(events.fires.size(), 1U) << "lag " << lag;
-        EXPECT_EQ(events.fires[0].tick, shot->tick);
-        EXPECT_TRUE(sameFire(events.fires[0], d.events.fires[0])) << "lag " << lag;
-        EXPECT_EQ(author(late).slots.cooldown_remaining[k_w1],
-                  author(in_time).slots.cooldown_remaining[k_w1])
-            << "lag " << lag;
-    }
+            ASSERT_EQ(events.fires.size(), 1U)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(events.fires[0].tick, shot->tick);
+            EXPECT_TRUE(sameFire(events.fires[0], d.events.fires[0]))
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).slots.cooldown_remaining[k_w1],
+                      author(in_time).slots.cooldown_remaining[k_w1])
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateSwitchStampsTheActionTickAndMatchesTheInTimeSlots) {
     GameMap const map = flatFloor();
-    for (int const lag : k_lags) {
-        WorldState const w0 = loneAuthor();
-        PlayerInputState in;
-        in.intents.select_slot = k_w2;
-        Decided const d = decide(w0, in, map);
-        std::optional<AgentAction> const sw = onlyOfKind(d.actions, ActionKind::k_slot_switch);
-        ASSERT_TRUE(sw.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(idle(w0, map, lag), {*sw}, map, &events);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        PlayerState const& got = author(late);
-        PlayerState const& want = author(in_time);
-        EXPECT_EQ(got.slots.current, want.slots.current) << "lag " << lag;
-        EXPECT_EQ(got.slots.previous, want.slots.previous) << "lag " << lag;
-        ASSERT_TRUE(got.slots.switched_at.has_value());
-        EXPECT_EQ(*got.slots.switched_at, sw->tick) << "lag " << lag;
-        EXPECT_EQ(got.slots.switched_at, want.slots.switched_at) << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState in;
+            in.intents.select_slot = k_w2;
+            Decided const d = decide(w0, in, map);
+            std::optional<AgentAction> const sw = onlyOfKind(d.actions, ActionKind::k_slot_switch);
+            ASSERT_TRUE(sw.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(idle(w0, map, lag), {*sw}, map, &events);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            PlayerState const& got = author(late);
+            PlayerState const& want = author(in_time);
+            EXPECT_EQ(got.slots.current, want.slots.current)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(got.slots.previous, want.slots.previous)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            ASSERT_TRUE(got.slots.switched_at.has_value());
+            EXPECT_EQ(*got.slots.switched_at, sw->tick)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(got.slots.switched_at, want.slots.switched_at)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateReloadIsBackDatedToTheInTimeReload) {
@@ -528,66 +539,75 @@ TEST(LateApplyTest, ALateReloadIsBackDatedToTheInTimeReload) {
     WeaponType const mag = firstMagazineWeapon();
     ASSERT_NE(mag, WeaponType::k_none) << "no magazine weapon in the table";
     constexpr auto k_w3 = static_cast<std::size_t>(InventorySlot::k_weapon_3);
-    for (int const lag : k_lags) {
-        WorldState w0 = loneAuthor();
-        putInSlot(w0.agents[0], InventorySlot::k_weapon_3, mag);
-        w0.agents[0].slots.current = static_cast<std::uint8_t>(k_w3);
-        w0.agents[0].slots.magazine_rounds[k_w3] =
-            static_cast<std::uint8_t>(magazineRounds(mag) - 1);
-        PlayerInputState in;
-        in.intents.reload_pressed = true;
-        Decided const d = decide(w0, in, map);
-        std::optional<AgentAction> const reload = onlyOfKind(d.actions, ActionKind::k_reload);
-        ASSERT_TRUE(reload.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(idle(w0, map, lag), {*reload}, map, &events);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        EXPECT_EQ(author(late).slots.magazine_reload_remaining[k_w3],
-                  author(in_time).slots.magazine_reload_remaining[k_w3])
-            << "lag " << lag;
-        EXPECT_EQ(author(late).slots.magazine_rounds[k_w3],
-                  author(in_time).slots.magazine_rounds[k_w3])
-            << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState w0 = loneAuthor(suit);
+            putInSlot(w0.agents[0], InventorySlot::k_weapon_3, mag);
+            w0.agents[0].slots.current = static_cast<std::uint8_t>(k_w3);
+            w0.agents[0].slots.magazine_rounds[k_w3] =
+                static_cast<std::uint8_t>(magazineRounds(mag) - 1);
+            PlayerInputState in;
+            in.intents.reload_pressed = true;
+            Decided const d = decide(w0, in, map);
+            std::optional<AgentAction> const reload = onlyOfKind(d.actions, ActionKind::k_reload);
+            ASSERT_TRUE(reload.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(idle(w0, map, lag), {*reload}, map, &events);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            EXPECT_EQ(author(late).slots.magazine_reload_remaining[k_w3],
+                      author(in_time).slots.magazine_reload_remaining[k_w3])
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).slots.magazine_rounds[k_w3],
+                      author(in_time).slots.magazine_rounds[k_w3])
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateMeleeSwingIsBackDatedToTheInTimeSwing) {
     GameMap const map = flatFloor();
-    for (int const lag : k_lags) {
-        WorldState const w0 = loneAuthor();
-        PlayerInputState in;
-        in.intents.melee_pressed = true;
-        Decided const d = decide(w0, in, map);
-        std::optional<AgentAction> const swing = onlyOfKind(d.actions, ActionKind::k_melee_swing);
-        ASSERT_TRUE(swing.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(idle(w0, map, lag), {*swing}, map, &events);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        EXPECT_EQ(author(late).melee.swing_remaining_ns, author(in_time).melee.swing_remaining_ns)
-            << "lag " << lag;
-        EXPECT_EQ(author(late).melee.cooldown_remaining, author(in_time).melee.cooldown_remaining)
-            << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState in;
+            in.intents.melee_pressed = true;
+            Decided const d = decide(w0, in, map);
+            std::optional<AgentAction> const swing =
+                onlyOfKind(d.actions, ActionKind::k_melee_swing);
+            ASSERT_TRUE(swing.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(idle(w0, map, lag), {*swing}, map, &events);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            EXPECT_EQ(author(late).melee.swing_remaining_ns,
+                      author(in_time).melee.swing_remaining_ns)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).melee.cooldown_remaining,
+                      author(in_time).melee.cooldown_remaining)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateArmCommitChargesAsTheInTimeCommitWithTheKeyHeld) {
     GameMap const map = flatFloor();
-    for (int const lag : k_lags) {
-        WorldState const w0 = loneAuthor();
-        PlayerInputState hold = aimUp();
-        hold.intents.throw_held = true;
-        Decided const d = decide(w0, hold, map);
-        std::optional<AgentAction> const commit = onlyOfKind(d.actions, ActionKind::k_arm_commit);
-        ASSERT_TRUE(commit.has_value());
-        WorldState const in_time = idle(d.world, map, lag, hold);
-        WorldStepEvents events;
-        WorldState const late = applyActions(idle(w0, map, lag), {*commit}, map, &events);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        EXPECT_EQ(author(late).arm.charge_ns, author(in_time).arm.charge_ns) << "lag " << lag;
-        EXPECT_EQ(author(late).arm.items_ready, author(in_time).arm.items_ready) << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState hold = aimUp();
+            hold.intents.throw_held = true;
+            Decided const d = decide(w0, hold, map);
+            std::optional<AgentAction> const commit =
+                onlyOfKind(d.actions, ActionKind::k_arm_commit);
+            ASSERT_TRUE(commit.has_value());
+            WorldState const in_time = idle(d.world, map, lag, hold);
+            WorldStepEvents events;
+            WorldState const late = applyActions(idle(w0, map, lag), {*commit}, map, &events);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            EXPECT_EQ(author(late).arm.charge_ns, author(in_time).arm.charge_ns)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).arm.items_ready, author(in_time).arm.items_ready)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 PlayerInputState dashRight() {
@@ -600,46 +620,51 @@ PlayerInputState dashRight() {
 
 TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
     GameMap const map = flatFloor();
-    for (int const lag : k_lags) {
-        WorldState const w0 = loneAuthor();
-        Decided const d = decide(w0, dashRight(), map);
-        std::optional<AgentAction> const dash = onlyOfKind(d.actions, ActionKind::k_dash);
-        ASSERT_TRUE(dash.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
-        WorldState const before = idle(w0, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(before, {*dash}, map, &events);
-        WorldState const without = applyActions(before, {}, map, nullptr);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        ASSERT_TRUE(author(late).body.last_dash_at.has_value());
-        EXPECT_EQ(*author(late).body.last_dash_at, dash->tick) << "lag " << lag;
-        EXPECT_GT(author(late).body.velocity.x, author(without).body.velocity.x) << "lag " << lag;
-        EXPECT_EQ(author(late).vitals.overcharge_remaining_ns,
-                  author(in_time).vitals.overcharge_remaining_ns)
-            << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = loneAuthor(suit);
+            Decided const d = decide(w0, dashRight(), map);
+            std::optional<AgentAction> const dash = onlyOfKind(d.actions, ActionKind::k_dash);
+            ASSERT_TRUE(dash.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
+            WorldState const before = idle(w0, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(before, {*dash}, map, &events);
+            WorldState const without = applyActions(before, {}, map, nullptr);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            ASSERT_TRUE(author(late).body.last_dash_at.has_value());
+            EXPECT_EQ(*author(late).body.last_dash_at, dash->tick)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_GT(author(late).body.velocity.x, author(without).body.velocity.x)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).vitals.overcharge_remaining_ns,
+                      author(in_time).vitals.overcharge_remaining_ns)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateJumpImpulsesAtTheProducedTickWithABackDatedCooldown) {
     GameMap const map = flatFloor();
-    for (int const lag : k_lags) {
-        WorldState const w0 = loneAuthor();
-        PlayerInputState in;
-        in.intents.jump_pressed = true;
-        Decided const d = decide(w0, in, map);
-        std::optional<AgentAction> const jump = onlyOfKind(d.actions, ActionKind::k_jump);
-        ASSERT_TRUE(jump.has_value());
-        WorldState const in_time = idle(d.world, map, lag);
-        WorldState const before = idle(w0, map, lag);
-        WorldStepEvents events;
-        WorldState const late = applyActions(before, {*jump}, map, &events);
-        WorldState const without = applyActions(before, {}, map, nullptr);
-        EXPECT_TRUE(events.rejected_actions.empty());
-        EXPECT_GT(author(late).body.velocity.z, author(without).body.velocity.z) << "lag " << lag;
-        EXPECT_EQ(author(late).body.jump_cooldown_remaining,
-                  author(in_time).body.jump_cooldown_remaining)
-            << "lag " << lag;
-    }
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState in;
+            in.intents.jump_pressed = true;
+            Decided const d = decide(w0, in, map);
+            std::optional<AgentAction> const jump = onlyOfKind(d.actions, ActionKind::k_jump);
+            ASSERT_TRUE(jump.has_value());
+            WorldState const in_time = idle(d.world, map, lag);
+            WorldState const before = idle(w0, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(before, {*jump}, map, &events);
+            WorldState const without = applyActions(before, {}, map, nullptr);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            EXPECT_GT(author(late).body.velocity.z, author(without).body.velocity.z)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+            EXPECT_EQ(author(late).body.jump_cooldown_remaining,
+                      author(in_time).body.jump_cooldown_remaining)
+                << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
 }
 
 TEST(LateApplyTest, ALateDashWhoseEnergyRanOutIsRejectedGateClosed) {
@@ -959,6 +984,120 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
     ProjectileState const q = spawnedFor(d.world, at_origin, 0);
     EXPECT_GT(relativeSpeedMmS(q, at_origin.basis.shooter_velocity), 0.0)
         << "an aim point on the origin still launches along the fallback direction";
+}
+
+// --- Several actions of a kind landing on one tick (reviewer M6) ---
+
+// The chaingun in k_weapon_2 equipped: the author's first shot at tick 1 and a second shot the
+// decide path fires as soon as the cooldown allows, with the world just before each.
+struct TwoShots {
+    WorldState w0;
+    AgentAction first;
+    AgentAction second;
+    int second_after = 0;  // ticks from w0 to the second shot's tick
+};
+
+TwoShots twoChaingunShots(GameMap const& map) {
+    TwoShots out;
+    out.w0 = loneAuthor();
+    out.w0.agents[0].slots.current = k_w2;
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.intents.fire_held = true;
+    Decided d = decide(out.w0, fire, map);
+    out.first = onlyOfKind(d.actions, ActionKind::k_fire).value_or(AgentAction{});
+    WorldState w = d.world;
+    for (int t = 2; t < k_action_late_window_ticks; ++t) {
+        Decided next = decide(w, fire, map, 10 + static_cast<std::uint64_t>(t));
+        if (std::optional<AgentAction> const s = onlyOfKind(next.actions, ActionKind::k_fire)) {
+            out.second = *s;
+            out.second_after = t;
+            break;
+        }
+        w = next.world;
+    }
+    return out;
+}
+
+std::size_t firesWithId(WorldStepEvents const& events, std::uint64_t id) {
+    std::size_t n = 0;
+    for (FireEvent const& f : events.fires) n += f.projectile_id == id ? 1 : 0;
+    return n;
+}
+
+TEST(LateApplyTest, TwoLateFiresLandingOnOneTickBothSpawn) {
+    GameMap const map = flatFloor();
+    TwoShots const shots = twoChaingunShots(map);
+    ASSERT_GT(shots.second_after, 0) << "the chaingun never fired twice inside the window";
+    WorldState const before = idle(shots.w0, map, shots.second_after + 1);
+    WorldStepEvents events;
+    WorldState const late = applyActions(before, {shots.first, shots.second}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 1U);
+    EXPECT_EQ(firesWithId(events, shots.second.first_projectile_id), 1U);
+    EXPECT_NE(findRound(late, shots.first.first_projectile_id), nullptr);
+    EXPECT_NE(findRound(late, shots.second.first_projectile_id), nullptr);
+}
+
+TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
+    GameMap const map = flatFloor();
+    TwoShots const shots = twoChaingunShots(map);
+    ASSERT_GT(shots.second_after, 0);
+    // Late by more than the cooldown, so the back-dated cooldown has run out by the produced tick.
+    WorldState const before = idle(shots.w0, map, shots.second_after + 1);
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.intents.fire_held = true;
+    Decided const own = decide(before, fire, map, 50);
+    std::optional<AgentAction> in_time = onlyOfKind(own.actions, ActionKind::k_fire);
+    ASSERT_TRUE(in_time.has_value());
+    in_time->first_projectile_id = shots.first.first_projectile_id + 1;  // after the late round
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {shots.first, *in_time}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 1U);
+    EXPECT_EQ(firesWithId(events, in_time->first_projectile_id), 1U);
+    EXPECT_NE(findRound(next, in_time->first_projectile_id), nullptr);
+}
+
+TEST(LateApplyTest, ALateFireAndAnInTimeSwitchOnOneTickBothApply) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = loneAuthor();
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    Decided const d = decide(w0, fire, map);
+    std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+    ASSERT_TRUE(shot.has_value());
+    WorldState const before = idle(w0, map, 3);
+    AgentAction sw;
+    sw.kind = ActionKind::k_slot_switch;
+    sw.tick = nextTick(before.tick);
+    sw.seq = 20;
+    sw.slot = k_w2;
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {*shot, sw}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(events, shot->first_projectile_id), 1U);
+    EXPECT_EQ(author(next).slots.current, k_w2);
+}
+
+TEST(LateApplyTest, ALateSpawnWithASpentIdIsRejectedWithoutAFireEvent) {
+    GameMap const map = flatFloor();
+    TwoShots const shots = twoChaingunShots(map);
+    ASSERT_GT(shots.second_after, 0);
+    WorldState const before = idle(shots.w0, map, shots.second_after + 1);
+    WorldState const applied = applyActions(before, {shots.first}, map, nullptr);
+    ASSERT_NE(findRound(applied, shots.first.first_projectile_id), nullptr);
+
+    AgentAction again = shots.second;                             // late, its cooldown long over
+    again.first_projectile_id = shots.first.first_projectile_id;  // already spent
+    ASSERT_LT(again.tick, nextTick(applied.tick));
+    WorldStepEvents events;
+    (void)applyActions(applied, {again}, map, &events);
+    ASSERT_EQ(events.rejected_actions.size(), 1U);
+    EXPECT_EQ(events.rejected_actions[0].seq, again.seq);
+    EXPECT_EQ(events.rejected_actions[0].reason, ActionRejectReason::k_bad_projectile_id);
+    EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 0U);
 }
 
 // --- stepWorld's debug_out ---
