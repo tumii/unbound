@@ -37,11 +37,13 @@ LaunchBasis viewBasis(PlayerState const& author, Vec3<Length> const& origin,
     return basis;
 }
 
-/// \brief The Euclidean norm of an integer vector, exact for an axis-aligned one.
-double integerNorm(std::int64_t x, std::int64_t y, std::int64_t z) {
-    double const dx = static_cast<double>(x);
-    double const dy = static_cast<double>(y);
-    double const dz = static_cast<double>(z);
+/// \brief The Euclidean norm of `a - b` for integer vectors, each difference taken in double so a
+///   forged far-off component cannot overflow; exact for an axis-aligned difference within 2^53.
+double differenceNorm(std::int64_t ax, std::int64_t ay, std::int64_t az, std::int64_t bx,
+                      std::int64_t by, std::int64_t bz) {
+    double const dx = static_cast<double>(ax) - static_cast<double>(bx);
+    double const dy = static_cast<double>(ay) - static_cast<double>(by);
+    double const dz = static_cast<double>(az) - static_cast<double>(bz);
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
@@ -51,10 +53,10 @@ bool spawns(ActionKind kind) {
            kind == ActionKind::k_grapple_cast;
 }
 
-/// \brief The server's judgement of the in-time spawning `action` against the stepped `author`
-///   (see stepAuthored); nullopt = plausible.
-std::optional<ActionRejectReason> judgeSpawn(PlayerState const& author, AgentAction const& action,
-                                             std::uint64_t spawned_before, GameMap const& map,
+/// \brief The server's plausibility judgement of the in-time spawning `action` against the
+///   stepped `author` (see stepAuthored): its origin and shooter velocity; nullopt = plausible.
+std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAction const& action,
+                                             GameMap const& map,
                                              MovementConstraint const& constraint) {
     PlayerState viewer = author;
     viewer.look.view_yaw = action.basis.yaw;
@@ -76,27 +78,30 @@ std::optional<ActionRejectReason> judgeSpawn(PlayerState const& author, AgentAct
         server = throwLaunchBasis(viewer, aim, constraint);
     }
     double const origin_offset_mm =
-        integerNorm(toMillimeters(action.basis.origin.x) - toMillimeters(server.origin.x),
-                    toMillimeters(action.basis.origin.y) - toMillimeters(server.origin.y),
-                    toMillimeters(action.basis.origin.z) - toMillimeters(server.origin.z));
+        differenceNorm(toMillimeters(action.basis.origin.x), toMillimeters(action.basis.origin.y),
+                       toMillimeters(action.basis.origin.z), toMillimeters(server.origin.x),
+                       toMillimeters(server.origin.y), toMillimeters(server.origin.z));
     if (origin_offset_mm > static_cast<double>(toMillimeters(k_action_origin_tolerance_mm))) {
         return ActionRejectReason::k_implausible_origin;
     }
-    Vec3<ExactSpeed> const velocity_offset = action.basis.shooter_velocity - author.body.velocity;
-    double const velocity_offset_mm_s = integerNorm(velocity_offset.x.numerical_value_in(mm / s),
-                                                    velocity_offset.y.numerical_value_in(mm / s),
-                                                    velocity_offset.z.numerical_value_in(mm / s));
+    Vec3<ExactSpeed> const& claimed = action.basis.shooter_velocity;
+    Vec3<ExactSpeed> const& actual = author.body.velocity;
+    double const velocity_offset_mm_s =
+        differenceNorm(claimed.x.numerical_value_in(mm / s), claimed.y.numerical_value_in(mm / s),
+                       claimed.z.numerical_value_in(mm / s), actual.x.numerical_value_in(mm / s),
+                       actual.y.numerical_value_in(mm / s), actual.z.numerical_value_in(mm / s));
     if (velocity_offset_mm_s >
         static_cast<double>(k_action_shooter_velocity_tolerance.numerical_value_in(mm / s))) {
         return ActionRejectReason::k_implausible_velocity;
     }
-    if (roundsSpawnedBy(author, action) > 0) {
-        std::uint64_t const low = action.first_projectile_id & 0xFFFF'FFFFULL;
-        if ((action.first_projectile_id >> 32) != author.agent_id || low < spawned_before) {
-            return ActionRejectReason::k_bad_projectile_id;
-        }
-    }
     return std::nullopt;
+}
+
+/// \brief Whether a projectile spawn's `first_projectile_id` belongs to `agent_id` and is not
+///   below `spawned_before` (the running spawn count).
+bool ownsFreshIds(AgentAction const& action, std::uint64_t agent_id, std::uint64_t spawned_before) {
+    return (action.first_projectile_id >> 32) == agent_id &&
+           (action.first_projectile_id & 0xFFFF'FFFFULL) >= spawned_before;
 }
 
 }  // namespace
@@ -121,23 +126,30 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
     while (true) {
         AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
                                 live_owned_mines_count);
+        std::vector<AgentAction const*> spawning;
+        for (AgentAction const& action : result.output.actions) {
+            if (spawns(action.kind) && action.tick < now) spawning.push_back(&action);
+        }
+        std::ranges::stable_sort(
+            spawning, [](AgentAction const* a, AgentAction const* b) { return a->tick < b->tick; });
+        for (AgentAction const& action : result.output.actions) {
+            if (spawns(action.kind) && action.tick == now) spawning.push_back(&action);
+        }
         std::uint64_t running = prev.projectiles_spawned;
         std::optional<RejectedAction> refused;
-        for (AgentAction const& action : result.output.actions) {
-            if (!spawns(action.kind)) continue;
-            if (action.tick == now) {
-                std::optional<ActionRejectReason> const reason =
-                    judgeSpawn(result.state, action, running, map, constraint);
-                if (reason.has_value()) {
-                    refused = RejectedAction{prev.agent_id, action.seq, *reason};
-                    break;
-                }
+        for (AgentAction const* action : spawning) {
+            std::optional<ActionRejectReason> reason;
+            if (action->tick == now) reason = judgeBasis(result.state, *action, map, constraint);
+            std::size_t const rounds = roundsSpawnedBy(result.state, *action);
+            if (!reason.has_value() && rounds > 0 &&
+                !ownsFreshIds(*action, prev.agent_id, running)) {
+                reason = ActionRejectReason::k_bad_projectile_id;
             }
-            std::size_t const rounds = roundsSpawnedBy(result.state, action);
-            if (rounds > 0) {
-                running = std::max<std::uint64_t>(
-                    running, (action.first_projectile_id & 0xFFFF'FFFFULL) + rounds);
+            if (reason.has_value()) {
+                refused = RejectedAction{prev.agent_id, action->seq, *reason};
+                break;
             }
+            if (rounds > 0) running = (action->first_projectile_id & 0xFFFF'FFFFULL) + rounds;
         }
         if (!refused.has_value()) {
             result.output.rejected.insert(result.output.rejected.end(), implausible.begin(),
