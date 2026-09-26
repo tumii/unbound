@@ -28,6 +28,16 @@
 namespace unbound::app {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
     return k_map;
@@ -52,7 +62,7 @@ bool insideFootprint(PlanShape const& footprint, PlayerState const& s) {
 }
 
 PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase phase) {
-    PlayerState s;
+    PlayerState s = freshAgent();
     s.agent_id = k_ego_agent_id;
     s.suit_type = suit::SuitType::k_light;
     s.team_id = 0;

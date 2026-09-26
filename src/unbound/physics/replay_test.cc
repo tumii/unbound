@@ -25,13 +25,23 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    return state;
+}
+
 // makeFlatMap (a flat, in-memory 2x2 heightfield -- ground at z=0, up-normal
 // everywhere, so the test needs no map asset on disk) comes from
 // testing/net_test_util.hpp, byte-identical to what used to be defined here.
 
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
                       suit::SuitType suit) {
-    PlayerState s;
+    PlayerState s = freshAgent();
     s.agent_id = agent_id;
     s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                         exactLengthFromMm(std::llround(y_mm)),

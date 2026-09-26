@@ -17,6 +17,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 // The tick a direct step() call below produces; these calls do not depend on the world clock.
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
 
@@ -78,7 +88,7 @@ TEST(JetGroundEffectGainTest, IsMonotoneNonIncreasingAcrossTheRangeIn100mmSteps)
 
 TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZeroClearance) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.jet_held = true;
@@ -100,7 +110,7 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
 // thrust-vectoring instead.
 TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.jet_held = true;
@@ -126,7 +136,7 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
 // zero direction, dropping gravity's cancellation and free-falling instead.
 TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
     input.jet_held = true;
@@ -146,7 +156,7 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
 
 TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
     PlayerInputState input;
     input.jet_held = true;
@@ -163,7 +173,7 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
 
 TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactlyUnityGain) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     PlayerInputState input;
     input.jet_held = true;
@@ -183,7 +193,7 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
 // direction held is the hover branch, not thrust vectoring, even close to the ground.
 TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     PlayerInputState input;
     input.jet_held = true;  // no thrust_z, no move keys: hover
@@ -196,7 +206,7 @@ TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
 
 TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState jet_input;
     jet_input.jet_held = true;
@@ -217,11 +227,11 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState grounded;
+    PlayerState grounded = freshAgent();
     grounded.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
     PlayerState const grounded_next = step(grounded, input, k_step_now, map).state;
 
-    PlayerState high;
+    PlayerState high = freshAgent();
     high.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
     PlayerState const high_next = step(high, input, k_step_now, map).state;
 
@@ -234,7 +244,7 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
 
 TEST(DashFlashTicksTest, DashSetsItToTheConfiguredConstant) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
     input.jet_held = true;
@@ -248,7 +258,7 @@ TEST(DashFlashTicksTest, DashSetsItToTheConfiguredConstant) {
 
 TEST(DashFlashTicksTest, DecaysByOnePerTickToZeroAndStaysThere) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.jet_held = true;
@@ -271,7 +281,7 @@ TEST(DashFlashTicksTest, DecaysByOnePerTickToZeroAndStaysThere) {
 
 TEST(DashFlashTicksTest, ASecondDashResetsItToTheConfiguredConstant) {
     GameMap const map = makeFlatGroundMap();
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.jet_held = true;
@@ -300,12 +310,12 @@ TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJe
     input_msg.agent_inputs.push_back(jet_input);
 
     WorldState grounded_world;
-    PlayerState grounded_agent;
+    PlayerState grounded_agent = freshAgent();
     grounded_agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     grounded_world.agents.push_back(grounded_agent);
 
     WorldState high_world;
-    PlayerState high_agent;
+    PlayerState high_agent = freshAgent();
     high_agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 4000 * mm};  // clear of the gain
     high_world.agents.push_back(high_agent);
 

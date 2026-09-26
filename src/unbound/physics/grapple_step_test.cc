@@ -35,6 +35,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 using namespace mp_units::si::unit_symbols;
 
 constexpr SecondF64 k_dt = k_physics_tick;
@@ -47,7 +57,7 @@ Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
 
 PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
                     suit::SuitType suit = suit::SuitType::k_light) {
-    PlayerState p;
+    PlayerState p = freshAgent();
     p.agent_id = id;
     p.suit_type = suit;
     p.position = pointAt(x_mm, y_mm, z_mm);
@@ -157,7 +167,7 @@ Vec3<Length> wrapPoint(double x_mm, double y_mm) {
 
 // updateGrappleBends's own \pre: owner->grapple.target != k_none.
 PlayerState wrapOwner() {
-    PlayerState owner;
+    PlayerState owner = freshAgent();
     owner.grapple.target = GrappleTargetKind::k_world;
     return owner;
 }

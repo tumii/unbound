@@ -18,6 +18,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, double hz) {
     StructurePrimitive s;
     s.kind = StructureKind::k_box;
@@ -299,7 +309,7 @@ TEST(StepDeployableShieldTest, ResultNeverExceedsMaxOrDropsBelowZero) {
 // --- deployPlacement ---
 
 PlayerState makePlacer(double x_mm, double y_mm, double z_mm) {
-    PlayerState placer;
+    PlayerState placer = freshAgent();
     placer.agent_id = 7;
     placer.team_id = 2;
     placer.suit_type = suit::SuitType::k_heavy;
@@ -447,7 +457,7 @@ double capsuleCenterZMm(suit::SuitType suit) {
 }
 
 PlayerState makeAgentOfSuitAt(suit::SuitType suit, double x_mm) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit;
     agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
@@ -573,7 +583,7 @@ DeployableState makeArmedMine(double x_mm) {
 // `x - suit::describe(k_light).radius`, matching the horizontal-only geometry
 // `MineSurfaceDistanceMmTest` already pins.
 PlayerState makeAgentAt(double x_mm) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
@@ -967,7 +977,7 @@ TEST(HostileToDeployableTest, FfaSameOwnerIsNotHostile) {
 
 // The PlayerState overload applies the identical owner/team rule.
 TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.team_id = 1;
     DeployableState d;
     d.team_id = 2;
@@ -975,7 +985,7 @@ TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 9;
     agent.team_id = 1;
     DeployableState d;
@@ -985,7 +995,7 @@ TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 5;
     DeployableState d;
     d.owner = 6;
@@ -993,7 +1003,7 @@ TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
 }
 
 TEST(HostileToDeployableTest, AgentOverloadFfaSameOwnerIsNotHostile) {
-    PlayerState agent;
+    PlayerState agent = freshAgent();
     agent.agent_id = 5;
     DeployableState d;
     d.owner = 5;

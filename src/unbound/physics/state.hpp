@@ -32,11 +32,13 @@ struct AgentLook {
 /// \brief What keeps an agent alive and what hurts it: the energy/armor/shield pools, the damage
 ///   stamps the regen gate and the HUD read, and the overcharge/spawn-hold timers.
 struct AgentVitals {
-    /// Energy pool units, see constants.hpp.
-    std::int32_t energy = 1000;
+    /// Energy pool units, see constants.hpp. Value-initialised to 0: the spawn factories
+    /// (app/session.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
+    std::int32_t energy{};
     /// Armor hitpoints -- never regenerates (per "csvs/unbound - numbers - armors.csv": armor-regen
     /// is explicitly 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
-    std::int32_t armor = 500;
+    /// Value-initialised to 0 like `energy`; the spawn factories set the suit's own maximum.
+    std::int32_t armor{};
     /// Shield hitpoints -- genuinely suit-independent (the same CSV row gives 500 for all three
     /// suits, unlike energy/armor). Regen is gated by `last_damage`: see
     /// shieldRegenRateHpPerSecond (physics_world.hpp).
@@ -127,10 +129,10 @@ struct AgentArm {
     /// The arm's own reload, independent of the slots' cooldowns.
     NanosecondI64 cooldown_remaining = 0 * ns;
     /// How many of `item` are ready to launch right now, out of `armCapacity(suit_type, item)`
-    /// (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's commit rule
-    /// requires this > 0 to commit a charge at all), refilled sequentially by
-    /// `refill_remaining_ns`.
-    std::uint8_t items_ready = 3;
+    /// (weapon.hpp) -- the spawn factories set that count (value-initialised to 0 otherwise),
+    /// decremented by a launch (stepArm's commit rule requires this > 0 to commit a charge at
+    /// all), refilled sequentially by `refill_remaining_ns`.
+    std::uint8_t items_ready{};
     /// Countdown to the next item's refill, 0 = not currently refilling -- see step()'s own
     /// per-tick refill rule (physics_world.cpp): starts at `armReloadNs(item)` (weapon.hpp) the
     /// tick `items_ready < armCapacity(suit_type, item)` and this reads 0; decays by dt otherwise;

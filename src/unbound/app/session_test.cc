@@ -45,6 +45,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    return state;
+}
+
 using namespace mp_units::si::unit_symbols;
 
 // Flat ground at z=0, up-normal everywhere -- no on-disk asset needed.
@@ -1310,7 +1320,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
-            PlayerState p;
+            PlayerState p = freshAgent();
             p.agent_id = 0;
             p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
                                                 exactLengthFromMm(std::llround(y))};
@@ -1372,7 +1382,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
 
 // A joiner that spawns a body and gives GameHost's spawn factory below.
 PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_mm) {
-    PlayerState p;
+    PlayerState p = freshAgent();
     p.agent_id = 0;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                         exactLengthFromMm(std::llround(y_mm))};

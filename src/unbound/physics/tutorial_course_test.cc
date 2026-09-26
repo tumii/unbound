@@ -28,6 +28,16 @@
 namespace unbound::tutorial {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 // The tick a direct step() call below produces; these calls do not depend on the world clock.
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
 
@@ -480,7 +490,7 @@ double gapZoneWestEdgeMm() {
 }
 
 PlayerState makeEgo(double x_mm, double z_mm) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                             exactLengthFromMm(std::llround(z_mm))};
@@ -507,7 +517,7 @@ PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& inp
 // Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
 // the y = 0 course line).
 PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
-    PlayerState state;
+    PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                             exactLengthFromMm(std::llround(y_mm)),

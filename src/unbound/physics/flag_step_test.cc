@@ -40,6 +40,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = armCapacity(state.suit_type, state.arm.item);
+    return state;
+}
+
 constexpr NanosecondI64 k_dt = 10'000'000 * ns;  // one 100 Hz tick
 
 Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
@@ -49,7 +59,7 @@ Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
 }
 
 PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm) {
-    PlayerState p;
+    PlayerState p = freshAgent();
     p.agent_id = id;
     p.position = pointAt(x_mm, y_mm, z_mm);
     p.prev_position = p.position;

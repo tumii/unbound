@@ -14,6 +14,16 @@
 namespace unbound {
 namespace {
 
+// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
+// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
+PlayerState freshAgent() {
+    PlayerState state;
+    state.vitals.energy = suit::describe(state.suit_type).energy;
+    state.vitals.armor = suit::describe(state.suit_type).armor;
+    state.arm.items_ready = suit::describe(state.suit_type).grenades;
+    return state;
+}
+
 using namespace mp_units::si::unit_symbols;
 
 double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
@@ -47,7 +57,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
     auto const delta_v_at = [&](double distance_mm) {
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
@@ -81,7 +91,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     for (Vec3d const& dir : directions) {
         Vec3d const unit = normalized(dir);
         double const distance_mm = 1000.0;
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.position = Vec3Point<ExactLength>{static_cast<Millimeters>(unit.x * distance_mm) * mm,
                                               static_cast<Millimeters>(unit.y * distance_mm) * mm,
                                               static_cast<Millimeters>(unit.z * distance_mm) * mm};
@@ -104,7 +114,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     explosion.source_weapon = weapon::WeaponType::k_impaler_ex_s;
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.position = Vec3Point<ExactLength>{static_cast<Millimeters>(radius_mm * 100.0) * mm, 0 * mm,
                                           0 * mm};  // far away, uninvolved
 
@@ -138,7 +148,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
     auto const armor_lost_at = [&](double distance_mm) {
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
         ego.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
@@ -165,7 +175,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     explosion.source_weapon = weapon::WeaponType::k_mortar;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center -- full peak damage
     std::vector<ProjectileState> projectiles;
@@ -185,7 +195,7 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     explosion.source_weapon = weapon::WeaponType::k_mortar;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // east of the blast
     std::vector<ProjectileState> projectiles;
 
@@ -206,7 +216,7 @@ TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
     explosion.source_weapon = weapon::WeaponType::k_mortar;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exactly under the blast
     ego.vitals.last_damage_yaw = yawToQuantum(1.23);
     std::vector<ProjectileState> projectiles;
@@ -231,7 +241,7 @@ TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackI
         explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
         explosion.damage_percent = damage_percent;
 
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, k_peak_damage, ego, projectiles);
@@ -270,7 +280,7 @@ TEST(ApplyExplosionForceTest, SourceWeaponPushScalesVelocityChangeAtDistanceZero
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.source_weapon = w;
 
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
@@ -313,7 +323,7 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
 
     auto const armor_lost_at = [&](double distance_mm) {
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.vitals.energy = k_energy;
         ego.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
         ego.position =
@@ -342,7 +352,7 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
     auto const armor_lost = [&](double peak_damage, std::uint8_t damage_percent) {
         Explosion e = explosion;
         e.damage_percent = damage_percent;
-        PlayerState ego;
+        PlayerState ego = freshAgent();
         ego.vitals.energy = 1000;
         ego.vitals.shield = 0;
         ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
@@ -364,7 +374,7 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.vitals.energy = 0;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::vector<ProjectileState> projectiles;
@@ -386,7 +396,7 @@ TEST(ApplyExplosionForceTest,
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.vitals.energy = 0;
     ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
     ego.vitals.last_damage_yaw = yawToQuantum(1.23);
@@ -405,7 +415,7 @@ TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.vitals.energy = 1000;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     NanosecondI64 const higher = 2 * k_overcharge_ns;
@@ -423,7 +433,7 @@ TEST(ApplyExplosionForceTest, ShockBlastBeyondItsRadiusNeitherDamagesNorOverchar
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    PlayerState ego;
+    PlayerState ego = freshAgent();
     ego.vitals.energy = 1000;
     ego.position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};  // far outside the radius
     std::vector<ProjectileState> projectiles;
@@ -451,10 +461,10 @@ BlastResult blastBetween(std::uint8_t firer_team, std::uint8_t other_team, bool 
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState firer;
+    PlayerState firer = freshAgent();
     firer.agent_id = 1;
     firer.team_id = firer_team;
-    PlayerState other;
+    PlayerState other = freshAgent();
     other.agent_id = 2;
     other.team_id = other_team;
     std::vector<PlayerState> agents = {firer, other};
@@ -503,7 +513,7 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillSparesATeammate) {
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState teammate;
+    PlayerState teammate = freshAgent();
     teammate.agent_id = 2;
     teammate.team_id = 1;
     std::vector<PlayerState> agents = {teammate};  // the firer (agent_id 1) is NOT here
@@ -523,7 +533,7 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillHitsAnEnemy) {
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
-    PlayerState enemy;
+    PlayerState enemy = freshAgent();
     enemy.agent_id = 2;
     enemy.team_id = 2;
     std::vector<PlayerState> agents = {enemy};  // the firer (agent_id 1) is NOT here
@@ -543,7 +553,7 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
 
-    PlayerState enemy;
+    PlayerState enemy = freshAgent();
     enemy.agent_id = 2;
     enemy.team_id = 2;
     enemy.position = Vec3Point<ExactLength>{1000 * mm, 500 * mm, 0 * mm};
@@ -687,7 +697,7 @@ TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn
         DeployableState d = makeWideDeployable(0.0, 500.0);
         d.team_id = deployable_team;
         std::vector<DeployableState> deployables = {d};
-        PlayerState source;
+        PlayerState source = freshAgent();
         source.agent_id = 1;
         source.team_id = source_team;
         source.position =
