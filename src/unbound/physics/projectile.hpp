@@ -515,7 +515,10 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   capsule neither hits nor detonates by it. An agent a `stuck_this_tick` round's segment
 ///   crosses lies before the surface it stuck to, so the agent contact wins: the round is resolved
 ///   exactly as a free round hitting that agent (direct hit, then attach, or despawn when the fuse
-///   is 0) and is no longer `k_stuck`.
+///   is 0) and is no longer `k_stuck`; its impact velocity (kinetic damage, the recorded damage
+///   direction, the `DamageEvent` velocity and so a forced flag drop's direction) is its segment
+///   velocity `(position - prev_position) / tick`, since `stepProjectile` zeroed its stored
+///   velocity when it stuck. A stuck round that hits no agent keeps its zero velocity.
 ///   Proximity detonation:
 ///   a `k_free` round not already despawning whose `contactRule(p, now).proximity_radius` is
 ///   positive (a bouncy fused round past its bounce window) despawns when its swept centre comes
@@ -590,10 +593,16 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   and both get `should_despawn = true` -- no velocity exchange, no separation nudge. This is a
 ///   general rule, not special-cased to the protector turret's own rounds: any hand-fired chaingun
 ///   round detonates a grenade/disc/mortar it sweeps through the same way, and a stuck round too.
-///   Every other hitting pair of two `k_free` rounds (two larges, or a small against a
-///   non-exploding large) keeps today's `resolveBodyCollision` bounce; a hitting pair where either
-///   round is not `k_free` gets only the small-detonates-explosive rule and is otherwise left
-///   untouched (no velocity exchange, no nudge, positions unchanged).
+///   Every other hitting pair of two `k_free` rounds without a running countdown (two larges, or
+///   a small against a non-exploding large) keeps today's `resolveBodyCollision` bounce: both
+///   move back to the swept contact point (`hit_t` along their own segments), exchange velocity
+///   with the lesser restitution of the two, and are pushed apart by half the penetration each.
+///   A pair that already overlaps at the start of the tick has `hit_t == 0`, so both are moved
+///   back to their tick-start positions (`prev_position`), exchange velocity and are pushed apart
+///   by half the start overlap each. A hitting pair where either round is not `k_free`, or is a
+///   loose round (`k_free` with `armed_remaining_ns > 0`, a sticky round that came off its agent),
+///   gets only the small-detonates-explosive rule and is otherwise left untouched (no velocity
+///   exchange, no nudge, positions unchanged).
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
@@ -607,6 +616,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 ///   `p.velocity = agent.velocity`. Otherwise `p` detaches: `motion = k_free`,
 ///   `attached_agent = 0`, `attach_offset = 0`, position, `prev_position` and velocity unchanged,
 ///   and its `armed_remaining_ns` is kept (not reset), so it keeps counting down in free flight.
+///   A round whose countdown ended this tick (`should_despawn`) is still carried, so its blast is
+///   at the carried position.
 ///   Every other projectile is untouched. Pure; order-independent.
 void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                               std::vector<ProjectileState>* projectiles);
