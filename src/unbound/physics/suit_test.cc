@@ -71,6 +71,45 @@ TEST(SuitTest, DashImpulseIsStrictlyBelowTheJetEquivalentForEverySuit) {
     }
 }
 
+// PLAN-dash-gravity-loss: a level or downward dash (up <= 0, including -0) loses nothing to
+// gravity -- every such up gives the up == 0 value.
+TEST(SuitTest, DashImpulseForLevelAndDownwardDashesEqualsTheLevelValueForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        Speed const level = dashImpulse(t, 0.0);
+        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -0.0)) << suit::displayName(t);
+        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -0.5)) << suit::displayName(t);
+        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -1.0)) << suit::displayName(t);
+    }
+}
+
+// PLAN-dash-gravity-loss: an upward dash loses k_gravity * up over its burn -- never more
+// effective along its direction than jetting that way with the same energy, never negative, and
+// non-increasing in up (strictly while positive).
+TEST(SuitTest, DashImpulseUpwardLosesGravityAndStaysBelowTheJetEquivalentForEverySuit) {
+    constexpr std::array<double, 3> k_ups{0.25, 0.5, 1.0};
+    for (suit::SuitType const t : k_all_suits) {
+        SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
+                               static_cast<double>(k_energy_drain_per_second) * s;
+        Speed previous = dashImpulse(t, 0.0);
+        for (double const up : k_ups) {
+            Speed const impulse = dashImpulse(t, up);
+            EXPECT_GE(impulse, 0.0 * previous) << suit::displayName(t) << " up " << up;
+            EXPECT_LE(impulse, previous) << suit::displayName(t) << " up " << up;
+            if (previous > 0.0 * previous) {
+                EXPECT_LT(impulse, previous) << suit::displayName(t) << " up " << up;
+            }
+            Speed const jet_equivalent = (thrustAccel(t) - k_gravity * up) * burn;
+            if (jet_equivalent > 0.0 * jet_equivalent) {
+                EXPECT_LT(impulse, jet_equivalent) << suit::displayName(t) << " up " << up;
+            } else {
+                EXPECT_QUANTITY_EQ(0.0 * jet_equivalent, impulse)
+                    << suit::displayName(t) << " up " << up;
+            }
+            previous = impulse;
+        }
+    }
+}
+
 // Criterion 3: dashOverchargeNs is the regen time for one dash's energy, floored to the ns --
 // dashOverchargeNs * regen lies in (cost * 1 s - regen ns, cost * 1 s].
 TEST(SuitTest, DashOverchargeIsTheRegenTimeOfOneDashesEnergyForEverySuit) {
