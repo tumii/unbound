@@ -106,8 +106,9 @@ class ReliableEventReceiver {
     std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch);
 
 /// Decode a payload produced by encodeEvents. Malformed input (a truncated record, a kind byte
-/// past `k_attach`, a weapon byte past `weapon::WeaponType::k_count`) yields an empty vector,
-/// never UB; `attached_agent`/`attach_offset` are taken as sent for every kind.
+/// past `k_attach`, a weapon byte past `weapon::WeaponType::k_count`, or an `attach_offset`
+/// component whose magnitude exceeds `k_max_wire_attach_offset_mm`) yields an empty vector,
+/// never UB; `attached_agent` is taken as sent for every kind.
 [[nodiscard]] std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
     std::vector<std::byte> const& payload);
 

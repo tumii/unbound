@@ -161,7 +161,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
-/// projectile: `k_none`, melee, the protector), an `Explosion::source_weapon`
+/// projectile: `k_none`, melee, the protector), a `ProjectileState::attach_offset` component
+/// whose magnitude exceeds `k_max_wire_attach_offset_mm`, an `Explosion::source_weapon`
 /// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.
