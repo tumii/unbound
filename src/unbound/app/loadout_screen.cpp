@@ -137,14 +137,22 @@ bool drawSuitRadio(suit::SuitType* suit) {
     return changed;
 }
 
-bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slot,
-                     weapon::WeaponType* weapon) {
+/// \brief Where a weapon-slot combo reports this frame's mouse hover (PLAN-loadout-weapon-cards).
+struct ComboHover {
+    std::optional<SlotPreview>* preview = nullptr;         ///< Set by a hovered open-list option.
+    std::optional<InventorySlot>* focused_slot = nullptr;  ///< Set by a hovered closed combo.
+};
+
+/// \brief A weapon-slot combo over `options` for `slot`, writing the picked option to `*weapon`.
+/// \detail While the list is open, a hovered option sets `*hover.preview` to `{slot, option}`;
+///   while it is closed, hovering the combo itself sets `*hover.focused_slot` to `slot`.
+bool drawSlotCombo(char const* combo_id, InventorySlot slot,
+                   std::vector<weapon::WeaponType> const& options, weapon::WeaponType* weapon,
+                   ComboHover hover) {
     bool changed = false;
-    ImGui::PushID(imgui_id);
-    std::vector<weapon::WeaponType> const options = weaponOptionsForSlot(row, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(weaponComboWidthPx());
-    if (ImGui::BeginCombo("##w", current_label.c_str())) {
+    if (ImGui::BeginCombo(combo_id, current_label.c_str())) {
         for (weapon::WeaponType const option : options) {
             bool const selected = option == *weapon;
             std::string const label = weaponOptionLabel(option);
@@ -152,34 +160,30 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
                 *weapon = option;
                 changed = true;
             }
+            if (ImGui::IsItemHovered()) *hover.preview = SlotPreview{slot, option};
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
+    } else if (ImGui::IsItemHovered()) {
+        *hover.focused_slot = slot;
     }
+    return changed;
+}
+
+bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slot,
+                     weapon::WeaponType* weapon, ComboHover hover) {
+    ImGui::PushID(imgui_id);
+    bool const changed = drawSlotCombo("##w", slot, weaponOptionsForSlot(row, slot), weapon, hover);
     ImGui::PopID();
     return changed;
 }
 
 // PLAN-night8-shock-lance: the melee slot's own combo -- meleeOptionsForLoadout's short list
 // (today: the blade, the shock lance), no k_none entry (the melee slot may never sit empty).
-bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon) {
-    bool changed = false;
+bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon, ComboHover hover) {
     ImGui::PushID("melee");
-    std::vector<weapon::WeaponType> const options = meleeOptionsForLoadout(row);
-    std::string const current_label = weaponOptionLabel(*weapon);
-    ImGui::SetNextItemWidth(weaponComboWidthPx());
-    if (ImGui::BeginCombo("##melee", current_label.c_str())) {
-        for (weapon::WeaponType const option : options) {
-            bool const selected = option == *weapon;
-            std::string const label = weaponOptionLabel(option);
-            if (ImGui::Selectable(label.c_str(), selected)) {
-                *weapon = option;
-                changed = true;
-            }
-            if (selected) ImGui::SetItemDefaultFocus();
-        }
-        ImGui::EndCombo();
-    }
+    bool const changed = drawSlotCombo("##melee", InventorySlot::k_melee,
+                                       meleeOptionsForLoadout(row), weapon, hover);
     ImGui::PopID();
     return changed;
 }
@@ -289,7 +293,9 @@ void drawRowList(LoadoutScreen* screen) {
 
 // The left column's editor for screen->selected_row only: name, suit, the suit's own weapon
 // positions, the arm item (plus its own weapon combo/grenade submenus), Select.
-void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& on_select) {
+void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& on_select,
+                           std::optional<SlotPreview>* hover) {
+    ComboHover const combo_hover{hover, &screen->focused_slot};
     int const i = screen->selected_row;
     LoadoutScreenRow& row = screen->rows[i - 1];
     ImGui::PushID(i);
@@ -314,7 +320,8 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     ImGui::TextUnformatted("Melee:");
     ImGui::SameLine();
     if (drawMeleeCombo(row.loadout,
-                       &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)])) {
+                       &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+                       combo_hover)) {
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
         noteLoadoutEdit(screen, i, InventorySlot::k_melee);
@@ -328,7 +335,7 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine();
         if (drawWeaponCombo(label.c_str(), row.loadout, slot,
-                            &row.loadout.weapons[static_cast<std::size_t>(slot)])) {
+                            &row.loadout.weapons[static_cast<std::size_t>(slot)], combo_hover)) {
             row.loadout = sanitizeLoadout(row.loadout);
             screen->dirty = true;
             noteLoadoutEdit(screen, i, slot);
@@ -350,7 +357,8 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     bool arm_changed = drawArmItemCombo(row.loadout.suit, &arm_item);
     if (arm_item == ArmItem::k_weapon) {
         ImGui::SameLine();
-        arm_changed |= drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm, &fired);
+        arm_changed |=
+            drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm, &fired, combo_hover);
     }
     // The grenade chassis/payload submenus only make sense under the plain utility arm -- hidden
     // (not merely disabled) for any other arm item.
@@ -513,12 +521,13 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     ImGui::BeginChild("##left", ImVec2(left_w, 0.0f), ImGuiChildFlags_Borders);
     drawRowList(screen);
     ImGui::Separator();
-    drawSelectedRowEditor(screen, on_select);
+    std::optional<SlotPreview> hover;
+    drawSelectedRowEditor(screen, on_select, &hover);
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("##right", ImVec2(right_w, 0.0f), ImGuiChildFlags_Borders);
     drawRightColumn(screen->rows[static_cast<std::size_t>(screen->selected_row - 1)],
-                    screen->focused_slot, std::nullopt);
+                    screen->focused_slot, hover);
     ImGui::EndChild();
     ImGui::End();
 }
