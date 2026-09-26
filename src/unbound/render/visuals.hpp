@@ -718,6 +718,10 @@ struct TrailEntry {
     /// `colorForProjectile(weapon)` colours the trail the same way its live body/explosion are (a
     /// grenade by its payload, a shuriken white-blue).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    /// The source projectile's `outOfMapFade` at `timestamp_ns` (1 for the ego and for a round that
+    ///   never left the map). A projectile trail's non-beam alpha is multiplied by its newest
+    ///   entry's value, so the whole trail fades with its round and is gone once the round expires.
+    float out_of_map_fade = 1.0f;
 };
 
 }  // namespace unbound

@@ -227,7 +227,10 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 
 /// \brief Draws one projectile's trail as the same continuous tube, but colored/sized per
 ///   `entry.kind` and faded over that kind's own window (trailWindowNsForProjectile).
-/// \detail Call once per active (or recently-gone) projectile trail.
+/// \detail Call once per active (or recently-gone) projectile trail. Every non-beam segment's
+///   alpha is also multiplied by the newest entry's `out_of_map_fade` (visuals.hpp's
+///   `TrailEntry`), so a round that left the map fades out with its trail; beam trails keep their
+///   own hold-and-fade.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                          std::deque<TrailEntry> const& trail, std::int64_t now_ns);
 
@@ -246,7 +249,9 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 ///   matching the deployable it becomes, plus a payload-hued spin cue through its centre
 ///   (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by `render::hoverMinePose(now_ns,
 ///   p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own raw nanoseconds
-///   (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
+///   (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from. The body's (and
+///   the spin cue's) alpha is multiplied by `outOfMapFade(p, tickFromNanos(now_ns))`
+///   (physics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 

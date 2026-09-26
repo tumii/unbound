@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -162,7 +163,12 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
 /// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
 ///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
 /// \pre `now >= *p.left_map_at` when it is set (an earlier `now` yields 1 through the clamp).
-[[nodiscard]] double outOfMapFade(ProjectileState const& p, TickPoint now);
+[[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
+    if (!p.left_map_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
+    double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
+    return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
+}
 
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
 ///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
