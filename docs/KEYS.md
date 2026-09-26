@@ -34,7 +34,7 @@ Two mechanisms exist:
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
 | Attach (elemental) | `bind_attach` | unbound |
 | First ↔ third person | `bind_toggle_view` | Z |
-| Side view cycle | `bind_toggle_slice_view` | X |
+| Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | X |
 | Weapon slot 1-4 (the n-th *occupied* weapon position of the current loadout, positions 1–4 in order, empty positions skipped; a position holds any weapon the suit's capacity allows) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
 | Equip the arm weapon slot (weapon arm only; no-op with the utility arm or the grapple) | `bind_weapon_slot_arm` | unbound |
