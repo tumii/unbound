@@ -323,5 +323,20 @@ TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     EXPECT_TRUE(scene.course_markers.empty());
 }
 
+// PLAN-tracer-visibility: the ended rounds and the round epoch ride through unchanged.
+TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
+    FrameSceneInput input;
+    EndedRound r;
+    r.id = 77;
+    r.end_tick = tickFromNanos(3 * k_physics_tick_ns);
+    input.ended_rounds = {r};
+    input.round_epoch = 5;
+    FrameScene const scene = buildFrameScene(input);
+    ASSERT_EQ(scene.ended_rounds.size(), 1u);
+    EXPECT_EQ(scene.ended_rounds[0].id, 77u);
+    EXPECT_EQ(scene.ended_rounds[0].end_tick, r.end_tick);
+    EXPECT_EQ(scene.round_epoch, 5u);
+}
+
 }  // namespace
 }  // namespace unbound::app
