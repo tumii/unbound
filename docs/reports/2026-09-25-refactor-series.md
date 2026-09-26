@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D5, O4
+Next: D7, O4
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -11,11 +11,13 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 
 - D3: depgraph task: the reviewer's two must-fix items were docstring contracts (query flags, `pkgOf` collision rule); ran as a contract-gap round (coder + tester), not counted; merged without a second reviewer pass.
 - D4: I edited `docs/GUIDELINES.md` (one example path) because PLAN-weapon-common-cleanup assigns it to the orchestrator; GUIDELINES is not on my usual list.
+- D5: projectile-weapon-identity had no art critic: reviewer_high found one visible change, host-session explosions keeping their weapon colour instead of fading white (a fix; joiners already saw colours), which the scene viewer cannot show because it does not go through snapshots; made PLAYTEST 622.
+- D6: I lost about five hours overnight: coder_high's round-1 report never arrived as a message and I waited on the completion notice instead of checking the branch. Since then a watchdog alerts me when a coder's transcript goes idle for 20 minutes, and every completion notice without a report sends me to `git log` on the branch.
 
 ## Open points (O)
 
 - O1: the 11 red render edges (`hurt_ring`, `overcharge_visual`) still keep `dependency-graph.sh --check` from ever reaching `check_structural_deps.sh`, so the new `//unbound/common` leaf assertion runs only by hand. Debt critic cluster `fix-render-dependency-edges` is still waiting for your accept/dismiss.
-- O2: weapon-common-cleanup deleted `k_fired_kinetic_push_cap_vs_disc`: your PLAN-night1 rule "fired kinetic knockback at most 66.6 % of a light disc" is now written nowhere (no header sentence, no static_assert); the test only says "below a disc". Keep it as a documented relation on the table, or drop it?
+- O2: weapon-common-cleanup deleted `k_fired_kinetic_push_cap_vs_disc`: your PLAN-night1 rule "fired kinetic knockback at most 66.6 % of a light disc" is now written nowhere (no header sentence, no static_assert); the test only says "below a disc". Keep it as a documented relation on the table, or drop it? **Answered 2026-09-26: out of scope for this run; balancing rules may move to a test-only state.**
 - O3: my write-back commit `2d3f866` staged `docs/` wholesale and so also committed your four untracked backlog drafts `docs/backlog/NEXT--1..4` (content unchanged). Untracking them again (`git rm --cached docs/backlog/NEXT--*.md` + commit) was refused by the auto-mode classifier; your call. I stage explicit paths from now on.
 
 ## Plans
@@ -47,6 +49,20 @@ MERGED `0363c91`, 198/198 tests. One fix round (F1 defect + F2 contract gaps + c
 - plan file: deleted.
 - worktree and branch: see below (removal needs you, like the depgraph one).
 - journals: unchanged: none written. Also GUIDELINES "Separate data from algorithm" example updated as the plan asked (D4).
+
+### PLAN-projectile-weapon-identity (high pair)
+
+A projectile's `weapon` is now its only identity: kind, chassis and payload are gone from `ProjectileState`, events and `Explosion`; the arm is `PlayerState::arm_weapon`; `grenade.hpp` became `projectile_motion.hpp`. Beyond the plan the wire now rejects bodyless projectile weapons, blast sources without an Explosion row and an `arm_weapon`/`arm_item` pair outside the legal set, and `NetGameEvent` lost its payload byte.
+
+MERGED `4667a24`, 198/198 tests (`grenade_test` deleted, `projectile_identity_test` added). One fix round (wire `arm_weapon` contract, BUILD deps, comments), counted; reviewer_high then "mergeable as is". No art critic (D5).
+- STATUS: touched: new "A projectile's weapon is its only identity" bullet.
+- ISSUES: touched: new "Projectile-weapon-identity leftovers" (the plan's two follow-ups plus config_server lists, armCarriesMines asymmetry, nits).
+- PLAYTEST: touched: §DO 620-622.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics projectile line (`projectile_motion.hpp` replaces `grenade.hpp`, helpers, explosion accessors); the name-status diff shows only that pair.
+- plan file: deleted.
+- worktree and branch: branch left until removal works (see O-list header note); worktree `agent-a59253bd9b82cfc25`.
+- journals: unchanged: coder_high's `.handover/PLAN-projectile-weapon-identity.md` lives in its worktree (gitignored), folded here.
 
 ## Dependency audit
 

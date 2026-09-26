@@ -1443,6 +1443,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   of its payload, ground mines included); `k_bullet_heavy` is gone; snapshot format 39. The
   catalogue paragraphs below predate the move: `projectile_kind.hpp`/`ProjectileKind` now read
   `weapon::ProjectileType` in `unbound/common/weapon/projectile_type.hpp`.
+- **A projectile's weapon is its only identity** (PLAN-projectile-weapon-identity,
+  merged 2026-09-26 `4667a24`). `ProjectileState` has no kind/chassis/payload; body,
+  behavior and payload come from `weapon` (`projectile.hpp` helpers); a thrown mine flies as
+  its own `k_mine` body. Events, `Explosion`, trails and predicted blasts carry the weapon
+  only. The arm is `PlayerState::arm_weapon` (set from the loadout at spawn; `GrenadeSpec`,
+  `grenade` and `stowed_arm_item` are gone; the loadout layer is built on the throwable's
+  `WeaponType`); a flag release restores `armItemForWeapon(arm_weapon)`. The wire rejects an
+  `arm_weapon` outside the arm slot or with a mismatched `arm_item`, a projectile weapon
+  with no body and a blast source with no `weapon::Explosion`. Snapshot format 42.
 - **Inventory: slots, weapon variants, loadouts as data** (landed 2026-09-03,
   unplaytested; design in git history of `docs/plans/PLAN-inventory-system.md`).
   `physics/weapon_table.hpp` is the one `constexpr` catalogue (`WeaponType`
