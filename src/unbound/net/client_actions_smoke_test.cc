@@ -80,7 +80,7 @@ class Joiner {
                     bool const full = hasSection(sections, SnapshotSections::k_projectiles);
                     std::vector<std::byte> const before =
                         serializeWorldState(m_client.state(), SnapshotSections::k_full);
-                    m_client.applySnapshot(snap, full);
+                    m_client.applySnapshot(snap, full, decodeSnapshotActionsReceived(dg));
                     if (check_no_op) {
                         ++no_op_checks;
                         if (serializeWorldState(m_client.state(), SnapshotSections::k_full) !=
