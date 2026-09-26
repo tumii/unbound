@@ -358,7 +358,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 /// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's, and
 ///   PLAN-arm-alternatives' railgun slug) whose ball-vs-ball collisions against another small
 ///   round are cut entirely (see resolveProjectileCollisions): two smalls pass through each
-///   other, while small-vs-large still deflects and large-vs-large is unchanged.
+///   other, while small-vs-large and large-vs-large pairs still meet by the pair rules there.
 /// \detail Trims the O(n^2) pair work fast bullet swarms dominate and drops the least predictable
 ///   interaction from the look-ahead sound lead.
 inline constexpr bool isSmall(weapon::ProjectileType kind) {
@@ -404,6 +404,15 @@ struct ContactRule {
 ///   running ends by that countdown, not by the hard fuse) and the behavior is not `k_hover`.
 ///   Every other field keeps its default. Pure.
 [[nodiscard]] ContactRule contactRule(ProjectileState const& p, TickPoint now);
+
+/// \brief Whether `p` ends at a contact with another projectile (true) or keeps flying (false):
+///   `!contactRule(p, now).bounces`.
+/// \pre `p.weapon != k_none`; `now >= p.spawn_timestamp` (contactRule's own).
+/// \detail True for every `k_impact` and `k_sticky` weapon, for a `k_bouncy` weapon from its
+///   `weapon::Fuse::bounce_window` on, and for `k_placed`/`k_none`. False for `k_hover`,
+///   `k_landing` (the flag) and a `k_bouncy` weapon inside its bounce window or without a Fuse.
+///   Pure.
+[[nodiscard]] bool triggersOnProjectileContact(ProjectileState const& p, TickPoint now);
 
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
@@ -526,9 +535,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   agent passes at all, whatever its motion: it passes through every agent capsule, deals no
 ///   damage, emits no `DamageEvent`/`AttachEvent`, is never despawned or attached by an agent and
 ///   keeps its position and velocity there. It does take part in the ball-vs-ball pass below as
-///   the large, non-exploding body it is: a `k_free` one exchanges velocity with any other `k_free`
-///   round without a running countdown (a bullet included, at the lesser restitution of the two),
-///   a resting (`k_stuck`) one is left untouched.
+///   the large, non-exploding, non-triggering body it is (`triggersOnProjectileContact` is false
+///   for it): a `k_free` one continues through every contact with another `k_free` round without
+///   a running countdown (a bullet included), a resting (`k_stuck`) one is left untouched.
 /// \detail Only rounds that were `k_free` at the start of the tick take part in the proximity and
 ///   agent passes: a round that is `k_free` here, or one with `stuck_this_tick` (it stuck at the
 ///   end of this tick's segment; it gets the direct-hit sweep below over that whole segment, but
@@ -608,22 +617,35 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   (world_step.cpp reads this function's own `position` output) was wherever the pre-fix
 ///   end-of-tick clamp had left it, not the true crossing (ISSUES.md "Fast projectiles can tunnel
 ///   past an agent above a ground hit").
-/// \detail Ball-vs-ball pair rule addition (PLAN-deployables): of a hitting pair (the swept-sphere
-///   overlap the ball-vs-ball loop already finds), if exactly one is `isSmall` (a bullet) and the
-///   OTHER's `yieldPropertiesForWeapon(weapon).has_explosion` is true, both move to the hit point
-///   and both get `should_despawn = true` -- no velocity exchange, no separation nudge. This is a
-///   general rule, not special-cased to the protector turret's own rounds: any hand-fired chaingun
-///   round detonates a grenade/disc/mortar it sweeps through the same way, and a stuck round too.
-///   Every other hitting pair of two `k_free` rounds without a running countdown (two larges, or
-///   a small against a non-exploding large) keeps today's `resolveBodyCollision` bounce: both
-///   move back to the swept contact point (`hit_t` along their own segments), exchange velocity
-///   with the lesser restitution of the two, and are pushed apart by half the penetration each.
-///   A pair that already overlaps at the start of the tick has `hit_t == 0`, so both are moved
-///   back to their tick-start positions (`prev_position`), exchange velocity and are pushed apart
-///   by half the start overlap each. A hitting pair where either round is not `k_free`, or is a
-///   loose round (`k_free` with `armed_remaining_ns > 0`, a sticky round that came off its agent),
-///   gets only the small-detonates-explosive rule and is otherwise left untouched (no velocity
-///   exchange, no nudge, positions unchanged).
+/// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
+///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
+///   round's segment runs from its `prev_position` to the position it holds when this pair is
+///   resolved (its `stepProjectile` end position, unless the agent pass above or an earlier pair
+///   already moved it); its `hit_t` position is the point `hit_t` along that segment. A round in
+///   several pairs is therefore approximated: a later pair sweeps the straight line from its
+///   `prev_position` to wherever an earlier pair left it. The contact normal `n` points from the
+///   higher index toward the lower one and is the swept one, `+z` when that has zero length. For
+///   a hitting pair (swept sphere-sphere overlap, earliest contact parameter `hit_t` in [0, 1], 0
+///   when the two already overlap at tick start):
+///   (1) exactly one `isSmall` and the other's weapon has a `weapon::Explosion`: both despawn at
+///   their `hit_t` positions, velocities unchanged. (2) Else, if either round is not `k_free` or
+///   has `armed_remaining_ns > 0`: nothing happens. (3) Else each round with
+///   `triggersOnProjectileContact(round, now)` moves to its `hit_t` position and despawns with
+///   its velocity unchanged (a sticky round despawns, it never sticks to a projectile). Both
+///   trigger: nothing else changes. Exactly one triggers: the other round keeps the position it
+///   holds when this pair is resolved, and its velocity becomes the perfectly inelastic outcome of
+///   the two along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied
+///   only while the pair approaches along `n` (relative normal velocity below 0), else left
+///   unchanged. Neither triggers: both exchange velocity along `n` at the lesser restitution of the
+///   two (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
+///   each is placed at its `hit_t` position (a point on the path `stepProjectile` already checked
+///   against terrain, structures and map edges) with its new velocity and is not advanced further
+///   this tick, so a fast pair meets and rebounds instead of passing through; if `hit_t == 0`
+///   (overlapping at tick start) each keeps the position it holds when this pair is resolved. No
+///   round is ever moved back to its `prev_position` for a contact at tick start.
+///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
+///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
+///   for the other) when the centres coincide within 1e-6 mm.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
