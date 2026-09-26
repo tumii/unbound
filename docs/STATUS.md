@@ -2294,6 +2294,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   one locks the heading and keeps the old shared y=0 slice. The respawn delay
   replaces the client's own `config.respawn_delay_s` at its respawn scheduling
   (`app/main.cpp`), so every client in a session counts down the same amount.
+- **Client session fixes** (PLAN-client-session-fixes, merged 2026-09-27 `f0f87f1`): a joiner's spawn request carries the loadout it picked (`RespawnRequest::loadout`, `app::spawnRequestFor` in `session.hpp`), so its arm item (grapple, protector, non-default throwable) survives; relative mouse mode is reconciled once per frame from `app::wantsRelativeMouse` (`app/mouse_mode.hpp`) and applied only on change, from one call site, and re-applied after every renderer rebuild; Escape closes the loadout screen (a combo list or the name field first).
 - **Server view policy** (PLAN-server-view-policy, merged 2026-09-26 `4563c69`): `SessionInfoData::slice_view_allowed` (a flag byte after `map_name`) is false only for `server_clamp = no_slice` and always true for a clamped session. A client in such a session is forced into mouselook on the 3D backend (hot-swapping from 2D) and X is inert; leaving the session restores it. Pure rules in `app/view_policy.hpp` (`forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`). A 2D-only build hosting `no_slice` clamps to y0 and logs it.
 - **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
   kills/deaths/damage dealt/taken/top-speed authoritatively from the event

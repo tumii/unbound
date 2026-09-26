@@ -400,3 +400,10 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 688. Roll a bouncy grenade along the ground toward the edge (and down a slope that crosses it): it leaves and fades. Wrong: it sits at the edge and explodes at its fuse.
 689. Stand about 10 m from an edge, have a bot or a second client stand right at the edge, and hit it with the chaingun firing outward: the hits land. Wrong: rounds pass through a player standing at the edge.
 690. Railgun at 10 m from an edge, fired level and then slightly down over it: the beam leaves through the wall and runs on. Wrong: it seems to enter the ground at the edge, or a bright line hangs in the void under the terrain.
+
+## EB. Client session fixes (PLAN-client-session-fixes, merged 2026-09-27 `f0f87f1`; spawnRequestFor, the real runClientThread-to-GameHost path with a grapple and a sticky-shock arm, and wantsRelativeMouse tested; Escape handling and cursor capture live in the SDL/ImGui loop and are playtest-only)
+
+691. Two machines (or `--host` plus `--connect 127.0.0.1`). The joiner picks a loadout with a sticky shock grenade, then one with the grapple, then the protector (medium or heavy). Correct: each spawn has that arm (arm row, throw). Wrong: bouncy explosive every time.
+692. Host changes the map from chat (`/map <name>`). The joiner lands on the spawn screen with a visible cursor that can pick a spawn; after spawning in third person the mouse looks around again. Repeat locally. Wrong: no cursor on the spawn screen, or a dead mouse after spawning.
+693. Press N, open a weapon combo, press Esc: only the list closes. Esc again: the screen closes and no settings menu opens. Esc once more: the settings menu opens. Wrong: Esc does nothing with the list open (the plan's ImGui assumption; fixed in round 1).
+694. Press N, click into the loadout name field, press Esc: only the field is left, the screen stays. Then hold Esc down: the screen closes and the settings menu does NOT open from the key repeat.
