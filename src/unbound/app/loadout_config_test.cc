@@ -187,7 +187,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedArmItemTokenReadsAsGrenade) {
 }
 
 // sanitizeLoadout resets a protector pick that the suit can't carry (fewer than
-// k_protector_min_grenade_slots grenade slots) back to grenade -- a light reading "protector" from
+// Protector::min_grenade_slots grenade slots) back to grenade -- a light reading "protector" from
 // a hand-edited file must not survive loadoutFromConfig's bridge.
 TEST(LoadoutFromConfigTest, ProtectorOnALightSuitIsSanitizedBackToGrenade) {
     GameConfig config;

@@ -223,6 +223,7 @@ cc_test(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:score_rules",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

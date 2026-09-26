@@ -73,7 +73,7 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   entry), one weapon combo per numbered position the row's own suit has
 ///   (`suitWeaponSlotCount`) -- a position the suit lacks is not drawn at all -- options filtered
 ///   live by `weaponFitsLoadout`, an arm combo (Utility/Protector/Weapon/Grapple, Protector
-///   disabled below `k_protector_min_grenade_slots`), a weapon combo next to it while the arm is
+///   disabled below `Protector::min_grenade_slots`), a weapon combo next to it while the arm is
 ///   `k_weapon`, and -- only while the arm is the plain utility grenade (`k_grenade`) -- the
 ///   grenade chassis and payload combos, then a Select button (calls `on_select`, disabled when
 ///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change

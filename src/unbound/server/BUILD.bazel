@@ -50,6 +50,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:weapon",
     ],
 )
 

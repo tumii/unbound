@@ -69,6 +69,7 @@ cc_library(
         "weapon/projectile_description.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
+        "weapon/protector.hpp",
         "weapon/weapon_categories.hpp",
         "weapon/weapon_category_description.hpp",
         "weapon/weapon_category_type.hpp",

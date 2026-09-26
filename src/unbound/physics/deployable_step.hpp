@@ -66,7 +66,7 @@ namespace unbound {
 ///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
 ///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
 ///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
-///   k_protector_hitpoints / k_protector_shield. Neither kind carries a lifetime any more
+///   Protector::hitpoints / Protector::shield. Neither kind carries a lifetime any more
 ///   (2026-09-07 developer finding: a mine "should stay alive until destroyed") -- a mine is pruned
 ///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
 ///   `GameServer::resetAgent`'s own detonate-on-switch. Pure.
@@ -189,29 +189,30 @@ namespace detail {
                                                  double round_speed);
 
 /// \brief One protector tick: cooldown decayed, aim yaw turned -- under
-/// `k_protector_turn_rate_max`/
-///   `k_protector_turn_accel_max` (deployable.hpp) -- toward the closest hostile large projectile
-///   within k_protector_track_radius_mm, aim pitch snapped straight to it (unlimited), and --
-///   when the cooldown is spent AND the lead solution sits within `k_protector_fire_cone_rad` of
-///   the turret's current aim yaw -- one chaingun-S round from `center + dir *
-///   k_protector_muzzle_mm`. Once a target disappears (destroyed, left range, or nothing hostile
-///   was ever in range), the turret keeps firing at the frozen last hittable point -- its own
-///   `aim_yaw`/`aim_pitch` at the moment the target was lost -- for `burst_remaining` more rounds,
-///   so it never stops covering a spot a live target could have just vacated; any tick a live
-///   target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
+/// `Protector::turn_rate_max_rad_per_s`/
+///   `Protector::turn_accel_max_rad_per_s2` (unbound/common/weapon/protector.hpp) -- toward the
+///   closest hostile large projectile within Protector::track_radius, aim pitch snapped straight to
+///   it (unlimited), and -- when the cooldown is spent AND the lead solution sits within
+///   `Protector::fire_cone_rad` of the turret's current aim yaw -- one chaingun-S round from
+///   `center + dir * Protector::muzzle`. Once a target disappears (destroyed, left range, or
+///   nothing hostile was ever in range), the turret keeps firing at the frozen last hittable point
+///   -- its own `aim_yaw`/`aim_pitch` at the moment the target was lost -- for `burst_remaining`
+///   more rounds, so it never stops covering a spot a live target could have just vacated; any tick
+///   a live target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
 /// \pre `turret.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
 ///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
 ///   target); ties by lowest index. WITH a live target: the yaw turn is a
 ///   deterministic trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates
-///   at up to `k_protector_turn_accel_max` toward `+/- k_protector_turn_rate_max` while the
-///   shortest signed angular error to the lead solution exceeds the current braking distance
+///   at up to `Protector::turn_accel_max_rad_per_s2` toward `+/-
+///   Protector::turn_rate_max_rad_per_s` while the shortest signed angular error to the lead
+///   solution exceeds the current braking distance
 ///   (`rate^2 / (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead
 ///   of overshooting -- `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized
 ///   angle units/second, `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`);
-///   `next.burst_remaining` is set to `k_protector_burst_shots_after_target_lost` every such tick,
+///   `next.burst_remaining` is set to `Protector::burst_shots_after_target_lost` every such tick,
 ///   whether or not it fires this tick. Reaching the cooldown with the yaw still outside
-///   `k_protector_fire_cone_rad` withholds the shot WITHOUT spending the cooldown (it stays clamped
+///   `Protector::fire_cone_rad` withholds the shot WITHOUT spending the cooldown (it stays clamped
 ///   at 0, so the very next tick the aim is within the cone fires immediately) -- this is what lets
 ///   a fast-moving or reversing target cost the turret a shot it would otherwise have made. WITHOUT
 ///   a live target: if `turret.burst_remaining > 0`, the aim (yaw, pitch AND `aim_yaw_rate`) is

@@ -24,6 +24,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 namespace {
@@ -623,8 +624,8 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables.push_back(turret);
     world.next_deployable_id = 6;
 
@@ -686,8 +687,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables.push_back(turret);
     world.next_deployable_id = 6;
 
@@ -7989,8 +7990,8 @@ TEST(StepWorldDeployablesTest,
     turret.team_id = 2;
     turret.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
     world.deployables = {turret};
 
     PlayerState teammate;

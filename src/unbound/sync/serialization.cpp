@@ -25,6 +25,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 
@@ -699,7 +700,9 @@ DeployableState getDeployable(Reader& r) {
     // is a deterministic sim output, never hand-authored, so this is a corruption guard, not a
     // tight bound.
     double const max_aim_yaw_rate_units =
-        2.0 * angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+        2.0 *
+        angleUnitsPerSecondFromRadians(
+            extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
     if (static_cast<double>(std::abs(d.aim_yaw_rate)) > max_aim_yaw_rate_units) {
         throw std::runtime_error("deserialize: bad deployable aim_yaw_rate");
     }
@@ -708,7 +711,8 @@ DeployableState getDeployable(Reader& r) {
     d.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
     d.rounds_fired = r.u32();
     d.burst_remaining = r.u8();
-    if (d.burst_remaining > k_protector_burst_shots_after_target_lost) {
+    if (d.burst_remaining > extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                                ->burst_shots_after_target_lost) {
         throw std::runtime_error("deserialize: bad deployable burst_remaining");
     }
     return d;

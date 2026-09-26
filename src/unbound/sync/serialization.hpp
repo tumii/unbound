@@ -156,7 +156,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` or
 /// `PlayerState::melee_swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
-/// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, a
+/// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
 /// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than

@@ -600,6 +600,7 @@ cc_library(
         ":loadout_screen_row",
         "//src/unbound/config",
         "//src/unbound/physics:types",
+        "//unbound/common:weapon",
         "@imgui",
     ],
 )

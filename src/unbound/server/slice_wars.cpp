@@ -6,6 +6,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 
@@ -144,10 +145,10 @@ DeployableState sliceWarsProtector(GameMap const& map, std::uint8_t front) {
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(centre_z_mm)))};
     turret.half_extents = half_extents;
     turret.yaw = 0;
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
-    turret.shield = k_protector_shield;
-    turret.shield_max = k_protector_shield;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
     turret.kind = DeployableKind::k_protector_turret;
     turret.aim_yaw = 0;
     return turret;

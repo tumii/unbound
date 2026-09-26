@@ -28,6 +28,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
@@ -344,10 +345,10 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     turret.kind = DeployableKind::k_protector_turret;
     turret.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
-    turret.hitpoints = k_protector_hitpoints;
-    turret.hitpoints_max = k_protector_hitpoints;
-    turret.shield = k_protector_shield;
-    turret.shield_max = k_protector_shield;
+    turret.hitpoints = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.hitpoints_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+    turret.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+    turret.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
     std::uint64_t const turret_id = server.addDeployable(turret);
     ASSERT_NE(turret_id, 0u);
 
