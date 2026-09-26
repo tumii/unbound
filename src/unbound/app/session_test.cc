@@ -23,6 +23,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -34,6 +35,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.
@@ -329,6 +331,34 @@ TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoM
 
     EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.position.z)),
                 5000.0 + k_spawn_height_above_ground_mm, 1.0);
+}
+
+// makeSpawnState's own contract (PLAN-projectile-weapon-identity): the spawned arm carries the
+// loadout's arm weapon and armItemForWeapon of it -- every throwable, the protector, the grapple
+// and a fired arm weapon (the railgun, which also stays in weapons[k_arm]).
+TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
+    std::vector<weapon::WeaponType> arm_weapons = {weapon::WeaponType::k_protector,
+                                                   weapon::WeaponType::k_grapple};
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (weapon::isArmThrowable(d.type)) arm_weapons.push_back(d.type);
+    }
+    for (weapon::WeaponType const w : arm_weapons) {
+        Loadout loadout = defaultLoadout(SuitType::k_heavy);
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+        ASSERT_TRUE(validateLoadout(loadout)) << weapon::name(w);
+
+        PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
+        EXPECT_EQ(spawn.arm_weapon, w) << weapon::name(w);
+        EXPECT_EQ(spawn.arm_item, armItemForWeapon(w)) << weapon::name(w);
+    }
+
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    setArmChoices(loadout, ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
+                  weapon::PayloadType::k_explosive, weapon::WeaponType::k_railgun);
+    PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
+    EXPECT_EQ(spawn.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_railgun);
+    EXPECT_EQ(spawn.arm_item, ArmItem::k_weapon);
 }
 
 // makeSpawnState(map, x, y, loadout, hold) delegates to makeSpawnStateOnSurface with surface_z =
