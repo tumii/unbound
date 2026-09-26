@@ -25,6 +25,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
@@ -2007,11 +2008,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // at 1; keeping the old delivered mark would reject
                             // the whole new stream as duplicates.
                             reliable.reset();
-                        } else if (had_map_wait_hello) {
-                            // The map-change Welcome/SessionInfo pair was lost, so we re-Helloed
-                            // while waiting (see the !client branch below) -- GameHost::onHello
-                            // restarts this joiner's reliable sequence exactly like a genuine
-                            // reconnect's Hello does, so ours must restart too.
+                        } else if (had_map_wait_hello || was_map_change) {
+                            // GameHost::changeMap restarts this joiner's reliable sequence (so no
+                            // old-map game event is ever delivered), and so does onHello when the
+                            // map-change Welcome/SessionInfo pair was lost and we re-Helloed while
+                            // waiting (see the !client branch below) -- ours must restart too.
                             reliable.reset();
                         }
                         last_welcome_ns = world_ns;
@@ -2208,10 +2209,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_events: {
+                    case MessageType::k_events:
+                    case MessageType::k_game_events: {
                         // Reliable game events (fire/explosion/despawn) for
-                        // remote projectile reconstruction + remote sounds.
-                        auto const delivered = decodeDeliveredEvents(datagram, &event_receiver);
+                        // remote projectile reconstruction + remote sounds; k_game_events arrive
+                        // through the reliable stream, which already acked them.
+                        bool const game_events =
+                            messageType(datagram) == MessageType::k_game_events;
+                        std::vector<NetGameEvent> const delivered =
+                            game_events ? decodeGameEvents(datagram)
+                                        : decodeDeliveredEvents(datagram, &event_receiver);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
@@ -2231,7 +2238,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                              toSoundVec3(e.position), nowNs()});
                             }
                         }
-                        link.send(encodeEventAck(event_receiver.ackSeq()));
+                        if (!game_events) link.send(encodeEventAck(event_receiver.ackSeq()));
                         break;
                     }
                     case MessageType::k_team_assigned:

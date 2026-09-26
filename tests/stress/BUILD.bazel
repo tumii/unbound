@@ -8,6 +8,7 @@ cc_library(
         "//src/unbound/client:game_client",
         "//src/unbound/core",
         "//src/unbound/net",
+        "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_events",
         "//src/unbound/net:reliable_stream",

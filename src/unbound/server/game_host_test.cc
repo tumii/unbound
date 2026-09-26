@@ -10,9 +10,9 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -1551,10 +1551,10 @@ TEST(GameHostTest, MalformedDatagramIsIgnored) {
     });
 }
 
-// End-to-end proof: the GameHost's integrated reliable event channel delivers
-// EVERY fire/explosion/despawn event produced by the sim to a bare
-// ReliableEventReceiver across a lossy link. The ground truth is accumulated
-// directly from host.events() each tick; the receiver must match it exactly.
+// End-to-end proof: the GameHost's k_game_events over the joiner's reliable stream deliver
+// EVERY fire/explosion/despawn event produced by the sim to a bare client ReliableStream across
+// a lossy link. The ground truth is accumulated directly from host.events() each tick; the
+// delivered events must match it exactly.
 TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -1576,9 +1576,31 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         },
         256, 5);
 
-    ReliableEventReceiver receiver;
+    ReliableStream client_stream;
+    std::int64_t client_ticks = 0;
     std::vector<NetGameEvent> ground_truth;
     std::vector<NetGameEvent> delivered;
+    // Every client-bound datagram goes through the client's reliable stream (its acks go back
+    // through the lossy link); delivered k_game_events are collected, a Welcome is returned to
+    // the caller, everything else (snapshots, roster, stats, ...) is ignored.
+    auto const pump_client = [&](std::vector<std::vector<std::byte>>* welcomes) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) {
+            if (dg.empty()) continue;
+            client_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte>& dg : inner) {
+            if (messageType(dg) == MessageType::k_game_events) {
+                std::vector<NetGameEvent> const newly = decodeGameEvents(dg);
+                delivered.insert(delivered.end(), newly.begin(), newly.end());
+            } else if (messageType(dg) == MessageType::k_welcome && welcomes != nullptr) {
+                welcomes->push_back(std::move(dg));
+            }
+        }
+        for (std::vector<std::byte>& out : client_stream.drainOutgoing(++client_ticks)) {
+            link.client().send(std::move(out));
+        }
+    };
 
     // Handshake + spawn the client so the host starts pushing events. Retry
     // Hello on the lossy link until the handshake completes.
@@ -1594,8 +1616,9 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
             auto net = toNetEvents(host.events());
             ground_truth.insert(ground_truth.end(), net.begin(), net.end());
         }
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (messageType(dg) != MessageType::k_welcome) continue;
+        std::vector<std::vector<std::byte>> welcomes;
+        pump_client(&welcomes);
+        for (std::vector<std::byte> const& dg : welcomes) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id && !spawn_sent) {
                 link.client().send(encodeSpawnRequest(
@@ -1614,19 +1637,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     for (int t = 1; t <= k_ticks; ++t) {
         link.advance();
 
-        // Feed client-bound datagrams: snapshot/delta (ignore), k_events (ingest),
-        // everything else (ignore).
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            MessageType const mt = messageType(dg);
-            if (mt == MessageType::k_events) {
-                auto newly = decodeDeliveredEvents(dg, &receiver);
-                delivered.insert(delivered.end(), newly.begin(), newly.end());
-                // Ack back through the lossy link.
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            }
-            // Other message types (snapshots, roster, stats, etc.) -- ignored.
-        }
+        pump_client(nullptr);
 
         // Drive the sim: the host ego fires, the bot wanders.
         PlayerInputState ego_in = egoInput(t);
@@ -1647,14 +1658,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     // are idle) until every event is acked, capped at 300 extra ticks.
     for (int drain = 0; drain < 300 && delivered.size() < ground_truth.size(); ++drain) {
         link.advance();
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            if (messageType(dg) == MessageType::k_events) {
-                auto newly = decodeDeliveredEvents(dg, &receiver);
-                delivered.insert(delivered.end(), newly.begin(), newly.end());
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            }
-        }
+        pump_client(nullptr);
         host.poll();
         host.tick();
         // Drain ticks may still produce events (projectiles in flight despawn).
@@ -2614,7 +2618,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
 }
 
 // PLAN-arm-weapon's designated smoke test: a joiner holds throw_held (F) for
-// 1s and releases -- the host's next k_events batch must carry a k_grenade
+// 1s and releases -- the host's next k_game_events batch must carry a k_grenade
 // FireEvent owned by the joiner, and a grenade owned by the joiner must
 // appear in the host's authoritative world.
 TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
@@ -2632,30 +2636,34 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         },
         256, 5);
 
-    std::uint64_t const my_id = handshake(host, link);
+    ReliableStream stream;
+    std::uint64_t const my_id = handshake(host, link, &stream);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
     std::int64_t const base_ns = toNanos(host.state().tick);
     GameClient shooter_client(map, my_id, host.state(), 256);
-    ReliableEventReceiver receiver;
     bool grenade_fire_delivered = false;
     bool grenade_in_world = false;
 
     // Hold F (throw_held) for 1s (100 ticks -- well past k_arm_spinup_ns's
     // 500ms), then release: the release tick is what launches the throw.
     constexpr int k_hold_ticks = 100;
-    constexpr int k_ticks = k_hold_ticks + 60;  // margin for the k_events cadence to deliver it
+    constexpr int k_ticks = k_hold_ticks + 60;  // margin for the event cadence to deliver it
     for (int t = 1; t <= k_ticks; ++t) {
         link.advance();
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
-            for (NetGameEvent const& ev : decodeDeliveredEvents(dg, &receiver)) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            for (NetGameEvent const& ev : decodeGameEvents(dg)) {
                 if (ev.owner == my_id && ev.kind == NetEventKind::k_fire &&
                     weapon::projectile(ev.weapon) == weapon::ProjectileType::k_grenade) {
                     grenade_fire_delivered = true;
                 }
             }
-            link.client().send(encodeEventAck(receiver.ackSeq()));
+        }
+        for (std::vector<std::byte>& out : stream.drainOutgoing(1000 + t)) {
+            link.client().send(std::move(out));
         }
 
         PlayerInputState in;
@@ -2674,7 +2682,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
     }
 
     EXPECT_TRUE(grenade_fire_delivered)
-        << "the host's k_events batch never delivered the joiner's grenade FireEvent";
+        << "the host's k_game_events never delivered the joiner's grenade FireEvent";
     EXPECT_TRUE(grenade_in_world) << "no grenade owned by the joiner appeared in the host's world";
 }
 

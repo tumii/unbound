@@ -9,43 +9,12 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
-
-/// Wire-neutral event taxonomy -- one enum for all game events the server
-/// reliably streams to each client.
-enum class NetEventKind : std::uint8_t {
-    k_fire = 0,
-    k_explosion = 1,
-    k_despawn = 2,
-    k_attach = 3,
-};
-
-/// \brief A single game event in its wire-neutral form.
-/// \detail velocity is meaningful only for k_fire (launch velocity); zero
-///   otherwise. `attached_agent`/`attach_offset` are meaningful only for `k_attach` (the
-///   `AttachEvent`'s `agent_id`/`offset`) and zero otherwise; a `k_attach` carries `k_none` as
-///   its `weapon` and a zero `position`/`velocity`. Every field is encoded for every kind.
-struct NetGameEvent {
-    NetEventKind kind = NetEventKind::k_fire;
-    TickPoint tick = tickFromNanos(0);
-    std::uint64_t owner = 0;
-    std::uint64_t projectile_id = 0;
-    /// \brief The weapon that fired the round, or whose blast a `k_explosion` is; its body is
-    ///   `weapon::projectile(weapon)`, a blast's payload `weapon::payload(weapon)`.
-    weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    Vec3Point<ExactLength> position;
-    Vec3<ExactSpeed> velocity;
-    std::uint64_t attached_agent = 0;
-    Vec3<ExactLength> attach_offset{};
-};
-
-/// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
-///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
-[[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
 
 // --- Reliable delivery: server side ---
 

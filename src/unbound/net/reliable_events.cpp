@@ -12,61 +12,6 @@
 
 namespace unbound {
 
-// --- toNetEvents ---
-
-std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
-    std::vector<NetGameEvent> out;
-    out.reserve(events.fires.size() + events.attaches.size() + events.explosions.size() +
-                events.despawns.size());
-    for (FireEvent const& f : events.fires) {
-        out.push_back(NetGameEvent{
-            .kind = NetEventKind::k_fire,
-            .tick = f.tick,
-            .owner = f.owner,
-            .projectile_id = f.projectile_id,
-            .weapon = f.weapon,
-            .position = f.position,
-            .velocity = f.velocity,
-        });
-    }
-    for (AttachEvent const& a : events.attaches) {
-        out.push_back(NetGameEvent{
-            .kind = NetEventKind::k_attach,
-            .tick = a.tick,
-            .owner = a.owner,
-            .projectile_id = a.projectile_id,
-            .weapon = weapon::WeaponType::k_none,
-            .position = Vec3Point<ExactLength>{},
-            .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-            .attached_agent = a.agent_id,
-            .attach_offset = a.offset,
-        });
-    }
-    for (ExplosionEvent const& e : events.explosions) {
-        out.push_back(NetGameEvent{
-            .kind = NetEventKind::k_explosion,
-            .tick = e.tick,
-            .owner = e.owner,
-            .projectile_id = e.projectile_id,
-            .weapon = e.weapon,
-            .position = e.position,
-            .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-        });
-    }
-    for (DespawnEvent const& d : events.despawns) {
-        out.push_back(NetGameEvent{
-            .kind = NetEventKind::k_despawn,
-            .tick = d.tick,
-            .owner = d.owner,
-            .projectile_id = d.projectile_id,
-            .weapon = d.weapon,
-            .position = d.position,
-            .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-        });
-    }
-    return out;
-}
-
 // --- ReliableEventSender ---
 
 void ReliableEventSender::push(NetGameEvent event) {
