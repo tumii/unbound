@@ -1340,9 +1340,7 @@ int main(int argc, char** argv) {
             }
             if (renderer != nullptr) {
                 render3d = want_3d;
-                if (render3d) {
-                    applied_relative_mouse.reset();
-                } else {
+                if (!render3d) {
                     // 2D has no mouselook/fly/follow camera: force the side view
                     // (which re-clamps the local sim onto the slice) and drop
                     // fly + spectator follow.
@@ -1364,6 +1362,7 @@ int main(int argc, char** argv) {
                 fly_active = false;
                 leave_mouselook();
             }
+            applied_relative_mouse.reset();
         }
 
         // Window-mode change: F11/Alt+Enter (below) and a config-menu edit both write straight
@@ -1462,6 +1461,7 @@ int main(int argc, char** argv) {
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
+                    applied_relative_mouse.reset();
                     map_changed = true;
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
@@ -1659,13 +1659,15 @@ int main(int argc, char** argv) {
                 continue;
             }
             // Escape closes the open loadout screen exactly as N does (working copy kept) and never
-            // reaches the settings toggle below. When an ImGui popup (a weapon combo's list) was
-            // open last frame, the press is left to ImGui, which closes the popup, and the screen
-            // stays open.
+            // reaches the settings toggle below. When an ImGui popup (a weapon combo's list) or a
+            // text field (the loadout name) was open last frame, the press is left to ImGui: the
+            // loadout screen closes its own combo on Escape, InputText leaves the field, and the
+            // screen stays open. Key repeats of a held Escape are swallowed here.
             if (!unbound::app::keyPickerOpen(key_picker) && loadout_screen.open &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
-                if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
-                    loadout_screen.open = false;
+                bool const imgui_owns_escape = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) ||
+                                               ImGui::GetIO().WantTextInput;
+                if (!event.key.repeat && !imgui_owns_escape) loadout_screen.open = false;
                 continue;
             }
             // Escape closes the map/spawn screen instead of opening the settings menu, but only
@@ -1687,9 +1689,10 @@ int main(int argc, char** argv) {
             // menu. Opening seeds it from disk; closing (here or via the
             // window's X) restores mouselook capture below. Blocked while the
             // loadout screen owns the modal, same as every other non-sim key
-            // below is blocked while the settings menu does.
+            // below is blocked while the settings menu does. Key repeats are
+            // ignored, so a held Escape that closed another screen never opens it.
             if (!unbound::app::keyPickerOpen(key_picker) && !loadout_screen.open &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                 matchesBinding(event.key.scancode, open_menu_keys)) {
                 config_menu.open = !config_menu.open;
                 if (config_menu.open) {

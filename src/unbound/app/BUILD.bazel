@@ -171,6 +171,7 @@ cc_test(
     srcs = ["mouse_mode_test.cc"],
     deps = [
         ":mouse_mode",
+        "//src/unbound/render:api",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -916,6 +917,7 @@ cc_binary(
         ":key_picker",
         ":loadout_config",
         ":loadout_screen",
+        ":mouse_mode",
         ":mouse_sensitivity",
         ":cli_args",
         ":launch",
@@ -929,7 +931,6 @@ cc_binary(
         ":tutorial_channels",
         ":tutorial_input",
         ":tutorial_shell",
-        ":mouse_mode",
         ":view_policy",
         ":window_mode_apply",
         "//src/unbound/audio:sound",
