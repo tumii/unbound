@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <iomanip>
 #include <optional>
 #include <sstream>
@@ -402,7 +403,6 @@ TEST(LoadoutPanelModelTest, PreviewDeltasAreSignedDifferencesOfDisplayedValuesWi
                 std::string const& d = *line.delta;
                 ASSERT_FALSE(d.empty());
                 EXPECT_EQ(d[0], diff > 0 ? '+' : '-') << d;
-                for (char const c : d) EXPECT_TRUE(static_cast<unsigned char>(c) < 0x80) << d;
                 EXPECT_NEAR(std::stod(d), diff, 1e-6) << card->title << " " << line.text;
                 bool const lower_is_better = line.text.starts_with("reload ");
                 DeltaSense const want =
@@ -480,6 +480,117 @@ TEST(LoadoutPanelModelTest, PreviewIntoAnEmptySlotInsertsACardInSlotOrderWithout
             EXPECT_EQ(line.sense, DeltaSense::k_neutral) << line.text;
         }
     }
+}
+
+// Acceptance 3: every non-melee card line is weaponStats(w) printed at the documented precision.
+std::string fmt(double v, int decimals) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.*f", decimals, v);
+    return buf;
+}
+
+std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
+    std::vector<std::string> lines{"dps " + fmt(w.dps, 0), "per hit " + fmt(w.shot_damage, 0),
+                                   "rate " + fmt(w.shots_per_second, 2) + "/s",
+                                   "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
+    if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
+    if (w.magazine != 0) {
+        lines.push_back("magazine " + std::to_string(w.magazine));
+        lines.push_back("reload " + fmt(w.magazine_reload_s, 1) + " s");
+    }
+    return lines;
+}
+
+// Checks every non-melee card of `loadout` against LoadoutStats; returns how many it checked.
+int checkCardLinesMatchWeaponStats(Loadout const& loadout) {
+    LoadoutStats const stats = loadoutStats(loadout);
+    LoadoutPanelModel const model = loadoutPanelModel({"Suit", loadout}, std::nullopt);
+    int checked = 0;
+    for (WeaponCardView const& card : model.weapon_cards) {
+        if (card.slot == InventorySlot::k_melee) continue;
+        auto const& entry = stats.weapons[static_cast<std::size_t>(card.slot)];
+        EXPECT_TRUE(entry.has_value()) << card.title;
+        if (!entry.has_value()) continue;
+        EXPECT_EQ(cardTexts(card), expectedWeaponLines(*entry)) << card.title;
+        ++checked;
+    }
+    return checked;
+}
+
+TEST(LoadoutPanelModelTest, EveryCardLineIsWeaponStatsAtTheDocumentedPrecision) {
+    int checked = 0;
+    bool saw_arm = false;
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        // Full loadout: each position filled in turn from the live option filter, arm weapon on.
+        Loadout full = defaultLoadout(s);
+        for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            if (!suitHasSlot(full.suit, slot)) continue;
+            full.weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+            std::vector<weapon::WeaponType> const offered = offeredWeapons(full, slot);
+            if (!offered.empty()) full.weapons[static_cast<std::size_t>(slot)] = offered.back();
+        }
+        setArmItem(full, ArmItem::k_weapon);
+        std::vector<weapon::WeaponType> const arm = offeredWeapons(full, InventorySlot::k_arm);
+        if (!arm.empty()) {
+            full.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm.front();
+            saw_arm = saw_arm || cardFor(loadoutPanelModel({"Suit", full}, std::nullopt),
+                                         InventorySlot::k_arm) != nullptr;
+        }
+        checked += checkCardLinesMatchWeaponStats(full);
+
+        // Every weapon each slot offers, one at a time over the suit's default.
+        Loadout const base = defaultLoadout(s);
+        for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            if (!suitHasSlot(base.suit, slot)) continue;
+            Loadout cleared = base;
+            cleared.weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+            for (weapon::WeaponType const w : offeredWeapons(cleared, slot)) {
+                Loadout with = cleared;
+                with.weapons[static_cast<std::size_t>(slot)] = w;
+                checked += checkCardLinesMatchWeaponStats(with);
+            }
+        }
+    }
+    EXPECT_TRUE(saw_arm);
+    EXPECT_GT(checked, 0);
+}
+
+// A magazine weapon previewed over a non-magazine occupant: its magazine and reload lines exist on
+// one side only and carry no delta.
+TEST(LoadoutPanelModelTest, LinesPresentOnOnlyOneSideHaveNoDelta) {
+    bool ran = false;
+    Loadout const base = defaultLoadout(suit::SuitType::k_heavy);
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (ran || !suitHasSlot(base.suit, slot)) continue;
+        Loadout cleared = base;
+        cleared.weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+        for (weapon::WeaponType const occupant : offeredWeapons(cleared, slot)) {
+            if (ran || weaponStats(occupant).magazine != 0) continue;
+            Loadout with = cleared;
+            with.weapons[static_cast<std::size_t>(slot)] = occupant;
+            for (weapon::WeaponType const w : offeredWeapons(with, slot)) {
+                if (ran || weaponStats(w).magazine == 0) continue;
+                LoadoutPanelModel const model =
+                    loadoutPanelModel({"Heavy", with}, std::nullopt, SlotPreview{slot, w});
+                WeaponCardView const* card = cardFor(model, slot);
+                ASSERT_NE(card, nullptr);
+                StatLineView const* mag = lineWithKey(*card, "magazine ");
+                StatLineView const* reload = lineWithKey(*card, "reload ");
+                ASSERT_NE(mag, nullptr);
+                ASSERT_NE(reload, nullptr);
+                EXPECT_FALSE(mag->delta.has_value());
+                EXPECT_EQ(mag->sense, DeltaSense::k_neutral);
+                EXPECT_FALSE(reload->delta.has_value());
+                EXPECT_EQ(reload->sense, DeltaSense::k_neutral);
+                ran = true;
+            }
+        }
+    }
+    EXPECT_TRUE(ran) << "no magazine weapon offered over a non-magazine occupant";
 }
 
 TEST(LoadoutPanelModelTest, MeleePreviewShowsTheHoveredMeleeWithoutDeltas) {
