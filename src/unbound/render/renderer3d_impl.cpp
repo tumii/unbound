@@ -105,7 +105,7 @@ using render3d::Vec3;
 // radius and half the tower height (the dome sits above it, centred on `center`) are
 // weapon::Protector's radius and tower_height, the numbers the physics solid uses (derived here,
 // not duplicated, per the mine disc's own toMillimetersF64(k_mine_radius_mm) call below). The
-// barrel's own radius/ span are presentation-only, not tied to the muzzle spawn point
+// barrel's own radius/span are presentation-only, not tied to the muzzle spawn point
 // Protector::muzzle (unbound/common/weapon/protector.hpp) uses for the actual round.
 constexpr double k_protector_dome_radius_mm =
     toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
