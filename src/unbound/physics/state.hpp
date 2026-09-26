@@ -242,6 +242,9 @@ struct PlayerState {
     /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
     /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
     /// restores `arm_item` from (`armItemForWeapon(arm_weapon)`). Authoritative, rides the wire.
+    /// Legal (what the wire decoder accepts): `fitsArmSlot(arm_weapon)` (physics/loadout.hpp) and
+    /// `arm_item` is either `k_flag` or `armItemForWeapon(arm_weapon)` -- so an arm that throws
+    /// (`k_grenade`) always holds an arm throwable, whose body is never `k_none`.
     weapon::WeaponType arm_weapon = weapon::k_default_arm_throw;
     /// How many of `arm_item` are ready to launch right now, out of `armCapacity(suit_type,
     /// arm_item)` (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's

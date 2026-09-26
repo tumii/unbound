@@ -164,6 +164,15 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
+// PlayerState::arm_weapon's legal set (state.hpp): it fits the arm slot, and the arm item is the
+// flag or the arm weapon's own item -- a throwing arm then always holds a body-bearing throwable.
+weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (!fitsArmSlot(w) || (arm_item != ArmItem::k_flag && arm_item != armItemForWeapon(w))) {
+        throw std::runtime_error("deserialize: arm_weapon does not match the arm");
+    }
+    return w;
+}
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_projectile_motion_count) {
@@ -510,7 +519,7 @@ PlayerState getPlayer(Reader& r) {
     p.arm_charge_ns = getNanos(r);
     p.arm_cooldown_remaining = getNanos(r);
     p.arm_item = checkedArmItem(r);
-    p.arm_weapon = checkedWeapon(r);
+    p.arm_weapon = checkedArmWeapon(r, p.arm_item);
     p.grenades_ready = r.u8();
     p.grenade_reload_remaining_ns = getNanos(r);
     p.throw_requested_this_tick = r.boolean();
