@@ -263,3 +263,11 @@ Settings: `./play`, local game, map `testbed`, heavy suit, a bot standing still 
 
 618. **Arm grenade push order.** Loadout arm set to an impulse grenade, then an explosive one, then a shock one; throw each so it lands just short of the bot. Correct: impulse throws the bot visibly furthest, shock least, same as before. Wrong: all three push the same, or the order changed. Over-corrected: the impulse grenade launches the bot far beyond what it did before.
 619. **Mine push order.** Same three payloads as hover mines, set off under the bot with a chaingun round. Correct: the same order as 618. Wrong: a mine that does not explode or pushes like another payload.
+
+## DO. Projectile weapon identity (PLAN-projectile-weapon-identity, merged 2026-09-26 `4667a24`; helpers, wire checks, arm weapon at spawn, flag release and a sticky-shock smoke tested; no picture: the scene viewer builds its world directly and cannot show the host-session snapshot path)
+
+Settings: `./play --host` with a second client joined, map `testbed`, heavy suit.
+
+620. **Nothing changed in flight.** Cycle the arm through every grenade (impact, bouncy, sticky × explosive, impulse, shock), a hover mine, a ground mine, the protector; fire the shotgun, thumper, grenade launcher, impaler and ex-tip impaler. Correct: everything looks and behaves as before on both screens. Wrong: a grenade changing colour or behavior mid-flight, a thrown mine dropping like a grenade instead of gliding and settling, different loadout-screen options, or the joined client seeing a different projectile than the shooter.
+621. **Flag release restores the arm.** With a mine loadout, grab the enemy flag and throw it. Correct: the HUD arm row shows the mine again and the pouch refills toward the mine count. Wrong: a grenade or an empty arm.
+622. **Host explosion colour.** On the host's own screen, watch a disc, a grenade of each payload and a mine explode. Correct: each blast keeps its weapon's colour through the fade, as the joined client already saw it. Previously they could fade in white on the host (source weapon lost in snapshots). Wrong: white blasts on the host only.
