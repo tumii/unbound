@@ -465,9 +465,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
-    resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,
-                                next.friendly_fire,
-                                events_out != nullptr ? &events_out->attaches : nullptr);
+    resolveProjectileCollisions(
+        &next.agents, next.tick, &next.projectiles, damage_out, next.friendly_fire,
+        events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 

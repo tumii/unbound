@@ -339,7 +339,7 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             double const push_speed_mm_s =
                 blast->peak_impulse.numerical_value_in(kg * mm / s) *
                 (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0) *
-                (1.0 - distance_mm / radius_mm) / flag_mass_kg;
+                (1.0 - distance_mm / radius_mm) / flag_mass_kg * k_flag_impulse_scale;
             vx += dir_x * push_speed_mm_s;
             vy += dir_y * push_speed_mm_s;
             vz += dir_z * push_speed_mm_s;

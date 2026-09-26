@@ -34,6 +34,7 @@ namespace unbound {
 // access.
 struct PlayerState;
 struct PlayerInputState;
+struct FlagState;
 
 /// \brief CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile, on top of
 ///   PhysicsEntity's generic (mass/airDragCoeff/collisionVolume) contract.
@@ -534,10 +535,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 /// \detail A round whose behavior is `k_landing` (the flag) takes no part in the proximity and
 ///   agent passes at all, whatever its motion: it passes through every agent capsule, deals no
 ///   damage, emits no `DamageEvent`/`AttachEvent`, is never despawned or attached by an agent and
-///   keeps its position and velocity there. It does take part in the ball-vs-ball pass below as
-///   the large, non-exploding, non-triggering body it is (`triggersOnProjectileContact` is false
-///   for it): a `k_free` one continues through every contact with another `k_free` round without
-///   a running countdown (a bullet included), a resting (`k_stuck`) one is left untouched.
+///   keeps its position and velocity there. Its part in the ball-vs-ball pass is the "Flag rounds
+///   in the pair pass" paragraph below.
 /// \detail Only rounds that were `k_free` at the start of the tick take part in the proximity and
 ///   agent passes: a round that is `k_free` here, or one with `stuck_this_tick` (it stuck at the
 ///   end of this tick's segment; it gets the direct-hit sweep below over that whole segment, but
@@ -646,11 +645,39 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
 ///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
 ///   for the other) when the centres coincide within 1e-6 mm.
+/// \detail Flag rounds in the pair pass. A flag round (body `k_flag`) meets another round through
+///   `sweptSphereFlagHit` (physics/flag_hit_volume.hpp; the other round's `prev_position` ->
+///   position segment and radius, the flag's pole base = its centre - (0, 0, r) at
+///   `prev_position` and at its position, r its body radius), not sphere-sphere; its broad-phase
+///   box encloses that hit volume at both pole bases. `hit_t` and the normal (turned to point
+///   from the higher index toward the lower one) come from that contact. The outcome follows the
+///   pair rule above, and the flag round's own velocity change is multiplied by
+///   `k_flag_impulse_scale` (new velocity `v + k_flag_impulse_scale * (v_rule - v)`); its
+///   partner's outcome is not scaled. When neither round triggers, the exchange uses the
+///   partner's OWN body restitution (not the lesser of the two), as the planted-flag obstacle
+///   does, so a bouncing partner separates through its own velocity. No end-of-tick separation push
+///   for a pair with a flag round. Two flag rounds never interact.
+/// \detail Planted flags as obstacles. After the pair pass, every round that is `k_free`, not
+///   `should_despawn`, without a running countdown (`armed_remaining_ns == 0`, i.e. not a loose
+///   sticky round) and not a flag round is swept (`sweptSphereFlagHit`, its `prev_position` ->
+///   the position it holds after the pair pass) against every `flags` element with `phase ==
+///   k_dropped`, as a static volume (`base_start == base_end == flag.position`). At the earliest
+///   contact over all of them (the lower `flags` index on a tie): a round with
+///   `triggersOnProjectileContact(round, now)` moves to its contact position (`hit_t` along that
+///   segment) and despawns with its velocity unchanged. Any other round whose velocity `v` points
+///   into the contact normal `n` (`v . n < 0`) moves to its contact position and takes
+///   `v - (1 + e)(v . n) n` with `e` its own body's restitution (at `e == 0` only the into-normal
+///   component is removed); one moving away or along the surface (`v . n >= 0`, e.g. still
+///   overlapping the volume the tick after a reflection) keeps its position and velocity, so a
+///   reflected round leaves the flag instead of freezing beside it. `flags` is never modified;
+///   `k_home`, `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its
+///   round's, in the pair pass). An empty `flags` skips the pass.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false,
-                                 std::vector<AttachEvent>* attach_out = nullptr);
+                                 std::vector<AttachEvent>* attach_out = nullptr,
+                                 std::span<FlagState const> flags = {});
 
 /// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
 /// \detail For each `p` with `p.motion == k_attached`: if `agents` holds an agent with

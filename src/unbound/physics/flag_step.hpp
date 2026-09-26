@@ -36,12 +36,14 @@ namespace unbound {
 ///   `stepWorld`'s projectile step (the throw) takes its first step that tick; every later one on
 ///   the next tick. How the flag projectile meets the rest of the tick: the agent and proximity
 ///   passes skip it (a flying flag passes through agents and never hits, attaches or detonates);
-///   the projectile-pair pass and `applyExplosionForce` treat it as any `k_free` round without a
-///   countdown, with the `k_flag` body, no scale and no cap: in the pair pass it never triggers
-///   (it continues through every contact, its velocity changed by the partner) while a
-///   triggering partner such as a disc despawns at the contact; `applyExplosionForce` gives it
-///   the blast push;
-///   once it has come to rest (`k_stuck`) neither moves it. Pure over its inputs.
+///   the projectile-pair pass and `applyExplosionForce` treat it as a `k_free` round without a
+///   countdown, with the `k_flag` body, its velocity change scaled by `k_flag_impulse_scale`, no
+///   cap: in the pair pass other rounds meet its hit volume (`sweptSphereFlagHit`, pole base =
+///   centre - (0, 0, r)), it never triggers (it continues through every contact, its velocity
+///   changed by the partner) while a triggering partner such as a disc despawns at the contact;
+///   `applyExplosionForce` gives it the blast push; once it has come to rest (`k_stuck`) neither
+///   moves it. A planted flag is an obstacle (see `resolveProjectileCollisions`). Pure over its
+///   inputs.
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer = false);
@@ -117,9 +119,10 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   with `c` its centre of mass `position + (0, 0, k_flag_com_height_mm)` and `m` the `k_flag`
 ///   body mass, the push is summed over every event of `explosions` whose
 ///   `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies strictly within
-///   that radius of `c`: `normalize(c - centre) * peak_impulse * (push / 100) * (1 - d / radius) /
-///   m`, with `d = |c - centre|` (`+z` as the direction when `d` is below 1e-6 mm) and
-///   `peak_impulse`, `push`, `radius` that weapon's `weapon::Explosion`. A sum whose magnitude is
+///   that radius of `c`: `k_flag_impulse_scale * normalize(c - centre) * peak_impulse * (push /
+///   100) * (1 - d / radius) / m`, with `d = |c - centre|` (`+z` as the direction when `d` is below
+///   1e-6 mm) and `peak_impulse`, `push`, `radius` that weapon's `weapon::Explosion`. A sum whose
+///   magnitude is
 ///   `>= k_flag_unearth_min_delta_mm_s` and whose z component is `>= k_flag_unearth_min_lift_mm_s`
 ///   launches the flag through `launchFlagProjectile` at its `position` with that sum as velocity
 ///   (rounded to mm/s), owner the first contributing event's `owner`, keeping the return timer.
@@ -127,12 +130,14 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   event is emitted.
 /// \pre `next->flags.size() < 2^30`.
 /// \detail The push is the one `applyExplosionForce` gives a free `k_flag` body (same falloff, push
-///   percent and mass, no scale, no cap), evaluated at the centre of mass rather than at the pole
+///   percent, mass and `k_flag_impulse_scale`, no cap); the thresholds compare against the scaled
+///   sum. It is evaluated at the centre of mass rather than at the pole
 ///   base: every blast centre sits at least its own body radius above the floor it hit, higher
 ///   than a projectile-centre point 40 mm above the ground, so only a point well up the pole lets
 ///   a blast on the ground beside the flag lift it. Pure over its inputs; no flags or no explosions
 ///   is a no-op. Direct hits never move a planted flag: a planted flag has no projectile, so
-///   neither the agent nor the pair pass sees it.
+///   neither the agent nor the pair pass moves it (it is a static obstacle for flying rounds, see
+///   `resolveProjectileCollisions`).
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions);
 
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
