@@ -16,6 +16,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -50,34 +51,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // firer is graced (see resolveProjectileCollisions's owner check against
 // ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
-
-// Runtime SuitType -> the suit's collision shape / mass, so every agent
-// (ego + bots, mixed suits) can be treated as a projectile target uniformly.
-// Local per-call-site dispatch (this project's "dispatch at call sites"
-// convention), not exported from suit.hpp.
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
-}
 
 // Bounded-iteration bisection search for where a projectile's swept segment first crosses a
 // ground/ceiling face -- the fix for "Fast projectiles can tunnel past an agent above a ground
@@ -644,9 +617,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Speed>> agent_velocities(agent_count);
     for (std::size_t a = 0; a < agent_count; ++a) {
         PlayerState const& agent = (*agents)[a];
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.suit_type);
         agent_volumes[a] = volume;
-        agent_masses[a] = massForSuitType(agent.suit_type);
+        agent_masses[a] = suit::describe(agent.suit_type).mass;
         agent_radii[a] = volume.radius_mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
         capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
@@ -932,15 +905,14 @@ namespace {
 // returned state's own `weapon` field -- resolveProjectileCollisions reads
 // weapon::describe(weapon).firing.flat_hit_damage off it, and its body, behavior and payload are
 // that weapon's.
-template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
-                                          Suit const& suit, MovementConstraint const& constraint,
+                                          MovementConstraint const& constraint,
                                           WeaponFiringProperties const& firing,
                                           ShotgunPelletMix const& pellet_mix,
                                           std::uint8_t damage_percent, weapon::WeaponType weapon,
                                           bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
-    Capsule const ego_volume = suit.collisionVolume();
+    Capsule const ego_volume = suitCapsule(state.suit_type);
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
     Vec3<Length> const ego_capsule_center =
         ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5};
@@ -1027,23 +999,21 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 
 }  // namespace
 
-template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint,
+                                     MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
     weapon::WeaponType const weapon_type = currentWeapon(state);
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(state, input, suit, constraint,
+    return spawnProjectileFromWeapon(state, input, constraint,
                                      firingPropertiesForWeapon(weapon_type), mix,
                                      damagePercent(spec.type), weapon_type);
 }
 
-template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      Suit const& suit, MovementConstraint const& constraint) {
+                                      MovementConstraint const& constraint) {
     weapon::WeaponType const arm_weapon = state.arm_weapon;
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
@@ -1051,29 +1021,8 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
     // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
     // read the halved value.
     std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(state, input, suit, constraint, firing, ShotgunPelletMix{},
+    return spawnProjectileFromWeapon(state, input, constraint, firing, ShotgunPelletMix{},
                                      damage_percent, arm_weapon, /*is_thrown=*/true);
 }
-
-template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
-                                                         PlayerInputState const&, LightSuit const&,
-                                                         MovementConstraint const&, std::size_t);
-template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
-                                                          PlayerInputState const&,
-                                                          MediumSuit const&,
-                                                          MovementConstraint const&, std::size_t);
-template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
-                                                         PlayerInputState const&, HeavySuit const&,
-                                                         MovementConstraint const&, std::size_t);
-template ProjectileState spawnThrownProjectile<LightSuit>(PlayerState const&,
-                                                          PlayerInputState const&, LightSuit const&,
-                                                          MovementConstraint const&);
-template ProjectileState spawnThrownProjectile<MediumSuit>(PlayerState const&,
-                                                           PlayerInputState const&,
-                                                           MediumSuit const&,
-                                                           MovementConstraint const&);
-template ProjectileState spawnThrownProjectile<HeavySuit>(PlayerState const&,
-                                                          PlayerInputState const&, HeavySuit const&,
-                                                          MovementConstraint const&);
 
 }  // namespace unbound

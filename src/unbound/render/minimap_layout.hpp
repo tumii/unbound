@@ -5,8 +5,8 @@
 #include <utility>
 
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Pure fit/projection/symbol-size math for the `minimap` HUD element: a
 // rect showing either the whole map or `range` metres around the viewer.
@@ -100,14 +100,15 @@ struct OverviewScreenPoint {
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);
 
 /// \brief Screen radius of an agent's minimap disc: the capsule's real radius at the view's scale
-///   (`suitRadiusMm(suit) * view.pixels_per_mm`), but never below half a readable lowercase letter
-///   (`k_overview_em_per_font * font_size_px / 2`).
+///   (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a readable
+///   lowercase letter (`k_overview_em_per_font * font_size_px / 2`).
 /// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
 ///   `range` views the true-scale term is tiny and the readable floor wins; as `range` shrinks (or
 ///   the element grows) the true-scale term overtakes it and the disc reads at the capsule's actual
 ///   footprint. `view.pixels_per_mm == 0` degenerates to the floor alone.
-/// \pre `font_size_px > 0`; `view.pixels_per_mm >= 0`; `suit` is one of the three SuitType values.
-[[nodiscard]] float overviewAgentRadiusPx(SuitType suit, OverviewView const& view,
+/// \pre `font_size_px > 0`; `view.pixels_per_mm >= 0`; `suit` is one of the three suit::SuitType
+///   values (not `k_count`).
+[[nodiscard]] float overviewAgentRadiusPx(suit::SuitType suit, OverviewView const& view,
                                           float font_size_px);
 
 /// \brief The minimap heading tick direction for one agent, as a unit (x, y) in WORLD space -- the
@@ -194,8 +195,9 @@ struct OverviewSuitGlyph {
 ///   relative to the disc centre. `disc_grown = disc_radius_px > radius_px` for every branch (so
 ///   `overviewGlyphRingPx` thins the ring for light exactly when its dot needed the floor, the
 ///   same as it already does for medium/heavy). Pure.
-/// \pre radius_px > 0 && scale > 0; `suit` is one of the three SuitType values.
-[[nodiscard]] OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale);
+/// \pre radius_px > 0 && scale > 0; `suit` is one of the three suit::SuitType values.
+[[nodiscard]] OverviewSuitGlyph overviewSuitGlyph(suit::SuitType suit, float radius_px,
+                                                  float scale);
 
 /// \brief The team/viewer ring thickness to draw alongside `glyph`: `ring_px * scale`, clamped
 ///   down to `k_overview_glyph_min_ring_px` once `glyph.disc_grown` is set.

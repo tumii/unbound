@@ -13,6 +13,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
@@ -166,7 +167,7 @@ struct HudState {
     PlayerState snapshot;
     bool has_player_state = true;
     AppMode app_mode = AppMode::k_playing;
-    SuitType pending_suit_type = SuitType::k_light;
+    suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
     double max_fps = 240.0;  // the render-fps cap (config.max_render_fps), the
                              // reference the fps overlay colors against

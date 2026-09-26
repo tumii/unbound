@@ -13,10 +13,10 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::tools {
 
@@ -118,7 +118,7 @@ PlayerState spawnOnSurface(GameMap const& map, PlayerState state) {
     MilliMeterF64 const y_mm = milliMetersF64(static_cast<double>(toMillimeters(state.position.y)));
     MilliMeterF64 const query_z_mm =
         milliMetersF64(static_cast<double>(toMillimeters(state.position.z)));
-    FootprintDisc const disc{x_mm, y_mm, suitRadiusMm(state.suit_type)};
+    FootprintDisc const disc{x_mm, y_mm, suit::describe(state.suit_type).radius};
     VolumeContact const contact = classifyVolumeContact(map, disc, query_z_mm);
     MilliMeterF64 const surface = contact.ground.has_value() ? contact.ground->height_mm
                                                              : spawnSurfaceHeight(map, x_mm, y_mm);
@@ -143,7 +143,7 @@ Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view
 
 Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent) {
     std::int64_t const half_height_mm =
-        std::llround(toMillimetersF64(suitHeightMm(agent.suit_type)) / 2.0);
+        std::llround(toMillimetersF64(suit::describe(agent.suit_type).height) / 2.0);
     return Vec3Point<ExactLength>{agent.position.x, agent.position.y,
                                   agent.position.z + exactLengthFromMm(half_height_mm)};
 }

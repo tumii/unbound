@@ -11,6 +11,7 @@ cc_library(
         "//src/unbound/net:reliable_events",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -27,6 +28,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -48,5 +50,6 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/server:game_host",
         "//src/unbound/world",
+        "//unbound/common:suit",
     ],
 )

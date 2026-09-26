@@ -13,8 +13,8 @@
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
                                                   // many consumers (render/net/sync/app).
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -103,10 +103,9 @@ struct PlayerState {
     std::optional<TickPoint> last_shield_block;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
-    // is templated on the suit, but this state object alone flows on to
-    // rendering and collision, which need to know how big this player's
-    // capsule is.
-    SuitType suit_type = SuitType::k_light;
+    // reads its tunables from this field (suit::describe), and rendering and
+    // collision read this player's capsule size from it (suitCapsule).
+    suit::SuitType suit_type = suit::SuitType::k_light;
     // Which team this agent plays for: 0 = no team (FFA, and every mode with
     // team_count == 0), otherwise a numbered team in [1, k_max_teams], or the
     // k_spectator_team sentinel (world/game_mode.hpp). The server owns it and
@@ -168,15 +167,15 @@ struct PlayerState {
     /// it. Authoritative, rides the wire.
     std::uint8_t dash_flash_ticks = 0;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
-    /// `suit.jumpMinIntervalNs()` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
+    /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held), same shape as
     /// `melee_cooldown_remaining`. `step()`'s jump gate additionally requires this at or below 0,
     /// so a `jump_pressed` press while it is still running is silently ignored, not queued --
     /// PLAN-night10-ski-jump-exploit fix round 2: closes the ski+direction+jump-spam speed exploit
     /// the directional top-up alone left open (repeated landings were minting horizontal speed that
     /// neither ski friction nor leg drive claws back at speed, only air drag over time -- see
-    /// `physics_world.cpp`'s own jump-impulse comment and `suit.hpp`'s `k_shared_jump_min_interval_
-    /// ns` for the measurement). A fresh spawn's PlayerState is always
+    /// `physics_world.cpp`'s own jump-impulse comment and `suit.hpp`'s `k_jump_min_interval` for
+    /// the measurement). A fresh spawn's PlayerState is always
     /// default-constructed (see `last_shield_block`'s own comment for the guarantee), so a
     /// respawned body never inherits a stale cooldown from its previous life and its first jump is
     /// always immediate. Authoritative, rides the wire.

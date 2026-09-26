@@ -12,12 +12,12 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // The three-segment throwing arm (PLAN-arm-kinematics) the CSV's "multi-functional 3rd
 // arm(-array)" describes: a phase/progress readout from PlayerState alone (armMotion), the
@@ -288,10 +288,10 @@ namespace detail {
 [[nodiscard]] inline Vec3<Length> armRoot(PlayerState const& state, HeadingBasis const& heading) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
-    Length const radius = suitRadiusMm(state.suit_type);
-    Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
+    Length const radius = suit::describe(state.suit_type).radius;
+    Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(state.suit_type).height * 0.5};
     double const f = suitOffsetScale(state.suit_type);
     Length const root_joint_radius = k_arm_segment_radius_mm * f * k_arm_root_joint_radius_scale;
     std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
@@ -499,17 +499,17 @@ struct IdleWeaponBoxAxes {
 ///   read in seconds).
 /// \pre `aim_dir` is a unit vector.
 /// \detail The windup target is z-clamped into `[feet.z + k_arm_pose_z_margin_mm, feet.z +
-///   suitHeightMm - k_arm_pose_z_margin_mm]` before being handed to `posturePath` as the effector
-///   target (the same clamp the old two-link solve applied to its own hand keyframes). The release
-///   target's own ceiling is raised to `max(that same suit-height ceiling, throwOrigin(state,
-///   aim_dir).z)` instead (developer's 2026-09-15 finding: the fixed ceiling sat below
-///   `throwOrigin` by `suitOffsetScale(suit) * k_throw_origin_up_mm -
-///   (k_first_eye_offset_mm - k_arm_pose_z_margin_mm)` -- 180/347/513mm for light/medium/heavy --
-///   so the release pose stopped short of where the sim actually spawns the grenade/protector);
-///   `k_throw`/`k_return` alone use this raised ceiling for the trailing `clampPostureIntoZBand`
-///   pass too, so the hand is free to follow the raised target instead of being pulled back down
-///   to the ordinary ceiling immediately after. The local `clamp_z_reaching` helper implements
-///   this raised-ceiling rule (`max` the ordinary ceiling with the point's own z, then clamp into
+///   suit::describe(suit).height - k_arm_pose_z_margin_mm]` before being handed to `posturePath` as
+///   the effector target (the same clamp the old two-link solve applied to its own hand keyframes).
+///   The release target's own ceiling is raised to `max(that same suit-height ceiling,
+///   throwOrigin(state, aim_dir).z)` instead (developer's 2026-09-15 finding: the fixed ceiling sat
+///   below `throwOrigin` by `suitOffsetScale(suit) * k_throw_origin_up_mm - (k_first_eye_offset_mm
+///   - k_arm_pose_z_margin_mm)` -- 180/347/513mm for light/medium/heavy -- so the release pose
+///   stopped short of where the sim actually spawns the grenade/protector); `k_throw`/`k_return`
+///   alone use this raised ceiling for the trailing `clampPostureIntoZBand` pass too, so the hand
+///   is free to follow the raised target instead of being pulled back down to the ordinary ceiling
+///   immediately after. The local `clamp_z_reaching` helper implements this raised-ceiling rule
+///   (`max` the ordinary ceiling with the point's own z, then clamp into
 ///   `[z_floor, that]`) and is reused for `ArmItem::k_weapon`'s own held-grip target and
 ///   `ArmItem::k_grapple`'s own firing-grip target below, both of which sit above the shoulder
 ///   muzzle offset the same way `throwOrigin` does. The idle triangle's own offsets already keep
@@ -536,19 +536,19 @@ struct IdleWeaponBoxAxes {
 ///   (not re-verified after this pass; only the idle posture and the exact segment lengths are
 ///   pinned outside of it). The same in-between-point risk applies to capsule clearance -- an
 ///   intermediate swing point can pass closer to the capsule's own vertical axis than
-///   `suitRadiusMm(state.suit_type) + segment_radius` even though the chain solve itself never
-///   places a JOINT there deliberately; the developer's 2026-09-15 decision made this a tolerance
-///   rather than a hard rule ("slight clipping with the capsule is accepted -- the capsule
-///   over-approximates the suit"), and with segments and keyframes both suit-scaled the measured
-///   dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during `k_return`) stays
-///   within `k_arm_capsule_clip_tolerance_mm`, so no correction pass runs for it (fix round 3
+///   `suit::describe(state.suit_type).radius + segment_radius` even though the chain solve itself
+///   never places a JOINT there deliberately; the developer's 2026-09-15 decision made this a
+///   tolerance rather than a hard rule ("slight clipping with the capsule is accepted -- the
+///   capsule over-approximates the suit"), and with segments and keyframes both suit-scaled the
+///   measured dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during `k_return`)
+///   stays within `k_arm_capsule_clip_tolerance_mm`, so no correction pass runs for it (fix round 3
 ///   dropped the one fix round 2 added, per "don't over-invest").
 ///   Invariants pinned by `arm_pose_test.cc`: every point on all three segments stays at least
-///   `suitRadiusMm(state.suit_type) + segment_radius - k_arm_capsule_clip_tolerance_mm` from the
-///   capsule's own vertical axis, for every suit, phase and progress, at the four horizontal
-///   cardinal aims; `hand`, `joint_1` and `joint_2` stay inside the z band above for the same
-///   sweep; while `k_idle`, every joint stays within `suitRadiusMm(state.suit_type) + 50mm` of
-///   `root` along the heading's own `right` axis (the tight fold, "never broadening the
+///   `suit::describe(state.suit_type).radius + segment_radius - k_arm_capsule_clip_tolerance_mm`
+///   from the capsule's own vertical axis, for every suit, phase and progress, at the four
+///   horizontal cardinal aims; `hand`, `joint_1` and `joint_2` stay inside the z band above for the
+///   same sweep; while `k_idle`, every joint stays within `suit::describe(state.suit_type).radius +
+///   50mm` of `root` along the heading's own `right` axis (the tight fold, "never broadening the
 ///   silhouette laterally"); at `k_throw` progress 1 the hand is within
 ///   `k_arm_chain_target_tolerance_mm` of `throwOrigin(state, aim_dir)` if that (z-clamped) target
 ///   is within the chain's own `900mm * f` reach of `root` (true for every suit and the four
@@ -612,7 +612,8 @@ struct IdleWeaponBoxAxes {
     Vec3<Length> const root = detail::armRoot(state, heading);
 
     Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
-    Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
+    Length const z_ceiling =
+        feet.z + suit::describe(state.suit_type).height - k_arm_pose_z_margin_mm;
     auto const clamp_z = [&](Vec3<Length> point) {
         point.z = std::clamp(point.z, z_floor, z_ceiling);
         return point;

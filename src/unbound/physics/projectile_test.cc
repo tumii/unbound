@@ -18,6 +18,7 @@
 #include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -714,15 +715,16 @@ TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
 }
 
 TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     TestBall const ball;
     std::vector<ProjectileState> balls(1);
-    // Ego capsule spans z=[0, suit.heightMm()]; place the ball
+    // Ego capsule spans z=[0, suit::describe(suit).height]; place the ball
     // overlapping its midsection, approaching from +x.
     balls[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + ball.collisionVolume().radius_mm) - 50.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + ball.collisionVolume().radius_mm) - 50.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     balls[0].prev_position = balls[0].position;
     balls[0].velocity = Vec3<ExactSpeed>{-10000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -743,14 +745,15 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
 // A non-bouncing weapon hitting the ego despawns instead of bouncing
 // (and doesn't impart velocity to the ego the way TestBall does above).
 TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -776,15 +779,16 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
 // removed} into the optional out-vector -- the attribution the server turns
 // into stats. Owner (7) differs from the target (2), so no owner grace applies.
 TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -807,15 +811,16 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
 // opposite of its own flight direction), not toward the impact point on the capsule. Here the
 // round flies from +x toward -x, so the recorded bearing is +x (yaw 0).
 TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTheRoundFlewInFrom) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -837,15 +842,16 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
 // impact point and velocity is the impacting projectile's own velocity at the moment of the hit.
 TEST(ResolveProjectileCollisionsTest,
      DirectHitDamageEventCarriesTheProjectilesImpactPointAndVelocity) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
     Vec3Point<ExactLength> const impact_point = rounds[0].position;
@@ -872,7 +878,7 @@ TEST(ResolveProjectileCollisionsTest,
 // comment: resolveProjectileCollisions multiplies the direct-hit damage by
 // percent/100) -- half the percent removes exactly half the hitpoints.
 TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProportionally) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     auto const hitpoints_lost_at = [&](std::uint8_t damage_percent) {
         std::vector<ProjectileState> rounds(1);
@@ -880,10 +886,10 @@ TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProporti
         rounds[0].owner = 7;
         rounds[0].damage_percent = damage_percent;
         rounds[0].position = Vec3Point<ExactLength>{
-            static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
-                                     10.0) *
+            static_cast<Millimeters>(
+                asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
                 mm,
-            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
         rounds[0].prev_position = rounds[0].position;
         // Fast enough that the raw (100%) damage lands well clear of the
         // "floors at a 1 hitpoint minimum" floor the other direct-hit tests
@@ -920,17 +926,17 @@ namespace {
 // since every test using this fixture exercises the arm's own kinetic/shock throw, never a fired
 // round.
 ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_t owner) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     ProjectileState round;
     round.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
     round.owner = owner;
     round.spawn_timestamp = tickFromNanos(0);
     round.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm) -
-                                 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{-5000 * mm / s, 0 * mm / s, 0 * mm / s};
     return round;
@@ -955,7 +961,8 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
 
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].amount, shockHitpoints(1000, 1.0));
-    EXPECT_EQ(LightSuit::armorMax() - agents[0].armor, shockHitpoints(1000, 1.0));
+    EXPECT_EQ(suit::describe(suit::SuitType::k_light).armor - agents[0].armor,
+              shockHitpoints(1000, 1.0));
     EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
 }
 
@@ -981,7 +988,7 @@ TEST(ResolveProjectileCollisionsTest,
         << "a landing shock hit's flag_drop must still emit an event, even at removed == 0";
     EXPECT_EQ(damage[0].amount, 0);
     EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
-    EXPECT_EQ(agents[0].armor, LightSuit::armorMax());
+    EXPECT_EQ(agents[0].armor, suit::describe(suit::SuitType::k_light).armor);
     EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
 }
 
@@ -1004,7 +1011,7 @@ TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNo
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
         EXPECT_TRUE(damage.empty()) << "payload " << static_cast<int>(payload);
-        EXPECT_EQ(agents[0].armor, LightSuit::armorMax())
+        EXPECT_EQ(agents[0].armor, suit::describe(suit::SuitType::k_light).armor)
             << "payload " << static_cast<int>(payload);
     }
 }
@@ -1059,15 +1066,16 @@ TEST(ResolveProjectileCollisionsTest, ExplosivePayloadDirectHitNeverSetsFlagDrop
 // A non-grenade direct hit (a chaingun round) never sets flag_drop, even though the hit lands
 // normally.
 TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -1159,7 +1167,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
 // with friendly fire off a teammate's round still lands (it despawns on
 // contact) but deals no damage at all.
 TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendlyFire) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     auto const shoot = [&](std::uint8_t shooter_team, std::uint8_t target_team,
                            bool friendly_fire) {
@@ -1167,10 +1175,10 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
         rounds[0].owner = 7;
         rounds[0].position = Vec3Point<ExactLength>{
-            static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
-                                     10.0) *
+            static_cast<Millimeters>(
+                asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
                 mm,
-            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
         rounds[0].prev_position = rounds[0].position;
         rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -1205,7 +1213,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
 // (Terrain and other bodies still detonate immediately; those are handled
 // elsewhere and aren't graced.)
 TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnItsOwnerWithinGrace) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     DiscProjectile const disc;
     ProjectileState disc_state;
     disc_state.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
@@ -1213,9 +1221,10 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
     // Overlapping the ego's own capsule, as a shot fired back through
     // yourself would be on its first tick.
     disc_state.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + disc.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + disc.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     disc_state.prev_position = disc_state.position;
     disc_state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
 
@@ -1239,11 +1248,12 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
 // (owner = agent id 0) passes through agent 0's own capsule within the grace
 // window, but hits any OTHER agent (a bot with agent id 1) immediately.
 TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     DiscProjectile const disc;
-    Millimeters const surface_offset =
-        static_cast<Millimeters>(asMm(suit.radiusMm() + disc.collisionVolume().radius_mm) - 10.0);
-    Millimeters const mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+    Millimeters const surface_offset = static_cast<Millimeters>(
+        asMm(suit::describe(suit).radius + disc.collisionVolume().radius_mm) - 10.0);
+    Millimeters const mid_height =
+        static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0);
 
     // A fresh disc fired by agent 0, sitting overlapping the capsule centered
     // at `center` (owner supplied so we can point it at either agent).
@@ -1294,8 +1304,9 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
 // resolving against the first overlapping agent by vector index lets a fast
 // round "hit the capsule behind" a nearer one.
 TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstInVector) {
-    LightSuit const suit;
-    Millimeters const mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+    suit::SuitType const suit = suit::SuitType::k_light;
+    Millimeters const mid_height =
+        static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0);
 
     // Two agents on the x axis; the FAR one is deliberately placed at index 0
     // and the NEAR one at index 1, so a vector-index-first resolver would pick
@@ -1335,11 +1346,12 @@ TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstI
 // bounce window, per the proximity check's gating -- see the next test
 // for why it must be gated at all.
 TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualContact) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
-    double const contact_distance = asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm);
+    double const contact_distance =
+        asMm(suit::describe(suit).radius + grenade.collisionVolume().radius_mm);
     double const proximity_distance =
-        asMm(suit.radiusMm() +
+        asMm(suit::describe(suit).radius +
              extension<weapon::Fuse>(referenceWeapon(weapon::ProjectileType::k_grenade))
                  ->proximity_radius);
     ASSERT_LT(contact_distance, proximity_distance);  // sanity-check the two radii really differ
@@ -1350,9 +1362,9 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     // Between the two radii: outside actual contact range, but inside
     // the softer proximity range.
     double const placement_distance = (contact_distance + proximity_distance) / 2.0;
-    projectiles[0].position =
-        Vec3Point<ExactLength>{static_cast<Millimeters>(placement_distance) * mm, 0 * mm,
-                               static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(placement_distance) * mm, 0 * mm,
+        static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     projectiles[0].prev_position = projectiles[0].position;  // stationary -- not flying into
                                                              // contact, just sitting nearby
     projectiles[0].velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -1362,14 +1374,15 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     // Confirm there's genuinely no contact-level overlap at this distance.
-    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
-    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit::describe(suit).radius};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm,
+                                       suit::describe(suit).height - suit::describe(suit).radius};
     Vec3<double> normal{};
     Length penetration{};
-    ASSERT_FALSE(
-        sphereCapsuleOverlap(Vec3<Length>{placement_distance * mm, 0 * mm, suit.heightMm() / 2.0},
-                             grenade.collisionVolume().radius_mm, ego_capsule_bottom,
-                             ego_capsule_top, suit.radiusMm(), &normal, &penetration));
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{placement_distance * mm, 0 * mm, suit::describe(suit).height / 2.0},
+        grenade.collisionVolume().radius_mm, ego_capsule_bottom, ego_capsule_top,
+        suit::describe(suit).radius, &normal, &penetration));
 
     TickPoint const now = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
     resolveEgoCollisions(ego, now, projectiles);
@@ -1391,7 +1404,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
 // ever left the firer's vicinity. Confirms a freshly-spawned grenade
 // sitting right next to the ego does *not* despawn.
 TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInstantlyDetonate) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     // The actual spawn-time distance from the ego's capsule surface
     // used by main.cpp's fire handler: just outside the ego's own
@@ -1403,8 +1416,10 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
     projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     projectiles[0].spawn_timestamp = tickFromNanos(0);
     projectiles[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm()) + spawn_distance_from_ego_surface) * mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        static_cast<Millimeters>(asMm(suit::describe(suit).radius) +
+                                 spawn_distance_from_ego_surface) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     projectiles[0].prev_position = projectiles[0].position;  // just spawned, hasn't moved yet
     projectiles[0].velocity =
         Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};  // moving away from the ego
@@ -1446,15 +1461,16 @@ TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
 // sweeping the path between prev and current, the ball would pass
 // straight through untouched.
 TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     TestBall const ball;
     PlayerState ego;
-    ego.position =
-        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // capsule spans z=[0, suit.heightMm()]
+    ego.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, 0 * mm};  // capsule spans z=[0, suit::describe(suit).height]
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<ProjectileState> balls(1);
-    Millimeters const ego_mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+    Millimeters const ego_mid_height =
+        static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0);
     balls[0].prev_position =
         Vec3Point<ExactLength>{-700 * mm, 0 * mm, ego_mid_height * mm};  // started clear on -x
     balls[0].position = Vec3Point<ExactLength>{700 * mm, 0 * mm,
@@ -1465,19 +1481,20 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     // check at either the start or end position alone sees no overlap
     // (700mm > the combined radius), even though the path between them
     // passes directly through the capsule's axis.
-    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
-    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit::describe(suit).radius};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm,
+                                       suit::describe(suit).height - suit::describe(suit).radius};
     double const ball_radius_mm = asMm(ball.collisionVolume().radius_mm);
     Vec3<double> normal{};
     Length penetration{};
     ASSERT_FALSE(sphereCapsuleOverlap(
         Vec3<Length>{-700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
-        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm(), &normal,
-        &penetration));
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit::describe(suit).radius,
+        &normal, &penetration));
     ASSERT_FALSE(sphereCapsuleOverlap(
         Vec3<Length>{700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
-        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm(), &normal,
-        &penetration));
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit::describe(suit).radius,
+        &normal, &penetration));
 
     resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
@@ -1864,15 +1881,16 @@ TEST(StepProjectileSolidsOverloadTest, ImpactSolidIsMinusOneAgainOnANoContactTic
 // for a direct hit -- pinned by running both on the same inputs.
 
 TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDamage) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
     shot.owner = 7;
     shot.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     shot.prev_position = shot.position;
     shot.velocity = Vec3<ExactSpeed>{-50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -1988,7 +2006,6 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 // top-right offset (suit-scaled, no surface cast). ---
 
 TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
@@ -1999,20 +2016,19 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     // axis-aligned in a way that would mask a bug in the shared derivation.
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
     EXPECT_EQ(projectileBody(thrown), weapon::ProjectileType::k_grenade);
 
     PlayerState fired_state = state;
     fired_state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
     fired_state.current_slot = 0;
-    ProjectileState const fired =
-        spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(fired_state, input, MovementConstraint{});
 
     // Position is NOT compared here any more (Phase B, PLAN-weapon-models.md): the hand path now
     // spawns at the held weapon box's muzzle (physics/weapon_pose.hpp's muzzlePoint) while the arm
     // still casts from the capsule surface -- the two are no longer the same formula with a
     // vertical offset. See SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit below for the arm's own
-    // position derivation, and NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuitOrAimDirection for
+    // position derivation, and NeverSpawnsInsideTheThrowersOwnCapsuleForEverySuitOrAimDirection for
     // its clearance property.
 
     // Only the launch speed matches (the arm's row vs the grenade launcher S's own): each
@@ -2054,11 +2070,9 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
 // spawnFiredProjectile uses, reproduced here from the public building blocks rather than by
 // calling spawnFiredProjectile (which now spawns at a different point entirely, the held box's
 // muzzle).
-template <SuitEntityType Suit>
-void expectThrownSpawnMatchesThrowOriginForSuit() {
-    Suit const suit;
+void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit.suitType();
+    state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
     state.arm_item = ArmItem::k_grenade;
@@ -2066,10 +2080,10 @@ void expectThrownSpawnMatchesThrowOriginForSuit() {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
 
     Vec3<Length> const true_center{state.position.x, state.position.y,
-                                   state.position.z + suit.heightMm() * 0.5};
+                                   state.position.z + suit::describe(suit).height * 0.5};
     Vec3<Length> const aim{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const direction = normalized(aim - true_center);
     Vec3<Length> const expected = throwOrigin(state, direction);
@@ -2083,9 +2097,9 @@ void expectThrownSpawnMatchesThrowOriginForSuit() {
 }
 
 TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
-    expectThrownSpawnMatchesThrowOriginForSuit<LightSuit>();
-    expectThrownSpawnMatchesThrowOriginForSuit<MediumSuit>();
-    expectThrownSpawnMatchesThrowOriginForSuit<HeavySuit>();
+    expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_light);
+    expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_medium);
+    expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_heavy);
 }
 
 // The Heavy's throw origin sits further from its own eye than the Light's, by exactly
@@ -2095,11 +2109,11 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     PlayerState light_state;
-    light_state.suit_type = SuitType::k_light;
+    light_state.suit_type = suit::SuitType::k_light;
     light_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState heavy_state;
-    heavy_state.suit_type = SuitType::k_heavy;
+    heavy_state.suit_type = suit::SuitType::k_heavy;
     heavy_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Length const light_distance =
@@ -2108,7 +2122,7 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
         magnitude(throwOrigin(heavy_state, aim_dir) - eyePoint(heavy_state));
 
     EXPECT_NEAR(heavy_distance.numerical_value_in(mm) / light_distance.numerical_value_in(mm),
-                suitOffsetScale(SuitType::k_heavy), 1e-9);
+                suitOffsetScale(suit::SuitType::k_heavy), 1e-9);
 }
 
 // The shifted-axis cast (see spawnThrownProjectile's own doc comment) must
@@ -2116,25 +2130,24 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
 // never spawn inside the body that just threw it -- for every suit and for
 // both a mostly-horizontal aim and a steep upward one (the case closest to
 // actually landing inside the real capsule if the fix were wrong).
-template <SuitEntityType Suit>
-void expectThrownSpawnNeverOverlapsTheRealCapsule(Vec3Point<ExactLength> const& aim_target) {
-    Suit const suit;
+void expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType suit,
+                                                  Vec3Point<ExactLength> const& aim_target) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    // throwOrigin/eyePoint (weapon_pose.hpp) read state.suit_type at runtime, not the Suit
-    // template parameter -- without this, every instantiation silently exercised Light's own
-    // (smallest) suitOffsetScale/eye height against Suit's own (correctly larger) capsule below,
-    // never actually testing Medium/Heavy's own throw origin.
-    state.suit_type = suit.suitType();
+    // throwOrigin/eyePoint (weapon_pose.hpp) and the spawn read state.suit_type -- without this,
+    // every call would silently exercise Light's own (smallest) suitOffsetScale/eye height against
+    // `suit`'s own (larger) capsule below, never actually testing Medium/Heavy's own throw origin.
+    state.suit_type = suit;
     state.arm_item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = aim_target;
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
 
-    Vec3<Length> const capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
-    Vec3<Length> const capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    Vec3<Length> const capsule_bottom{0 * mm, 0 * mm, suit::describe(suit).radius};
+    Vec3<Length> const capsule_top{0 * mm, 0 * mm,
+                                   suit::describe(suit).height - suit::describe(suit).radius};
     Vec3<Length> const spawn_point{static_cast<double>(toMillimeters(thrown.position.x)) * mm,
                                    static_cast<double>(toMillimeters(thrown.position.y)) * mm,
                                    static_cast<double>(toMillimeters(thrown.position.z)) * mm};
@@ -2142,20 +2155,20 @@ void expectThrownSpawnNeverOverlapsTheRealCapsule(Vec3Point<ExactLength> const& 
     Vec3<double> normal{};
     Length penetration{};
     bool const overlaps = sphereCapsuleOverlap(spawn_point, 0.0 * mm, capsule_bottom, capsule_top,
-                                               suit.radiusMm(), &normal, &penetration);
+                                               suit::describe(suit).radius, &normal, &penetration);
     EXPECT_FALSE(overlaps);
 }
 
-TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuitOrAimDirection) {
+TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForEverySuitOrAimDirection) {
     Vec3Point<ExactLength> const horizontal_aim{10'000 * mm, 3'000 * mm, 900 * mm};
     Vec3Point<ExactLength> const steep_upward_aim{500 * mm, 0 * mm, 50'000 * mm};
 
-    expectThrownSpawnNeverOverlapsTheRealCapsule<LightSuit>(horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule<LightSuit>(steep_upward_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule<MediumSuit>(horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule<MediumSuit>(steep_upward_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule<HeavySuit>(horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule<HeavySuit>(steep_upward_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_light, horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_light, steep_upward_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_medium, horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_medium, steep_upward_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_heavy, horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_heavy, steep_upward_aim);
 }
 
 // Regression: the arm's own state must never leak into the hand-weapon spawn
@@ -2163,7 +2176,6 @@ TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuit
 // doc comment: "so the arm never touches the hand weapon's own firing
 // properties"). Same state/aim, only the arm's charge differs.
 TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
@@ -2174,11 +2186,10 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
     state.arm_charge_ns = 0 * ns;
-    ProjectileState const arm_idle = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const arm_idle = spawnFiredProjectile(state, input, MovementConstraint{});
 
     state.arm_charge_ns = k_arm_spinup_ns;  // arm mid-charge
-    ProjectileState const arm_charging =
-        spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const arm_charging = spawnFiredProjectile(state, input, MovementConstraint{});
 
     EXPECT_QUANTITY_EQ(arm_idle.position.x, arm_charging.position.x);
     EXPECT_QUANTITY_EQ(arm_idle.position.y, arm_charging.position.y);
@@ -2192,7 +2203,6 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
 // the firing weapon's own catalogue row, not left at the struct's 100
 // default.
 TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2202,7 +2212,7 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
 
     EXPECT_EQ(fired.damage_percent, damagePercent(weapon::WeaponType::k_pistol));
 }
@@ -2213,7 +2223,6 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
 // coincidence if the pistol's own spec value ever happened to equal 100.
 TEST(SpawnFiredProjectileTest,
      DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2223,7 +2232,7 @@ TEST(SpawnFiredProjectileTest,
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
 
     ASSERT_NE(damagePercent(weapon::WeaponType::k_shotgun),
               damagePercent(weapon::WeaponType::k_pistol))
@@ -2236,7 +2245,6 @@ TEST(SpawnFiredProjectileTest,
 // pellets must (a) differ from the unrotated centre pellet (index 0) and (b)
 // stay close to it, not fly off in some unrelated direction.
 TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCentrePellet) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2247,7 +2255,7 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const centre =
-        spawnFiredProjectile(state, input, suit, MovementConstraint{}, /*pellet_index=*/0);
+        spawnFiredProjectile(state, input, MovementConstraint{}, /*pellet_index=*/0);
 
     auto const launch_dir = [&](ProjectileState const& p) {
         return normalized(Vec3d{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
@@ -2260,7 +2268,7 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
          pellet_index < weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
          ++pellet_index) {
         ProjectileState const pellet =
-            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+            spawnFiredProjectile(state, input, MovementConstraint{}, pellet_index);
         double const cos_to_centre = dot(launch_dir(pellet), centre_dir);
         EXPECT_LT(cos_to_centre, 1.0 - 1e-9)
             << "pellet " << pellet_index << " aimed identically to the centre pellet";
@@ -2282,7 +2290,7 @@ Vec3<Length> capsuleCenterOf(PlayerState const& state, MilliMeterF64 suit_height
 // Doc contract (projectile.hpp's spawnFiredProjectile / physics/weapon_pose.hpp's muzzlePoint):
 // a fired round's spawn position is the held box's muzzle for every weapon but the arm.
 TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -2292,9 +2300,9 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const dir = normalized(aim_target - capsule_center);
     Vec3<Length> const expected_muzzle = muzzlePoint(state, dir);
@@ -2313,7 +2321,7 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
 // muzzle), NOT normalize(aim_target - capsule_center); otherwise the shot flies parallel to, but
 // never through, the point under the crosshair.
 TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheActualMuzzle) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2323,9 +2331,9 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{20'000 * mm, -4'000 * mm, 1'000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const capsule_center_dir = normalized(aim_target - capsule_center);
     Vec3<Length> const muzzle = muzzlePoint(state, capsule_center_dir);
@@ -2357,9 +2365,7 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
 // same building blocks scene_viewer's own `aimTargetFor` uses: a ray from the agent's OWN feet,
 // yaw 0, `pitch_deg` in {-40, 0, 40}, 10 m out) guards the actual physics ground truth the render
 // is supposed to reproduce exactly.
-template <SuitEntityType Suit>
-void expectRailgunMuzzleAndDirectionForPitch(Suit const& suit, SuitType suit_type,
-                                             double pitch_deg) {
+void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pitch_deg) {
     PlayerState state;
     state.suit_type = suit_type;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2376,10 +2382,10 @@ void expectRailgunMuzzleAndDirectionForPitch(Suit const& suit, SuitType suit_typ
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(dx * k_aim_distance_mm))), 0 * mm,
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(dz * k_aim_distance_mm)))};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
     ASSERT_EQ(projectileBody(fired), weapon::ProjectileType::k_rail_slug);
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit_type).height);
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const capsule_center_dir = normalized(aim_target - capsule_center);
     Vec3<Length> const expected_muzzle = muzzlePoint(state, capsule_center_dir);
@@ -2408,9 +2414,9 @@ void expectRailgunMuzzleAndDirectionForPitch(Suit const& suit, SuitType suit_typ
 TEST(SpawnFiredProjectileTest,
      RailgunMuzzleAndLaunchDirectionMatchTheDocumentedFormulaForLevelAndFortyDegreeAims) {
     for (double pitch_deg : {-40.0, 0.0, 40.0}) {
-        expectRailgunMuzzleAndDirectionForPitch(LightSuit{}, SuitType::k_light, pitch_deg);
-        expectRailgunMuzzleAndDirectionForPitch(MediumSuit{}, SuitType::k_medium, pitch_deg);
-        expectRailgunMuzzleAndDirectionForPitch(HeavySuit{}, SuitType::k_heavy, pitch_deg);
+        expectRailgunMuzzleAndDirectionForPitch(suit::SuitType::k_light, pitch_deg);
+        expectRailgunMuzzleAndDirectionForPitch(suit::SuitType::k_medium, pitch_deg);
+        expectRailgunMuzzleAndDirectionForPitch(suit::SuitType::k_heavy, pitch_deg);
     }
 }
 
@@ -2419,7 +2425,7 @@ TEST(SpawnFiredProjectileTest,
 // never the spawn position; every pellet's spawn point equals muzzlePoint(state, the unrotated
 // aim direction), the same value regardless of pellet_index.
 TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2429,7 +2435,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const base_dir = normalized(aim_target - capsule_center);
     Vec3<Length> const expected_muzzle = muzzlePoint(state, base_dir);
@@ -2438,7 +2444,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     ASSERT_EQ(pellets, 6);
     for (std::size_t pellet_index = 0; pellet_index < pellets; ++pellet_index) {
         ProjectileState const pellet =
-            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+            spawnFiredProjectile(state, input, MovementConstraint{}, pellet_index);
 
         EXPECT_NEAR(static_cast<double>(toMillimeters(pellet.position.x)),
                     expected_muzzle.x.numerical_value_in(mm), 1.0)
@@ -2456,7 +2462,6 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
 // same arguments must reproduce the identical spawn position every call -- the property replay/
 // rollback netcode depends on (see replay_test.cc's own determinism tests at the stepWorld level).
 TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -2466,8 +2471,8 @@ TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
-    ProjectileState const a = spawnFiredProjectile(state, input, suit, MovementConstraint{});
-    ProjectileState const b = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const a = spawnFiredProjectile(state, input, MovementConstraint{});
+    ProjectileState const b = spawnFiredProjectile(state, input, MovementConstraint{});
 
     EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
     EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
@@ -2506,18 +2511,17 @@ Vec3<double> launchDirectionOf(ProjectileState const& p) {
 // An aim point `forward_mm` ahead and `down_mm` below `suit`'s own eye height, from a firer
 // standing at the world origin -- per-suit since eye height varies by suit (weapon_pose.hpp's
 // eyeHeightMm).
-Vec3Point<ExactLength> aimAheadAndBelowEye(SuitType suit, double forward_mm, double down_mm) {
+Vec3Point<ExactLength> aimAheadAndBelowEye(suit::SuitType suit, double forward_mm, double down_mm) {
     auto const z_mm = static_cast<Millimeters>(std::llround(asMm(eyeHeightMm(suit)) - down_mm));
     return Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(forward_mm)) * mm, 0 * mm,
                                   z_mm * mm};
 }
 
-template <SuitEntityType Suit>
-void expectFiredRayPassesThroughAimTarget(weapon::WeaponType weapon, InventorySlot slot,
+void expectFiredRayPassesThroughAimTarget(suit::SuitType suit, weapon::WeaponType weapon,
+                                          InventorySlot slot,
                                           Vec3Point<ExactLength> const& aim_target) {
-    Suit const suit;
     PlayerState state;
-    state.suit_type = suit.suitType();
+    state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.current_slot = static_cast<std::uint8_t>(slot);
@@ -2525,29 +2529,29 @@ void expectFiredRayPassesThroughAimTarget(weapon::WeaponType weapon, InventorySl
     PlayerInputState input;
     input.aim_target = aim_target;
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
 
     Length const distance = distanceFromRayToPoint(
         asVec3Length(fired.position), launchDirectionOf(fired), asVec3Length(aim_target));
-    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / " << weapon::describe(weapon).display_name;
+    EXPECT_LE(distance, 1.0 * mm) << suit::displayName(suit) << " / "
+                                  << weapon::describe(weapon).display_name;
 }
 
-template <SuitEntityType Suit>
-void expectThrownRayPassesThroughAimTarget(Vec3Point<ExactLength> const& aim_target) {
-    Suit const suit;
+void expectThrownRayPassesThroughAimTarget(suit::SuitType suit,
+                                           Vec3Point<ExactLength> const& aim_target) {
     PlayerState state;
-    state.suit_type = suit.suitType();
+    state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
 
     PlayerInputState input;
     input.aim_target = aim_target;
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
 
     Length const distance = distanceFromRayToPoint(
         asVec3Length(thrown.position), launchDirectionOf(thrown), asVec3Length(aim_target));
-    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / thrown";
+    EXPECT_LE(distance, 1.0 * mm) << suit::displayName(suit) << " / thrown";
 }
 
 // Hand (a sidearm -- k_hand mount), shoulder (the mortar, the only weapon whose own catalogue row
@@ -2555,32 +2559,31 @@ void expectThrownRayPassesThroughAimTarget(Vec3Point<ExactLength> const& aim_tar
 // DIFFERENT eye-frame offset than the hand's), and a throw (weapon_pose.hpp's throwOrigin, no held
 // box at all) -- the three distinct spawn origins spawnFiredProjectile/spawnThrownProjectile's doc
 // comment names.
-template <SuitEntityType Suit>
 void expectRayPassesThroughAimTargetForHandShoulderAndThrow(
-    Vec3Point<ExactLength> const& aim_target) {
-    expectFiredRayPassesThroughAimTarget<Suit>(weapon::WeaponType::k_pistol,
-                                               InventorySlot::k_weapon_1, aim_target);
-    expectFiredRayPassesThroughAimTarget<Suit>(weapon::WeaponType::k_mortar,
-                                               InventorySlot::k_weapon_4, aim_target);
-    expectThrownRayPassesThroughAimTarget<Suit>(aim_target);
+    suit::SuitType suit, Vec3Point<ExactLength> const& aim_target) {
+    expectFiredRayPassesThroughAimTarget(suit, weapon::WeaponType::k_pistol,
+                                         InventorySlot::k_weapon_1, aim_target);
+    expectFiredRayPassesThroughAimTarget(suit, weapon::WeaponType::k_mortar,
+                                         InventorySlot::k_weapon_4, aim_target);
+    expectThrownRayPassesThroughAimTarget(suit, aim_target);
 }
 
 TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAtEyeHeight) {
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<LightSuit>(
-        aimAheadAndBelowEye(SuitType::k_light, 20'000.0, 0.0));
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<MediumSuit>(
-        aimAheadAndBelowEye(SuitType::k_medium, 20'000.0, 0.0));
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<HeavySuit>(
-        aimAheadAndBelowEye(SuitType::k_heavy, 20'000.0, 0.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_light, aimAheadAndBelowEye(suit::SuitType::k_light, 20'000.0, 0.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_medium, aimAheadAndBelowEye(suit::SuitType::k_medium, 20'000.0, 0.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_heavy, aimAheadAndBelowEye(suit::SuitType::k_heavy, 20'000.0, 0.0));
 }
 
 TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAndFiveMetersBelow) {
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<LightSuit>(
-        aimAheadAndBelowEye(SuitType::k_light, 20'000.0, 5'000.0));
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<MediumSuit>(
-        aimAheadAndBelowEye(SuitType::k_medium, 20'000.0, 5'000.0));
-    expectRayPassesThroughAimTargetForHandShoulderAndThrow<HeavySuit>(
-        aimAheadAndBelowEye(SuitType::k_heavy, 20'000.0, 5'000.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_light, aimAheadAndBelowEye(suit::SuitType::k_light, 20'000.0, 5'000.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_medium, aimAheadAndBelowEye(suit::SuitType::k_medium, 20'000.0, 5'000.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+        suit::SuitType::k_heavy, aimAheadAndBelowEye(suit::SuitType::k_heavy, 20'000.0, 5'000.0));
 }
 
 // The shotgun's centre pellet (pellet_index 0, k_shotgun_pattern's unrotated {0,0} row) has the
@@ -2591,7 +2594,7 @@ TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAn
 // nearly coincide (the muzzle offset is negligible next to the distance), so only a close target
 // makes "which direction do the pellets actually rotate about" decisive.
 TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsRotateAboutIt) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2601,12 +2604,12 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 0 * mm};
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     Vec3<Length> const aim_target = asVec3Length(input.aim_target);
     Vec3<double> const naive_dir = normalized(aim_target - capsule_center);
 
     ProjectileState const centre =
-        spawnFiredProjectile(state, input, suit, MovementConstraint{}, /*pellet_index=*/0);
+        spawnFiredProjectile(state, input, MovementConstraint{}, /*pellet_index=*/0);
     Vec3<double> const corrected_dir = launchDirectionOf(centre);
 
     double const naive_vs_corrected_degrees =
@@ -2621,7 +2624,7 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
          pellet_index < weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
          ++pellet_index) {
         ProjectileState const pellet =
-            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+            spawnFiredProjectile(state, input, MovementConstraint{}, pellet_index);
         Vec3<double> const pellet_dir = launchDirectionOf(pellet);
         double const angle_from_corrected_degrees =
             std::acos(std::clamp(dot(pellet_dir, corrected_dir), -1.0, 1.0)) * 180.0 /
@@ -2651,17 +2654,16 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
 // this test's contract -- see the report.
 // ---------------------------------------------------------------------------
 
-template <SuitEntityType Suit>
-void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(weapon::WeaponType weapon,
+void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(suit::SuitType suit,
+                                                        weapon::WeaponType weapon,
                                                         InventorySlot slot) {
-    Suit const suit;
     PlayerState state;
-    state.suit_type = suit.suitType();
+    state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.current_slot = static_cast<std::uint8_t>(slot);
 
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{
         100 * mm, 0 * mm,
@@ -2672,7 +2674,7 @@ void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(weapon::WeaponType weapo
     ASSERT_LT(dot(aim_direction, asVec3Length(input.aim_target) - spawn_position), 0.0 * mm)
         << "test setup: aim_target must genuinely be behind the muzzle";
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
     Vec3<double> const launch_dir = launchDirectionOf(fired);
 
     EXPECT_NEAR(launch_dir.x, aim_direction.x, 1e-6);
@@ -2680,11 +2682,9 @@ void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(weapon::WeaponType weapo
     EXPECT_NEAR(launch_dir.z, aim_direction.z, 1e-6);
 }
 
-template <SuitEntityType Suit>
-void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
-    Suit const suit;
+void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType suit) {
     PlayerState state;
-    state.suit_type = suit.suitType();
+    state.suit_type = suit;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
 
@@ -2697,9 +2697,10 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
     // (positive) height-above-capsule-centre offset dominate that same projection, putting
     // throwOrigin comfortably ahead of the capsule centre again, so a modest 400mm-above-centre
     // target (a plausible, unremarkable upward aim, not a contrived edge case, and comfortably
-    // under a Heavy's own smallest margin here -- suitHeightMm/2 - k_first_eye_offset_mm -
-    // suitOffsetScale * -k_throw_origin_forward_mm, ~483mm) is genuinely behind it for every suit.
-    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    // under a Heavy's own smallest margin here -- suit::describe(suit).height/2 -
+    // k_first_eye_offset_mm - suitOffsetScale * -k_throw_origin_forward_mm, ~483mm) is genuinely
+    // behind it for every suit.
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{
         0 * mm, 0 * mm,
@@ -2711,7 +2712,7 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
     ASSERT_LT(dot(aim_direction, asVec3Length(input.aim_target) - spawn_position), 0.0 * mm)
         << "test setup: aim_target must genuinely be behind the throw origin";
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
     Vec3<double> const launch_dir = launchDirectionOf(thrown);
 
     EXPECT_NEAR(launch_dir.x, aim_direction.x, 1e-6);
@@ -2720,20 +2721,20 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
 }
 
 TEST(SpawnFiredProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheMuzzle) {
-    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<LightSuit>(weapon::WeaponType::k_pistol,
-                                                                  InventorySlot::k_weapon_1);
-    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<MediumSuit>(weapon::WeaponType::k_pistol,
-                                                                   InventorySlot::k_weapon_1);
-    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(weapon::WeaponType::k_pistol,
-                                                                  InventorySlot::k_weapon_1);
-    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(weapon::WeaponType::k_mortar,
-                                                                  InventorySlot::k_weapon_4);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(
+        suit::SuitType::k_light, weapon::WeaponType::k_pistol, InventorySlot::k_weapon_1);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(
+        suit::SuitType::k_medium, weapon::WeaponType::k_pistol, InventorySlot::k_weapon_1);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(
+        suit::SuitType::k_heavy, weapon::WeaponType::k_pistol, InventorySlot::k_weapon_1);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(
+        suit::SuitType::k_heavy, weapon::WeaponType::k_mortar, InventorySlot::k_weapon_4);
 }
 
 TEST(SpawnThrownProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheThrowOrigin) {
-    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<LightSuit>();
-    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<MediumSuit>();
-    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<HeavySuit>();
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType::k_light);
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType::k_medium);
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType::k_heavy);
 }
 
 TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
@@ -2968,7 +2969,7 @@ TEST(StepProjectileChassisTest,
 // above, just for a different kind/chassis -- but the identical overlap
 // detonates it once that window has elapsed.
 TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTheGraceWindow) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     auto const make_grenade = [&] {
         ProjectileState p;
@@ -2976,10 +2977,10 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
         p.owner = 0;  // the same id as the agent below -- its own owner
         p.spawn_timestamp = tickFromNanos(0);
         p.position = Vec3Point<ExactLength>{
-            static_cast<Millimeters>(asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm) -
-                                     10.0) *
+            static_cast<Millimeters>(
+                asMm(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0) *
                 mm,
-            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
         p.prev_position = p.position;
         return p;
     };
@@ -3009,16 +3010,17 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 // the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
 // speed matches projectileImpactDamage's own formula on the same inputs.
 TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_chaingun_s;
     rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_chaingun_s);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     auto const speed_mm_s = static_cast<std::int64_t>(
         std::llround(launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s)));
@@ -3039,16 +3041,17 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
 }
 
 TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_pistol;
     rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_pistol);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
             mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     auto const speed_mm_s = static_cast<std::int64_t>(
         std::llround(launchSpeedMmPerSecond(weapon::WeaponType::k_pistol)));
@@ -3073,7 +3076,7 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
 // 4kg is only ~2.2 hp, comfortably inside that band) -- never the flat_hit_damage literal itself,
 // which PLAN-weapons-rating-baseline leaves free for the coder to retune.
 TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfItsFlatHitDamage) {
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
     double const flat_hit_damage =
         weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.flat_hit_damage;
     MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
@@ -3084,8 +3087,8 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
     rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_shuriken_launcher_l);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(asMm(suit.radiusMm() + shuriken_radius) - 10.0) * mm, 0 * mm,
-        static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        static_cast<Millimeters>(asMm(suit::describe(suit).radius + shuriken_radius) - 10.0) * mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     auto const speed_mm_s = static_cast<std::int64_t>(
         std::llround(launchSpeedMmPerSecond(weapon::WeaponType::k_shuriken_launcher_l)));
@@ -3111,7 +3114,6 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 // ---------------------------------------------------------------------------
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -3121,7 +3123,7 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
     EXPECT_EQ(fired.weapon, weapon::WeaponType::k_chaingun_s);
 }
 
@@ -3130,7 +3132,6 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 // which spawns k_bouncy/k_impulse (PLAN-night1-launcher-kinetic: every fired grenade round is
 // kinetic now).
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -3140,7 +3141,7 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
     EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_grenade);
     EXPECT_EQ(fired.weapon, weapon::WeaponType::k_thumper);
     EXPECT_EQ(projectileBehavior(fired), weapon::ImpactBehavior::k_impact);
@@ -3150,7 +3151,6 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
 // Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_impulse --
 // never configurable from the loadout screen, unlike the arm's own grenade.
 TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassisAndPayload) {
-    LightSuit const suit;
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
@@ -3162,8 +3162,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
         state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
         state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
-        ProjectileState const fired =
-            spawnFiredProjectile(state, input, suit, MovementConstraint{});
+        ProjectileState const fired = spawnFiredProjectile(state, input, MovementConstraint{});
         EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_grenade)
             << weapon::describe(w).display_name;
         EXPECT_EQ(fired.weapon, w) << weapon::describe(w).display_name;
@@ -3175,7 +3174,6 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
 }
 
 TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
@@ -3183,12 +3181,11 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
     EXPECT_EQ(thrown.weapon, weapon::k_default_arm_throw);
 }
 
 TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWeapon) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
@@ -3198,7 +3195,7 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_impulse);
@@ -3207,7 +3204,6 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
 }
 
 TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
-    LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
@@ -3217,7 +3213,7 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
-    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_impact);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_explosive);
@@ -3400,14 +3396,14 @@ TEST(StepProjectileTest, AlreadyGroundedBallKeepsSlidingHorizontally) {
 TEST(ResolveProjectileCollisionsTest,
      FastRoundThatDespawnsOnGroundContactStillDamagesAnAgentItPassedOnTheWayDown) {
     GameMap const map = makeFlatGroundMap();
-    LightSuit const suit;
+    suit::SuitType const suit = suit::SuitType::k_light;
 
     ProjectileState fired;
     fired.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     fired.owner = 7;
     fired.spawn_timestamp = tickFromNanos(0);
     fired.position = Vec3Point<ExactLength>{
-        0 * mm, 0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) + 2000.0) * mm};
+        0 * mm, 0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) + 2000.0) * mm};
     fired.velocity = Vec3<ExactSpeed>{
         0 * mm / s, 0 * mm / s,
         static_cast<Millimeters>(-launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s)) * mm /

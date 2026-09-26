@@ -12,11 +12,12 @@
 namespace unbound::app {
 
 /// \brief Fills the `loadouts` domain's eight per-loadout `EnumField` choice lists (suit, melee,
-///   weapon_1/2/3/4 position, arm weapon) from the game's own tables (physics/suit.hpp,
-///   physics/weapon_table.hpp). Call once at startup before the schema is used (config dir
-///   seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes the same
-///   lists from the same constant tables every call.
-/// \detail Suit choices are `light`/`medium`/`heavy`. Each of the four numbered positions'
+///   weapon_1/2/3/4 position, arm weapon) from the game's own tables (the suit table
+///   `suit::k_suits`, physics/weapon_table.hpp). Call once at startup before the schema is used
+///   (config dir seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes
+///   the same lists from the same constant tables every call.
+/// \detail Suit choices are every `suit::k_suits` row's `name`, in table order (today
+///   `light`/`medium`/`heavy`). Each of the four numbered positions'
 ///   choices is the SAME list (PLAN-loadout-free-slots: a position carries no size of its own):
 ///   `none` plus the `weapon::name` (physics/weapon_table.hpp -- a lowercase snake_case
 ///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
@@ -33,7 +34,8 @@ namespace unbound::app {
 void installLoadoutChoices();
 
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit,
-///   melee and weapon-slot token fields (`weapon::name`) mapped through the tables (an
+///   melee and weapon-slot token fields (`weapon::name`) mapped through the tables (a suit token is
+///   recognized iff it is exactly a `suit::name`, case-sensitive, via `suit::suitFromName`; an
 ///   unrecognized suit token reads as `k_light`, an unrecognized weapon or melee token as
 ///   `k_none` -- `sanitizeLoadout` below then repairs an empty melee slot back to `k_melee`, the
 ///   blade, per its own PLAN-night8-shock-lance rule), the grenade chassis/payload fields mapped

@@ -9,6 +9,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::app {
 namespace {
@@ -25,7 +26,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    view.local.state.suit_type = SuitType::k_heavy;
+    view.local.state.suit_type = suit::SuitType::k_heavy;
     view.local.state.arm_item = ArmItem::k_grapple;
 
     EgoContext const ego = egoContextFrom(view, std::optional<Vec3d>{Vec3d{1.0, 0.0, 0.0}});
@@ -35,7 +36,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     EXPECT_FALSE(ego.attached);
     EXPECT_FALSE(ego.jetting);
     EXPECT_EQ(ego.current_slot, 0);
-    EXPECT_EQ(ego.suit_type, SuitType::k_light);
+    EXPECT_EQ(ego.suit_type, suit::SuitType::k_light);
     EXPECT_EQ(ego.arm_item, ArmItem::k_grenade) << "the documented default, not the state's own";
     EXPECT_FALSE(ego.facing_face_normal.has_value());
 }
@@ -81,7 +82,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_mortar;
     view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    view.local.state.suit_type = SuitType::k_medium;
+    view.local.state.suit_type = suit::SuitType::k_medium;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -90,7 +91,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     EXPECT_EQ(ego.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
     EXPECT_EQ(ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_mortar);
-    EXPECT_EQ(ego.suit_type, SuitType::k_medium);
+    EXPECT_EQ(ego.suit_type, suit::SuitType::k_medium);
 }
 
 // PLAN-arm-alternatives: EgoContext::arm_item is what lets KeyMapper::map's arm_is_weapon gate

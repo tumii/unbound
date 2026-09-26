@@ -18,6 +18,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
@@ -53,7 +54,7 @@ bool insideFootprint(PlanShape const& footprint, PlayerState const& s) {
 PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase phase) {
     PlayerState s;
     s.agent_id = k_ego_agent_id;
-    s.suit_type = SuitType::k_light;
+    s.suit_type = suit::SuitType::k_light;
     s.team_id = 0;
     s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                         exactLengthFromMm(std::llround(y_mm)),

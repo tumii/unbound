@@ -14,7 +14,6 @@
 #include "src/unbound/physics/flag_pose.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -24,6 +23,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -218,7 +218,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 ///   entry in it already shares one suit. `color` defaults to `k_ego_trail_color` (the fallback
 ///   tint); the ego passes its configured effect color so the trail matches the skiing glow.
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type,
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, suit::SuitType suit_type,
                SDL_FColor const& color = k_ego_trail_color);
 
 /// \brief Draws one projectile's trail as the same continuous tube, but colored/sized per

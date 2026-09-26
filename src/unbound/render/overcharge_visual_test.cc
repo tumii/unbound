@@ -4,6 +4,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // overchargeBlinkOn (PLAN-overcharge-visuals): isOvercharged(state) gated to the odd half-period
 // of the shield-regen blink's own clock, so the two indicators are never lit on the same tick.
@@ -126,7 +127,7 @@ TEST(OverchargeVisualTest, ResultDependsOnlyOnOverchargeAndTimestampNotOnAnyOthe
     varied.armor = 0;
     varied.energy = -500;
     varied.last_damage = baseline.timestamp;
-    varied.suit_type = SuitType::k_heavy;
+    varied.suit_type = suit::SuitType::k_heavy;
     varied.grapple_target = GrappleTargetKind::k_agent;
     EXPECT_TRUE(overchargeBlinkOn(varied));
 }

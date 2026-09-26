@@ -5,9 +5,11 @@
 #include <limits>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::render {
 
@@ -69,7 +71,7 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
     camera->far_mm = k_chase_far_mm;
 }
 
-double firstPersonEyeHeightMm(unbound::SuitType suit_type) {
+double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type) {
     return unbound::toMillimetersF64(unbound::eyeHeightMm(suit_type));
 }
 

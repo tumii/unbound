@@ -15,10 +15,10 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 #ifdef __linux__
 #include <sys/types.h>
@@ -137,8 +137,9 @@ int main(int argc, char** argv) {
     std::vector<unbound::StressClient> clients;
     clients.reserve(args.num_clients);
 
-    unbound::SuitType const suits[] = {unbound::SuitType::k_light, unbound::SuitType::k_medium,
-                                       unbound::SuitType::k_heavy};
+    unbound::suit::SuitType const suits[] = {unbound::suit::SuitType::k_light,
+                                             unbound::suit::SuitType::k_medium,
+                                             unbound::suit::SuitType::k_heavy};
     for (int i = 0; i < args.num_clients; ++i) {
         unbound::StressClientConfig cfg;
         cfg.host_address = "127.0.0.1";

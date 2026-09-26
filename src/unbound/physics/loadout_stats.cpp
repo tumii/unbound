@@ -14,10 +14,10 @@
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -49,7 +49,7 @@ std::size_t classRank(weapon::WeaponCategoryType category) { return capacityPipC
 }  // namespace
 
 std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout) {
-    SuitCapacity const cap = suitCapacity(loadout.suit);
+    suit::WeaponCapacity const& cap = suit::describe(loadout.suit).capacity;
     std::vector<CapacityPipRow> rows;
     auto add_rows = [&rows](weapon::WeaponCategoryType category, std::uint8_t count) {
         for (std::uint8_t i = 0; i < count; ++i) {
@@ -153,37 +153,16 @@ WeaponStats weaponStats(weapon::WeaponType t) {
 
 LoadoutStats loadoutStats(Loadout const& loadout) {
     LoadoutStats stats;
-    switch (loadout.suit) {
-        case SuitType::k_light:
-            stats.suit_name = LightSuit::name();
-            stats.mass_kg = LightSuit::mass().numerical_value_in(kg);
-            stats.armor_max = LightSuit::armorMax();
-            stats.energy_max = LightSuit::energyMax();
-            stats.energy_regen_per_s = LightSuit::energyRegenPerSecond();
-            stats.thruster_count = LightSuit::thrusterCount();
-            stats.dash_energy_cost = LightSuit::dashEnergyCost();
-            break;
-        case SuitType::k_medium:
-            stats.suit_name = MediumSuit::name();
-            stats.mass_kg = MediumSuit::mass().numerical_value_in(kg);
-            stats.armor_max = MediumSuit::armorMax();
-            stats.energy_max = MediumSuit::energyMax();
-            stats.energy_regen_per_s = MediumSuit::energyRegenPerSecond();
-            stats.thruster_count = MediumSuit::thrusterCount();
-            stats.dash_energy_cost = MediumSuit::dashEnergyCost();
-            break;
-        case SuitType::k_heavy:
-            stats.suit_name = HeavySuit::name();
-            stats.mass_kg = HeavySuit::mass().numerical_value_in(kg);
-            stats.armor_max = HeavySuit::armorMax();
-            stats.energy_max = HeavySuit::energyMax();
-            stats.energy_regen_per_s = HeavySuit::energyRegenPerSecond();
-            stats.thruster_count = HeavySuit::thrusterCount();
-            stats.dash_energy_cost = HeavySuit::dashEnergyCost();
-            break;
-    }
+    suit::SuitDescription const& row = suit::describe(loadout.suit);
+    stats.suit_name = row.display_name;
+    stats.mass_kg = row.mass.numerical_value_in(kg);
+    stats.armor_max = row.armor;
+    stats.energy_max = row.energy;
+    stats.energy_regen_per_s = row.energy_regen_per_second;
+    stats.thruster_count = row.thruster_count;
+    stats.dash_energy_cost = row.dash_energy_cost;
     stats.shield_max = k_shield_max_hitpoints;
-    stats.weapon_slot_count = suitWeaponSlotCount(loadout.suit);
+    stats.weapon_slot_count = suit::weaponPositionCount(loadout.suit);
 
     stats.capacity_rows = capacityPipRows(loadout);
 

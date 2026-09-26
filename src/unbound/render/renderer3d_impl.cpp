@@ -49,6 +49,7 @@
 #include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
@@ -113,8 +114,9 @@ constexpr double k_protector_dome_radius_mm =
 // than deriving its own -- only exact because the two radii happen to agree; catches either one
 // being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
 static_assert(
-    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius == MediumSuit::radiusMm(),
-    "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
+    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius ==
+        suit::describe(suit::SuitType::k_medium).radius,
+    "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
 constexpr double k_turret_tower_half_height_mm =
     toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
     0.5;
@@ -213,9 +215,9 @@ class Renderer3d final : public Renderer {
         m_entity.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
-                             render::capsuleDimsForSuit(SuitType::k_light),
-                             render::capsuleDimsForSuit(SuitType::k_medium),
-                             render::capsuleDimsForSuit(SuitType::k_heavy)});
+                             render::capsuleDimsForSuit(suit::SuitType::k_light),
+                             render::capsuleDimsForSuit(suit::SuitType::k_medium),
+                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)});
         m_star.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format);
         if (map.skybox.face_size > 0) {
             m_skybox.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
@@ -242,7 +244,7 @@ class Renderer3d final : public Renderer {
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
         render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance, map);
         render::updateFirstPersonCamera(
-            &m_first, seed_pos, render::firstPersonEyeHeightMm(SuitType::k_light), 0.0, 0.0);
+            &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
     }
 
@@ -361,7 +363,7 @@ class Renderer3d final : public Renderer {
         // A spectator following an agent anchors the mouselook cameras on that
         // agent instead of its own (absent) body; everything else is unchanged.
         Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
-        SuitType const anchor_suit =
+        suit::SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
         double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
@@ -658,9 +660,9 @@ class Renderer3d final : public Renderer {
     ///   developer finding "render projectile trails FROM THE MUZZLE").
     /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
     ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
-    ///   (spawnFiredAnySuit/spawnThrownAnySuit place a round AT the muzzle, then step() advances
-    ///   it the same tick; the protector turret's own rounds work the same way), and the best
-    ///   available anchor for a round that already arrived mid-flight (a remote shooter's fire
+    ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()
+    ///   advances it the same tick; the protector turret's own rounds work the same way), and the
+    ///   best available anchor for a round that already arrived mid-flight (a remote shooter's fire
     ///   event, delayed by RTT) -- so it is always pushed, unconditionally. For the mid-flight
     ///   case, back-extrapolating along the round's own (constant) velocity additionally fills in
     ///   the ticks between the true muzzle and this first rendered tick, up to this kind's own
@@ -895,7 +897,7 @@ class Renderer3d final : public Renderer {
     // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
     // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
     // are the agent's own body/effect colors, alpha already the caller's to set.
-    void addSpawnHoldShell(SuitType suit, Vec3 const& feet, SDL_FColor capsule_color,
+    void addSpawnHoldShell(suit::SuitType suit, Vec3 const& feet, SDL_FColor capsule_color,
                            SDL_FColor shell_color, bool draw_capsule) {
         if (draw_capsule) {
             int const suit_index = render::suitMeshIndex(suit);
@@ -1044,16 +1046,17 @@ class Renderer3d final : public Renderer {
                         // 2026-09-07 developer playtest ("reuse the suit's drawer, we do not see
                         // the shield in the ground anyway"): the previous cylinder + full-sphere
                         // pair double-drew the dome's lower hemisphere, showing as a visible orb
-                        // bulge at the tower/dome seam. MediumSuit's own capsule mesh (see the
+                        // bulge at the tower/dome seam. The medium suit's capsule mesh (see the
                         // static_assert above) is ONE seamless shell reproducing the tower+dome
                         // silhouette exactly, anchored so its top pole lands on the dome's own
                         // top; its excess length below that sinks well underground, never seen.
                         double const capsule_top_mm = center.z + k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
-                            capsule_top_mm - 2.0 * render::capsuleCenterUpMm(SuitType::k_medium);
+                            capsule_top_mm -
+                            2.0 * render::capsuleCenterUpMm(suit::SuitType::k_medium);
                         Vec3 const capsule_feet{center.x, center.y, capsule_feet_z_mm};
                         m_entity->addTranslucentCapsule(
-                            render::suitMeshIndex(SuitType::k_medium), capsule_feet,
+                            render::suitMeshIndex(suit::SuitType::k_medium), capsule_feet,
                             render::k_shield_shell_inflate_scale, shell_color);
                     } else {
                         render3d::Vec3 const shell_half_extents{

@@ -8,8 +8,8 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -94,7 +94,7 @@ struct EgoContext {
     /// The ego's own arm item (PlayerState::arm_item) -- PLAN-arm-alternatives: when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
-    SuitType suit_type = SuitType::k_light;
+    suit::SuitType suit_type = suit::SuitType::k_light;
     std::optional<Vec3d> facing_face_normal;
 };
 

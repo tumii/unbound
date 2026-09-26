@@ -24,6 +24,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -101,35 +102,6 @@ Vec3<double> faceForwardDir(Vec3<double> const& heading_dir, Vec3<Speed> const& 
     Vec3<double> const vel_dir = normalized(tangential_velocity);
     if (dot(vel_dir, vel_dir) > 1e-9) return vel_dir;
     return faceUpDir(outward_normal);
-}
-
-// Runtime SuitType -> collision shape / mass, so an agent's capsule and
-// mass can be resolved from the one `suit_type` its PlayerState carries
-// (ego + bots are a mix of suits). Local per-call-site dispatch, per this
-// project's "dispatch at call sites" convention -- projectile.cpp/
-// explosion.cpp keep their own copies for the same reason.
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
-KilogramF64 massForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::mass();
-        case SuitType::k_medium:
-            return MediumSuit::mass();
-        case SuitType::k_heavy:
-            return HeavySuit::mass();
-    }
-    return LightSuit::mass();
 }
 
 }  // namespace
@@ -360,18 +332,18 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
 
 /// \brief Applies the crash damage `target` takes from `other` for the specific energy
 ///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
-///   `applyArmorDamage(target, impactHitpoints(suitArmorMax(target), dissipated), now)`, and when
-///   that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
+///   `applyArmorDamage(target, impactHitpoints(suit::describe(target).armor, dissipated), now)`,
+///   and when that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
 ///   `k_collision` DamageEvent credited to `other`.
 void applyCrashDamage(PlayerState& target, PlayerState const& other,
                       SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
                       std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
-    std::int32_t const removed =
-        applyArmorDamage(target, impactHitpoints(suitArmorMax(target.suit_type), dissipated), now);
+    std::int32_t const removed = applyArmorDamage(
+        target, impactHitpoints(suit::describe(target.suit_type).armor, dissipated), now);
     if (removed <= 0) return;
-    Length const half_target = collisionVolumeForSuitType(target.suit_type).heightMm() * 0.5;
-    Length const half_other = collisionVolumeForSuitType(other.suit_type).heightMm() * 0.5;
+    Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
+    Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
     Vec3<Length> const toward_other =
         (toLengthVec(other.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
         (toLengthVec(target.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
@@ -392,8 +364,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
         for (std::size_t j = i + 1; j < n; ++j) {
             PlayerState& a = (*agents)[i];
             PlayerState& b = (*agents)[j];
-            Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
-            Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
+            Capsule const volume_a = suitCapsule(a.suit_type);
+            Capsule const volume_b = suitCapsule(b.suit_type);
             Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
             Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
             Vec3<Length> const feet_a_end = toLengthVec(a.position);
@@ -443,8 +415,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                 continue;
             }
 
-            KilogramF64 const mass_a = massForSuitType(a.suit_type);
-            KilogramF64 const mass_b = massForSuitType(b.suit_type);
+            KilogramF64 const mass_a = suit::describe(a.suit_type).mass;
+            KilogramF64 const mass_b = suit::describe(b.suit_type).mass;
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
             double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
             double const frac_a = inv_a / (inv_a + inv_b);
@@ -475,7 +447,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
     std::vector<Vec3<Length>> centers(count);
     for (std::size_t i = 0; i < count; ++i) {
         PlayerState const& agent = (*agents)[i];
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.suit_type);
         volumes[i] = volume;
         centers[i] =
             toLengthVec(agent.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
@@ -615,16 +587,15 @@ PlayerInputState heldInput(PlayerInputState const& input) {
     return held;
 }
 
-template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 Suit const& suit, MovementConstraint const& constraint) {
-    return step(prev, input, map, suit, constraint, map.structures);
+                 MovementConstraint const& constraint) {
+    return step(prev, input, map, constraint, map.structures);
 }
 
-template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
-                 Suit const& suit, MovementConstraint const& constraint,
-                 std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count) {
+                 MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
+                 std::uint8_t live_owned_mines_count) {
+    suit::SuitDescription const& suit_row = suit::describe(prev.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
     // unchanged either way, so the freeze is one substitution here rather than a condition on
@@ -641,7 +612,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // Capsule geometry, reused by the column classification, the face-support
     // classification and the push-out sweeps below. position is at the feet; the
     // axis centre is half a body up.
-    Capsule const volume = suit.collisionVolume();
+    Capsule const volume = suitCapsule(prev.suit_type);
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
 
@@ -656,10 +627,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
     // burn already running (prev.jetting) only needs a nonempty pool to continue, but a FRESH
     // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
-    // suit's own energyDrainPerSecond(), never a shared literal, so the spin-up feels the same
-    // length across armors.
-    double const jet_initiate_threshold =
-        suit.energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0);
+    // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
+    // across armors.
+    double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
     bool const jetting = input.jet_held && (prev.jetting ? prev.energy > 0
                                                          : static_cast<double>(prev.energy) >=
                                                                jet_initiate_threshold);
@@ -789,7 +759,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
     bool const dash_triggered = input.dash_pressed &&
                                 (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
-                                prev.energy >= suit.dashEnergyCost();
+                                prev.energy >= suit_row.dash_energy_cost;
 
     // Overcharge gate (PLAN-overcharge-state): read once, from `prev`, so this whole tick is
     // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
@@ -868,7 +838,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             Vec3<double> const forward =
                 dot(tangent, tangent) > 1e-9 ? normalized(tangent) : Vec3<double>{};
             Vec3<double> const surface_dir = normalized(forward + normal0 * dir_z);
-            thrust_accel = surface_dir * suit.thrustAccel();
+            thrust_accel = surface_dir * thrustAccel(prev.suit_type);
             accel = thrust_accel;
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
@@ -897,7 +867,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             double const ground_effect_gain =
                 clearance.hit ? jetGroundEffectGain(clearance.distance_mm) : 1.0;
             jet_clearance_mm = clearance.hit ? clearance.distance_mm : -1.0;
-            thrust_accel = dir * suit.thrustAccel() * ground_effect_gain;
+            thrust_accel = dir * thrustAccel(prev.suit_type) * ground_effect_gain;
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
@@ -906,7 +876,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         // elsewhere in this function.
         jump_rising_edge = input.jump_pressed && decayed_jump_cooldown <= 0 * ns;
 
-        // The skiMinSpeed() gate exists only to stop a
+        // The k_ski_min_speed gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
         // would otherwise get near-zero friction *and* full drive at
         // once, trivializing the "build up momentum first" point of
@@ -926,7 +896,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         // detach band. Terrain keeps its leg-drive speed gate; only a held
         // structure face bypasses it.
         effective_skiing =
-            input.ski_held && (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
+            input.ski_held && (!walking || tangential_speed >= k_ski_min_speed || attached_face);
 
         if (effective_skiing) {
             // Clamped (the 2D test view) skis along the fixed slice. Attached to
@@ -935,13 +905,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             // skis directionally along the held heading axis, with no key held it
             // free-slides wherever the slope's tangent carries it (movement.hpp).
             if (constraint.clamped()) {
-                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
+                movement_accel = skiDirectionalAccel(prev.suit_type, prev_v, normal0, slice_dir);
             } else if (attached_face) {
                 // Omni ride: the attachment constrains the normal direction only.
                 // Friction is omnidirectional; with any movement key held the edge
                 // filter below (not this term) carves the tangential accel --
                 // gravity included -- onto `wall_line`.
-                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+                movement_accel = skiOmnidirectionalAccel(prev.suit_type, prev_v, normal0);
                 if (movement_key_held) {
                     steer_axis = wall_line;
                     steering_ski = true;
@@ -949,26 +919,28 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             } else if (walking) {
                 steer_axis = normalized(walk_direction);
                 steering_ski = true;
-                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, steer_axis);
+                movement_accel = skiDirectionalAccel(prev.suit_type, prev_v, normal0, steer_axis);
             } else {
-                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+                movement_accel = skiOmnidirectionalAccel(prev.suit_type, prev_v, normal0);
             }
         } else {
-            movement_accel = groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_held);
+            movement_accel =
+                groundModeAccel(prev.suit_type, prev_v, normal0, walk_direction, input.ski_held);
         }
         // Leg drive is independent of which friction mode is active above, so
         // crossing the ski-engage threshold doesn't yank it away as a hard cliff
         // (see walkDriveAccel) -- but a steep structure grind has no ground to
         // push off, so drive is suppressed there and the ride only ever bleeds.
         if (!steep_face_support) {
-            movement_accel = movement_accel + walkDriveAccel(suit, prev_v, normal0, walk_direction);
+            movement_accel =
+                movement_accel + walkDriveAccel(prev.suit_type, prev_v, normal0, walk_direction);
         }
         accel = accel + movement_accel;
     }
 
     // Aerodynamic drag always applies (even grounded), independent of
     // ground friction: quadratic in speed, suit-dependent coefficient.
-    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit, prev_v);
+    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit_row.air_drag, prev_v);
     accel = accel + air_drag_accel;
 
     // Anisotropic ski edge: with any movement key held while attached, EVERY
@@ -1035,7 +1007,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // speeds you up. The scrub is what keeps the shared carve from being free
     // ground mobility.
     if (steering_ski) {
-        Vec3<Acceleration> const steer_accel = skiSteerAccel(suit, prev_v, normal0, steer_axis);
+        Vec3<Acceleration> const steer_accel =
+            skiSteerAccel(prev.suit_type, prev_v, normal0, steer_axis);
         Speed const speed_before = magnitude(new_v);
         Vec3<Speed> steer_dv = steer_accel * k_physics_tick;
         Speed const perp = magnitude(steer_dv);
@@ -1058,32 +1031,32 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     }
 
     // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
-    // component tops the body up to suit.runTopSpeed() along walk_direction rather than adding on
+    // component tops the body up to k_run_top_speed along walk_direction rather than adding on
     // top of it every time -- ski + direction + jump-spam used to mint unbounded forward speed by
     // stacking the old unconditional add on every rising edge (PLAN-night10-ski-jump-exploit). That
     // alone left a second, independent source open: the ground-landing impact resolution
     // (resolveImpactVelocity, below) redirects some of a fall's own energy into extra horizontal
     // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
-    // (deliberately near-zero) or leg drive (zero once already past suit.runTopSpeed()) -- only air
+    // (deliberately near-zero) or leg drive (zero once already past k_run_top_speed) -- only air
     // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
     // regrounds is airborne again before drag (or the 30 s acceptance window) can catch up, so it
     // still compounded across repeated hops (fix round 2, developer decision 2026-09-21) --
     // jump_rising_edge above now additionally requires the cooldown at/below 0, and a trigger
-    // restarts it at suit.jumpMinIntervalNs(), which is chosen ABOVE one hop's own ~940 ms hang
+    // restarts it at k_jump_min_interval, which is chosen ABOVE one hop's own ~940 ms hang
     // time specifically so consecutive hops take measurably longer and spend measurably more of
     // that longer cycle under drag -- see suit.hpp's own doc for why no smaller, hang-time-safe
     // value closes this with today's simple (uncharged) jump.
     NanosecondI64 const new_jump_cooldown =
-        jump_rising_edge ? suit.jumpMinIntervalNs() : decayed_jump_cooldown;
+        jump_rising_edge ? k_jump_min_interval : decayed_jump_cooldown;
     if (jump_rising_edge) {
-        new_v = new_v + jumpImpulse(suit, new_v, normal0, walk_direction);
+        new_v = new_v + jumpImpulse(prev.suit_type, new_v, normal0, walk_direction);
     }
     if (dash_triggered) {
         Vec3<double> const world_dir =
             normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
         Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v = new_v + dash_dir * suit.dashImpulse();
+        new_v = new_v + dash_dir * dashImpulse(prev.suit_type);
     }
 
     // Carried-flag load (PLAN-flag-carrier-load): the flag's own inertia and air drag act on its
@@ -1109,7 +1082,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         bool const gravity_already_excluded = resting_on_ground || jet_cancels_gravity;
         Vec3<Speed> const dv_non_gravity = gravity_already_excluded ? dv : dv - gravity_dv;
         NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
-        new_v = new_v + flagCarryVelocityCorrection(suit.mass(), prev_v, dv_non_gravity, tick_dt);
+        new_v = new_v + flagCarryVelocityCorrection(suit_row.mass, prev_v, dv_non_gravity, tick_dt);
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
@@ -1403,7 +1376,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
                     // proportionally weak hold instead of an on/off stutter.
                     Acceleration const normal_load = gripNormalLoad(required_pull);
                     double const cost_per_tick =
-                        suit.energyDrainPerSecond() * dt_seconds *
+                        k_energy_drain_per_second * dt_seconds *
                         (normal_load / k_gravity).numerical_value_in(mp_units::one) *
                         k_attach_grip_cost_factor;
                     double const funded =
@@ -1432,14 +1405,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     std::int32_t new_energy = prev.energy;
     std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
     std::int32_t new_jet_drain_millis = prev.jet_drain_millis;
-    if (dash_triggered) new_energy -= suit.dashEnergyCost();
+    if (dash_triggered) new_energy -= suit_row.dash_energy_cost;
     if (jetting) {
         // Milli-energy remainder, same reasoning as edge_hold_drain_millis: a naive
         // static_cast<int32_t>(energyDrainPerSecond() * dt_seconds) truncates toward zero every
         // tick, so whenever that product is not exactly whole the pool can stall short of exactly
         // 0 -- and the initiate/continue split above needs a real, reachable zero to end a burn on.
         new_jet_drain_millis += static_cast<std::int32_t>(
-            std::llround(suit.energyDrainPerSecond() * dt_seconds * 1000.0));
+            std::llround(k_energy_drain_per_second * dt_seconds * 1000.0));
         std::int32_t const flat_drained = new_jet_drain_millis / 1000;
         new_jet_drain_millis -= flat_drained * 1000;
         new_energy -= flat_drained;
@@ -1456,7 +1429,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         }
     } else {
         if (!isOvercharged(prev)) {
-            new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
+            new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
         }
         // Edge-hold and grip-brake drain both compete with regen (shared pool
         // with the jets, which is the point of the mechanic); the two never
@@ -1472,14 +1445,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         double const grip_ratio =
             (grip_effective_load / k_gravity).numerical_value_in(mp_units::one);
         new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
-            suit.energyDrainPerSecond() *
+            k_energy_drain_per_second *
             (edge_hold_ratio * k_edge_hold_cost_factor + grip_ratio * k_attach_grip_cost_factor) *
             dt_seconds * 1000.0));
         std::int32_t const drained = new_edge_hold_millis / 1000;
         new_edge_hold_millis -= drained * 1000;
         new_energy -= drained;
     }
-    new_energy = std::clamp(new_energy, 0, suit.energyMax());
+    new_energy = std::clamp(new_energy, 0, suit_row.energy);
 
     // Shield regen: gated by a hard no-damage window, then an exponential
     // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
@@ -1575,7 +1548,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
     // back into range the same way every other energy change on this tick already is.
     if (melee_commits && melee_spec.energy_cost > 0) {
-        new_energy = std::clamp(new_energy - melee_spec.energy_cost, 0, suit.energyMax());
+        new_energy = std::clamp(new_energy - melee_spec.energy_cost, 0, suit_row.energy);
     }
 
     // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
@@ -1661,7 +1634,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // regenerating once carried + placed reaches the loadout's own cap.
     std::uint8_t new_grenades_ready = prev.grenades_ready;
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
-    std::uint8_t const full_capacity = armCapacity(Suit::suitType(), prev.arm_item);
+    std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm_item);
     std::uint8_t const refill_capacity =
         armCarriesMines(prev.arm_item, prev.arm_weapon)
             ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
@@ -1775,7 +1748,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
                                          // forward
     out.last_shield_block = prev.last_shield_block;  // only applyDamage() ever moves this forward
     out.last_damage_yaw = prev.last_damage_yaw;      // only recordDamageDirection() ever moves this
-    out.suit_type = Suit::suitType();
+    out.suit_type = prev.suit_type;
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
     out.structure_supported = structure_supported_out;
@@ -1810,7 +1783,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     NanosecondI64 const decayed_overcharge =
         std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.overcharge_remaining_ns =
-        dash_triggered ? std::max(decayed_overcharge, suit.dashOverchargeNs()) : decayed_overcharge;
+        dash_triggered ? std::max(decayed_overcharge, dashOverchargeNs(prev.suit_type))
+                       : decayed_overcharge;
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_releases_this_tick;
@@ -1841,7 +1815,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_swing_pitch = new_melee_swing_pitch;
     out.melee_requested_this_tick = melee_commits;
-    out.impact_hitpoints_this_tick = held ? 0 : impactHitpoints(suit.armorMax(), impact_energy);
+    out.impact_hitpoints_this_tick = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
@@ -1874,22 +1848,5 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         std::max<NanosecondI64>(0 * ns, prev.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
     return out;
 }
-
-template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     LightSuit const&, MovementConstraint const&);
-template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                      MediumSuit const&, MovementConstraint const&);
-template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     HeavySuit const&, MovementConstraint const&);
-
-template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     LightSuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>, std::uint8_t);
-template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                      MediumSuit const&, MovementConstraint const&,
-                                      std::span<StructurePrimitive const>, std::uint8_t);
-template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     HeavySuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>, std::uint8_t);
 
 }  // namespace unbound

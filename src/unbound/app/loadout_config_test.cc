@@ -23,6 +23,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
@@ -207,7 +208,7 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     config.loadout_1_weapon_4 = "mortar";
     Loadout const loadout = loadoutFromConfig(config, 1);
 
-    EXPECT_EQ(loadout.suit, SuitType::k_heavy);
+    EXPECT_EQ(loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_melee);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
@@ -253,11 +254,28 @@ TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
               weapon::WeaponType::k_none);
 }
 
+TEST(LoadoutFromConfigTest, EverySuitNameReadsAsThatSuit) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        GameConfig config;
+        config.loadout_1_suit = std::string{suit::name(t)};
+        EXPECT_EQ(loadoutFromConfig(config, 1).suit, t) << suit::name(t);
+    }
+}
+
+// loadoutFromConfig doc: a suit token is recognized iff it is exactly a suit::name
+// (case-sensitive); anything else, including a display name, reads as k_light.
+TEST(LoadoutFromConfigTest, DisplayNameSuitTokenReadsAsLight) {
+    GameConfig config;
+    config.loadout_1_suit = "Heavy";
+    EXPECT_EQ(loadoutFromConfig(config, 1).suit, suit::SuitType::k_light);
+}
+
 TEST(LoadoutFromConfigTest, UnrecognizedSuitTokenReadsAsLight) {
     GameConfig config;
     config.loadout_1_suit = "not_a_suit";
     Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.suit, SuitType::k_light);
+    EXPECT_EQ(loadout.suit, suit::SuitType::k_light);
 }
 
 // A hand-edited (or stale) file naming a slot the suit doesn't have is
@@ -276,8 +294,8 @@ TEST(LoadoutFromConfigTest, LightSuitWithALargeSlotWeaponIsSanitizedToNone) {
 
 TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
     GameConfig config;
-    std::array<SuitType, 3> const suits = {SuitType::k_light, SuitType::k_medium,
-                                           SuitType::k_heavy};
+    std::array<suit::SuitType, 3> const suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                                 suit::SuitType::k_heavy};
     for (int i = 1; i <= 9; ++i) {
         Loadout const original = defaultLoadout(suits[static_cast<std::size_t>(i - 1) % 3]);
         loadoutToConfig(config, i, "Round Trip", original);
@@ -293,7 +311,7 @@ TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
 // back, per loadoutToConfig's own doc comment.
 TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     GameConfig config;
-    Loadout original = defaultLoadout(SuitType::k_heavy);
+    Loadout original = defaultLoadout(suit::SuitType::k_heavy);
     setGrenade(original, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
                                                 weapon::PayloadType::k_impulse));
     loadoutToConfig(config, 4, "Round Trip", original);
@@ -310,7 +328,7 @@ TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
 TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlot) {
     GameConfig config;
     Loadout original;
-    original.suit = SuitType::k_heavy;
+    original.suit = suit::SuitType::k_heavy;
     original.weapons = {weapon::WeaponType::k_melee,           weapon::WeaponType::k_mortar,
                         weapon::WeaponType::k_pistol,          weapon::WeaponType::k_chaingun_s,
                         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
@@ -320,7 +338,7 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
     EXPECT_EQ(config.loadout_6_weapon_1, "mortar");
 
     Loadout const round = loadoutFromConfig(config, 6);
-    EXPECT_EQ(round.suit, SuitType::k_heavy);
+    EXPECT_EQ(round.suit, suit::SuitType::k_heavy);
     for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
         EXPECT_EQ(round.weapons[s], original.weapons[s]) << "slot " << s;
     }
@@ -330,7 +348,7 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
 // the same way the four hand-slot weapon fields do -- per loadoutToConfig's own doc comment.
 TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
     GameConfig config;
-    Loadout original = defaultLoadout(SuitType::k_light);
+    Loadout original = defaultLoadout(suit::SuitType::k_light);
     original.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     ASSERT_TRUE(validateLoadout(original));
@@ -345,7 +363,7 @@ TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
 
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     GameConfig config;
-    Loadout original = defaultLoadout(SuitType::k_heavy);
+    Loadout original = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(original, ArmItem::k_protector_turret);
     loadoutToConfig(config, 4, "Round Trip", original);
     EXPECT_EQ(config.loadout_4_arm_item, "protector");
@@ -383,7 +401,7 @@ TEST(LoadoutFromConfigTest, ArmWeaponMortarIsRepairedToTheRailgun) {
 
 TEST(LoadoutToConfigTest, RoundTripsTheArmWeaponRailgun) {
     GameConfig config;
-    Loadout original = defaultLoadout(SuitType::k_light);
+    Loadout original = defaultLoadout(suit::SuitType::k_light);
     setArmItem(original, ArmItem::k_weapon);
     original.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
@@ -421,7 +439,7 @@ TEST(LoadoutNameTest, NonEmptyNameFieldIsReturnedVerbatim) {
 TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWithMortarOnTheHost) {
     GameConfig const config;  // loadout 3's seeded default: heavy, ..., mortar in the large slot
     Loadout const loadout = loadoutFromConfig(config, 3);
-    ASSERT_EQ(loadout.suit, SuitType::k_heavy);
+    ASSERT_EQ(loadout.suit, suit::SuitType::k_heavy);
     ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_mortar);
     ASSERT_TRUE(validateLoadout(loadout));
@@ -460,7 +478,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     for (PlayerState const& a : server.state().agents) {
         if (a.agent_id != joiner) continue;
         found = true;
-        EXPECT_EQ(a.suit_type, SuitType::k_heavy);
+        EXPECT_EQ(a.suit_type, suit::SuitType::k_heavy);
         EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
                   weapon::WeaponType::k_mortar);
     }
@@ -478,19 +496,19 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     GameServer server(map, Slice{}, 512);
 
     PlayerState railgunner = makeAgent(0.0, 5000.0);
-    railgunner.suit_type = SuitType::k_light;
+    railgunner.suit_type = suit::SuitType::k_light;
     railgunner.arm_item = ArmItem::k_weapon;
     railgunner.arm_weapon = weapon::WeaponType::k_railgun;
     railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
-    railgunner.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
+    railgunner.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
     std::uint64_t const joiner_railgun = server.addAgent(railgunner);
 
     PlayerState grappler = makeAgent(-3000.0, 5000.0);
-    grappler.suit_type = SuitType::k_light;
+    grappler.suit_type = suit::SuitType::k_light;
     grappler.arm_item = ArmItem::k_grapple;
     grappler.arm_weapon = weapon::WeaponType::k_grapple;
-    grappler.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    grappler.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     std::uint64_t const joiner_grapple = server.addAgent(grappler);
 
     GameClient railgun_client(map, joiner_railgun, server.state(), 512);

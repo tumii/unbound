@@ -27,6 +27,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 namespace {
@@ -48,8 +49,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                client.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                client.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -83,8 +84,8 @@ std::uint64_t handshakeWithTeamPick(GameHost& host, LoopbackLink& link, Channel&
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                client.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                client.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -121,7 +122,7 @@ std::uint64_t handshakeWithAutoTeam(GameHost& host, LoopbackLink& link, Channel&
                 std::uint64_t const id = decodeWelcomeAgentId(dg);
                 if (id == k_unspawned_agent_id) {
                     client.send(encodeSpawnRequest(
-                        SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
                 } else {
                     my_id = id;
                 }
@@ -377,13 +378,13 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     // a teamless host and joiner (both team 0) would otherwise be "same side" and the joiner's
     // pick would be relocated away from the host's.
     host.setSpawnReservationDistance(0.0);
-    PlayerState host_spawn = makeAgent(111.0, 5000.0, k_ego_agent_id, SuitType::k_heavy);
+    PlayerState host_spawn = makeAgent(111.0, 5000.0, k_ego_agent_id, suit::SuitType::k_heavy);
     host_spawn.position.y = exactLengthFromMm(222);
     host.respawnLocal(host_spawn, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
 
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
-    SpawnRequestData joiner_request{defaultLoadout(SuitType::k_medium), -333, 444};
+    SpawnRequestData joiner_request{defaultLoadout(suit::SuitType::k_medium), -333, 444};
     joiner_request.dir_x_milli = 0;
     joiner_request.dir_y_milli = -1000;
     link.client().send(encodeSpawnRequest(joiner_request));
@@ -399,7 +400,7 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
             if (markers.size() != 2) continue;  // pre-spawn broadcasts carry only the host
             EXPECT_EQ(markers[0].agent_id, k_ego_agent_id);
             EXPECT_EQ(markers[0].marker.x_mm, 111);
-            EXPECT_EQ(markers[0].marker.suit, SuitType::k_heavy);
+            EXPECT_EQ(markers[0].marker.suit, suit::SuitType::k_heavy);
             EXPECT_EQ(markers[1].agent_id, my_id);
             EXPECT_EQ(markers[1].marker.x_mm, -333);
             EXPECT_EQ(markers[1].marker.dir_y_milli, -1000);
@@ -444,8 +445,9 @@ TEST(GameHostTest, BroadcastsStats) {
 TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoiner) {
     GameMap const map = makeFlatMap();
     WorldState initial;
-    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id),
-                      makeAgent(2000.0, 5000.0, k_ego_agent_id + 1, SuitType::k_heavy)};  // a bot
+    initial.agents = {
+        makeAgent(0.0, 5000.0, k_ego_agent_id),
+        makeAgent(2000.0, 5000.0, k_ego_agent_id + 1, suit::SuitType::k_heavy)};  // a bot
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
@@ -480,7 +482,7 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
             EXPECT_TRUE(e.present);
             found_host = true;
         } else if (e.agent_id == k_ego_agent_id + 1) {
-            EXPECT_EQ(e.name, std::string(botDisplayName(SuitType::k_heavy)));
+            EXPECT_EQ(e.name, std::string(botDisplayName(suit::SuitType::k_heavy)));
             EXPECT_TRUE(e.present);
             found_bot = true;
         } else if (e.agent_id == joiner_id) {
@@ -722,9 +724,9 @@ TEST(GameHostTest, ReserveOnlySpawnRequestUpdatesTheMarkerButNotTheBody) {
     ASSERT_EQ(host.state().agents.size(), 2u);
     PlayerState const body_before = host.state().agents.back();
 
-    link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 9000, -9000, 0, 1000,
-                                            /*reserve_only=*/true}));
+    link.client().send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
+                                                           9000, -9000, 0, 1000,
+                                                           /*reserve_only=*/true}));
     for (int t = 0; t < 20; ++t) {
         link.advance();
         host.poll();
@@ -872,7 +874,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     for (std::vector<std::byte>& dg : reliable.drainOutgoing(++reliable_ticks))
         client.send(std::move(dg));
 
-    SpawnRequestData directed_request{defaultLoadout(SuitType::k_light), 800, 0};
+    SpawnRequestData directed_request{defaultLoadout(suit::SuitType::k_light), 800, 0};
     directed_request.dir_x_milli = 0;
     directed_request.dir_y_milli = 1000;  // "with a direction"
 
@@ -996,7 +998,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     link.advance();
     host.poll();
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     link.advance();
     host.poll();
     ASSERT_EQ(host.clientIds().size(), 1U);
@@ -1081,7 +1083,7 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
 
     // A spawn request while spectating must not resurrect it.
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -1090,7 +1092,7 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     // Picking a real team makes it spawnable again -- the next spawn lands.
     send_reliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -1131,7 +1133,7 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     EXPECT_EQ(host.state().agents.size(), 1u) << "a team pick alone must not spawn anyone";
 
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     for (int t = 0; t < 20; ++t) pump();
     ASSERT_EQ(host.state().agents.size(), 2u);
     PlayerState const& joiner = host.state().agents.back();
@@ -1194,14 +1196,14 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     // observes sanitizeLoadout's repair-in-place (keep every slot that already fits, clear only
     // the ones that don't) rather than a blanket fallback to the suit's default loadout.
     Loadout invalid;
-    invalid.suit = SuitType::k_light;
+    invalid.suit = suit::SuitType::k_light;
     invalid.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
                        weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_none,
                        weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     ASSERT_FALSE(validateLoadout(invalid));
     Loadout const expected = sanitizeLoadout(invalid);
     ASSERT_TRUE(validateLoadout(expected));
-    ASSERT_NE(expected.weapons, defaultLoadout(SuitType::k_light).weapons)
+    ASSERT_NE(expected.weapons, defaultLoadout(suit::SuitType::k_light).weapons)
         << "test setup: pick a sidearm/small that differ from the suit's default";
 
     std::uint64_t const my_id = handshakeWithLoadout(host, link, invalid);
@@ -1210,7 +1212,7 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     bool checked = false;
     for (PlayerState const& a : host.state().agents) {
         if (a.agent_id != my_id) continue;
-        EXPECT_EQ(a.suit_type, SuitType::k_light);
+        EXPECT_EQ(a.suit_type, suit::SuitType::k_light);
         EXPECT_EQ(a.weapons, expected.weapons)
             << "shotgun/chaingun_s (both legal) should survive; only the mortar-in-a-slot-light-"
                "lacks should be cleared";
@@ -1227,7 +1229,7 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
     GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
 
     Loadout custom;
-    custom.suit = SuitType::k_medium;
+    custom.suit = suit::SuitType::k_medium;
     custom.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_thumper,
                       weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_grenade_launcher_m,
                       weapon::WeaponType::k_none,       weapon::WeaponType::k_none};
@@ -1239,7 +1241,7 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
     bool checked = false;
     for (PlayerState const& a : host.state().agents) {
         if (a.agent_id != my_id) continue;
-        EXPECT_EQ(a.suit_type, SuitType::k_medium);
+        EXPECT_EQ(a.suit_type, suit::SuitType::k_medium);
         EXPECT_EQ(a.weapons, custom.weapons);
         checked = true;
     }
@@ -1336,9 +1338,9 @@ TEST(GameHostTest, TwoIdLessAutoRequestsReserveDistinctTeamsBackToBack) {
     // Let both actually spawn: the real body population must match what the
     // reservation promised.
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     second_link.send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
     for (int t = 0; t < 20; ++t) pump();
 
     ASSERT_EQ(host.state().agents.size(), 2u);
@@ -1556,8 +1558,8 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id && !spawn_sent) {
-                link.client().send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                link.client().send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
                 spawn_sent = true;
             } else if (id != k_unspawned_agent_id) {
                 my_id = id;
@@ -2490,7 +2492,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         second_link.send(encodeInputs({PlayerInputState{}}));
         if (find_agent(id_b) == nullptr) {
             second_link.send(encodeSpawnRequest(
-                SpawnRequestData{defaultLoadout(SuitType::k_light),
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
                                  static_cast<std::int64_t>(survivor_x_mm + 50000.0),
                                  static_cast<std::int64_t>(survivor_y_mm)}));
         }
@@ -2560,7 +2562,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
 
     // And the ordinary spawn path brings it back.
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -2877,8 +2879,9 @@ TEST(GameHostTest,
 
     // Both re-request their SAME spawn point, exactly as the client's own auto re-request does.
     link.client().send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
-    second_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    second_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     pump_until_both_have_bodies(60);
     pos_a = position_of(client_a.agent_id);
     pos_b = position_of(client_b.agent_id);

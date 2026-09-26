@@ -19,10 +19,11 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
-// maps/tutorial.fpsmap and its course zones: step<LightSuit>/stepWorld directly, scripted inputs,
+// maps/tutorial.fpsmap and its course zones: step/stepWorld directly, scripted inputs,
 // no director involved.
 namespace unbound::tutorial {
 namespace {
@@ -64,7 +65,7 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
         for (std::size_t s = 1; s < weapons.size(); ++s) {
             EXPECT_EQ(weapons[s], weapon::WeaponType::k_none) << +i << " slot " << s;
         }
-        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
+        EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons})) << +i;
         EXPECT_EQ(spawnSlotForPhase(p), 0) << +i;
     }
 }
@@ -75,7 +76,8 @@ TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
         EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << static_cast<int>(p);
         EXPECT_EQ(weapons[2], weapon::WeaponType::k_none) << static_cast<int>(p);
-        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
+        EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons}))
+            << static_cast<int>(p);
         EXPECT_EQ(spawnSlotForPhase(p), 1) << static_cast<int>(p);
     }
 }
@@ -86,7 +88,7 @@ TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
             weaponsForPhase(static_cast<Phase>(i));
         EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << +i;
         EXPECT_EQ(weapons[2], weapon::WeaponType::k_disc_launcher_s) << +i;
-        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
+        EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons})) << +i;
     }
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         for (weapon::WeaponType const w : weaponsForPhase(static_cast<Phase>(i))) {
@@ -122,7 +124,7 @@ TEST(ArmVisibleForPhaseTest, FalseBeforeGrenadesTrueFromGrenadesOn) {
 
 TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
     Loadout const boss = bossLoadout();
-    EXPECT_EQ(boss.suit, SuitType::k_heavy);
+    EXPECT_EQ(boss.suit, suit::SuitType::k_heavy);
     EXPECT_TRUE(validateLoadout(boss));
 }
 
@@ -476,11 +478,11 @@ double gapZoneWestEdgeMm() {
 
 PlayerState makeEgo(double x_mm, double z_mm) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = LightSuit::energyMax();
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
@@ -488,7 +490,7 @@ double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
-    return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
+    return step(s, input, tutorialMap());
 }
 
 // Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
@@ -496,19 +498,19 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
 // parcours's own stations move away from).
 PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
-    return step<LightSuit>(s, input, tutorialMap(), LightSuit{}, freeHeading());
+    return step(s, input, tutorialMap(), freeHeading());
 }
 
 // Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
 // the y = 0 course line).
 PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                             exactLengthFromMm(std::llround(y_mm)),
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = LightSuit::energyMax();
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 

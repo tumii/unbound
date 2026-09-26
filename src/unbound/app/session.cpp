@@ -48,6 +48,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -92,34 +93,6 @@ constexpr std::int64_t k_tick_budget_warn_us =
 // Rate-limits the warning print itself -- a sustained overrun should
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
-
-// Bridges a runtime SuitType (all this layer ever has -- a player's suit
-// choice -- the compile-time-templated physics module never carries one
-// across this boundary) to each suit's own static accessors, per the
-// call-site-dispatch convention (renderer.cpp/hud.cpp keep their own copies).
-std::int32_t energyMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return LightSuit::energyMax();
-}
-
-std::int32_t armorMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
 
 // The local agent's render position in the given world, or nullopt if it has
 // no body there (unspawned/dead) -- used to measure how far a snapshot
@@ -222,8 +195,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
     // exactly as a human's own requested point does (server/spawn_select.hpp
     // is that same authoritative picker both paths share).
     std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);  // +-40m along the slice
-    std::array<SuitType, 3> const suit_types = {SuitType::k_light, SuitType::k_medium,
-                                                SuitType::k_heavy};
+    std::array<suit::SuitType, 3> const suit_types = {
+        suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     std::vector<PlayerState> bots;
     if (count <= 0) return bots;
     bots.reserve(static_cast<std::size_t>(count));
@@ -237,7 +210,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
     std::vector<SpawnPoint> occupied(initial_occupied.begin(), initial_occupied.end());
     occupied.reserve(occupied.size() + static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i) {
-        SuitType const suit_type = suit_types[static_cast<std::size_t>(i) % suit_types.size()];
+        suit::SuitType const suit_type =
+            suit_types[static_cast<std::size_t>(i) % suit_types.size()];
         double const offset = offset_dist(rng);
         double const requested_x = slice.origin.x + slice.direction.x * offset;
         double const requested_y = slice.origin.y + slice.direction.y * offset;
@@ -419,8 +393,8 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
-    state.energy = energyMaxForSuitType(loadout.suit);
-    state.armor = armorMaxForSuitType(loadout.suit);
+    state.energy = suit::describe(loadout.suit).energy;
+    state.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
     state.arm_weapon = armWeapon(loadout);

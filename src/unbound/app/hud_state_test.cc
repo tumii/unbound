@@ -26,6 +26,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
 // field-by-field rules, and buildHudState's spectate/follow rule plus its field-copy promise.
@@ -259,7 +260,7 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
 
     HudStateInput input;
     input.app_mode = AppMode::k_birds_eye_select_spawn;
-    input.pending_suit_type = SuitType::k_heavy;
+    input.pending_suit_type = suit::SuitType::k_heavy;
     input.fps = 120.0;
     input.max_fps = 240.0;
     input.timing.total_us = 555;
@@ -564,7 +565,7 @@ TEST(HudStateInputFromTest, EveryShellOnlyFieldIsCopiedThroughUnchanged) {
 
     ShellHudInputs shell;
     shell.app_mode = AppMode::k_birds_eye_select_spawn;
-    shell.pending_suit_type = SuitType::k_heavy;
+    shell.pending_suit_type = suit::SuitType::k_heavy;
     shell.fps = 120.0;
     shell.max_fps = 200.0;
     shell.layout = &layout;

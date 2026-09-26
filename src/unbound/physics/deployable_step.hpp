@@ -90,9 +90,10 @@ namespace unbound {
 
 /// \brief Distance in whole mm from `mine_center` to the closest point of `agent`'s capsule
 ///   surface: the distance from `mine_center` to the capsule's axis segment (the same segment
-///   `stepMine` builds from `agent.position`/`suitHeightMm`/`suitRadiusMm`) minus
-///   `suitRadiusMm(agent.suit_type)`, never below 0 (a centre on or inside the capsule gives 0),
-///   rounded to the nearest mm.
+///   `stepMine` builds from
+///   `agent.position`/`suit::describe(suit).height`/`suit::describe(suit).radius`) minus
+///   `suit::describe(agent.suit_type).radius`, never below 0 (a centre on or inside the capsule
+///   gives 0), rounded to the nearest mm.
 /// \detail A heavy and a light standing at the same axis distance are NOT equally near by this
 ///   measure -- a heavy's larger radius makes its surface closer -- which is the point: two suits
 ///   whose surfaces sit at the same distance from the mine are equally near it regardless of which
@@ -125,8 +126,9 @@ namespace unbound {
 ///      nearest agent (a closer agent standing just outside its own, smaller, suit radius must
 ///      never mask a farther agent who IS touching its own, larger, suit radius; "an armed mine
 ///      detonates on contact" is a per-agent test). Mathematically identical to comparing the
-///      agent's own capsule-axis distance against `suitRadiusMm(agent) + k_mine_radius_mm`, since
-///      `mineSurfaceDistanceMm` only subtracts that same radius before clamping at 0.
+///      agent's own capsule-axis distance against `suit::describe(agent).radius +
+///      k_mine_radius_mm`, since `mineSurfaceDistanceMm` only subtracts that same radius before
+///      clamping at 0.
 ///   4) Armed, `mine.mine_alert && ds > mine.mine_nearest_mm`: detonates (the tracked agent's
 ///      surface distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever
 ///      `!mine_alert`, so this never fires the tick alert first turns on).

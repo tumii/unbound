@@ -6,7 +6,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Data leaf: per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase
 // B), moved here from render/ (PLAN-visual-fidelity-weapons-arm) so physics/weapon_pose.hpp can
@@ -41,14 +41,16 @@ struct ThrusterSpec {
 
 namespace detail {
 
-// Boot z fraction (of the capsule's half segment length h) that reproduces the plan's literal
-// `-h - 0.6r` mm offset for `Suit`'s own radius/height -- computed once per suit from the suit
-// table itself (never duplicated as a literal) so light/medium/heavy stay in sync with any future
-// retuning of the suit dimensions.
-template <typename Suit>
-constexpr double bootZFraction() {
-    double const r = Suit::radiusMm().numerical_value_in(mm);
-    double const h = (Suit::heightMm().numerical_value_in(mm) - 2.0 * r) / 2.0;
+/// \brief Boot z fraction (of the capsule's half segment length h) that reproduces the plan's
+///   literal `-h - 0.6r` mm offset for `suit`'s own radius r and height (`suit::describe`):
+///   `(-h - 0.6 r) / h` with `h = (height - 2 r) / 2`.
+/// \detail Computed once per suit from the suit table itself (never duplicated as a literal) so
+///   light/medium/heavy stay in sync with any future retuning of the suit dimensions.
+/// \pre `suit` valid (see suit::describe).
+constexpr double bootZFraction(suit::SuitType suit) {
+    suit::SuitDescription const& row = suit::describe(suit);
+    double const r = row.radius.numerical_value_in(mm);
+    double const h = (row.height.numerical_value_in(mm) - 2.0 * r) / 2.0;
     return (-h - 0.6 * r) / h;
 }
 
@@ -59,7 +61,7 @@ inline constexpr std::array<ThrusterSpec, 3> k_light_thrusters{{
 }};
 
 inline constexpr std::array<ThrusterSpec, 5> k_medium_thrusters{[]() constexpr {
-    double const boot_z = bootZFraction<MediumSuit>();
+    double const boot_z = bootZFraction(suit::SuitType::k_medium);
     return std::array<ThrusterSpec, 5>{{
         {{0.0, -0.8, -0.2}, 0.45, 4, ThrusterSide::k_none},
         {{-0.95, -0.3, 0.85}, 0.22, 1, ThrusterSide::k_left},
@@ -70,7 +72,7 @@ inline constexpr std::array<ThrusterSpec, 5> k_medium_thrusters{[]() constexpr {
 }()};
 
 inline constexpr std::array<ThrusterSpec, 5> k_heavy_thrusters{[]() constexpr {
-    double const boot_z = bootZFraction<HeavySuit>();
+    double const boot_z = bootZFraction(suit::SuitType::k_heavy);
     return std::array<ThrusterSpec, 5>{{
         {{0.0, -0.8, -0.2}, 0.50, 4, ThrusterSide::k_none},
         {{-0.95, -0.3, 0.85}, 0.26, 2, ThrusterSide::k_left},
@@ -85,16 +87,17 @@ inline constexpr std::array<ThrusterSpec, 5> k_heavy_thrusters{[]() constexpr {
 /// \brief The thrusters of `suit`, in the plan's table order (back first, then shoulder left/
 ///   right, then -- medium and heavy only -- boot left/right).
 /// \detail Counts: light 3, medium 5, heavy 5. The sum of `flames` over the returned span is
-///   `2 * thrusterCount()` of that suit's own CSV thruster count (4/8/16 flames for the CSV's
-///   2/4/8 thrusters). The first entry is always the back thruster (`side == k_none`). Constexpr
-///   over `inline constexpr std::array` tables.
-[[nodiscard]] constexpr std::span<ThrusterSpec const> thrusterLayout(SuitType suit) {
+///   `2 * suit::describe(suit).thruster_count` (4/8/16 flames for the CSV's 2/4/8 thrusters). The
+///   first entry is always the back thruster (`side == k_none`). `k_count` falls back to the light
+///   table. Constexpr over `inline constexpr std::array` tables.
+[[nodiscard]] constexpr std::span<ThrusterSpec const> thrusterLayout(suit::SuitType suit) {
     switch (suit) {
-        case SuitType::k_light:
+        case suit::SuitType::k_light:
+        case suit::SuitType::k_count:
             return detail::k_light_thrusters;
-        case SuitType::k_medium:
+        case suit::SuitType::k_medium:
             return detail::k_medium_thrusters;
-        case SuitType::k_heavy:
+        case suit::SuitType::k_heavy:
             return detail::k_heavy_thrusters;
     }
     return detail::k_light_thrusters;

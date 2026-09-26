@@ -11,6 +11,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -110,8 +111,8 @@ TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd10
     constexpr int k_projectile_count = 1024;
     constexpr int k_capsule_count = 64;
     MilliMeterF64 const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
-    LightSuit const suit;
-    MilliMeterF64 const capsule_segment_length_mm = suit.collisionVolume().segment_length_mm;
+    suit::SuitType const suit = suit::SuitType::k_light;
+    MilliMeterF64 const capsule_segment_length_mm = suitCapsule(suit).segment_length_mm;
 
     std::vector<Vec3<Length>> const ball_starts =
         scatteredPositions(k_projectile_count, k_arena_spread_mm, 3);
@@ -136,8 +137,8 @@ TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd10
             double hit_t = 0.0;
             if (sweptSphereCapsuleOverlap(ball_starts[i], ball_ends[i], ball_radius_mm,
                                           capsule_bottom_starts[c], capsule_bottom_ends[c],
-                                          top_start, top_end, suit.radiusMm(), &hit_t, &normal,
-                                          &penetration)) {
+                                          top_start, top_end, suit::describe(suit).radius, &hit_t,
+                                          &normal, &penetration)) {
                 ++hits;
             }
         }

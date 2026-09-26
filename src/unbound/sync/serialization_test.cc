@@ -26,6 +26,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -127,7 +128,7 @@ PlayerState makeAgentAlpha() {
     p.armor = 273;
     p.shield = 199;
     p.last_damage = tickFromNanos(1'100'000'000);  // present branch
-    p.suit_type = SuitType::k_heavy;
+    p.suit_type = suit::SuitType::k_heavy;
     p.team_id = 2;
     p.grounded = true;
     p.structure_supported = true;
@@ -155,7 +156,7 @@ PlayerState makeAgentBeta() {
     p.agent_id = 9;
     p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
     p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
+    p.suit_type = suit::SuitType::k_light;
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
     // The other attachment latch, so a round trip has to carry both apart.
     p.wall_supported = true;
@@ -270,6 +271,38 @@ TEST(SerializationTest, TeamIdSurvivesASnapshotAndIsRangeChecked) {
     ASSERT_LT(team_byte, bytes.size());
     bytes[team_byte] = std::byte{static_cast<std::uint8_t>(k_max_teams + 1)};
     EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
+}
+
+// A suit byte of k_count is rejected; k_count - 1 decodes. The byte is found by diffing two
+// snapshots that differ only in the first agent's suit.
+TEST(SerializationTest, SuitByteAtCountIsRejectedAndTheLastSuitDecodes) {
+    WorldState light = makeVariedWorld();
+    light.agents[0].suit_type = suit::SuitType::k_light;
+    WorldState medium = light;
+    medium.agents[0].suit_type = suit::SuitType::k_medium;
+    std::vector<std::byte> const bytes = serializeWorldState(light);
+    std::vector<std::byte> const probe = serializeWorldState(medium);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t suit_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            suit_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = bytes;
+    bad[suit_byte] = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count));
+    EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error);
+
+    std::vector<std::byte> last = bytes;
+    last[suit_byte] = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count) - 1);
+    WorldState const restored = deserializeWorldState(last);
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].suit_type,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
 }
 
 // A lean snapshot carries agents only; projectiles/explosions are omitted and

@@ -11,6 +11,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace {
 
@@ -18,7 +19,6 @@ using unbound::ArmItem;
 using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
-using unbound::SuitType;
 using unbound::tools::aimAtTargetForTick;
 using unbound::tools::inputForTick;
 using unbound::tools::parseSceneArgs;
@@ -43,7 +43,7 @@ TEST(ParseSceneArgsTest, ParsesTheDocumentedExample) {
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& script = std::get<SceneScript>(result);
     EXPECT_EQ(script.out_dir, "/tmp/s");
-    EXPECT_EQ(script.suit, SuitType::k_light);
+    EXPECT_EQ(script.suit, unbound::suit::SuitType::k_light);
     EXPECT_EQ(script.camera, SceneCamera::k_front);
     ASSERT_EQ(script.shots_ms.size(), 2u);
     EXPECT_EQ(script.shots_ms[0], 0);
@@ -190,6 +190,27 @@ TEST(ParseSceneArgsTest, FlagsFlagEnablesIt) {
 TEST(ParseSceneArgsTest, MissingOutIsAnError) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--suit", "light"});
     EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, SuitHeavyParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "heavy"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).suit, unbound::suit::SuitType::k_heavy);
+}
+
+TEST(ParseSceneArgsTest, SuitDisplayNameIsTheDocumentedUnknownSuitError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "Heavy"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --suit 'Heavy'");
+}
+
+TEST(ParseSceneArgsTest, AgentSuitDisplayNameIsTheDocumentedUnknownSuitError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=Heavy"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--agent: unknown suit 'Heavy'");
 }
 
 TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
@@ -694,7 +715,7 @@ TEST(ParseSceneArgsTest, NoAgentFlagLeavesOneAgentMirroringTopLevelFlags) {
     SceneScript const& script = std::get<SceneScript>(result);
     ASSERT_EQ(script.agents.size(), 1u);
     SceneAgentSpec const& ego = script.agents[0];
-    EXPECT_EQ(ego.suit, SuitType::k_medium);
+    EXPECT_EQ(ego.suit, unbound::suit::SuitType::k_medium);
     EXPECT_EQ(ego.loadout_index, 0);
     EXPECT_EQ(ego.arm_item, ArmItem::k_grapple);
     EXPECT_EQ(ego.team, 2);
@@ -711,9 +732,9 @@ TEST(ParseSceneArgsTest, TwoAgentFlagsAppendTwoAgentsInOrderWithPerKeyDefaults) 
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& script = std::get<SceneScript>(result);
     ASSERT_EQ(script.agents.size(), 3u);
-    EXPECT_EQ(script.agents[1].suit, SuitType::k_medium);
+    EXPECT_EQ(script.agents[1].suit, unbound::suit::SuitType::k_medium);
     EXPECT_DOUBLE_EQ(script.agents[1].x_mm, 1000.0);
-    EXPECT_EQ(script.agents[2].suit, SuitType::k_heavy);
+    EXPECT_EQ(script.agents[2].suit, unbound::suit::SuitType::k_heavy);
     EXPECT_DOUBLE_EQ(script.agents[2].x_mm, 2000.0);
     // Every key left unset on the --agent token keeps SceneAgentSpec's own default.
     EXPECT_EQ(script.agents[1].team, 0);
@@ -731,7 +752,7 @@ TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     SceneScript const& script = std::get<SceneScript>(result);
     ASSERT_EQ(script.agents.size(), 2u);
     SceneAgentSpec const& a = script.agents[1];
-    EXPECT_EQ(a.suit, SuitType::k_heavy);
+    EXPECT_EQ(a.suit, unbound::suit::SuitType::k_heavy);
     EXPECT_EQ(a.loadout_index, 0);
     ASSERT_TRUE(a.weapons.has_value());
     EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_3)],

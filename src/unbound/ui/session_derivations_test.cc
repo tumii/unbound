@@ -22,6 +22,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
@@ -46,7 +47,7 @@ TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOther
     std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "Alice"}};
     PlayerState bot_shaped;
     bot_shaped.agent_id = 1;
-    bot_shaped.suit_type = SuitType::k_medium;
+    bot_shaped.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {bot_shaped};
 
     std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {});
@@ -65,21 +66,22 @@ TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
     };
     PlayerState live_bot;
     live_bot.agent_id = 2;
-    live_bot.suit_type = SuitType::k_medium;
+    live_bot.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {live_bot};
-    std::unordered_map<std::uint64_t, SuitType> const memory = {{3, SuitType::k_heavy}};
+    std::unordered_map<std::uint64_t, suit::SuitType> const memory = {{3, suit::SuitType::k_heavy}};
 
     std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, others, memory);
 
     ASSERT_EQ(rows.size(), 3u);
     std::vector<std::string> names;
     for (ScoreRow const& row : rows) names.push_back(row.name);
-    EXPECT_NE(
-        std::find(names.begin(), names.end(), std::string(botDisplayName(SuitType::k_medium))),
-        names.end())
-        << "the live bot (in `others`) must be named via botDisplayName";
-    EXPECT_NE(std::find(names.begin(), names.end(), std::string(botDisplayName(SuitType::k_heavy))),
+    EXPECT_NE(std::find(names.begin(), names.end(),
+                        std::string(botDisplayName(suit::SuitType::k_medium))),
               names.end())
+        << "the live bot (in `others`) must be named via botDisplayName";
+    EXPECT_NE(
+        std::find(names.begin(), names.end(), std::string(botDisplayName(suit::SuitType::k_heavy))),
+        names.end())
         << "the remembered-suit bot (in `bot_suit_memory` only) must be named via botDisplayName";
     EXPECT_NE(std::find(names.begin(), names.end(), std::string("agent 4")), names.end())
         << "an agent in neither others nor memory falls back to \"agent <id>\"";

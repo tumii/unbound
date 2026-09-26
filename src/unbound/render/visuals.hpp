@@ -32,8 +32,7 @@
 //
 // What does NOT live here (deliberately local to each consumer):
 //   * Per-suit capsule dimensions / max armor -- one source of truth already
-//     (suit.hpp's table), each file bridges runtime SuitType -> that table
-//     with its own small dispatch switch (see main.cpp's capsuleDimsForSuit).
+//     (the suit table, suit::describe; physics/suit.hpp's suitCapsule).
 //   * Values that differ by design between the 2D and 3D paths (e.g. the 3D
 //     shield shell's inflate scale/alpha, the 3D nameplate's distance-scaled
 //     bar width) -- those are 3D-only tuning constants in main.cpp.

@@ -10,6 +10,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 
 namespace unbound {
@@ -322,10 +323,11 @@ TEST(ArmUsesThrowKeyTest, FalseOnlyForWeaponTrueForEveryOtherItem) {
 }
 
 TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), grenadeCountForSuit(suit))
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), suit::describe(suit).grenades)
             << static_cast<int>(suit);
-        EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), grenadeCountForSuit(suit))
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), suit::describe(suit).grenades)
             << static_cast<int>(suit);
     }
 }
@@ -342,7 +344,8 @@ TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) 
 // armFireCooldownNs/armPlaces/armCarriesMines/armUsesThrowKey), per the plan's Design section. ---
 
 TEST(ArmCapacityTest, FlagCapacityIsExactlyOneOnEverySuit) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         EXPECT_EQ(armCapacity(suit, ArmItem::k_flag), 1) << static_cast<int>(suit);
     }
 }

@@ -9,6 +9,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::tools {
 
@@ -237,15 +238,9 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
         std::string_view const key = pair.substr(0, eq);
         std::string_view const val = pair.substr(eq + 1);
         if (key == "suit") {
-            if (val == "light") {
-                spec.suit = SuitType::k_light;
-            } else if (val == "medium") {
-                spec.suit = SuitType::k_medium;
-            } else if (val == "heavy") {
-                spec.suit = SuitType::k_heavy;
-            } else {
-                return "--agent: unknown suit '" + std::string(val) + "'";
-            }
+            std::optional<suit::SuitType> const parsed = suit::suitFromName(val);
+            if (!parsed) return "--agent: unknown suit '" + std::string(val) + "'";
+            spec.suit = *parsed;
         } else if (key == "loadout") {
             auto const n = parseI64(std::string(val));
             if (!n || *n < 0 || *n > 9) {
@@ -375,15 +370,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         } else if (flag == "--map") {
             script.map_name = value == "flat" ? std::string() : std::string(value);
         } else if (flag == "--suit") {
-            if (value == "light") {
-                script.suit = SuitType::k_light;
-            } else if (value == "medium") {
-                script.suit = SuitType::k_medium;
-            } else if (value == "heavy") {
-                script.suit = SuitType::k_heavy;
-            } else {
-                return "unknown --suit '" + std::string(value) + "'";
-            }
+            std::optional<suit::SuitType> const parsed = suit::suitFromName(value);
+            if (!parsed) return "unknown --suit '" + std::string(value) + "'";
+            script.suit = *parsed;
         } else if (flag == "--ego-team") {
             auto const n = parseI64(std::string(value));
             if (!n || (*n != 1 && *n != 2)) return "--ego-team must be 1 or 2";
@@ -569,7 +558,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                       weapon::PayloadType::k_explosive,
                       loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
         if (!validateLoadout(loadout)) {
-            return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
+            return "--weapons do not fit suit " + std::string(suit::displayName(script.suit));
         }
     }
     if (script.verify_determinism && script.trace_path == "-") {
