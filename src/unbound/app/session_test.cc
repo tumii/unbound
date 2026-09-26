@@ -1959,6 +1959,79 @@ PlayerState joinerBodyOnHost(Loadout const& loadout) {
     return PlayerState{};
 }
 
+// The joiner's body on a real GameHost after a real runClientThread published `loadout` as
+// `RespawnRequest::loadout` with an initial_state whose arm slot is empty (runClientThread's doc:
+// the loadout comes from respawn.loadout, never initial_state). nullopt without loopback UDP.
+std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const&) {
+        return std::nullopt;
+    }
+    GameMap const map = makeFlatMap();
+    PlayerState initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    initial_state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_none;
+    WorldState const initial_world;
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, loadout, Slice{},
+                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+    {
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            std::string("127.0.0.1"), host_link->localPort(), identity);
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < deadline && host.state().agents.empty()) {
+            host.poll();
+            host.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    if (host.state().agents.empty()) {
+        ADD_FAILURE() << "the joiner never got a body on the host";
+        return PlayerState{};
+    }
+    return host.state().agents.front();
+}
+
+TEST(RunClientThreadSpawnTest, JoinerGetsThePickedGrappleEvenWithAClearedInitialStateArm) {
+    Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
+    ASSERT_TRUE(validateLoadout(loadout));
+    std::optional<PlayerState> const body = clientThreadJoinerBody(loadout);
+    if (!body) GTEST_SKIP() << "no loopback UDP here";
+    EXPECT_EQ(body->arm.weapon, weapon::WeaponType::k_grapple);
+    EXPECT_EQ(body->arm.item, ArmItem::k_grapple);
+}
+
+TEST(RunClientThreadSpawnTest, JoinerGetsThePickedNonDefaultThrowable) {
+    weapon::WeaponType const sticky_shock =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock);
+    ASSERT_NE(sticky_shock, weapon::k_default_arm_throw);
+    Loadout const loadout = withArm(suit::SuitType::k_light, sticky_shock);
+    ASSERT_TRUE(validateLoadout(loadout));
+    std::optional<PlayerState> const body = clientThreadJoinerBody(loadout);
+    if (!body) GTEST_SKIP() << "no loopback UDP here";
+    EXPECT_EQ(body->arm.weapon, sticky_shock);
+    EXPECT_EQ(body->arm.item, ArmItem::k_grenade);
+}
+
 TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithTheGrappleArm) {
     Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
     ASSERT_TRUE(validateLoadout(loadout));
