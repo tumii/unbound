@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -972,6 +973,156 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     EXPECT_QUANTITY_EQ(loose.velocity.x, rounds[0].velocity.x);
     EXPECT_QUANTITY_EQ(loose.velocity.y, rounds[0].velocity.y);
     EXPECT_QUANTITY_EQ(loose.velocity.z, rounds[0].velocity.z);
+}
+
+// --- PLAN-flag-as-projectile: the k_landing flag round (k_flag_throw) ---
+
+namespace {
+
+std::int64_t flagRoundRadiusMm() {
+    return std::llround(
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm));
+}
+
+ProjectileState flagRound() {
+    ProjectileState p = freeRound(WeaponType::k_flag_throw);
+    p.id = flagProjectileId(0, 1);
+    return p;
+}
+
+ProjectileState bulletCrossing(Vec3Point<ExactLength> const& through) {
+    ProjectileState bullet = freeRound(WeaponType::k_chaingun_s);
+    bullet.id = 5;
+    bullet.owner = 3;
+    bullet.prev_position = through;
+    bullet.prev_position.x -= 2000 * mm;
+    bullet.position = through;
+    bullet.position.x += 2000 * mm;
+    bullet.velocity = Vec3<ExactSpeed>{400'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    return bullet;
+}
+
+}  // namespace
+
+TEST(ContactRuleTest, FlagRoundBouncesAndLandsWithoutProximityOrHardFuse) {
+    ASSERT_EQ(weapon::behavior(WeaponType::k_flag_throw), weapon::ImpactBehavior::k_landing);
+    ProjectileState const p = flagRound();
+    for (std::int64_t age : {std::int64_t{0}, k_tick, 60'000 * k_tick}) {
+        ContactRule const r = contactRule(p, at(age));
+        EXPECT_TRUE(r.bounces) << age;
+        EXPECT_TRUE(r.lands) << age;
+        EXPECT_FALSE(r.sticks) << age;
+        EXPECT_FALSE(r.hovers) << age;
+        EXPECT_FALSE(r.hard_fuse_due) << age;
+        EXPECT_QUANTITY_EQ(0.0 * mm, r.proximity_radius);
+    }
+}
+
+TEST(StepProjectileBehaviorTest, FlagRoundFallingOntoAFloorComesToRestAndIsNeverDespawned) {
+    GameMap const map = flatFloor();
+    ProjectileState p = fallingOntoFloor(WeaponType::k_flag_throw);
+    p.velocity.x = 2000 * mm / s;
+
+    std::int64_t now = 0;
+    for (int tick = 0; tick < 50 && p.motion == ProjectileMotion::k_free; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
+    }
+    ASSERT_EQ(p.motion, ProjectileMotion::k_stuck);
+    expectZeroVelocity(p.velocity);
+    EXPECT_NEAR(toMillimeters(p.position.z), flagRoundRadiusMm(), 1.0) << "resting on the floor";
+    Vec3Point<ExactLength> const rest = p.position;
+    for (int tick = 0; tick < 200; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
+        ASSERT_EQ(p.motion, ProjectileMotion::k_stuck) << "tick " << tick;
+        expectSamePosition(p.position, rest);
+    }
+}
+
+// verticalSideCavern: a solid wall whose face is at x = +7800 mm (8000 minus its half-width).
+TEST(StepProjectileBehaviorTest, FlagRoundHittingAWallLosesItsIntoWallSpeedThenLandsAtItsFoot) {
+    GameMap const map = verticalSideCavern();
+    constexpr std::int64_t k_wall_face_mm = 7800;
+    ProjectileState p = flagRound();
+    p.position = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 2000 * mm};
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::int64_t now = 0;
+    bool hit_wall = false;
+    for (int tick = 0; tick < 500 && p.motion == ProjectileMotion::k_free; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+        ASSERT_FALSE(p.should_despawn) << "tick " << tick;
+        ASSERT_LE(toMillimeters(p.position.x) + flagRoundRadiusMm(), k_wall_face_mm + 1)
+            << "inside the wall, tick " << tick;
+        if (!hit_wall && p.velocity.x <= 0 * mm / s) {
+            hit_wall = true;
+            EXPECT_EQ(p.motion, ProjectileMotion::k_free) << "a wall contact never lands it";
+            EXPECT_GT(toMillimeters(p.position.z), 1000) << "still well above the floor";
+            EXPECT_QUANTITY_NEAR(0.0 * mm / s, Speed{p.velocity.x}, 1.0 * mm / s)
+                << "restitution 0: the into-wall component is removed, not reflected";
+        }
+    }
+    ASSERT_TRUE(hit_wall) << "setup: the round never reached the wall";
+    ASSERT_EQ(p.motion, ProjectileMotion::k_stuck) << "it slid down and landed on the floor";
+    EXPECT_NEAR(toMillimeters(p.position.z), flagRoundRadiusMm(), 1.0);
+    EXPECT_FALSE(p.should_despawn);
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, FlagRoundPassesThroughAnAgentWithoutAHit) {
+    ProjectileState p = roundSweepingIntoAgent(WeaponType::k_flag_throw);
+    p.id = flagProjectileId(0, 1);
+    std::vector<PlayerState> agents = {standingAgent(2)};
+    auto const armor_before = agents[0].armor;
+    std::vector<ProjectileState> rounds = {p};
+    std::vector<DamageEvent> damage;
+    std::vector<AttachEvent> attaches;
+
+    resolveProjectileCollisions(&agents, at(0), &rounds, &damage, true, &attaches);
+
+    EXPECT_TRUE(damage.empty());
+    EXPECT_TRUE(attaches.empty());
+    EXPECT_EQ(agents[0].armor, armor_before);
+    ASSERT_EQ(rounds.size(), 1u);
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
+    expectSamePosition(rounds[0].position, p.position);
+    EXPECT_QUANTITY_EQ(p.velocity.x, rounds[0].velocity.x);
+    EXPECT_QUANTITY_EQ(p.velocity.z, rounds[0].velocity.z);
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushesIt) {
+    ProjectileState flag = flagRound();
+    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    flag.prev_position = flag.position;
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.position)};
+
+    resolveProjectileCollisions(&agents, at(0), &rounds);
+
+    EXPECT_GT(rounds[0].velocity.x, 0 * mm / s) << "the flag round is pushed along the bullet";
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLeavesItUntouched) {
+    ProjectileState flag = flagRound();
+    flag.motion = ProjectileMotion::k_stuck;
+    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    flag.prev_position = flag.position;
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> rounds = {flag, bulletCrossing(flag.position)};
+
+    resolveProjectileCollisions(&agents, at(0), &rounds);
+
+    expectZeroVelocity(rounds[0].velocity);
+    expectSamePosition(rounds[0].position, flag.position);
+    EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_stuck);
+    EXPECT_FALSE(rounds[0].should_despawn);
 }
 
 }  // namespace unbound
