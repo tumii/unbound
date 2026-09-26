@@ -86,61 +86,61 @@ struct AgentStep {
 ///   throw keeps its own crossing rule in time. An in-time action passes exactly the gate the
 ///   decide path uses and then acts as the decided one would, taking its values from the action:
 ///   the dash/jump direction from `thrust` (move_x and move_f through the same heading/slice rule
-///   as the controls, thrust_z as the vertical), the switched slot, the melee swing's yaw/pitch
-///   from `basis`, a reload or fire only on `action.slot` == the equipped slot, the arm's throw
-///   key as held on a commit tick (charge 0) and as held until the release/cast tick (charge
-///   running); the late arm sequence applies first, as the arm state stepArm starts the tick from
-///   (a late commit makes the incoming charge `lag`, a late release clears the charge and raises
-///   the incoming cooldown so it reads `max(current, full - lag)` after this tick's decay), and
-///   the in-time commit and release then follow stepArm on that state. A late action skips the
-///   situational gate
-///   and needs only that the body is not spawn-held (but for the arm throw) and its resource on
-///   the running state: energy for a dash (and a direction) or a melee cost (the start-of-tick
-///   energy less what earlier late dashes and swings of this tick spent), an occupied slot other
-///   than the current one for a switch, a startable magazine in `action.slot` for a reload (a
-///   magazine weapon, no reload running, not full), a projectile weapon in `action.slot`, a round
-///   in its magazine and railgun ammo for a fire (all on `action.slot`, whatever is equipped), an
-///   attached cord for a
-///   cut (one cut per tick), an idle arm with a pouch item for a commit (not overcharged, not
-///   cut, the item on the throw key), a charge at or past spin-up for a release, a non-grapple
-///   item and no overcharge for a throw. Late actions apply cumulatively: every cooldown/timer one
-///   sets becomes `max(current, full - lag)` with `lag = now - action.tick` (slot fire cooldown,
-///   melee swing and cooldown, arm cooldown, jump cooldown, the dash's overcharge, a cut's arm
-///   cooldown floor; a magazine reload is `full - lag` and one that back-dates to 0 completes,
-///   refilling the magazine), rounds, railgun ammo, pouch items and energy are spent per action,
-///   a late commit's charge is `one tick + lag` (what the in-time commit's charge would be at
-///   `now`), the stamps (`switched_at`, `last_dash_at`) are the latest performed tick, the melee
-///   wedge the latest performed swing's, and every dash and jump impulse is applied at `now`, in
-///   performed order; each dash adds `dashImpulse(suit, dash_dir.z)` along its `dash_dir` (its
-///   authored direction, projected onto the ground plane when grounded). Late actions are ordered
-///   by tick only within one kind (or the arm's commit/release sequence): across kinds step()'s
-///   evaluation order rules, so a late fire at T1 and a late reload at T2 > T1 are judged reload
-///   first, a late cast and a later late cut cut first. Every refused action lands in
-///   `AgentStepOutput::rejected` with `k_gate_closed` and has no effect. A list of only in-time
-///   actions behaves exactly as the decide path that recorded it. Pure function: the same (prev,
-///   input, now, map, constraint) always produces the same output state. `now` is the one clock
-///   step() reads: the shield regen gate below measures `now - 1 tick` against
-///   `prev.vitals.last_damage` (and, for a never-damaged agent, against tick 0). This is what makes
-///   the simulation deterministically re-computable from a recorded input stream (the map and
-///   constraint are both static for a given session). The suit is a runtime value read from the
-///   state, no template and no virtual dispatch. `constraint` selects the movement mode (see
-///   MovementConstraint). CLAMPED (the default -- implicitly built from a Slice) is the 2D
-///   behavior: `slice.direction` sets which way "left/right" move, and every tick the resulting
-///   position and horizontal velocity are *projected back onto the slice line* -- not just given a
-///   preferred direction -- because the real 3D terrain's normal generally isn't symmetric about an
-///   arbitrarily chosen line, so slope/gravity interactions would otherwise drift the player off
-///   it, silently desyncing from the 2D renderer (which only ever draws the ground along the ideal
-///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
-///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
-///   (free heading) instead drives movement from the input's quantized view_yaw and skips the slice
-///   projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional one: every
-///   jetting branch gets full thrust or none. A directed jet accelerates by the unit jet direction
-///   times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free flight additionally times
-///   the ground-effect gain (physics/jet_ground_effect.hpp), attached to a face without it; a hover
-///   or a jet hold instead cancels gravity exactly. Every jetting tick drains
-///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain across
-///   ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already
-///   running
+///   as the controls, thrust_z as the vertical; the dash's `dash_dir` and `up` as stated below),
+///   the switched slot, the melee swing's yaw/pitch from `basis`, a reload or fire only on
+///   `action.slot` == the equipped slot, the arm's throw key as held on a commit tick (charge 0)
+///   and as held until the release/cast tick (charge running); the late arm sequence applies first,
+///   as the arm state stepArm starts the tick from (a late commit makes the incoming charge `lag`,
+///   a late release clears the charge and raises the incoming cooldown so it reads `max(current,
+///   full - lag)` after this tick's decay), and the in-time commit and release then follow stepArm
+///   on that state. A late action skips the situational gate and needs only that the body is not
+///   spawn-held (but for the arm throw) and its resource on the running state: energy for a dash
+///   (and a direction) or a melee cost (the start-of-tick energy less what earlier late dashes and
+///   swings of this tick spent), an occupied slot other than the current one for a switch, a
+///   startable magazine in `action.slot` for a reload (a magazine weapon, no reload running, not
+///   full), a projectile weapon in `action.slot`, a round in its magazine and railgun ammo for a
+///   fire (all on `action.slot`, whatever is equipped), an attached cord for a cut (one cut per
+///   tick), an idle arm with a pouch item for a commit (not overcharged, not cut, the item on the
+///   throw key), a charge at or past spin-up for a release, a non-grapple item and no overcharge
+///   for a throw. Late actions apply cumulatively: every cooldown/timer one sets becomes
+///   `max(current, full - lag)` with `lag = now - action.tick` (slot fire cooldown, melee swing and
+///   cooldown, arm cooldown, jump cooldown, the dash's overcharge, a cut's arm cooldown floor; a
+///   magazine reload is `full - lag` and one that back-dates to 0 completes, refilling the
+///   magazine), rounds, railgun ammo, pouch items and energy are spent per action, a late commit's
+///   charge is `one tick + lag` (what the in-time commit's charge would be at `now`), the stamps
+///   (`switched_at`, `last_dash_at`) are the latest performed tick, the melee wedge the latest
+///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order;
+///   each dash adds `dashImpulse(suit, up)` along its `dash_dir`: the unit vector of (the
+///   horizontal walk direction its move_x/move_f give through the heading/slice rule, its
+///   thrust_z), projected onto the ground plane and renormalised when grounded, with `up` the z
+///   component of that final unit vector (after the projection). Late actions are ordered by tick
+///   only within one kind (or the arm's commit/release sequence): across kinds step()'s evaluation
+///   order rules, so a late fire at T1 and a late reload at T2 > T1 are judged reload first, a late
+///   cast and a later late cut cut first. Every refused action lands in `AgentStepOutput::rejected`
+///   with `k_gate_closed` and has no effect. A list of only in-time actions behaves exactly as the
+///   decide path that recorded it. Pure function: the same (prev, input, now, map, constraint)
+///   always produces the same output state. `now` is the one clock step() reads: the shield regen
+///   gate below measures `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged
+///   agent, against tick 0). This is what makes the simulation deterministically re-computable from
+///   a recorded input stream (the map and constraint are both static for a given session). The suit
+///   is a runtime value read from the state, no template and no virtual dispatch. `constraint`
+///   selects the movement mode (see MovementConstraint). CLAMPED (the default -- implicitly built
+///   from a Slice) is the 2D behavior: `slice.direction` sets which way "left/right" move, and
+///   every tick the resulting position and horizontal velocity are *projected back onto the slice
+///   line* -- not just given a preferred direction -- because the real 3D terrain's normal
+///   generally isn't symmetric about an arbitrarily chosen line, so slope/gravity interactions
+///   would otherwise drift the player off it, silently desyncing from the 2D renderer (which only
+///   ever draws the ground along the ideal line). This is what lets the playable 2D slice be
+///   reoriented to any angle while staying internally consistent. Defaults to the original line:
+///   through the origin, along x. UNCLAMPED (free heading) instead drives movement from the input's
+///   quantized view_yaw and skips the slice projection -- see step()'s body. Jetting is a hard
+///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. A directed
+///   jet accelerates by the unit jet direction times `thrustAccel(prev.suit_type)`
+///   (physics/suit.hpp) -- in free flight additionally times the ground-effect gain
+///   (physics/jet_ground_effect.hpp), attached to a face without it; a hover or a jet hold instead
+///   cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per second (a
+///   milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
+///   INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
 ///   (`prev.body.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a
 ///   fresh press (`!prev.body.jetting`) instead needs at least `k_energy_drain_per_second *
 ///   (k_jet_initiate_ms / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of
