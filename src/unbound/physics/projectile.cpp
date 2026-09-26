@@ -128,20 +128,22 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
     return GroundCrossing{hi, hi_plane};
 }
 
+/// \brief Whether `p`'s body is the flag's (`k_flag`).
 bool isFlagRound(ProjectileState const& p) {
     return projectileBody(p) == weapon::ProjectileType::k_flag;
 }
 
+/// \brief The pole base of a flag round centred at `centre` with body radius `radius`.
 Vec3<Length> flagRoundBase(Vec3<Length> const& centre, Length radius) {
     return centre - Vec3<Length>{0.0 * mm, 0.0 * mm, radius};
 }
 
+/// \brief A box enclosing the flag hit volume at both pole bases `base_start` and `base_end`.
 Aabb flagVolumeSweptAabb(Vec3<Length> const& base_start, Vec3<Length> const& base_end) {
-    Length const half_x = std::max(Length{k_flag_patch_mm} / 2.0, Length{k_flag_pole_radius_mm});
-    Length const half_y =
-        std::max(Length{k_flag_patch_half_thickness_mm}, Length{k_flag_pole_radius_mm});
+    Length const half_x = std::max(k_flag_patch_mm / 2.0, k_flag_pole_radius_mm);
+    Length const half_y = std::max(k_flag_patch_half_thickness_mm, k_flag_pole_radius_mm);
     Length const below = k_flag_pole_radius_mm;
-    Length const above = Length{k_flag_pole_height_mm} + Length{k_flag_pole_radius_mm};
+    Length const above = k_flag_pole_height_mm + k_flag_pole_radius_mm;
     Vec3<Length> const lo{std::min(base_start.x, base_end.x) - half_x,
                           std::min(base_start.y, base_end.y) - half_y,
                           std::min(base_start.z, base_end.z) - below};
@@ -151,6 +153,7 @@ Aabb flagVolumeSweptAabb(Vec3<Length> const& base_start, Vec3<Length> const& bas
     return Aabb{lo, hi};
 }
 
+/// \brief `before` plus `k_flag_impulse_scale` times the change from `before` to `computed`.
 Vec3<Speed> scaledFlagVelocity(Vec3<Speed> const& before, Vec3<Speed> const& computed) {
     return before + (computed - before) * k_flag_impulse_scale;
 }
@@ -950,7 +953,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 continue;
             }
             double const combined_restitution =
-                std::min(properties[i].restitution, properties[j].restitution);
+                has_flag ? properties[is_flag[i] ? j : i].restitution
+                         : std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                  properties[j].mass, normal, combined_restitution);
             if (is_flag[i]) velocities[i] = scaledFlagVelocity(before_i, velocities[i]);
@@ -989,16 +993,18 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             }
         }
         if (!earliest.has_value()) continue;
-        positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * earliest->hit_t;
+        Vec3<Length> const contact_position =
+            prev_positions[i] + (positions[i] - prev_positions[i]) * earliest->hit_t;
         if (triggersOnProjectileContact(round, now)) {
+            positions[i] = contact_position;
             should_despawn[i] = true;
             continue;
         }
         Speed const into = dot(earliest->normal, velocities[i]);
-        if (into < 0.0 * (mm / s)) {
-            velocities[i] =
-                velocities[i] - earliest->normal * (into * (1.0 + properties[i].restitution));
-        }
+        if (into >= 0.0 * (mm / s)) continue;
+        positions[i] = contact_position;
+        velocities[i] =
+            velocities[i] - earliest->normal * (into * (1.0 + properties[i].restitution));
     }
 
     for (std::size_t i = 0; i < count; ++i) {
