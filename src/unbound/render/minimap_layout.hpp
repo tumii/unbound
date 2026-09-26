@@ -149,6 +149,29 @@ struct MinimapFovRay {
                                                           float inner_radius_px,
                                                           float outer_radius_px);
 
+/// \brief Opacity of the minimap FOV rays at their outer end -- engineering value: the rays fade
+///   outward but stay far stronger than the wedge between them.
+inline constexpr float k_fov_ray_far_alpha = 0.35f;
+/// \brief Opacity of the white wedge between the minimap FOV rays at the ego disc -- engineering
+///   value, "slightly tint the space between the bars".
+inline constexpr float k_fov_fill_near_alpha = 0.22f;
+/// \brief How many radial bands the FOV wedge and each ray are drawn in (per-band alpha).
+inline constexpr int k_fov_bands = 8;
+
+/// \brief Opacity of the minimap FOV rays and of the wedge between them at one radius.
+struct FovAlpha {
+    float ray;
+    float fill;
+};
+
+/// \brief The FOV opacities at `radius_fraction` along the rays: `ray = 1 - (1 -
+///   k_fov_ray_far_alpha) f`, `fill = k_fov_fill_near_alpha (1 - f)`, with `f` =
+///   `radius_fraction` clamped to [0, 1] (0 at the ego disc edge, 1 at the rays' outer end).
+/// \detail Below 0 reads as 0 (ray 1, fill k_fov_fill_near_alpha), above 1 as 1 (ray
+///   k_fov_ray_far_alpha, fill 0); NaN is undefined. Both are non-increasing in `f`; `fill` is 0
+///   at `f = 1`; `ray >= 3 * fill` for every `f`. Pure.
+[[nodiscard]] FovAlpha minimapFovAlpha(double radius_fraction);
+
 /// \brief One glyph segment in screen offsets from the disc centre (screen y down).
 struct OverviewGlyphSegment {
     OverviewScreenPoint from;

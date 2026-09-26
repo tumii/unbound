@@ -1130,15 +1130,63 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     }
 }
 
+/// \brief White at `alpha` in [0, 1] as an ImU32.
+ImU32 whiteAt(float alpha) {
+    return IM_COL32(255, 255, 255, static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
+}
+
+/// \brief Draws the viewer's FOV on the minimap around `center`: the white wedge between `rays`
+///   then the two rays, `thickness` px wide.
+/// \detail The span from the rays' inner to outer end is split into `render::k_fov_bands` equal
+///   bands. Each band of the wedge is a quad between the two rays whose inner and outer vertices
+///   carry `render::minimapFovAlpha(f).fill` at their own radius fraction `f`, so the tint fades
+///   smoothly from the ego outward; each ray band is a line segment at the `.ray` alpha of its
+///   midpoint. The wedge is drawn first so the rays sit on top of it.
+void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
+                         std::array<render::MinimapFovRay, 2> const& rays, float thickness) {
+    auto const at = [&](render::MinimapFovRay const& ray, float t) {
+        return ImVec2(center.x + ray.from.x + (ray.to.x - ray.from.x) * t,
+                      center.y + ray.from.y + (ray.to.y - ray.from.y) * t);
+    };
+    ImVec2 const uv = ImGui::GetFontTexUvWhitePixel();
+    float const band = 1.0f / static_cast<float>(render::k_fov_bands);
+    for (int i = 0; i < render::k_fov_bands; ++i) {
+        float const t0 = static_cast<float>(i) * band;
+        float const t1 = t0 + band;
+        ImU32 const near_color = whiteAt(render::minimapFovAlpha(t0).fill);
+        ImU32 const far_color = whiteAt(render::minimapFovAlpha(t1).fill);
+        draw_list->PrimReserve(6, 4);
+        ImDrawIdx const base = static_cast<ImDrawIdx>(draw_list->_VtxCurrentIdx);
+        draw_list->PrimWriteVtx(at(rays[0], t0), uv, near_color);
+        draw_list->PrimWriteVtx(at(rays[1], t0), uv, near_color);
+        draw_list->PrimWriteVtx(at(rays[1], t1), uv, far_color);
+        draw_list->PrimWriteVtx(at(rays[0], t1), uv, far_color);
+        draw_list->PrimWriteIdx(base);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+        draw_list->PrimWriteIdx(base);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 3));
+    }
+    for (render::MinimapFovRay const& ray : rays) {
+        for (int i = 0; i < render::k_fov_bands; ++i) {
+            float const t0 = static_cast<float>(i) * band;
+            float const t1 = t0 + band;
+            draw_list->AddLine(at(ray, t0), at(ray, t1),
+                               whiteAt(render::minimapFovAlpha(0.5f * (t0 + t1)).ray), thickness);
+        }
+    }
+}
+
 /// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
 /// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
 ///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
-///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees), white, `1.5 * scale` thick,
-///   each starting just outside the viewer ring's line and running
-///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol then gets no
-///   centre tick. Otherwise the viewer gets the single heading tick of
-///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
-///   a non-viewer gets no tick.
+///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint wedge
+///   (`drawMinimapFovWedge`, fading outward), white, `1.5 * scale` thick, each starting just
+///   outside the viewer ring's line and running `render::k_overview_fov_ray_length_factor *
+///   radius` further out; the symbol, drawn after, gets no centre tick. Otherwise the viewer gets
+///   the single heading tick of `render::k_overview_heading_tick_factor * radius` from
+///   `render::minimapHeadingDirection`, and a non-viewer gets no tick.
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,
@@ -1160,12 +1208,9 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                 render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale);
             float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
             double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
-            for (render::MinimapFovRay const& ray :
-                 render::minimapFovRays(heading_x, heading_y, fov, inner, outer)) {
-                draw_list->AddLine(ImVec2(center.x + ray.from.x, center.y + ray.from.y),
-                                   ImVec2(center.x + ray.to.x, center.y + ray.to.y),
-                                   IM_COL32(255, 255, 255, 255), 1.5f * scale);
-            }
+            drawMinimapFovWedge(draw_list, ImVec2(center.x, center.y),
+                                render::minimapFovRays(heading_x, heading_y, fov, inner, outer),
+                                1.5f * scale);
         } else if (has_heading) {
             float const len = render::k_overview_heading_tick_factor * radius;
             heading_dx = static_cast<float>(heading_x * len);
