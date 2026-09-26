@@ -119,5 +119,91 @@ TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, 1e-9 * mm / (s * s));
 }
 
+TEST(PhysicsEntityTest, AirDragAccelIsZeroAtRest) {
+    Vec3<Speed> const rest{0.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
+    Vec3<Acceleration> const a =
+        airDragAccel(suit::describe(suit::SuitType::k_heavy).air_drag, rest);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.x);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.z);
+}
+
+TEST(PhysicsEntityTest, AirDragAccelIsZeroForZeroCoefficient) {
+    Vec3<Speed> const v{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
+    Vec3<Acceleration> const a = airDragAccel(0.0 / mm, v);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.x);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.z);
+}
+
+TEST(PhysicsEntityTest, AirDragAccelOpposesVelocityAndScalesWithSpeedSquared) {
+    PerMilliMeterF64 const c = suit::describe(suit::SuitType::k_medium).air_drag;
+    Vec3<Speed> const v{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
+    Vec3<Acceleration> const a = airDragAccel(c, v);
+    Speed const speed = magnitude(v);
+    EXPECT_QUANTITY_NEAR(c * speed * speed, magnitude(a), 1e-9 * mm / (s * s));
+    // Antiparallel: the dot product equals -|a||v|.
+    auto const dot = a.x * v.x + a.y * v.y + a.z * v.z;
+    EXPECT_QUANTITY_NEAR(-(magnitude(a) * speed), dot, 1e-6 * mm * mm / (s * s * s));
+
+    Vec3<Acceleration> const doubled = airDragAccel(c, v * 2.0);
+    EXPECT_QUANTITY_NEAR(4.0 * magnitude(a), magnitude(doubled), 1e-9 * mm / (s * s));
+}
+
+TEST(SuitTest, CapsuleMatchesTheTableRadiusAndHeight) {
+    for (suit::SuitType const t : k_all_suits) {
+        Capsule const c = suitCapsule(t);
+        EXPECT_QUANTITY_EQ(suit::describe(t).radius, c.radiusMm()) << suit::name(t);
+        EXPECT_QUANTITY_NEAR(suit::describe(t).height, c.segmentLengthMm() + 2.0 * c.radiusMm(),
+                             1e-9 * mm)
+            << suit::name(t);
+    }
+}
+
+TEST(SuitTest, ThrustAccelIsThrusterForceOverMass) {
+    for (suit::SuitType const t : k_all_suits) {
+        suit::SuitDescription const& row = suit::describe(t);
+        Acceleration const expected =
+            row.thruster_count * k_thruster_force_newtons_per_unit * N / row.mass;
+        EXPECT_QUANTITY_NEAR(expected, thrustAccel(t), 1e-9 * expected) << suit::name(t);
+    }
+}
+
+TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
+    for (suit::SuitType const t : k_all_suits) {
+        PerSecondF64 const expected =
+            (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
+            k_run_top_speed;
+        EXPECT_QUANTITY_NEAR(expected, groundFrictionCoeff(t), 1e-9 * expected) << suit::name(t);
+    }
+}
+
+TEST(SuitTest, FrictionPlusDragAtTopSpeedBalancesRunAccel) {
+    for (suit::SuitType const t : k_all_suits) {
+        Acceleration const resist = groundFrictionCoeff(t) * k_run_top_speed +
+                                    suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed;
+        EXPECT_QUANTITY_NEAR(k_run_accel, resist, 1e-9 * k_run_accel) << suit::name(t);
+    }
+}
+
+TEST(SuitTest, DashOverchargeEqualsTheDocumentedIntegerExpression) {
+    for (suit::SuitType const t : k_all_suits) {
+        suit::SuitDescription const& row = suit::describe(t);
+        std::int64_t const expected = static_cast<std::int64_t>(row.dash_energy_cost) *
+                                      1'000'000'000LL /
+                                      static_cast<std::int64_t>(row.energy_regen_per_second);
+        EXPECT_EQ(expected, toNanos(dashOverchargeNs(t))) << suit::name(t);
+    }
+}
+
+TEST(SuitTest, EyeHeightIsTableHeightMinusEyeOffsetAndBelowCapsuleTop) {
+    for (suit::SuitType const t : k_all_suits) {
+        EXPECT_QUANTITY_NEAR(suit::describe(t).height - k_first_eye_offset_mm, eyeHeightMm(t),
+                             1e-9 * mm)
+            << suit::name(t);
+        EXPECT_LT(eyeHeightMm(t), suitCapsule(t).heightMm()) << suit::name(t);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
