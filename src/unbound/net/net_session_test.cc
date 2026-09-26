@@ -508,7 +508,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     }
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
     // Only the unprimed ramp-up tags may drop as late; steady state loses none.
-    EXPECT_LE(server.lateInputsDropped(), k_lead + k_latency);
+    EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
 }
 
 // An UNCLAMPED (free-heading) networked session must reconcile exactly like a
