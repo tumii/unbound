@@ -1193,7 +1193,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // tick-tag names the exact tick the server must apply it at.
             target_client_ns += k_tick_ns;
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
-                PlayerInputState const stamped = client->predict(ego_input);
+                std::vector<AgentDebugSample> predicted_debug;
+                PlayerInputState const stamped = client->predict(ego_input, &predicted_debug);
+                session_view.setAgentDebug(std::move(predicted_debug));
                 link->client().send(serializePlayerInput(stamped));
             }
             // (3) Server buffers the tick-tagged inputs (bots stand: no input),
@@ -1209,7 +1211,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else {
             // Host renders authoritative directly: no channel, no prediction.
             server.setInput(k_ego_agent_id, ego_input);
-            server.tick(&step_timing);
+            std::vector<AgentDebugSample> server_debug;
+            server.tick(&step_timing, &server_debug);
+            session_view.setAgentDebug(std::move(server_debug));
         }
 
         if (tutorial.director != nullptr) {
@@ -1570,7 +1574,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             }
         }
         WorldStepTiming step_timing;
-        host.tick(&step_timing);
+        std::vector<AgentDebugSample> host_debug;
+        host.tick(&step_timing, &host_debug);
+        session_view.setAgentDebug(std::move(host_debug));
         publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
@@ -2443,7 +2449,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             for (int steps = 0;
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
-                PlayerInputState const stamped = client->predict(input);
+                std::vector<AgentDebugSample> predicted_debug;
+                PlayerInputState const stamped = client->predict(input, &predicted_debug);
+                session_view.setAgentDebug(std::move(predicted_debug));
                 if (client->lastAttachRefused()) session_view.setAttachRefused(true);
                 input_history.push_back(stamped);
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();

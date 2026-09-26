@@ -454,7 +454,8 @@ class Renderer3d final : public Renderer {
         // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
         // conditions (HudState::modal_open's own doc).
         if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
-            render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
+            render::drawDebugVectors3d(cam, m_width, m_height, snapshot,
+                                       agentDebugOf(s.agent_debug, snapshot.agent_id), hud.layout);
         }
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
@@ -1168,7 +1169,9 @@ class Renderer3d final : public Renderer {
                 render::addSkiingGlow(*m_entity, agent.state, effect);
                 unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
                 double const remote_yaw = yawFromQuantum(agent.state.view_yaw);
-                render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
+                render::addThrusters(*m_entity, *m_map, agent.state,
+                                     agentDebugOf(s.agent_debug, agent.state.agent_id), remote_yaw,
+                                     color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
@@ -1208,8 +1211,9 @@ class Renderer3d final : public Renderer {
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_side_aim.y, ego_side_aim.x)
                                                     : s.look_heading_yaw;
-                render::addThrusters(*m_entity, *m_map, s.ego, ego_thruster_yaw, player_color,
-                                     player_effect_color);
+                render::addThrusters(*m_entity, *m_map, s.ego,
+                                     agentDebugOf(s.agent_debug, s.ego.agent_id), ego_thruster_yaw,
+                                     player_color, player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,

@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 
@@ -31,9 +32,11 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 ///   drawn is what the sim used for the ground-effect gain.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
+///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
+///   flames (straight down when below `k_thruster_min_thrust_mm_per_s2`).
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color);
+                  unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+                  double view_yaw_rad, SDL_FColor body_color, SDL_FColor effect_color);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot

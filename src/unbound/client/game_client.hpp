@@ -33,8 +33,10 @@ class GameClient {
     /// \detail Stamps the input with the tick it produces (the tag GameServer::queueInput applies
     ///   it at) before stepping -- required for reconciliation replay to converge. Logs the
     ///   stamped input and returns it: the caller must transmit the returned value, not the one
-    ///   passed in.
-    [[nodiscard]] PlayerInputState predict(PlayerInputState local_input);
+    ///   passed in. `debug_out`, if non-null, receives the predicted tick's per-agent debug
+    ///   samples (see stepWorld's `debug_out`).
+    [[nodiscard]] PlayerInputState predict(PlayerInputState local_input,
+                                           std::vector<AgentDebugSample>* debug_out = nullptr);
 
     /// \brief Server-authoritative correction: adopts `authoritative` (tick <= the client's
     ///   current tick) and replays the logged local inputs after it, so prediction continues from

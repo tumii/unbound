@@ -495,7 +495,6 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
-    // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
     PlayerState p;

@@ -19,25 +19,6 @@
 
 namespace unbound {
 
-/// \brief Debug/visualization only, not authoritative physics state: the force-vector breakdown
-///   from the most recent step(), in mm/s^2 (ground_normal is a unit vector, not an acceleration).
-/// \detail Pulled out of PlayerState itself (rather than flat fields there) so "what does the game
-///   actually need" and "what's only ever drawn as an overlay" are visibly two different things,
-///   even though the latter still rides along on the former for convenience.
-struct PlayerDebugInfo {
-    Vec3d gravity_accel;
-    Vec3d movement_accel;  // GroundModeAccel or Ski*Accel's contribution, see movement.hpp
-    Vec3d air_drag_accel;
-    Vec3d thrust_accel;
-    Vec3d net_accel;
-    Vec3d ground_normal;
-    double ground_height_mm = 0.0;  // ground height sampled at this tick's final position
-    // Distance (mm) clearanceAlong found along the exhaust of a thrust-vectoring jet this tick,
-    // or -1.0 when the thrust-vectoring branch didn't run or nothing was hit within
-    // k_jet_ground_effect_range_mm. See physics/jet_ground_effect.hpp.
-    double jet_clearance_mm = -1.0;
-};
-
 /// \brief Everything the sim tracks for one agent (player or bot) across ticks -- the state
 ///   WorldState::agents stores and stepWorld() advances for each agent every 100 Hz tick.
 /// \detail Position/velocity/energy/shield/armor are the core physics numbers; the remaining fields
@@ -340,8 +321,6 @@ struct PlayerState {
     /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
-
-    PlayerDebugInfo debug;
 };
 
 /// \brief The weapon currently equipped by `s`: `s.weapons[s.current_slot]`.

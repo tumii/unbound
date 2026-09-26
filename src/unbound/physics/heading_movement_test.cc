@@ -250,14 +250,15 @@ TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
     in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
-    PlayerState const out = step(start, in, map, freeHeading()).state;
+    AgentStep const out_step = step(start, in, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     ASSERT_TRUE(out.skiing);
     // Ski accel projected onto +-x only: tangential omni accel is
     // (-100, -80, -40) mm/s^2; directional keeps just the x component.
-    EXPECT_LT(out.debug.movement_accel.x, -10.0);
-    EXPECT_NEAR(out.debug.movement_accel.y, 0.0, 1e-3);
-    EXPECT_NEAR(out.debug.movement_accel.z, 0.0, 1e-3);
+    EXPECT_LT(out_step.debug.movement_accel.x, -10.0);
+    EXPECT_NEAR(out_step.debug.movement_accel.y, 0.0, 1e-3);
+    EXPECT_NEAR(out_step.debug.movement_accel.z, 0.0, 1e-3);
 }
 
 // Same map and speed, but NO movement key: unclamped skiing stays
@@ -272,12 +273,13 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     in.ski_held = true;  // no move_* keys => omnidirectional
     in.attach_held = true;
     in.view_yaw = yawQuanta(0.0);
-    PlayerState const out = step(start, in, map, freeHeading()).state;
+    AgentStep const out_step = step(start, in, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     ASSERT_TRUE(out.skiing);
     // Omni ski accel is (-100, -80, -40) mm/s^2: the -80 down-slope (+y) term is
     // retained, unlike the steered case above.
-    EXPECT_GT(std::abs(out.debug.movement_accel.y), 10.0);
+    EXPECT_GT(std::abs(out_step.debug.movement_accel.y), 10.0);
 }
 
 // THE bug regression: skiing well above runTopSpeed used to ignore the arrow

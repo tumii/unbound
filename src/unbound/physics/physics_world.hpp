@@ -6,6 +6,7 @@
 
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -37,10 +38,12 @@ struct AgentStepOutput {
     bool attach_refused = false;
 };
 
-/// \brief step()'s result: the agent's next state and this tick's outputs.
+/// \brief step()'s result: the agent's next state, this tick's outputs and the step's force
+///   breakdown for the debug overlays (`debug`, never part of the state; see `PlayerDebugInfo`).
 struct AgentStep {
     PlayerState state;
     AgentStepOutput output;
+    PlayerDebugInfo debug;
 };
 
 /// \brief Advances one agent's PlayerState by one physics tick with the tunables of

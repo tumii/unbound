@@ -1812,15 +1812,16 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, GameM
     out.melee_swing_pitch = new_melee_swing_pitch;
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
-    out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
-    out.debug.movement_accel = toVec3d(movement_accel);
-    out.debug.air_drag_accel = toVec3d(air_drag_accel);
-    out.debug.thrust_accel = toVec3d(thrust_accel);
-    out.debug.net_accel = toVec3d(accel);
-    out.debug.ground_normal = toVec3d(normal0);
-    out.debug.ground_height_mm =
+    PlayerDebugInfo debug;
+    debug.gravity_accel = toVec3d(gravity_accel_for_mode);
+    debug.movement_accel = toVec3d(movement_accel);
+    debug.air_drag_accel = toVec3d(air_drag_accel);
+    debug.thrust_accel = toVec3d(thrust_accel);
+    debug.net_accel = toVec3d(accel);
+    debug.ground_normal = toVec3d(normal0);
+    debug.ground_height_mm =
         contact1.ground ? contact1.ground->height_mm.numerical_value_in(mm) : 0.0;
-    out.debug.jet_clearance_mm = jet_clearance_mm;
+    debug.jet_clearance_mm = jet_clearance_mm;
 
     if (held) {
         // The materialising shell never actually moves: undo whatever this tick's (input-starved)
@@ -1849,7 +1850,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, GameM
     output.melee_committed = melee_commits;
     output.impact_hitpoints = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
     output.attach_refused = attach_refused;
-    return AgentStep{std::move(out), output};
+    return AgentStep{std::move(out), output, debug};
 }
 
 }  // namespace unbound

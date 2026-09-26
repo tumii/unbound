@@ -9,6 +9,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
@@ -165,6 +166,8 @@ struct HudState {
     // free-flying spectator) -- those panels then draw nothing rather than
     // stale values.
     PlayerState snapshot;
+    /// `snapshot`'s force breakdown of the current tick (the `debug_vectors` element reads it).
+    PlayerDebugInfo snapshot_debug;
     bool has_player_state = true;
     AppMode app_mode = AppMode::k_playing;
     suit::SuitType pending_suit_type = suit::SuitType::k_light;

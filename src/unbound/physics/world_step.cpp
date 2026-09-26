@@ -68,7 +68,8 @@ PlayerInputState const k_default_input{};
 }  // namespace
 
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
-                     WorldStepTiming* timing_out, WorldStepEvents* events_out) {
+                     WorldStepTiming* timing_out, WorldStepEvents* events_out,
+                     std::vector<AgentDebugSample>* debug_out) {
     auto const tick_start = std::chrono::steady_clock::now();
     Slice const& slice = prev.slice;
     // The movement constraint threaded into each agent's step(). `slice` stays
@@ -122,6 +123,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // at the end of this function (nothing in between adds or removes an agent).
     std::vector<AgentStepOutput> outputs;
     outputs.reserve(prev.agents.size());
+    std::vector<AgentDebugSample> debug_samples;
+    if (debug_out != nullptr) debug_samples.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
@@ -151,6 +154,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         if (events_out != nullptr && output.attach_refused) {
             events_out->attach_refused.push_back(stepped.agent_id);
+        }
+        if (debug_out != nullptr) {
+            debug_samples.push_back(AgentDebugSample{stepped.agent_id, step_result.debug});
         }
         next.agents.push_back(std::move(stepped));
         outputs.push_back(output);
@@ -603,6 +609,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);
+    }
+    if (debug_out != nullptr) {
+        debug_out->clear();
+        for (std::size_t i = 0; i < next.agents.size(); ++i) {
+            if (next.agents[i].armor > 0) debug_out->push_back(debug_samples[i]);
+        }
     }
     std::erase_if(next.agents, [](PlayerState const& a) { return a.armor <= 0; });
 

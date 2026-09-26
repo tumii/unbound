@@ -253,7 +253,8 @@ void resolveArrowCoincidences(ImVec2 const& center, std::vector<WidgetArrow>* ar
 // short to read as a visible arrow doesn't still stack a label onto
 // whatever else is nearby.
 void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect const& rect,
-                            unbound::PlayerState const& state) {
+                            unbound::PlayerState const& state,
+                            unbound::PlayerDebugInfo const& debug) {
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
@@ -263,7 +264,7 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
     draw_list->AddRectFilled(box_min, box_max, k_widget_bg_color, k_widget_corner_radius_px);
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
 
-    // accel is state.debug.*_accel in mm/s^2 (physics' native scale, see
+    // accel is debug.*_accel in mm/s^2 (physics' native scale, see
     // physics/state.hpp); /1000 converts to m/s^2 to match
     // k_widget_px_per_m_per_s2 before rotating into the view and scaling.
     auto const accel_to_px = [&](unbound::Vec3d const& accel) {
@@ -282,25 +283,25 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
             WidgetArrow{to_px, std::sqrt(dx * dx + dy * dy), im_color(style.color), style.label});
     };
 
-    push_arrow(accel_to_px(state.debug.gravity_accel), unbound::k_debug_gravity_style);
-    if (unbound::dot(state.debug.movement_accel, state.debug.movement_accel) >
+    push_arrow(accel_to_px(debug.gravity_accel), unbound::k_debug_gravity_style);
+    if (unbound::dot(debug.movement_accel, debug.movement_accel) >
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
-        push_arrow(accel_to_px(state.debug.movement_accel), unbound::k_debug_movement_style);
+        push_arrow(accel_to_px(debug.movement_accel), unbound::k_debug_movement_style);
     }
-    if (unbound::dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
+    if (unbound::dot(debug.air_drag_accel, debug.air_drag_accel) >
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
-        push_arrow(accel_to_px(state.debug.air_drag_accel), unbound::k_debug_air_drag_style);
+        push_arrow(accel_to_px(debug.air_drag_accel), unbound::k_debug_air_drag_style);
     }
     if (state.jetting) {
-        push_arrow(accel_to_px(state.debug.thrust_accel), unbound::k_debug_thrust_style);
+        push_arrow(accel_to_px(debug.thrust_accel), unbound::k_debug_thrust_style);
     }
-    push_arrow(accel_to_px(state.debug.net_accel), unbound::k_debug_net_style);
+    push_arrow(accel_to_px(debug.net_accel), unbound::k_debug_net_style);
 
     // Ground normal echo (unit direction, fixed widget-space length -- see
     // k_widget_normal_length_px above; no accel scale applies). Unlabeled, but still takes part in
     // the coincidence pass below (see resolveArrowCoincidences' own doc comment).
-    unbound::render3d::Vec3 const normal{state.debug.ground_normal.x, state.debug.ground_normal.y,
-                                         state.debug.ground_normal.z};
+    unbound::render3d::Vec3 const normal{debug.ground_normal.x, debug.ground_normal.y,
+                                         debug.ground_normal.z};
     double const normal_dx = unbound::render3d::dot(basis.right, normal);
     double const normal_dy = -unbound::render3d::dot(basis.up, normal);
     ImVec2 const normal_to_px(center.x + static_cast<float>(normal_dx * k_widget_normal_length_px),
@@ -408,7 +409,8 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 }
 
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                        unbound::PlayerState const& state, HudLayout const* layout) {
+                        unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+                        HudLayout const* layout) {
     HudElement const* debug_vectors_element = nullptr;
     if (layout != nullptr) {
         for (HudElement const& element : layout->elements) {
@@ -422,7 +424,7 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
         debug_vectors_element != nullptr ? *debug_vectors_element : defaultDebugVectorsElement();
     HudRect const rect = resolveHudRect(element, static_cast<float>(viewport_w),
                                         static_cast<float>(viewport_h), 0.0f, 0.0f);
-    drawDebugForceWidget3d(camera, rect, state);
+    drawDebugForceWidget3d(camera, rect, state, debug);
 
     // Ground-normal line: true world-scale (not force-scaled), from the
     // sampled ground point through the capsule's height plus 1m -- mirrors
@@ -432,15 +434,13 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     double const height_mm =
         static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
     double const height_above_ground_mm =
-        static_cast<double>(unbound::toMillimeters(state.position.z)) -
-        state.debug.ground_height_mm;
+        static_cast<double>(unbound::toMillimeters(state.position.z)) - debug.ground_height_mm;
     if (height_above_ground_mm < unbound::k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + unbound::k_ground_normal_extension_above_ego_mm;
         unbound::render3d::Vec3 const world_xy = toRenderVec3(state.position);
-        unbound::render3d::Vec3 const ground_point{world_xy.x, world_xy.y,
-                                                   state.debug.ground_height_mm};
-        unbound::render3d::Vec3 const normal{
-            state.debug.ground_normal.x, state.debug.ground_normal.y, state.debug.ground_normal.z};
+        unbound::render3d::Vec3 const ground_point{world_xy.x, world_xy.y, debug.ground_height_mm};
+        unbound::render3d::Vec3 const normal{debug.ground_normal.x, debug.ground_normal.y,
+                                             debug.ground_normal.z};
         unbound::render3d::Vec3 const line_end = ground_point + normal * line_length_mm;
 
         unbound::render3d::ScreenPoint const from = unbound::render3d::worldToScreen(

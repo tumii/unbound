@@ -1208,14 +1208,15 @@ TEST(JettingWallRideTest, SkiJetEngagesHoldWithGravityCancelThrust) {
     in.attach_held = true;
     in.move_forward = true;  // horizontal ride line
     in.view_yaw = k_yaw_plus_y;
-    PlayerState const out = step(a, in, map, freeHeading()).state;
+    AgentStep const out_step = step(a, in, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     ASSERT_TRUE(out.jetting);
     // The hold's thrust is a pure gravity-cancel: no into-face or along-face share.
     double const g = k_gravity.numerical_value_in(mm / (s * s));
-    EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.y, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.z, g, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.x, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.y, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.z, g, 1e-6);
 }
 
 TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
@@ -1229,13 +1230,14 @@ TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
     in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y;
-    PlayerState const out = step(a, in, map, freeHeading()).state;
+    AgentStep const out_step = step(a, in, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     // Full gravity still shows in the debug gravity field (jetting never rests),
     // but the NET accel carries none of it: thrust replaces it. Velocity is
     // horizontal (+y), so air drag has ~no z -- net z is ~0, not free fall.
-    EXPECT_NEAR(out.debug.gravity_accel.z, -k_gravity.numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(out.debug.net_accel.z, 0.0, 1.0);
+    EXPECT_NEAR(out_step.debug.gravity_accel.z, -k_gravity.numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(out_step.debug.net_accel.z, 0.0, 1.0);
 }
 
 // Ski + jet holds the ride stuck to the face without running it away: gravity
@@ -1280,7 +1282,8 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     in.thrust_z = -1;  // world -z here, not "into a face"
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y;  // heading +y
-    PlayerState const out = step(a, in, map, freeHeading()).state;
+    AgentStep const out_step = step(a, in, map, freeHeading());
+    PlayerState const out = out_step.state;
 
     ASSERT_TRUE(out.jetting);
     ASSERT_FALSE(out.structure_supported);
@@ -1288,11 +1291,11 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     // = normalize((0, 1, -1)) * thrust.
     double const thrust = thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const c = thrust / std::sqrt(2.0);
-    EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
-    EXPECT_NEAR(out.debug.thrust_accel.y, c, 1.0);
-    EXPECT_NEAR(out.debug.thrust_accel.z, -c, 1.0);
+    EXPECT_NEAR(out_step.debug.thrust_accel.x, 0.0, 1e-6);
+    EXPECT_NEAR(out_step.debug.thrust_accel.y, c, 1.0);
+    EXPECT_NEAR(out_step.debug.thrust_accel.z, -c, 1.0);
     // Off-surface, gravity is NOT cancelled: net z carries free fall + thrust.
-    EXPECT_LT(out.debug.net_accel.z, -1000.0);
+    EXPECT_LT(out_step.debug.net_accel.z, -1000.0);
 }
 
 TEST(NearestStructureSurfaceTest, FindsSideFaceNormalAndDistance) {

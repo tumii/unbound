@@ -81,12 +81,13 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map).state;
+    AgentStep const next_step = step(state, input, map);
+    PlayerState const next = next_step.state;
 
-    EXPECT_EQ(next.debug.jet_clearance_mm, 0.0);
+    EXPECT_EQ(next_step.debug.jet_clearance_mm, 0.0);
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
-    EXPECT_NEAR(magnitude(next.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
+    EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
 // Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): free heading
@@ -102,13 +103,14 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     input.jet_held = true;
     input.move_forward = true;
 
-    PlayerState const next = step(state, input, map, freeHeading()).state;
+    AgentStep const next_step = step(state, input, map, freeHeading());
+    PlayerState const next = next_step.state;
 
-    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // horizontal cast, nothing solid ahead
+    EXPECT_EQ(next_step.debug.jet_clearance_mm, -1.0);  // horizontal cast, nothing solid ahead
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
-    EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
-    double const hover_mag = magnitude(next.debug.gravity_accel);
+    EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
+    double const hover_mag = magnitude(next_step.debug.gravity_accel);
     EXPECT_GT(pre_plan_mag, hover_mag);  // the suit's thrust clearly exceeds a mere gravity-cancel
     double const vx = next.velocity.x.numerical_value_in(mm / s);
     double const vy = next.velocity.y.numerical_value_in(mm / s);
@@ -127,9 +129,10 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     input.jet_held = true;
     input.move_forward = true;
 
-    PlayerState const next = step(state, input, map).state;  // default: clamped
+    AgentStep const next_step = step(state, input, map);  // default: clamped
+    PlayerState const next = next_step.state;
 
-    EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
+    EXPECT_NEAR(next_step.debug.thrust_accel.z, -next_step.debug.gravity_accel.z, 1.0);
     double const vx = next.velocity.x.numerical_value_in(mm / s);
     double const vy = next.velocity.y.numerical_value_in(mm / s);
     double const vz = next.velocity.z.numerical_value_in(mm / s);
@@ -146,11 +149,12 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map).state;
+    AgentStep const next_step = step(state, input, map);
+    PlayerState const next = next_step.state;
 
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
-    double const actual_gain = magnitude(next.debug.thrust_accel) / pre_plan_mag;
+    double const actual_gain = magnitude(next_step.debug.thrust_accel) / pre_plan_mag;
     EXPECT_NEAR(actual_gain, 1.25, 0.0125);
 }
 
@@ -162,12 +166,13 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     input.jet_held = true;
     input.thrust_z = 1;
 
-    PlayerState const next = step(state, input, map).state;
+    AgentStep const next_step = step(state, input, map);
+    PlayerState const next = next_step.state;
 
-    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // nothing solid within the cast's range
+    EXPECT_EQ(next_step.debug.jet_clearance_mm, -1.0);  // nothing solid within the cast's range
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
-    EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
+    EXPECT_NEAR(magnitude(next_step.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
 // Regression guard for the plan's explicit exclusion ("Gain on hover ... hover cancels gravity
@@ -180,9 +185,10 @@ TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
     PlayerInputState input;
     input.jet_held = true;  // no thrust_z, no move keys: hover
 
-    PlayerState const next = step(state, input, map).state;
+    AgentStep const next_step = step(state, input, map);
+    PlayerState const next = next_step.state;
 
-    EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
+    EXPECT_NEAR(next_step.debug.thrust_accel.z, -next_step.debug.gravity_accel.z, 1.0);
 }
 
 TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
@@ -192,12 +198,14 @@ TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
     PlayerInputState jet_input;
     jet_input.jet_held = true;
     jet_input.thrust_z = 1;
-    PlayerState const jetted = step(state, jet_input, map).state;
-    ASSERT_EQ(jetted.debug.jet_clearance_mm, 0.0);  // sanity: the branch actually ran
+    AgentStep const jetted_step = step(state, jet_input, map);
+    PlayerState const jetted = jetted_step.state;
+    ASSERT_EQ(jetted_step.debug.jet_clearance_mm, 0.0);  // sanity: the branch actually ran
 
-    PlayerState const next = step(jetted, PlayerInputState{}, map).state;
+    AgentStep const next_step = step(jetted, PlayerInputState{}, map);
+    PlayerState const next = next_step.state;
 
-    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);
+    EXPECT_EQ(next_step.debug.jet_clearance_mm, -1.0);
 }
 
 TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGain) {

@@ -11,6 +11,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -44,6 +45,10 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// The force breakdown of every agent the publishing thread stepped this tick (the local
+    /// server's, the host's or the predicting client's own world), by agent id.
+    std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
+        std::make_shared<std::vector<AgentDebugSample> const>();
     std::shared_ptr<std::vector<PlayerTag> const> roster =
         std::make_shared<std::vector<PlayerTag> const>();
     std::shared_ptr<std::vector<PlayerScore> const> stats =
@@ -101,6 +106,8 @@ class SessionViewBuilder {
     void setHit(HitConfirmation hit);
     /// \brief Replaces `SessionView::attach_refused`.
     void setAttachRefused(bool refused);
+    /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
+    void setAgentDebug(std::vector<AgentDebugSample> samples);
     /// \brief Replaces `SessionView::tutorial`.
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.

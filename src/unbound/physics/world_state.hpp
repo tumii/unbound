@@ -11,6 +11,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -176,7 +177,12 @@ struct WorldStepTiming {
 ///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
 ///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
 ///   the `damageLands` rule this follows from).
+/// \detail `debug_out` (optional): when non-null it receives one `AgentDebugSample` per agent of
+///   the returned world (every agent that survived this tick's death prune), in agent order, each
+///   the force breakdown of that agent's own step() this tick; its previous contents are
+///   replaced. nullptr skips collecting it. Never affects the returned world.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
-                     WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
+                     WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
+                     std::vector<AgentDebugSample>* debug_out = nullptr);
 
 }  // namespace unbound

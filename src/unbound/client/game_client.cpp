@@ -29,14 +29,16 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
     return input;
 }
 
-PlayerInputState GameClient::predict(PlayerInputState local_input) {
+PlayerInputState GameClient::predict(PlayerInputState local_input,
+                                     std::vector<AgentDebugSample>* debug_out) {
     // Tick-tag: whatever timestamp the caller sampled (render-thread wall
     // clock) is irrelevant to the sim and would desync the server's
     // application tick from ours -- overwrite it with the tick this input
     // actually produces.
     local_input.timestamp = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
-    m_world = stepWorld(m_world, buildInput(local_input), m_map, /*timing_out=*/nullptr, &events);
+    m_world = stepWorld(m_world, buildInput(local_input), m_map, /*timing_out=*/nullptr, &events,
+                        debug_out);
     m_last_attach_refused =
         std::ranges::find(events.attach_refused, m_local_agent_id) != events.attach_refused.end();
     m_input_log.emplace_back(m_world.tick, local_input);

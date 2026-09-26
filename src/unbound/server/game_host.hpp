@@ -170,8 +170,10 @@ class GameHost {
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
-    /// \detail A no-op until a client is connected.
-    void tick(WorldStepTiming* timing_out = nullptr);
+    /// \detail A no-op until a client is connected. `debug_out` is forwarded to
+    ///   `GameServer::tick`.
+    void tick(WorldStepTiming* timing_out = nullptr,
+              std::vector<AgentDebugSample>* debug_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
 

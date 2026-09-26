@@ -32,7 +32,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
-// field exactly (PlayerState::debug is deliberately not encoded). A deliberately
+// field exactly. A deliberately
 // varied fixture exercises both optional branches, non-zero cooldowns, multiple
 // agents/projectiles/explosions, and a non-axis slice.
 namespace unbound {

@@ -125,8 +125,6 @@ enum class SnapshotSections : std::uint8_t {
 /// Little-endian, fixed-width encoding of the authoritative sim state.
 /// WorldState is the snapshot channel, WorldInput the input channel. Field
 /// order/width is fixed, so a given value always encodes to the same bytes.
-/// PlayerState::debug is render-side (recomputed by step()) and never
-/// encoded; a decoded WorldState carries default (zeroed) debug info.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
