@@ -516,7 +516,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     ImGui::SetNextWindowPos(ImVec2(display_size.x * 0.5f, display_size.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(window_w, window_h), ImGuiCond_Always);
-    ImGui::Begin("Loadouts (N to close)", &screen->open, ImGuiWindowFlags_NoResize);
+    ImGui::Begin("Loadouts (N or Esc to close)", &screen->open, ImGuiWindowFlags_NoResize);
     if (ImGui::Button("Save")) saveLoadoutScreen(screen, config, config_dir);
     ImGui::SameLine();
     if (ImGui::Button("Revert")) seedRows(screen, *config);

@@ -1658,6 +1658,16 @@ int main(int argc, char** argv) {
                     apply_bindings();
                 continue;
             }
+            // Escape closes the open loadout screen exactly as N does (working copy kept) and never
+            // reaches the settings toggle below. When an ImGui popup (a weapon combo's list) was
+            // open last frame, the press is left to ImGui, which closes the popup, and the screen
+            // stays open.
+            if (!unbound::app::keyPickerOpen(key_picker) && loadout_screen.open &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
+                if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+                    loadout_screen.open = false;
+                continue;
+            }
             // Escape closes the map/spawn screen instead of opening the settings menu, but only
             // when there is a screen to close for a reason Escape can honestly cancel: alive
             // re-pick (map_edit_mode, opened via M) or a deliberate spectator's own screen
