@@ -1,0 +1,459 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+
+// PLAN-client-actions Phase 2: GameServer's authored agents -- queueActions' in-time and late
+// paths, its verdicts and counters, the weapon grant under authored controls -- and Phase 1's
+// loadoutChanges.
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+constexpr auto k_w2 = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+
+TickPoint nextTick(TickPoint t) { return t + k_physics_tick_ns * ns; }
+
+int ticksBetween(TickPoint from, TickPoint to) {
+    return static_cast<int>((to - from).numerical_value_in(ns) / k_physics_tick_ns);
+}
+
+PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+// A client predicting one authored agent: it steps its own copy of the world with the intents
+// it is given (other agents idle), records the author's decided actions with fresh seqs, and
+// hands the server the controls in time. What it does with the actions is the test's choice.
+class Author {
+   public:
+    Author(GameServer& server, std::uint64_t id)
+        : m_server(server), m_id(id), m_predicted(server.state()) {}
+
+    std::vector<AgentAction> predict(PlayerInputState in) {
+        in.controls.tick = nextTick(m_predicted.tick);
+        WorldInput wi;
+        wi.agent_inputs.resize(m_predicted.agents.size());
+        for (std::size_t i = 0; i < m_predicted.agents.size(); ++i) {
+            if (m_predicted.agents[i].agent_id == m_id) wi.agent_inputs[i] = AgentInput(in);
+        }
+        WorldStepEvents events;
+        m_predicted = stepWorld(m_predicted, wi, m_server.map(), nullptr, &events);
+        std::vector<AgentAction> actions;
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id != m_id) continue;
+            actions.push_back(r.action);
+            actions.back().seq = m_next_seq++;
+        }
+        m_server.queueControls(m_id, in.controls);
+        return actions;
+    }
+
+    std::uint64_t mintSeq() { return m_next_seq++; }
+    WorldState const& predicted() const { return m_predicted; }
+
+   private:
+    GameServer& m_server;
+    std::uint64_t m_id;
+    WorldState m_predicted;
+    std::uint64_t m_next_seq = 1;
+};
+
+PlayerState standingAgent(double x_mm) {
+    PlayerState p = makeAgent(x_mm, 0.0);
+    p.body.grounded = true;
+    p.loadout.weapons[k_w2] = WeaponType::k_disc_launcher_s;
+    p.slots.current = k_w2;
+    p.slots.previous = k_w2;
+    return p;
+}
+
+PlayerInputState fireInput() {
+    PlayerInputState in;
+    in.intents.fire_pressed = true;
+    in.intents.fire_held = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{500 * mm, 0 * mm, 8000 * mm};
+    return in;
+}
+
+bool hasRound(WorldState const& w, std::uint64_t id) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.id == id) return true;
+    }
+    return false;
+}
+
+std::optional<AgentAction> firstOfKind(std::vector<AgentAction> const& actions, ActionKind kind) {
+    for (AgentAction const& a : actions) {
+        if (a.kind == kind) return a;
+    }
+    return std::nullopt;
+}
+
+struct Rig {
+    GameServer server{flatFloor(), Slice{}, 256};
+    std::uint64_t shooter = 0;
+    std::uint64_t other = 0;
+    Rig() {
+        shooter = server.addAgent(standingAgent(-2000.0));
+        other = server.addAgent(standingAgent(2000.0));
+        server.setAuthored(shooter);
+        server.setAuthored(other);
+    }
+};
+
+// The client predicts `lead` idle ticks, then a shot, while the server keeps up with the
+// controls; returns the shot (not yet queued) and leaves the server at the shot's tick - 1.
+AgentAction predictShotAfter(Rig& rig, Author& author, int lead) {
+    for (int t = 0; t < lead; ++t) {
+        EXPECT_TRUE(author.predict(PlayerInputState{}).empty());
+        rig.server.tick();
+    }
+    std::optional<AgentAction> const shot =
+        firstOfKind(author.predict(fireInput()), ActionKind::k_fire);
+    EXPECT_TRUE(shot.has_value());
+    return shot.value_or(AgentAction{});
+}
+
+TEST(AuthoredActionsTest, AFutureActionAppliesAtItsTickWithoutAVerdict) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    AgentAction const shot = predictShotAfter(rig, author, 2);
+    for (int t = 0; t < 3; ++t) (void)author.predict(PlayerInputState{});
+    rig.server.queueActions(rig.shooter, {shot});
+
+    while (nextTick(rig.server.state().tick) < shot.tick) {
+        rig.server.tick();
+        EXPECT_FALSE(hasRound(rig.server.state(), shot.first_projectile_id));
+    }
+    rig.server.tick();
+    EXPECT_EQ(rig.server.state().tick, shot.tick);
+    EXPECT_TRUE(hasRound(rig.server.state(), shot.first_projectile_id));
+    EXPECT_TRUE(rig.server.takeActionVerdicts().empty());
+    EXPECT_EQ(rig.server.lateActionsApplied(), 0);
+    EXPECT_EQ(rig.server.actionsRejected(), 0);
+}
+
+TEST(AuthoredActionsTest, ALateActionWithinTheWindowIsAppliedNextTickWithAnAppliedLateVerdict) {
+    for (int const lateness : {0, k_action_late_window_ticks - 1}) {
+        Rig rig;
+        Author author(rig.server, rig.shooter);
+        AgentAction const shot = predictShotAfter(rig, author, 2);
+        // The server produces the shot's tick and `lateness` more before the action arrives.
+        for (int t = 0; t <= lateness; ++t) {
+            (void)author.predict(PlayerInputState{});
+            rig.server.tick();
+        }
+        ASSERT_EQ(ticksBetween(shot.tick, rig.server.state().tick), lateness);
+        EXPECT_FALSE(hasRound(rig.server.state(), shot.first_projectile_id));
+
+        rig.server.queueActions(rig.shooter, {shot});
+        std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+            rig.server.takeActionVerdicts();
+        ASSERT_EQ(verdicts.size(), 1U) << "lateness " << lateness;
+        EXPECT_EQ(verdicts[0].first, rig.shooter);
+        EXPECT_EQ(verdicts[0].second.seq, shot.seq);
+        EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_applied_late);
+        TickPoint const next = nextTick(rig.server.state().tick);
+        EXPECT_EQ(verdicts[0].second.applied_at, next);
+        EXPECT_EQ(rig.server.lateActionsApplied(), 1);
+
+        rig.server.tick();
+        EXPECT_TRUE(hasRound(rig.server.state(), shot.first_projectile_id))
+            << "lateness " << lateness;
+        EXPECT_TRUE(rig.server.takeActionVerdicts().empty());
+        EXPECT_EQ(rig.server.actionsRejected(), 0);
+    }
+}
+
+TEST(AuthoredActionsTest, AnActionAtTheLateWindowIsRejectedTooLate) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    AgentAction const shot = predictShotAfter(rig, author, 2);
+    for (int t = 0; t <= k_action_late_window_ticks; ++t) {
+        (void)author.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    ASSERT_EQ(ticksBetween(shot.tick, rig.server.state().tick), k_action_late_window_ticks);
+
+    rig.server.queueActions(rig.shooter, {shot});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0].first, rig.shooter);
+    EXPECT_EQ(verdicts[0].second.seq, shot.seq);
+    EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected);
+    EXPECT_EQ(verdicts[0].second.reason, ActionRejectReason::k_too_late);
+    EXPECT_EQ(rig.server.actionsRejected(), 1);
+    EXPECT_EQ(rig.server.lateActionsApplied(), 0);
+    rig.server.tick();
+    EXPECT_FALSE(hasRound(rig.server.state(), shot.first_projectile_id));
+}
+
+// A hand weapon whose fire cooldown spans more than two ticks and ends well inside the late
+// window, read from the table.
+std::optional<WeaponType> shortCooldownWeapon() {
+    for (auto i = 1U; i < toUnderlying(WeaponType::k_count); ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        if (weapon::describe(w).firing.pellets == 0 ||
+            weapon::projectile(w) == weapon::ProjectileType::k_none || weapon::isArmItemWeapon(w) ||
+            magazineRounds(w) > 0) {
+            continue;
+        }
+        std::int64_t const ticks =
+            weapon::describe(w).cooldown.numerical_value_in(ns) / k_physics_tick_ns;
+        if (ticks > 2 && ticks < k_action_late_window_ticks - 4) return w;
+    }
+    return std::nullopt;
+}
+
+TEST(AuthoredActionsTest, ALateActionWhoseGateWasClosedAtItsTickIsRejectedEvenIfOpenNow) {
+    std::optional<WeaponType> const w = shortCooldownWeapon();
+    if (!w.has_value()) GTEST_SKIP() << "no weapon with a cooldown inside the late window";
+    Rig rig;
+    rig.server.resetAgent(rig.shooter, [&] {
+        PlayerState p = standingAgent(-2000.0);
+        p.agent_id = rig.shooter;
+        p.loadout.weapons[k_w2] = *w;
+        return p;
+    }());
+    Author author(rig.server, rig.shooter);
+    AgentAction const first = predictShotAfter(rig, author, 1);
+    rig.server.queueActions(rig.shooter, {first});
+    rig.server.tick();  // the first shot, in time
+    ASSERT_TRUE(hasRound(rig.server.state(), first.first_projectile_id));
+
+    // A second shot claimed for the very next tick, while the first one's cooldown still ran.
+    AgentAction second = first;
+    second.tick = nextTick(first.tick);
+    second.seq = author.mintSeq();
+    second.first_projectile_id = first.first_projectile_id + 1;
+    int const cooldown_ticks =
+        static_cast<int>(weapon::describe(*w).cooldown.numerical_value_in(ns) / k_physics_tick_ns);
+    for (int t = 0; t < cooldown_ticks + 2; ++t) {
+        (void)author.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    ASSERT_LT(ticksBetween(second.tick, rig.server.state().tick), k_action_late_window_ticks);
+    PlayerState const* now = findAgent(rig.server.state(), rig.shooter);
+    ASSERT_NE(now, nullptr);
+    ASSERT_LE(now->slots.cooldown_remaining[k_w2], 0 * ns) << "the gate is open now";
+
+    std::int64_t const rejected_before = rig.server.actionsRejected();
+    rig.server.queueActions(rig.shooter, {second});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected);
+    EXPECT_EQ(verdicts[0].second.reason, ActionRejectReason::k_gate_closed);
+    EXPECT_EQ(rig.server.actionsRejected(), rejected_before + 1);
+    rig.server.tick();
+    EXPECT_FALSE(hasRound(rig.server.state(), second.first_projectile_id));
+}
+
+TEST(AuthoredActionsTest, ALateJumpOpenAtItsTickIsAppliedAfterTheAuthorLeftTheGround) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    (void)author.predict(PlayerInputState{});
+    rig.server.tick();
+    PlayerInputState jump;
+    jump.intents.jump_pressed = true;
+    std::optional<AgentAction> const hop = firstOfKind(author.predict(jump), ActionKind::k_jump);
+    ASSERT_TRUE(hop.has_value());
+    // The server steps the jump tick without the jump; the author then jets up on its controls.
+    PlayerInputState jet;
+    jet.controls.jet_held = true;
+    jet.controls.thrust_z = 1;
+    rig.server.tick();
+    for (int t = 0; t < 6; ++t) {
+        (void)author.predict(jet);
+        rig.server.tick();
+    }
+    PlayerState const* airborne = findAgent(rig.server.state(), rig.shooter);
+    ASSERT_NE(airborne, nullptr);
+    ASSERT_EQ(rig.server.lateControlsDropped(), 0);
+    ASSERT_FALSE(airborne->body.grounded) << "test setup: the author has left the ground";
+    ASSERT_EQ(airborne->body.jump_cooldown_remaining, 0 * ns);
+
+    rig.server.queueActions(rig.shooter, {*hop});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_applied_late);
+    rig.server.tick();
+    PlayerState const* after = findAgent(rig.server.state(), rig.shooter);
+    ASSERT_NE(after, nullptr);
+    EXPECT_GT(after->body.jump_cooldown_remaining, 0 * ns) << "the jump was performed";
+}
+
+TEST(AuthoredActionsTest, AnAuthorWithoutABodyGetsNoBodyVerdicts) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    AgentAction const shot = predictShotAfter(rig, author, 1);
+    ASSERT_TRUE(rig.server.killAgent(rig.shooter));
+    rig.server.tick();
+    ASSERT_EQ(findAgent(rig.server.state(), rig.shooter), nullptr);
+    (void)rig.server.takeActionVerdicts();
+
+    AgentAction future = shot;
+    future.tick = nextTick(nextTick(rig.server.state().tick));
+    future.seq = author.mintSeq();
+    rig.server.queueActions(rig.shooter, {future});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0].first, rig.shooter);
+    EXPECT_EQ(verdicts[0].second.seq, future.seq);
+    EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected);
+    EXPECT_EQ(verdicts[0].second.reason, ActionRejectReason::k_no_body);
+}
+
+TEST(AuthoredActionsTest, EachVerdictNamesTheAgentWhoseActionItJudged) {
+    Rig rig;
+    Author shooter(rig.server, rig.shooter);
+    Author other(rig.server, rig.other);
+    for (int t = 0; t < 2; ++t) {
+        (void)shooter.predict(PlayerInputState{});
+        (void)other.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    std::optional<AgentAction> const a =
+        firstOfKind(shooter.predict(fireInput()), ActionKind::k_fire);
+    std::optional<AgentAction> const b =
+        firstOfKind(other.predict(fireInput()), ActionKind::k_fire);
+    ASSERT_TRUE(a.has_value());
+    ASSERT_TRUE(b.has_value());
+    for (int t = 0; t < 3; ++t) {
+        (void)shooter.predict(PlayerInputState{});
+        (void)other.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    // Both late: the shooter's in the window, the other's one past it (a different verdict).
+    rig.server.queueActions(rig.shooter, {*a});
+    for (int t = 0; t < k_action_late_window_ticks; ++t) {
+        (void)shooter.predict(PlayerInputState{});
+        (void)other.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const first =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(first.size(), 1U);
+    EXPECT_EQ(first[0].first, rig.shooter);
+    EXPECT_EQ(first[0].second.kind, VerdictKind::k_applied_late);
+
+    rig.server.queueActions(rig.other, {*b});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const second =
+        rig.server.takeActionVerdicts();
+    ASSERT_EQ(second.size(), 1U);
+    EXPECT_EQ(second[0].first, rig.other);
+    EXPECT_EQ(second[0].second.reason, ActionRejectReason::k_too_late);
+}
+
+// --- The weapon grant under authored controls ---
+
+TEST(AuthoredActionsTest, AGrantedSlotHoldsAcrossTheAuthorsNextControls) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+    weapons[1] = WeaponType::k_ball_launcher;
+    weapons[2] = WeaponType::k_chaingun_s;
+    weapons[3] = WeaponType::k_none;
+    weapons[4] = WeaponType::k_none;
+    weapons[5] = WeaponType::k_none;
+    ASSERT_TRUE(rig.server.setAgentWeapons(rig.shooter, weapons, 1));
+    PlayerInputState moving;
+    moving.controls.move_right = true;
+    for (int t = 0; t < 3; ++t) {
+        (void)author.predict(moving);
+        rig.server.tick();
+        PlayerState const* a = findAgent(rig.server.state(), rig.shooter);
+        ASSERT_NE(a, nullptr);
+        EXPECT_EQ(a->slots.current, 1) << "tick " << t;
+    }
+}
+
+// --- loadoutChanges ---
+
+std::size_t rowsFor(GameServer const& server, std::uint64_t id) {
+    std::size_t n = 0;
+    for (AgentLoadoutEntryData const& row : server.loadoutChanges()) n += row.agent_id == id;
+    return n;
+}
+
+AgentLoadout loadoutOf(GameServer const& server, std::uint64_t id) {
+    for (AgentLoadoutEntryData const& row : server.loadoutChanges()) {
+        if (row.agent_id == id) return row.loadout;
+    }
+    return AgentLoadout{};
+}
+
+TEST(LoadoutChangesTest, AnAddedAgentIsListedOnceOnTheNextTickThenNoMore) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    PlayerState const p = standingAgent(0.0);
+    std::uint64_t const id = server.addAgent(p);
+    server.tick();
+    EXPECT_EQ(rowsFor(server, id), 1U);
+    EXPECT_EQ(loadoutOf(server, id).weapons, p.loadout.weapons);
+    server.tick();
+    EXPECT_TRUE(server.loadoutChanges().empty());
+}
+
+TEST(LoadoutChangesTest, AResetListsTheNewLoadout) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(standingAgent(0.0));
+    server.tick();
+    server.tick();
+    ASSERT_TRUE(server.loadoutChanges().empty());
+    PlayerState respawn = standingAgent(0.0);
+    respawn.agent_id = id;
+    respawn.loadout.weapons[k_w2] = WeaponType::k_shotgun;
+    server.resetAgent(id, respawn);
+    server.tick();
+    EXPECT_EQ(rowsFor(server, id), 1U);
+    EXPECT_EQ(loadoutOf(server, id).weapons, respawn.loadout.weapons);
+}
+
+TEST(LoadoutChangesTest, TwoGrantsBeforeOneTickListOneRowWithTheLatest) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(standingAgent(0.0));
+    server.tick();
+    server.tick();
+    ASSERT_TRUE(server.loadoutChanges().empty());
+    std::array<WeaponType, k_inventory_slot_count> first = k_all_melee_weapons;
+    first[1] = WeaponType::k_ball_launcher;
+    for (std::size_t s = 2; s < k_inventory_slot_count; ++s) first[s] = WeaponType::k_none;
+    std::array<WeaponType, k_inventory_slot_count> second = first;
+    second[2] = WeaponType::k_chaingun_s;
+    ASSERT_TRUE(server.setAgentWeapons(id, first, 1));
+    ASSERT_TRUE(server.setAgentWeapons(id, second, 2));
+    server.tick();
+    EXPECT_EQ(rowsFor(server, id), 1U);
+    EXPECT_EQ(loadoutOf(server, id).weapons, second);
+    server.tick();
+    EXPECT_TRUE(server.loadoutChanges().empty());
+}
+
+}  // namespace
+}  // namespace unbound

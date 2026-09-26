@@ -159,6 +159,22 @@ cc_test(
     ],
 )
 
+# PLAN-client-actions: authored agents (queueActions, verdicts, counters) and loadoutChanges.
+cc_test(
+    name = "authored_agent_test",
+    srcs = ["authored_agent_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
