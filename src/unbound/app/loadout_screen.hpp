@@ -83,11 +83,17 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
 ///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
-///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Right:
-///   `loadoutPanelModel(screen->rows[selected_row - 1], screen->focused_slot)`'s four blocks
-///   (suit, capacity pip rows, the focused weapon or the melee slot's own stat lines, the arm
-///   line, then the chassis/payload description lines under the grenade arm), the warning line in
-///   red when present. No-op while `screen->open` is false.
+///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
+///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open,
+///   the option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a
+///   closed one of those combos sets `focused_slot` to its slot. Right, in a child window that
+///   scrolls vertically and fills the remaining height: `loadoutPanelModel(screen->rows[
+///   selected_row - 1], screen->focused_slot, hover)`, built after the left column in the same
+///   frame -- suit lines, capacity pip rows, one weapon card per entry of `weapon_cards` (title,
+///   lines, each delta after its line in green for `k_better` and red for `k_worse`, a preview
+///   card's title in amber, a frame around the focused card), the arm line, the chassis/payload
+///   description lines under the grenade arm, the warning line in red when present. No-op while
+///   `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 
