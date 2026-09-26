@@ -834,8 +834,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
-        // Two small rounds pass through each other -- see isSmall. Small-vs-large
-        // still deflects; large-vs-large is unchanged.
         if (isSmall(projectileBody((*projectiles)[i])) &&
             isSmall(projectileBody((*projectiles)[j]))) {
             continue;
@@ -897,6 +895,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                  properties[j].mass, normal, combined_restitution);
+            if (hit_t > 0.0) {
+                auto const remaining = k_physics_tick * (1.0 - hit_t);
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t +
+                               velocities[i] * remaining;
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t +
+                               velocities[j] * remaining;
+            }
             Vec3<Length> const offset = positions[i] - positions[j];
             Length const distance = magnitude(offset);
             Length const overlap = properties[i].radius + properties[j].radius - distance;
