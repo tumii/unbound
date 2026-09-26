@@ -264,7 +264,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     auto const arm_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(a.current_slot);
+            sig.push_back(a.slots.current);
             sig.push_back(a.arm.items_ready);
             sig.push_back(static_cast<std::int64_t>(a.arm.item));
             sig.push_back(toMillimeters(a.grapple.anchor.x));
@@ -1086,11 +1086,11 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     initial.agents.push_back(agent);
 
     PlayerInputState fire;
-    fire.desired_slot = agent.current_slot;
+    fire.desired_slot = agent.slots.current;
     fire.fire_held = true;
     fire.fire_pressed = true;
     fire.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};

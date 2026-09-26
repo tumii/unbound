@@ -402,12 +402,12 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     if (state.arm.item != ArmItem::k_weapon) {
         state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
     }
-    state.current_slot = defaultSpawnSlot(state.weapons);
-    state.slot_cooldown_remaining.fill(0 * ns);
+    state.slots.current = defaultSpawnSlot(state.weapons);
+    state.slots.cooldown_remaining.fill(0 * ns);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.magazine_rounds[i] = magazineRounds(state.weapons[i]);
+        state.slots.magazine_rounds[i] = magazineRounds(state.weapons[i]);
     }
-    state.magazine_reload_remaining.fill(0 * ns);
+    state.slots.magazine_reload_remaining.fill(0 * ns);
     state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
     state.arm.refill_remaining_ns = 0 * ns;
     state.spawn_hold_remaining_ns = spawn_hold;
@@ -631,7 +631,7 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
             continue;
         }
         PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.current_slot;
+        fallback_input.desired_slot = agent.slots.current;
         input.agent_inputs.push_back(fallback_input);
     }
     return input;
@@ -996,7 +996,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-            ego_slot_override = respawn.initial_state.current_slot;
+            ego_slot_override = respawn.initial_state.slots.current;
             // The respawn rebuild preserves the session's movement mode:
             // clamped re-points at the freshly picked slice (the plane a
             // MovementConstraint stores is never its own source of truth --
@@ -1293,7 +1293,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             server.resetAgent(k_ego_agent_id, *last_spawn_state);
             // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
             // too, and the render thread has had no chance to observe it yet.
-            ego_slot_override = last_spawn_state->current_slot;
+            ego_slot_override = last_spawn_state->slots.current;
         }
         // The server itself is always authoritative truth for this thread (even
         // the simulated-ping path's rendered world is only a prediction) --
@@ -1478,7 +1478,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
             host.respawnLocal(respawn.initial_state, respawn.direction, respawn.reserve_only);
-            if (!respawn.reserve_only) ego_slot_override = respawn.initial_state.current_slot;
+            if (!respawn.reserve_only) ego_slot_override = respawn.initial_state.slots.current;
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the
@@ -1620,7 +1620,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.respawnLocal(*last_spawn_state, last_spawn_direction, /*reserve_only=*/false);
             // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
             // too, and the render thread has had no chance to observe it yet.
-            ego_slot_override = last_spawn_state->current_slot;
+            ego_slot_override = last_spawn_state->slots.current;
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
@@ -2048,7 +2048,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (local_id != k_unspawned_agent_id) {
                             for (PlayerState const& agent : world.agents) {
                                 if (agent.agent_id != local_id) continue;
-                                ego_slot_override = agent.current_slot;
+                                ego_slot_override = agent.slots.current;
                                 break;
                             }
                         }

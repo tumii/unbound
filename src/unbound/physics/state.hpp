@@ -29,6 +29,35 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief The inventory slots: which one is equipped, the swap animation's stamp, and each slot's
+///   fire cooldown and magazine (indexed by `InventorySlot`).
+struct AgentSlots {
+    /// Which inventory slot is currently equipped. step() owns switching and cooldown decay every
+    /// tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee) is
+    /// the default since every loadout always fills it.
+    std::uint8_t current = 0;
+    /// The slot equipped before the most recent slot change (equal to `current` until the first
+    /// change). Presentation reads it for the swap animation (weapon_pose.hpp's
+    /// `weaponBoxPoses`); the sim never branches on it.
+    std::uint8_t previous = 0;
+    /// The tick `current` last changed (the swap animation's start, see weapon_pose.hpp's
+    /// `slotSwitchProgress`); empty until the first change of a life. Presentation only.
+    std::optional<TickPoint> switched_at;
+    /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
+    /// the others at half speed ("passive reload"), regardless of whether that slot is even
+    /// occupied.
+    std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};
+    /// PLAN-impaler: rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
+    /// magazine weapon (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])`
+    /// at spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
+    /// per-tick rule.
+    std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
+    /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
+    /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
+    /// forever).
+    std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
+};
+
 /// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw
 ///   timing runs on and the pouch (physics_world.hpp's stepArm and step()'s refill rule).
 struct AgentArm {
@@ -278,33 +307,6 @@ struct PlayerState {
     // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
     // step() itself.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
-    // Which inventory slot is currently equipped -- genuinely part of the player's state (same
-    // footing as energy/armor), not a render-loop local: step() owns switching and cooldown decay
-    // every tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee)
-    // is the default since every loadout always fills it.
-    std::uint8_t current_slot = 0;
-    /// The slot equipped before the most recent slot change (equal to `current_slot` until the
-    /// first change). Presentation reads it for the swap animation (weapon_pose.hpp's
-    /// `weaponBoxPoses`); the sim never branches on it. Authoritative, rides the wire.
-    std::uint8_t previous_slot = 0;
-    /// Ticks left of the swap animation: set to `weapon_shape.hpp`'s `k_slot_switch_ticks` on the
-    /// tick `current_slot` changes, decremented by 1 per tick down to 0 otherwise. Presentation
-    /// only, like `dash_flash_ticks`. Authoritative, rides the wire.
-    std::uint8_t slot_switch_ticks = 0;
-    // Indexed by InventorySlot. The *equipped* slot's entry recovers at full speed each tick, the
-    // others at half speed ("passive reload"), regardless of whether that slot is even occupied --
-    // harmless to keep decaying an empty slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_inventory_slot_count> slot_cooldown_remaining{};
-    /// PLAN-impaler: rounds left in each slot's magazine, indexed by `InventorySlot` like
-    /// `slot_cooldown_remaining` -- 0 for a slot whose weapon isn't a magazine weapon
-    /// (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])` at
-    /// spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
-    /// per-tick rule. Authoritative, rides the wire.
-    std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
-    /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
-    /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
-    /// forever). Authoritative, rides the wire.
-    std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
 
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
@@ -324,16 +326,17 @@ struct PlayerState {
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
+    AgentSlots slots;
     AgentArm arm;
     AgentGrapple grapple;
     AgentMelee melee;
     AgentLook look;
 };
 
-/// \brief The weapon currently equipped by `s`: `s.weapons[s.current_slot]`.
-/// \pre `s.current_slot < k_inventory_slot_count`.
+/// \brief The weapon currently equipped by `s`: `s.weapons[s.slots.current]`.
+/// \pre `s.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline weapon::WeaponType currentWeapon(PlayerState const& s) {
-    return s.weapons[s.current_slot];
+    return s.weapons[s.slots.current];
 }
 
 /// \brief Whether either renderer draws `s`'s grapple cord this tick: attached

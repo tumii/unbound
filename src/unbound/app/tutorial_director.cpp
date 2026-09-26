@@ -258,7 +258,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         PlayerState const spawn = spawnBodyAtAnchor(
             Loadout{suit::SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
         server.resetAgent(0, spawn);
-        m_fresh_ego_slot = spawn.current_slot;
+        m_fresh_ego_slot = spawn.slots.current;
         for (std::size_t g = 0; g < tutorial::k_blocker_group_count; ++g) {
             MapZone const& zone = m_map->zones[m_course.blocker_zone[g]];
             RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
@@ -280,7 +280,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
             PlayerState const spawn = spawnBodyAtAnchor(
                 Loadout{suit::SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
             server.resetAgent(0, spawn);
-            m_fresh_ego_slot = spawn.current_slot;
+            m_fresh_ego_slot = spawn.slots.current;
             m_ego_dead = false;
         }
     }

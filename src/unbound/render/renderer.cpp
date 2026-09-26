@@ -1005,7 +1005,7 @@ PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents) {
+                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1030,7 +1030,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         if (flag.phase == FlagPhase::k_carried) {
             PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.holder);
             if (holder == nullptr) continue;
-            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), now);
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1167,7 +1167,7 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim_dir);
+        weaponBoxPoses(state, aim_dir, now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         weapon::WeaponType const weapon = state.weapons[i];
@@ -1251,9 +1251,9 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 // rect is trimmed to start and end at its own joints' circle edges rather than at the joint
 // points themselves.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color) {
-    ArmPose const pose = armPose(state, aim_dir);
+             PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+             SDL_FColor const& body_color, SDL_FColor const& effect_color) {
+    ArmPose const pose = armPose(state, aim_dir, now);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
@@ -1299,16 +1299,16 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any other
 // arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                      PlayerState const& state, Vec3<double> const& aim_dir) {
+                      PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     if (state.arm.item == ArmItem::k_grapple) {
-        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, now);
         drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
         return;
     }
     if (state.arm.item != ArmItem::k_weapon) return;
     weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
-    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, now);
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
@@ -1412,8 +1412,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim_dir, now);
-    drawArmWeaponBox(renderer, camera, slice, state, aim_dir);
-    drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
+    drawArmWeaponBox(renderer, camera, slice, state, aim_dir, now);
+    drawArm(renderer, camera, slice, state, aim_dir, now, color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, aim_dir);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }

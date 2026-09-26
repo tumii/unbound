@@ -668,7 +668,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
 
     bool switched = false;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == joiner && a.current_slot == mortar_slot) switched = true;
+        if (a.agent_id == joiner && a.slots.current == mortar_slot) switched = true;
     }
     EXPECT_TRUE(switched) << "the agent never switched to the mortar slot";
 
@@ -744,7 +744,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 // The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
 // render:weapon_presentation_snapshot_test (ISSUES.md "Weapon-models-2 leftovers" (d)): it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
-// wire-preservation property (current_slot/previous_slot/slot_switch_ticks/
+// wire-preservation property (slots.current/slots.previous/slots.switched_at/
 // melee.cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
 // trip, without needing a live client/server/link session for it.
 

@@ -61,7 +61,7 @@ PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase pha
                                         exactLengthFromMm(std::llround(z_mm))};
     s.prev_position = s.position;
     s.weapons = tutorial::weaponsForPhase(phase);
-    s.current_slot = tutorial::spawnSlotForPhase(phase);
+    s.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
 
@@ -333,7 +333,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickArmsFreshEgoSlotToTheSpawnedCurrentSlo
     ASSERT_TRUE(ego.has_value());
     std::optional<std::uint8_t> const fresh_slot = h.director.takeFreshEgoSlot();
     ASSERT_TRUE(fresh_slot.has_value());
-    EXPECT_EQ(*fresh_slot, ego->current_slot);
+    EXPECT_EQ(*fresh_slot, ego->slots.current);
     EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value()) << "must drain, not repeat";
 }
 
@@ -497,7 +497,7 @@ TEST(TutorialDirectorTest, DeathRespawnArmsFreshEgoSlotAgain) {
     ASSERT_TRUE(h.ego().has_value());
     std::optional<std::uint8_t> const fresh_slot = h.director.takeFreshEgoSlot();
     ASSERT_TRUE(fresh_slot.has_value());
-    EXPECT_EQ(*fresh_slot, h.ego()->current_slot);
+    EXPECT_EQ(*fresh_slot, h.ego()->slots.current);
 }
 
 // -- Target zones: complete inside the zone, not outside its footprint or its span
@@ -687,7 +687,7 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
     EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(ego->current_slot, 2);
+    EXPECT_EQ(ego->slots.current, 2);
 }
 
 TEST(TutorialDirectorTest, PopupIsSetExactlyDuringDiscAndGrenadesWithTheRightKind) {

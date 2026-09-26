@@ -217,7 +217,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 
 /// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
 ///   `ego_agent_id` carries `ego_input` and every other agent gets an otherwise no-op input whose
-///   `desired_slot` is seeded from that agent's own `PlayerState::current_slot`.
+///   `desired_slot` is seeded from that agent's own `PlayerState::slots.current`.
 /// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
 ///   app/session_view.hpp, for the same rule over the published view) --
 ///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to

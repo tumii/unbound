@@ -23,7 +23,7 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
             continue;
         }
         PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.current_slot;
+        fallback_input.desired_slot = agent.slots.current;
         input.agent_inputs.push_back(fallback_input);
     }
     return input;

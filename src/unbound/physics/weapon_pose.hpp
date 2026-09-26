@@ -325,7 +325,7 @@ struct WeaponPartPoses {
 }
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
-///   AND `state.slot_cooldown_remaining[slot] > 0` (the slot is cycling); then
+///   AND `state.slots.cooldown_remaining[slot] > 0` (the slot is cycling); then
 ///   `2*pi * ((toNanos(now) mod period) / period)` with `period =
 ///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
 ///   Pure; in [0, 2*pi).
@@ -335,7 +335,7 @@ struct WeaponPartPoses {
     weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
-    if (state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
+    if (state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
@@ -348,12 +348,13 @@ struct WeaponPartPoses {
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
 ///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
 ///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
-///   state.magazine_rounds[slot]`: while `state.magazine_reload_remaining[slot] > 0` the angle is
-///   frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step * (fired - 1 +
-///   progress)` with `progress = spec.cooldown > 0 ? 1 - state.slot_cooldown_remaining[slot]
-///   / spec.cooldown : 1` -- one step advances smoothly over each burst interval. Wrapped to
-///   [0, 2*pi). Positive is counter-clockwise looking along `forward` (right-hand rotation about
-///   `forward`), matching `weaponPartPoses`' own `roll` convention. Pure.
+///   state.slots.magazine_rounds[slot]`: while `state.slots.magazine_reload_remaining[slot] > 0`
+///   the angle is frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step *
+///   (fired - 1 + progress)` with `progress = spec.cooldown > 0 ? 1 -
+///   state.slots.cooldown_remaining[slot] / spec.cooldown : 1` -- one step advances smoothly over
+///   each burst interval. Wrapped to [0, 2*pi). Positive is counter-clockwise looking along
+///   `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
+///   convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
@@ -364,15 +365,15 @@ struct WeaponPartPoses {
     weapon::WeaponDescription const& spec = weapon::describe(weapon);
     double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
     std::uint8_t const fired =
-        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.magazine_rounds[i]);
+        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.slots.magazine_rounds[i]);
     if (fired == 0) return 0.0;
 
     double angle;
-    if (state.magazine_reload_remaining[i] > 0 * ns) {
+    if (state.slots.magazine_reload_remaining[i] > 0 * ns) {
         angle = step * static_cast<double>(fired);
     } else {
         std::int64_t const cooldown_ns = toNanos(spec.cooldown);
-        std::int64_t const remaining_ns = toNanos(state.slot_cooldown_remaining[i]);
+        std::int64_t const remaining_ns = toNanos(state.slots.cooldown_remaining[i]);
         double const progress = cooldown_ns > 0 ? 1.0 - static_cast<double>(remaining_ns) /
                                                             static_cast<double>(cooldown_ns)
                                                 : 1.0;
@@ -385,12 +386,12 @@ struct WeaponPartPoses {
 
 /// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.weapons)` -- the
 ///   pose the muzzle is read from, unaffected by any swap in flight. For
-///   `state.current_slot == InventorySlot::k_arm` this is the right-shoulder mount
+///   `state.slots.current == InventorySlot::k_arm` this is the right-shoulder mount
 ///   (PLAN-arm-alternatives).
-/// \pre `aim_dir` is a unit vector; `state.current_slot < k_inventory_slot_count`.
+/// \pre `aim_dir` is a unit vector; `state.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
-    auto const slot = static_cast<InventorySlot>(state.current_slot);
+    auto const slot = static_cast<InventorySlot>(state.slots.current);
     WeaponMount const mount = heldMountForSlot(slot, state.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
@@ -435,7 +436,7 @@ struct WeaponPartPoses {
 }
 
 /// \brief The arm-slot launcher's own muzzle -- today's `k_right_shoulder` muzzle formula, read
-///   independently of whatever `state.weapons[k_arm]`/`state.current_slot` actually are: `eye +
+///   independently of whatever `state.weapons[k_arm]`/`state.slots.current` actually are: `eye +
 ///   suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right * k_shoulder_muzzle_left_mm
 ///   + up * k_shoulder_muzzle_up_mm)`. The grapple's own cast origin (PLAN-weapon-presentation,
 ///   `world_step.cpp`) and the rope's player end in both renderers (`grappleRopeGeometry(state,
@@ -450,11 +451,16 @@ struct WeaponPartPoses {
                       basis.right * k_shoulder_muzzle_left_mm + basis.up * k_shoulder_muzzle_up_mm);
 }
 
-/// \brief Fraction of the swap animation elapsed: `1 - slot_switch_ticks / k_slot_switch_ticks`,
-///   so 0 on the tick of the switch and 1 (idle) when `slot_switch_ticks == 0`.
-[[nodiscard]] constexpr double slotSwitchProgress(PlayerState const& state) {
-    return 1.0 -
-           static_cast<double>(state.slot_switch_ticks) / static_cast<double>(k_slot_switch_ticks);
+/// \brief Fraction of the weapon-swap animation elapsed at `now`: 0 on the switch tick, rising
+///   linearly to 1 after `k_slot_switch_ticks` ticks, 1 when `state.slots.switched_at` is empty.
+/// \detail `clamp((now - switched_at) / (k_slot_switch_ticks * one tick), 0, 1)`.
+/// \pre `now >= *state.slots.switched_at` when it is set.
+[[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
+    if (!state.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
+    double const duration_ns =
+        static_cast<double>(k_slot_switch_ticks) * static_cast<double>(k_physics_tick_ns);
+    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
 /// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
@@ -539,16 +545,17 @@ struct WeaponPartPoses {
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress`
 ///   is below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
-///   slotSwitchProgress)`; `previous_slot` (when it differs from `current_slot`, is occupied and
-///   `slot_switch_ticks > 0`) -> `blendWeaponPose(held-as-if-current, idle, slotSwitchProgress)`;
+///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
+///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(held-as-if-current,
+///   idle, slotSwitchProgress(state, now))`;
 ///   every other slot -> its idle pose. Colour is the caller's (`weaponColor(state.weapons[i])`).
 ///   Pure; both renderers draw exactly this set (plus their own separate `armWeaponBoxPose` draw).
-/// \pre `aim_dir` is a unit vector; `state.current_slot`, `state.previous_slot` <
+/// \pre `aim_dir` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
-weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
+weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
-    double const progress = slotSwitchProgress(state);
+    double const progress = slotSwitchProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -562,15 +569,15 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
             continue;
         }
 
-        if (i == state.current_slot) {
+        if (i == state.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
             result[i] = blendWeaponPose(idle, held, progress);
             continue;
         }
 
-        if (state.previous_slot != state.current_slot && i == state.previous_slot &&
-            state.slot_switch_ticks > 0) {
+        if (state.slots.previous != state.slots.current && i == state.slots.previous &&
+            progress < 1.0) {
             WeaponMount const held_mount = heldMountForSlot(slot, state.weapons);
             WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);

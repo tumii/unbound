@@ -142,14 +142,14 @@ PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
 TEST(GameServerTest, FreshAgentWithNoBufferedInputKeepsItsSpawnedSlotOnItsFirstTick) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState spawned = makeAgent(0.0, 1000.0);
-    spawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // not melee
+    spawned.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // not melee
     std::uint64_t const id = server.addAgent(spawned);
 
     server.tick();  // no input ever queued for this id
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
+    EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "a fresh agent's first tick must not force it back to melee";
 }
 
@@ -169,13 +169,13 @@ TEST(GameServerTest, ResetAgentErasesTheOldInputSoTheRespawnedSlotSurvivesTheNex
     // Respawn with a fresh body already equipped with a non-melee slot; no input is queued for
     // this new life.
     PlayerState respawned = makeAgent(0.0, 1000.0, id);
-    respawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    respawned.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     server.resetAgent(id, respawned);
     server.tick();
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
+    EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "resetAgent must erase the old life's input, not coast it into the new one";
 }
 
@@ -196,7 +196,7 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
+    EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
 }
 
 // Regression for "the host's dead ego lingers as a corpse": stepWorld used to
@@ -2018,8 +2018,8 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     initial.energy = 777;
     initial.armor = 321;
     initial.shield = 111;
-    initial.slot_cooldown_remaining[0] = 500'000'000 * ns;
-    initial.slot_cooldown_remaining[2] = 250'000'000 * ns;
+    initial.slots.cooldown_remaining[0] = 500'000'000 * ns;
+    initial.slots.cooldown_remaining[2] = 250'000'000 * ns;
     std::uint64_t const id = server.addAgent(initial);
 
     EXPECT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
@@ -2030,8 +2030,8 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     }
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->weapons, k_valid_light_loadout);
-    EXPECT_EQ(agent->current_slot, 1);
-    for (NanosecondI64 const remaining : agent->slot_cooldown_remaining) {
+    EXPECT_EQ(agent->slots.current, 1);
+    for (NanosecondI64 const remaining : agent->slots.cooldown_remaining) {
         EXPECT_EQ(remaining, 0 * ns);
     }
     // Untouched: position, velocity, energy, armor, shield.
@@ -2049,8 +2049,8 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
 TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
-    initial.magazine_rounds[2] = 1;  // stale, from a previous (different) magazine weapon
-    initial.magazine_reload_remaining[2] = 500'000'000 * ns;
+    initial.slots.magazine_rounds[2] = 1;  // stale, from a previous (different) magazine weapon
+    initial.slots.magazine_reload_remaining[2] = 500'000'000 * ns;
     std::uint64_t const id = server.addAgent(initial);
 
     std::array<weapon::WeaponType, k_inventory_slot_count> const impaler_loadout = {
@@ -2064,8 +2064,9 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     }
     ASSERT_NE(agent, nullptr);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_EQ(agent->magazine_rounds[i], magazineRounds(impaler_loadout[i])) << "slot " << i;
-        EXPECT_EQ(agent->magazine_reload_remaining[i], 0 * ns) << "slot " << i;
+        EXPECT_EQ(agent->slots.magazine_rounds[i], magazineRounds(impaler_loadout[i]))
+            << "slot " << i;
+        EXPECT_EQ(agent->slots.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
 }
 
@@ -2083,7 +2084,7 @@ TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothin
     }
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->weapons, initial.weapons);
-    EXPECT_EQ(agent->current_slot, initial.current_slot);
+    EXPECT_EQ(agent->slots.current, initial.slots.current);
 }
 
 TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNothing) {
@@ -2127,7 +2128,7 @@ TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExp
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
     initial.weapons = k_valid_light_loadout;  // melee(0) / ball_launcher(1) / chaingun_s(2)
-    initial.current_slot = 0;
+    initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
     // Buffered before the grant, mirroring the OLD current_slot (0).
@@ -2140,7 +2141,7 @@ TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExp
     server.tick();  // the one-tick override forces desired_slot=1 despite the stale input
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, 1)
+    EXPECT_EQ(agent->slots.current, 1)
         << "the granted slot must survive a tick whose buffered input still mirrors the old slot";
 
     // The override is spent; the same stale input (still on record -- latest-wins coasting) now
@@ -2148,7 +2149,7 @@ TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExp
     server.tick();
     agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, 0) << "the one-tick override must be spent after its own tick";
+    EXPECT_EQ(agent->slots.current, 0) << "the one-tick override must be spent after its own tick";
 }
 
 // setAgentWeapons' pending override must not outlive the agent it was armed for: a resetAgent
@@ -2158,7 +2159,7 @@ TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTh
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
     initial.weapons = k_valid_light_loadout;
-    initial.current_slot = 0;
+    initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
     ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
@@ -2166,14 +2167,14 @@ TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTh
 
     PlayerState respawned = makeAgent(0.0, 0.0, id);
     respawned.weapons = k_valid_light_loadout;
-    respawned.current_slot = 0;  // the fresh spawn's own slot, not the stale grant's target
+    respawned.slots.current = 0;  // the fresh spawn's own slot, not the stale grant's target
     server.resetAgent(id, respawned);
 
     server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, 0)
+    EXPECT_EQ(agent->slots.current, 0)
         << "a pending grant from before resetAgent must not force the fresh spawn off its own slot";
 }
 
@@ -2183,7 +2184,7 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
     initial.weapons = k_valid_light_loadout;
-    initial.current_slot = 0;
+    initial.slots.current = 0;
     std::uint64_t const id = server.addAgent(initial);
 
     ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
@@ -2193,15 +2194,15 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
 
     PlayerState respawned = makeAgent(0.0, 0.0, id);
     respawned.weapons = k_valid_light_loadout;
-    respawned.current_slot = 0;
+    respawned.slots.current = 0;
     server.resetAgent(id, respawned);
 
     server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, 0) << "an orphaned grant from the agent's earlier death must "
-                                         "not force the respawn off its own slot";
+    EXPECT_EQ(agent->slots.current, 0) << "an orphaned grant from the agent's earlier death must "
+                                          "not force the respawn off its own slot";
 }
 
 // -- PLAN-flag: seeding, flag_return_s, capture scoring ----------------------
