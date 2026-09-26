@@ -12,6 +12,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -2890,6 +2892,37 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
 
     EXPECT_TRUE(captured) << "the ctf scene never completed a capture within the tick budget";
     EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
+}
+
+// PLAN-projectile-weapon-identity: whatever the arm weapon, a grab then a throw restores
+// arm_item to armItemForWeapon(arm_weapon) (resolveFlagTouches' arm release), and arm_weapon is
+// untouched throughout.
+TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
+    int grabbed = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.type == weapon::WeaponType::k_none || !fitsArmSlot(d.type)) continue;
+        if (!armCanHandleFlag(armItemForWeapon(d.type))) continue;
+        WorldState next;
+        PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+        enemy.team_id = 2;
+        enemy.arm_weapon = d.type;
+        enemy.arm_item = armItemForWeapon(d.type);
+        next.agents = {enemy};
+        next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+        resolveFlagTouches(&next, nullptr);
+        ASSERT_EQ(next.agents[0].arm_item, ArmItem::k_flag) << d.name;
+        ++grabbed;
+
+        PlayerInputState input;
+        input.aim_target = pointAt(5000.0, 0.0, 2000.0);
+        launchFlag(&next, next.agents[0], input, nullptr);
+
+        EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying) << d.name;
+        EXPECT_EQ(next.agents[0].arm_weapon, d.type) << d.name;
+        EXPECT_EQ(next.agents[0].arm_item, armItemForWeapon(d.type)) << d.name;
+    }
+    EXPECT_GT(grabbed, 1) << "at least the throwables and the protector can carry a flag";
 }
 
 }  // namespace
