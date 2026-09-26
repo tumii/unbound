@@ -1,0 +1,267 @@
+#include "src/unbound/app/round_ledger.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+Vec3Point<ExactLength> at(std::int64_t x_mm, std::int64_t y_mm, std::int64_t z_mm) {
+    return Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, z_mm * mm};
+}
+
+ProjectileState round(std::uint64_t id, Vec3Point<ExactLength> prev, Vec3Point<ExactLength> pos,
+                      TickPoint spawn,
+                      weapon::WeaponType weapon = weapon::WeaponType::k_chaingun_s) {
+    ProjectileState p;
+    p.id = id;
+    p.prev_position = prev;
+    p.position = pos;
+    p.spawn_timestamp = spawn;
+    p.weapon = weapon;
+    return p;
+}
+
+WorldState worldAt(std::int64_t tick_index, std::vector<ProjectileState> projectiles) {
+    WorldState w;
+    w.tick = tickFromNanos(tick_index * k_physics_tick_ns);
+    w.projectiles = std::move(projectiles);
+    return w;
+}
+
+EndedRound const* findEnded(RoundLedger const& ledger, std::uint64_t id) {
+    for (EndedRound const& r : ledger.ended()) {
+        if (r.id == id) return &r;
+    }
+    return nullptr;
+}
+
+std::size_t countEnded(RoundLedger const& ledger, std::uint64_t id) {
+    std::size_t n = 0;
+    for (EndedRound const& r : ledger.ended()) n += r.id == id ? 1 : 0;
+    return n;
+}
+
+// Ticks in k_trail_history_retention_ns.
+constexpr std::int64_t k_retention_ticks = k_trail_history_retention_ns / k_physics_tick_ns;
+
+}  // namespace
+
+// Component-wise equality of two exact points (Vec3Point has no operator==).
+#define EXPECT_POINT_EQ(a, b)            \
+    do {                                 \
+        auto const& lhs_ = (a);          \
+        auto const& rhs_ = (b);          \
+        EXPECT_EQ(lhs_.x, rhs_.x) << #a; \
+        EXPECT_EQ(lhs_.y, rhs_.y) << #a; \
+        EXPECT_EQ(lhs_.z, rhs_.z) << #a; \
+    } while (false)
+
+TEST(RoundLedgerTest, ARoundAbsentFromTheNextWorldEndsAtItsLastObservedState) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(10 * k_physics_tick_ns);
+    ProjectileState const r1 = round(1, at(0, 0, 1000), at(500, 0, 1000), spawn);
+    ProjectileState const r2 = round(2, at(0, 100, 1000), at(500, 100, 1000), spawn);
+    WorldState const a = worldAt(10, {r1, r2});
+    ledger.observe(a);
+    EXPECT_TRUE(ledger.ended().empty());
+
+    ProjectileState r2_later = r2;
+    r2_later.prev_position = r2.position;
+    r2_later.position = at(1000, 100, 1000);
+    ledger.observe(worldAt(11, {r2_later}));
+
+    ASSERT_EQ(ledger.ended().size(), 1u);
+    EndedRound const& e = ledger.ended().front();
+    EXPECT_EQ(e.id, 1u);
+    EXPECT_EQ(e.weapon, r1.weapon);
+    EXPECT_POINT_EQ(e.muzzle, r1.prev_position);
+    EXPECT_EQ(e.spawn_tick, r1.spawn_timestamp);
+    EXPECT_POINT_EQ(e.end_position, r1.position);
+    EXPECT_EQ(e.end_tick, a.tick);
+    EXPECT_EQ(findEnded(ledger, 2), nullptr);
+}
+
+TEST(RoundLedgerTest, MuzzleIsTheFirstObservationsPrevPositionNotALaterOne) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(0);
+    ledger.observe(worldAt(0, {round(7, at(0, 0, 0), at(100, 0, 0), spawn)}));
+    ledger.observe(worldAt(1, {round(7, at(100, 0, 0), at(200, 0, 0), spawn)}));
+    ledger.observe(worldAt(2, {}));
+
+    EndedRound const* e = findEnded(ledger, 7);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, at(0, 0, 0));
+    EXPECT_POINT_EQ(e->end_position, at(200, 0, 0));
+    EXPECT_EQ(e->end_tick, tickFromNanos(1 * k_physics_tick_ns));
+}
+
+// A remote round reconstructed late: its first observation is past its spawn tick, and that
+// observation's prev_position is still its muzzle.
+TEST(RoundLedgerTest, ARoundFirstObservedAfterItsSpawnTickKeepsThatObservationAsMuzzle) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(2 * k_physics_tick_ns);
+    ledger.observe(worldAt(5, {round(3, at(300, 0, 0), at(400, 0, 0), spawn)}));
+    ledger.observe(worldAt(6, {}));
+
+    EndedRound const* e = findEnded(ledger, 3);
+    ASSERT_NE(e, nullptr);
+    EXPECT_POINT_EQ(e->muzzle, at(300, 0, 0));
+    EXPECT_EQ(e->spawn_tick, spawn);
+}
+
+TEST(RoundLedgerTest, ADespawningRoundFirstSeenEndsAtThatPositionOnTheNextObservation) {
+    RoundLedger ledger;
+    ProjectileState r = round(4, at(0, 0, 0), at(250, 0, 0), tickFromNanos(3 * k_physics_tick_ns));
+    r.should_despawn = true;
+    WorldState const a = worldAt(3, {r});
+    ledger.observe(a);
+    ledger.observe(worldAt(4, {}));
+
+    ASSERT_EQ(ledger.ended().size(), 1u);
+    EXPECT_EQ(ledger.ended().front().id, 4u);
+    EXPECT_POINT_EQ(ledger.ended().front().muzzle, r.prev_position);
+    EXPECT_POINT_EQ(ledger.ended().front().end_position, r.position);
+    EXPECT_EQ(ledger.ended().front().end_tick, a.tick);
+}
+
+TEST(RoundLedgerTest, FlagRoundsAreNeverListed) {
+    RoundLedger ledger;
+    ProjectileState const flag =
+        round(9, at(0, 0, 0), at(10, 0, 0), tickFromNanos(0), weapon::WeaponType::k_flag_throw);
+    ASSERT_EQ(projectileBody(flag), weapon::ProjectileType::k_flag) << "test premise";
+    ledger.observe(worldAt(0, {flag}));
+    ledger.observe(worldAt(1, {}));
+    ledger.observe(worldAt(2, {}));
+    EXPECT_TRUE(ledger.ended().empty());
+}
+
+TEST(RoundLedgerTest, AnEndedRoundStaysOneTickShortOfTheRetentionAndIsDroppedAtIt) {
+    RoundLedger ledger;
+    ledger.observe(worldAt(0, {round(5, at(0, 0, 0), at(10, 0, 0), tickFromNanos(0))}));
+    ledger.observe(worldAt(1, {}));  // ends at tick 0
+    ASSERT_NE(findEnded(ledger, 5), nullptr);
+
+    ledger.observe(worldAt(k_retention_ticks - 1, {}));
+    EXPECT_NE(findEnded(ledger, 5), nullptr) << "one tick short of the retention must stay";
+    ledger.observe(worldAt(k_retention_ticks, {}));
+    EXPECT_EQ(findEnded(ledger, 5), nullptr) << "at the retention age it must be dropped";
+}
+
+TEST(RoundLedgerTest, EndedRoundsAreListedOldestEndFirstAndSameTickEndsByAscendingId) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(0);
+    ledger.observe(worldAt(
+        0, {round(30, at(0, 0, 0), at(1, 0, 0), spawn), round(20, at(0, 0, 0), at(1, 0, 0), spawn),
+            round(10, at(0, 0, 0), at(1, 0, 0), spawn)}));
+    ledger.observe(worldAt(1, {round(30, at(1, 0, 0), at(2, 0, 0), spawn)}));  // 10 and 20 end
+    ledger.observe(worldAt(2, {}));                                            // 30 ends
+
+    ASSERT_EQ(ledger.ended().size(), 3u);
+    EXPECT_EQ(ledger.ended()[0].id, 10u);
+    EXPECT_EQ(ledger.ended()[1].id, 20u);
+    EXPECT_EQ(ledger.ended()[2].id, 30u);
+    EXPECT_LE(ledger.ended()[1].end_tick, ledger.ended()[2].end_tick);
+}
+
+TEST(RoundLedgerTest, ResetForgetsTrackedAndEndedRounds) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(0);
+    ledger.observe(worldAt(
+        0, {round(1, at(0, 0, 0), at(1, 0, 0), spawn), round(2, at(0, 0, 0), at(1, 0, 0), spawn)}));
+    ledger.observe(worldAt(1, {round(2, at(1, 0, 0), at(2, 0, 0), spawn)}));
+    ASSERT_FALSE(ledger.ended().empty());
+
+    ledger.reset();
+    EXPECT_TRUE(ledger.ended().empty());
+    // Round 2 was tracked before the reset; a reset world without it must not end it.
+    ledger.observe(worldAt(0, {}));
+    EXPECT_TRUE(ledger.ended().empty());
+}
+
+TEST(RoundLedgerTest, AnIdReappearingAfterEndingIsTrackedAfreshAndItsOldEntryStays) {
+    RoundLedger ledger;
+    ledger.observe(worldAt(0, {round(6, at(0, 0, 0), at(10, 0, 0), tickFromNanos(0))}));
+    ledger.observe(worldAt(1, {}));
+    TickPoint const respawn = tickFromNanos(2 * k_physics_tick_ns);
+    ledger.observe(worldAt(2, {round(6, at(5000, 0, 0), at(5100, 0, 0), respawn)}));
+    ledger.observe(worldAt(3, {}));
+
+    ASSERT_EQ(countEnded(ledger, 6), 2u);
+    EndedRound const& newer = ledger.ended().back();
+    EXPECT_EQ(newer.id, 6u);
+    EXPECT_POINT_EQ(newer.muzzle, at(5000, 0, 0));
+    EXPECT_EQ(newer.spawn_tick, respawn);
+    EXPECT_POINT_EQ(newer.end_position, at(5100, 0, 0));
+}
+
+// Smoke (PLAN-tracer-visibility): a shotgun fired point-blank at another agent, every stepped
+// world observed -- every pellet shows up as ended within two observations, from its muzzle.
+TEST(RoundLedgerSmokeTest, PointBlankShotgunPelletsAllEndWithTheirFireEventMuzzle) {
+    GameMap const map = flatFloor();
+
+    auto fresh = [](std::uint64_t id, Vec3Point<ExactLength> pos) {
+        PlayerState s;
+        s.agent_id = id;
+        s.vitals.energy = suit::describe(s.suit_type).energy;
+        s.vitals.armor = suit::describe(s.suit_type).armor;
+        s.body.position = pos;
+        return s;
+    };
+    PlayerState shooter = fresh(1, at(-2000, 0, 0));
+    shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_shotgun;
+    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    PlayerState const target = fresh(2, at(-1200, 0, 0));
+
+    WorldState world;
+    world.agents = {shooter, target};
+
+    PlayerInputState fire;
+    fire.intents.select_slot = shooter.slots.current;
+    fire.intents.fire_held = true;
+    fire.intents.fire_pressed = true;
+    fire.intents.aim_target = at(-1200, 0, 1000);
+    WorldInput fire_input;
+    fire_input.agent_inputs = {fire, PlayerInputState{}};
+    WorldInput idle_input;
+    idle_input.agent_inputs = {PlayerInputState{}, PlayerInputState{}};
+
+    RoundLedger ledger;
+    ledger.observe(world);
+    WorldStepEvents events;
+    world = stepWorld(world, fire_input, map, nullptr, &events);
+    ledger.observe(world);
+
+    std::size_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
+    ASSERT_EQ(events.fires.size(), pellets) << "test premise: one shotgun volley";
+
+    world = stepWorld(world, idle_input, map);
+    ledger.observe(world);
+
+    for (FireEvent const& f : events.fires) {
+        EndedRound const* e = findEnded(ledger, f.projectile_id);
+        ASSERT_NE(e, nullptr) << "pellet " << f.projectile_id
+                              << " not ended within two observations";
+        SCOPED_TRACE(f.projectile_id);
+        EXPECT_POINT_EQ(e->muzzle, f.position);
+        EXPECT_EQ(e->weapon, weapon::WeaponType::k_shotgun);
+    }
+}
+
+}  // namespace unbound
