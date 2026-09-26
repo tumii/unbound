@@ -1674,7 +1674,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
     // (weapon.hpp) read `prev.arm_item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
-    // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple_target !=
+    // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple.target !=
     // k_none`), a `throw_held` tick CUTS the cord instead of charging a new cast -- consumed here
     // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
     // tether fields/arm charge/cooldown are reset in `out` below, and `grenades_ready` is left
@@ -1687,7 +1687,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
     // the old one.
     bool const grapple_attached =
-        prev.arm_item == ArmItem::k_grapple && prev.grapple_target != GrappleTargetKind::k_none;
+        prev.arm_item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
     bool const grapple_cut = grapple_attached && (input.throw_held || overcharged);
     bool const arm_held =
         !grapple_cut && !overcharged && input.throw_held && armUsesThrowKey(prev.arm_item);
@@ -1785,26 +1785,26 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
                        : decayed_overcharge;
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
-    out.grapple_target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple_target;
-    out.grapple_target_id = grapple_cut ? 0 : prev.grapple_target_id;
-    out.grapple_rest_length_mm = grapple_cut ? 0 : prev.grapple_rest_length_mm;
-    out.grapple_anchor = prev.grapple_anchor;
-    out.grapple_remaining_ns =
+    out.grapple.target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple.target;
+    out.grapple.target_id = grapple_cut ? 0 : prev.grapple.target_id;
+    out.grapple.rest_length_mm = grapple_cut ? 0 : prev.grapple.rest_length_mm;
+    out.grapple.anchor = prev.grapple.anchor;
+    out.grapple.remaining_ns =
         grapple_cut ? fromNanos(0)
-                    : std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
+                    : std::max<NanosecondI64>(0 * ns, prev.grapple.remaining_ns - tick_dt);
     // PLAN-grapple-rope: the bend list is part of the tether, so an F-cut clears it exactly like
     // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
     // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
     // applyGrappleTethers (world_step.cpp, after this agent loop) to wrap/unwrap in place.
-    // grapple_miss/grapple_cast_origin are the post-cast presentation the cast site
+    // grapple.miss/grapple.cast_origin are the post-cast presentation the cast site
     // (world_step.cpp) sets fresh on every cast; between casts this only ever decays
-    // grapple_miss to k_none the tick grapple_remaining_ns reaches 0 (never resurrected by a mere
-    // timer read), mirroring grapple_remaining_ns's own decay just above.
-    out.grapple_bends = grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.grapple_bends;
-    out.grapple_bend_count = grapple_cut ? 0 : prev.grapple_bend_count;
-    out.grapple_cast_origin = prev.grapple_cast_origin;
-    out.grapple_miss = (grapple_cut || out.grapple_remaining_ns == 0 * ns) ? GrappleMissKind::k_none
-                                                                           : prev.grapple_miss;
+    // grapple.miss to k_none the tick grapple.remaining_ns reaches 0 (never resurrected by a mere
+    // timer read), mirroring grapple.remaining_ns's own decay just above.
+    out.grapple.bends = grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.grapple.bends;
+    out.grapple.bend_count = grapple_cut ? 0 : prev.grapple.bend_count;
+    out.grapple.cast_origin = prev.grapple.cast_origin;
+    out.grapple.miss = (grapple_cut || out.grapple.remaining_ns == 0 * ns) ? GrappleMissKind::k_none
+                                                                           : prev.grapple.miss;
     out.melee.swing_remaining_ns = new_melee_swing;
     out.melee.cooldown_remaining = new_melee_cooldown;
     out.melee.swing_yaw = new_melee_swing_yaw;

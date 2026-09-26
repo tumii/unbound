@@ -270,8 +270,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
-    // the attachment state and the post-cast presentation (grapple_remaining_ns/grapple_miss/
-    // grapple_cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
+    // the attachment state and the post-cast presentation (grapple.remaining_ns/grapple.miss/
+    // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
     // (physics/weapon_pose.hpp, PLAN-weapon-presentation) -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
     // armPose is presentation only: PLAN-arm-kinematics found stepWorld reading the hand here,
@@ -301,34 +301,34 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             grappleCast(toExactLengthPoint(origin), aim_dir,
                         extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range, map,
                         solids, next.agents, agent.agent_id, next.flags);
-        agent.grapple_target = hit.kind;
-        agent.grapple_target_id = hit.target_id;
-        agent.grapple_anchor = hit.anchor;
+        agent.grapple.target = hit.kind;
+        agent.grapple.target_id = hit.target_id;
+        agent.grapple.anchor = hit.anchor;
         switch (hit.outcome) {
             case GrappleCastOutcome::k_attached: {
                 Vec3<Length> const owner_center =
                     toLengthVec(agent.position) +
                     Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
                 Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
-                agent.grapple_rest_length_mm =
+                agent.grapple.rest_length_mm =
                     static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
-                agent.grapple_remaining_ns = 0 * ns;
-                agent.grapple_miss = GrappleMissKind::k_none;
+                agent.grapple.remaining_ns = 0 * ns;
+                agent.grapple.miss = GrappleMissKind::k_none;
                 break;
             }
             case GrappleCastOutcome::k_ground:
-                agent.grapple_rest_length_mm = 0;
-                agent.grapple_remaining_ns =
+                agent.grapple.rest_length_mm = 0;
+                agent.grapple.remaining_ns =
                     extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-                agent.grapple_miss = GrappleMissKind::k_retracting;
-                agent.grapple_cast_origin = toExactLengthPoint(origin);
+                agent.grapple.miss = GrappleMissKind::k_retracting;
+                agent.grapple.cast_origin = toExactLengthPoint(origin);
                 break;
             case GrappleCastOutcome::k_miss:
-                agent.grapple_rest_length_mm = 0;
-                agent.grapple_remaining_ns =
+                agent.grapple.rest_length_mm = 0;
+                agent.grapple.remaining_ns =
                     weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-                agent.grapple_miss = GrappleMissKind::k_flying_off;
-                agent.grapple_cast_origin = toExactLengthPoint(origin);
+                agent.grapple.miss = GrappleMissKind::k_flying_off;
+                agent.grapple.cast_origin = toExactLengthPoint(origin);
                 break;
         }
     }

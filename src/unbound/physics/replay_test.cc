@@ -208,8 +208,8 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 // PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
-// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns/grapple_target/
-// grapple_target_id/grapple_rest_length_mm). The grapple aims at the railgunner's own capsule
+// (current_slot, grenades_ready, arm_item, grapple.anchor/grapple.remaining_ns/grapple.target/
+// grapple.target_id/grapple.rest_length_mm). The grapple aims at the railgunner's own capsule
 // centre (PLAN-grapple-physics), so the throw_held duty cycle repeatedly attaches a k_agent tether
 // and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
 // miss-line timer, under the same replay-determinism check.
@@ -267,13 +267,13 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
             sig.push_back(a.current_slot);
             sig.push_back(a.grenades_ready);
             sig.push_back(static_cast<std::int64_t>(a.arm_item));
-            sig.push_back(toMillimeters(a.grapple_anchor.x));
-            sig.push_back(toMillimeters(a.grapple_anchor.y));
-            sig.push_back(toMillimeters(a.grapple_anchor.z));
-            sig.push_back(toNanos(a.grapple_remaining_ns));
-            sig.push_back(static_cast<std::int64_t>(a.grapple_target));
-            sig.push_back(static_cast<std::int64_t>(a.grapple_target_id));
-            sig.push_back(a.grapple_rest_length_mm);
+            sig.push_back(toMillimeters(a.grapple.anchor.x));
+            sig.push_back(toMillimeters(a.grapple.anchor.y));
+            sig.push_back(toMillimeters(a.grapple.anchor.z));
+            sig.push_back(toNanos(a.grapple.remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.grapple.target));
+            sig.push_back(static_cast<std::int64_t>(a.grapple.target_id));
+            sig.push_back(a.grapple.rest_length_mm);
         }
         return sig;
     };
@@ -521,13 +521,13 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
         for (PlayerState const& a : w.agents) {
             sig.push_back(a.grenades_ready);
             sig.push_back(static_cast<std::int64_t>(a.arm_item));
-            sig.push_back(toMillimeters(a.grapple_anchor.x));
-            sig.push_back(toMillimeters(a.grapple_anchor.y));
-            sig.push_back(toMillimeters(a.grapple_anchor.z));
-            sig.push_back(toNanos(a.grapple_remaining_ns));
-            sig.push_back(static_cast<std::int64_t>(a.grapple_target));
-            sig.push_back(static_cast<std::int64_t>(a.grapple_target_id));
-            sig.push_back(a.grapple_rest_length_mm);
+            sig.push_back(toMillimeters(a.grapple.anchor.x));
+            sig.push_back(toMillimeters(a.grapple.anchor.y));
+            sig.push_back(toMillimeters(a.grapple.anchor.z));
+            sig.push_back(toNanos(a.grapple.remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.grapple.target));
+            sig.push_back(static_cast<std::int64_t>(a.grapple.target_id));
+            sig.push_back(a.grapple.rest_length_mm);
         }
         return sig;
     };
@@ -539,7 +539,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
         trajectory_a.push_back(world_anchor_signature(a));
-        if (!a.agents.empty() && a.agents.front().grapple_target == GrappleTargetKind::k_world) {
+        if (!a.agents.empty() && a.agents.front().grapple.target == GrappleTargetKind::k_world) {
             ever_attached_to_world = true;
         }
     }
@@ -553,14 +553,14 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     }
 }
 
-// Appends grapple_target/grapple_bend_count/grapple_bends to signature() -- shared by the two
+// Appends grapple.target/grapple.bend_count/grapple.bends to signature() -- shared by the two
 // PLAN-grapple-rope replay pins below (wrap/unwrap and the three-pillar cut).
 std::vector<std::int64_t> bendSignature(WorldState const& w) {
     std::vector<std::int64_t> sig = signature(w);
     for (PlayerState const& a : w.agents) {
-        sig.push_back(static_cast<std::int64_t>(a.grapple_target));
-        sig.push_back(a.grapple_bend_count);
-        for (Vec3Point<ExactLength> const& bend : a.grapple_bends) {
+        sig.push_back(static_cast<std::int64_t>(a.grapple.target));
+        sig.push_back(a.grapple.bend_count);
+        for (Vec3Point<ExactLength> const& bend : a.grapple.bends) {
             sig.push_back(toMillimeters(bend.x));
             sig.push_back(toMillimeters(bend.y));
             sig.push_back(toMillimeters(bend.z));
@@ -611,10 +611,10 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
         trajectory_a.push_back(bendSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
         PlayerState const& agent = a.agents.front();
-        if (agent.grapple_target == GrappleTargetKind::k_world) ever_attached = true;
-        if (agent.grapple_bend_count > 0) ever_bent = true;
-        if (ever_bent && agent.grapple_bend_count == 0 &&
-            agent.grapple_target == GrappleTargetKind::k_world) {
+        if (agent.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
+        if (agent.grapple.bend_count > 0) ever_bent = true;
+        if (ever_bent && agent.grapple.bend_count == 0 &&
+            agent.grapple.target == GrappleTargetKind::k_world) {
             unwrapped_after_bending = true;
         }
     }
@@ -672,12 +672,12 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
         trajectory_a.push_back(bendSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
         PlayerState const& agent = a.agents.front();
-        if (agent.grapple_target == GrappleTargetKind::k_world) ever_attached = true;
-        if (ever_attached && agent.grapple_target == GrappleTargetKind::k_none) ever_cut = true;
+        if (agent.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
+        if (ever_attached && agent.grapple.target == GrappleTargetKind::k_none) ever_cut = true;
     }
     EXPECT_TRUE(ever_attached) << "test setup: the cast never actually hit the wall";
     EXPECT_TRUE(ever_cut) << "test setup: three pillars never actually cut the cord";
-    EXPECT_EQ(a.agents.front().grapple_target, GrappleTargetKind::k_none)
+    EXPECT_EQ(a.agents.front().grapple.target, GrappleTargetKind::k_none)
         << "must end detached, not re-attached";
 
     WorldState b = initial;
