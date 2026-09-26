@@ -24,10 +24,10 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
         }
     }
     if (local.has_body) {
-        local.state.position =
-            Vec3Point<ExactLength>{local.state.position.x + exactLengthFromMm(offset_mm.x),
-                                   local.state.position.y + exactLengthFromMm(offset_mm.y),
-                                   local.state.position.z + exactLengthFromMm(offset_mm.z)};
+        local.state.body.position =
+            Vec3Point<ExactLength>{local.state.body.position.x + exactLengthFromMm(offset_mm.x),
+                                   local.state.body.position.y + exactLengthFromMm(offset_mm.y),
+                                   local.state.body.position.z + exactLengthFromMm(offset_mm.z)};
     }
     // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --

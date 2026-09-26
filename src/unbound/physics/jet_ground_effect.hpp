@@ -2,6 +2,10 @@
 
 #include <cstdint>
 
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
+
 namespace unbound {
 
 // Loose seeds, hand-tuned by playtest (see docs/plans/PLAN-jetpack-blast.md, "Numbers").
@@ -18,9 +22,19 @@ inline constexpr double k_jet_clearance_step_mm = 250.0;
 // when the feet already rest on it, larger than physics/constants.hpp's k_ground_epsilon_mm.
 inline constexpr double k_jet_clearance_probe_mm = 20.0;
 
-// Ticks (100 Hz) PlayerState::dash_flash_ticks holds after a dash impulse -- 150 ms,
+// Ticks (100 Hz) the dash flame shows after a dash impulse (see dashFlashActive) -- 150 ms,
 // engineering seed.
 inline constexpr std::uint8_t k_dash_flash_ticks = 15;
+
+/// \brief Whether the dash flame shows at `now`: `state.body.last_dash_at` is set and fewer than
+///   `k_dash_flash_ticks` ticks have passed since it (true on the dash tick itself, false from
+///   `k_dash_flash_ticks` ticks later on).
+/// \pre `now >= *state.body.last_dash_at` when it is set.
+[[nodiscard]] inline bool dashFlashActive(PlayerState const& state, TickPoint now) {
+    if (!state.body.last_dash_at.has_value()) return false;
+    return now - *state.body.last_dash_at <
+           static_cast<std::int64_t>(k_dash_flash_ticks) * k_physics_tick_ns * ns;
+}
 
 /// \brief Thrust multiplier for exhaust hitting a surface `distance_mm` away:
 ///   1 + (1 - d/range)^2 for 0 <= d < range, exactly 1 for d >= range.

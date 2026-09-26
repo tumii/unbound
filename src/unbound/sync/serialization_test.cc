@@ -54,31 +54,31 @@ void appendVec3d(std::vector<std::int64_t>& sig, Vec3d const& v) {
 void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(static_cast<std::int64_t>(p.agent_id));
     sig.push_back(static_cast<std::int64_t>(p.projectiles_spawned));
-    sig.push_back(toMillimeters(p.position.x));
-    sig.push_back(toMillimeters(p.position.y));
-    sig.push_back(toMillimeters(p.position.z));
-    sig.push_back(toMillimeters(p.prev_position.x));
-    sig.push_back(toMillimeters(p.prev_position.y));
-    sig.push_back(toMillimeters(p.prev_position.z));
-    sig.push_back(p.velocity.x.numerical_value_in(mm / s));
-    sig.push_back(p.velocity.y.numerical_value_in(mm / s));
-    sig.push_back(p.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(toMillimeters(p.body.position.x));
+    sig.push_back(toMillimeters(p.body.position.y));
+    sig.push_back(toMillimeters(p.body.position.z));
+    sig.push_back(toMillimeters(p.body.prev_position.x));
+    sig.push_back(toMillimeters(p.body.prev_position.y));
+    sig.push_back(toMillimeters(p.body.prev_position.z));
+    sig.push_back(p.body.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(p.body.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(p.body.velocity.z.numerical_value_in(mm / s));
     sig.push_back(p.vitals.energy);
     sig.push_back(p.vitals.armor);
     sig.push_back(p.vitals.shield);
     appendOptTick(sig, p.vitals.last_damage);
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
-    sig.push_back(p.grounded ? 1 : 0);
+    sig.push_back(p.body.grounded ? 1 : 0);
     sig.push_back(p.team_id);
-    sig.push_back(p.structure_supported ? 1 : 0);
-    sig.push_back(p.wall_supported ? 1 : 0);
-    sig.push_back(std::llround(p.attach_normal.x * k_attach_normal_scale));
-    sig.push_back(std::llround(p.attach_normal.y * k_attach_normal_scale));
-    sig.push_back(std::llround(p.attach_normal.z * k_attach_normal_scale));
-    sig.push_back(p.edge_hold_drain_millis);
-    sig.push_back(p.jetting ? 1 : 0);
-    sig.push_back(static_cast<std::int64_t>(p.dash_flash_ticks));
-    sig.push_back(p.skiing ? 1 : 0);
+    sig.push_back(p.body.structure_supported ? 1 : 0);
+    sig.push_back(p.body.wall_supported ? 1 : 0);
+    sig.push_back(std::llround(p.body.attach_normal.x * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.attach_normal.y * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.attach_normal.z * k_attach_normal_scale));
+    sig.push_back(p.body.edge_hold_drain_millis);
+    sig.push_back(p.body.jetting ? 1 : 0);
+    appendOptTick(sig, p.body.last_dash_at);
+    sig.push_back(p.body.skiing ? 1 : 0);
     for (weapon::WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
     sig.push_back(p.slots.current);
     for (NanosecondI64 const& c : p.slots.cooldown_remaining) sig.push_back(toNanos(c));
@@ -117,22 +117,22 @@ PlayerState makeAgentAlpha() {
     PlayerState p;
     p.agent_id = 7;
     p.projectiles_spawned = 42;
-    p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
-    p.prev_position = Vec3Point<ExactLength>{1200 * mm, -560 * mm, 8800 * mm};
-    p.velocity = Vec3<ExactSpeed>{340 * (mm / s), -12 * (mm / s), 5678 * (mm / s)};
+    p.body.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.body.prev_position = Vec3Point<ExactLength>{1200 * mm, -560 * mm, 8800 * mm};
+    p.body.velocity = Vec3<ExactSpeed>{340 * (mm / s), -12 * (mm / s), 5678 * (mm / s)};
     p.vitals.energy = 815;
     p.vitals.armor = 273;
     p.vitals.shield = 199;
     p.vitals.last_damage = tickFromNanos(1'100'000'000);  // present branch
     p.suit_type = suit::SuitType::k_heavy;
     p.team_id = 2;
-    p.grounded = true;
-    p.structure_supported = true;
-    p.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
-    p.edge_hold_drain_millis = 734;
-    p.jetting = false;
-    p.dash_flash_ticks = 9;
-    p.skiing = true;
+    p.body.grounded = true;
+    p.body.structure_supported = true;
+    p.body.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
+    p.body.edge_hold_drain_millis = 734;
+    p.body.jetting = false;
+    p.body.last_dash_at = tickFromNanos(1'200'000'000);
+    p.body.skiing = true;
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
     p.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
@@ -147,13 +147,13 @@ PlayerState makeAgentAlpha() {
 PlayerState makeAgentBeta() {
     PlayerState p;
     p.agent_id = 9;
-    p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
-    p.prev_position = p.position;
+    p.body.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
+    p.body.prev_position = p.body.position;
     p.suit_type = suit::SuitType::k_light;
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
     // The other attachment latch, so a round trip has to carry both apart.
-    p.wall_supported = true;
-    p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    p.body.wall_supported = true;
+    p.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     p.vitals.last_damage = std::nullopt;  // absent branch
     return p;
 }
@@ -210,23 +210,24 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
     WorldState const restored = deserializeWorldState(serializeWorldState(original));
     ASSERT_EQ(restored.agents.size(), original.agents.size());
     for (std::size_t i = 0; i < restored.agents.size(); ++i) {
-        EXPECT_EQ(restored.agents[i].structure_supported, original.agents[i].structure_supported);
-        EXPECT_EQ(restored.agents[i].wall_supported, original.agents[i].wall_supported);
-        EXPECT_EQ(restored.agents[i].attach_normal.x, original.agents[i].attach_normal.x);
+        EXPECT_EQ(restored.agents[i].body.structure_supported,
+                  original.agents[i].body.structure_supported);
+        EXPECT_EQ(restored.agents[i].body.wall_supported, original.agents[i].body.wall_supported);
+        EXPECT_EQ(restored.agents[i].body.attach_normal.x, original.agents[i].body.attach_normal.x);
     }
-    EXPECT_NE(restored.agents.front().wall_supported, restored.agents.back().wall_supported);
+    EXPECT_NE(restored.agents.front().body.wall_supported,
+              restored.agents.back().body.wall_supported);
 }
 
-// dash_flash_ticks is presentation state that still rides the wire (state.hpp: "Presentation
-// reads it ... Authoritative, rides the wire"), so it must survive a snapshot exactly -- a
-// mid-decay value and the untouched-since-spawn zero alike.
-TEST(SerializationTest, DashFlashTicksSurvivesASnapshot) {
+// body.last_dash_at is presentation state that still rides the wire, so it must survive a
+// snapshot exactly -- a stamped dash and the untouched-since-spawn empty stamp alike.
+TEST(SerializationTest, LastDashAtSurvivesASnapshot) {
     WorldState const original = makeVariedWorld();
     WorldState const restored = deserializeWorldState(serializeWorldState(original));
     ASSERT_EQ(restored.agents.size(), original.agents.size());
-    EXPECT_EQ(restored.agents[0].dash_flash_ticks, original.agents[0].dash_flash_ticks);
-    EXPECT_EQ(restored.agents[1].dash_flash_ticks, 0);  // makeAgentBeta never dashed
-    EXPECT_NE(restored.agents[0].dash_flash_ticks, restored.agents[1].dash_flash_ticks);
+    EXPECT_EQ(restored.agents[0].body.last_dash_at, original.agents[0].body.last_dash_at);
+    EXPECT_FALSE(restored.agents[1].body.last_dash_at.has_value());  // makeAgentBeta never dashed
+    EXPECT_TRUE(restored.agents[0].body.last_dash_at.has_value());
 }
 
 // team_id is the only sim state the damage path reads that a client cannot
@@ -975,23 +976,23 @@ TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
     EXPECT_FALSE(restored.agents[1].vitals.last_shield_block.has_value());
 }
 
-// PLAN-night10-ski-jump-exploit fix round 2: PlayerState::jump_cooldown_remaining rides right
-// after dash_flash_ticks (format v38), range-checked non-negative like
+// PLAN-night10-ski-jump-exploit fix round 2: PlayerState::body.jump_cooldown_remaining rides right
+// after the dash-flash countdown (format v38), range-checked non-negative like
 // spawn_hold_remaining_ns/overcharge_remaining_ns (deserializeWorldState's own doc).
 TEST(SerializationTest, PlayerJumpCooldownRemainingRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].jump_cooldown_remaining = 850'000'000 * ns;
+    world.agents[0].body.jump_cooldown_remaining = 850'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(toNanos(restored.agents[0].jump_cooldown_remaining), 850'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].body.jump_cooldown_remaining), 850'000'000);
 }
 
 TEST(SerializationTest, NegativeJumpCooldownRemainingThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].jump_cooldown_remaining = -1 * ns;
+    world.agents[0].body.jump_cooldown_remaining = -1 * ns;
 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }

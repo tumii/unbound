@@ -19,9 +19,9 @@ float clampedRatio(std::int32_t value, std::int32_t max_value) {
 }
 
 double speedMmPerS(PlayerState const& snap) {
-    double const vx = static_cast<double>(snap.velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(snap.velocity.y.numerical_value_in(mm / s));
-    double const vz = static_cast<double>(snap.velocity.z.numerical_value_in(mm / s));
+    double const vx = static_cast<double>(snap.body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(snap.body.velocity.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(snap.body.velocity.z.numerical_value_in(mm / s));
     return std::sqrt(vx * vx + vy * vy + vz * vz);
 }
 

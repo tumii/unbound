@@ -43,10 +43,10 @@ PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z
                       suit::SuitType suit) {
     PlayerState s = freshAgent();
     s.agent_id = agent_id;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    s.prev_position = s.position;
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    s.body.prev_position = s.body.position;
     s.suit_type = suit;
     return s;
 }
@@ -134,17 +134,17 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
 // A compact integer fingerprint of the authoritative state -- exact fixed-point
 // fields only (no doubles), so equality is unambiguous.
 void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
-    sig.push_back(toMillimeters(a.position.x));
-    sig.push_back(toMillimeters(a.position.y));
-    sig.push_back(toMillimeters(a.position.z));
-    sig.push_back(a.velocity.x.numerical_value_in(mm / s));
-    sig.push_back(a.velocity.y.numerical_value_in(mm / s));
-    sig.push_back(a.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(toMillimeters(a.body.position.x));
+    sig.push_back(toMillimeters(a.body.position.y));
+    sig.push_back(toMillimeters(a.body.position.z));
+    sig.push_back(a.body.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(a.body.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(a.body.velocity.z.numerical_value_in(mm / s));
     sig.push_back(a.vitals.energy);
     sig.push_back(a.vitals.armor);
     sig.push_back(a.vitals.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
-    sig.push_back(a.wall_supported ? 1 : 0);
+    sig.push_back(a.body.wall_supported ? 1 : 0);
     sig.push_back(toNanos(a.vitals.spawn_hold_remaining_ns));
 }
 
@@ -212,7 +212,7 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 
     // Guard against a vacuously-true test: the sim must actually have advanced
     // (the ego fell under gravity from its 5m spawn).
-    EXPECT_LT(toMillimeters(a.agents.front().position.z), 5000);
+    EXPECT_LT(toMillimeters(a.agents.front().body.position.z), 5000);
 }
 
 // PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
@@ -242,7 +242,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     // initial velocity straight away from the railgunner (not input-driven -- movement input is a
     // no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps stretching the
     // cord past its rest length for the whole attached window instead.
-    grappler.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    grappler.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     initial.agents = {railgunner, grappler};
 
@@ -454,7 +454,7 @@ TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
 
     // Not vacuous: free heading must have driven the ego OFF the +x slice line
     // (nonzero y), which the clamped sim can never do.
-    EXPECT_NE(toMillimeters(a.agents.front().position.y), 0);
+    EXPECT_NE(toMillimeters(a.agents.front().body.position.y), 0);
 }
 
 StructurePrimitive boxStructure(double cx, double cy, double cz, double hx, double hy, double hz) {
@@ -510,7 +510,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
-    grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
+    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 200;
@@ -594,7 +594,7 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     initial.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
-    grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
+    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 500;
@@ -656,7 +656,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     initial.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
-    grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
+    grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
     int const ticks = 500;
@@ -877,15 +877,15 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     WorldState initial = makeInitialWorld();
     initial.constraint = freeHeading();
     for (PlayerState& agent : initial.agents) {
-        agent.position.z = exactLengthFromMm(8000);
-        agent.prev_position = agent.position;
-        agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
+        agent.body.position.z = exactLengthFromMm(8000);
+        agent.body.prev_position = agent.body.position;
+        agent.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
     }
     // Starting the ego partway out toward the 4000mm-radius wall (rather than dead-centre) keeps
     // this test's own "it must actually touch a wall" premise true: the script's dashes alone do
     // not carry a centred start to the wall.
-    initial.agents[0].position.x = initial.agents[0].position.x + exactLengthFromMm(3400);
-    initial.agents[0].prev_position = initial.agents[0].position;
+    initial.agents[0].body.position.x = initial.agents[0].body.position.x + exactLengthFromMm(3400);
+    initial.agents[0].body.prev_position = initial.agents[0].body.position;
     initial.projectiles.clear();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
@@ -896,7 +896,8 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     bool rode_a_wall = false;
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
-        for (PlayerState const& agent : a.agents) rode_a_wall = rode_a_wall || agent.wall_supported;
+        for (PlayerState const& agent : a.agents)
+            rode_a_wall = rode_a_wall || agent.body.wall_supported;
         trajectory_a.push_back(signature(a));
     }
     EXPECT_TRUE(rode_a_wall) << "the script never actually attached to a shaft wall";

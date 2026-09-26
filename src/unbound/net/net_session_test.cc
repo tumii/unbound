@@ -577,7 +577,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         server.tick();
         if (t % 5 == 0) link.server().send(server.snapshot());
         for (PlayerState const& a : server.state().agents) {
-            std::int64_t const y_mm = toMillimeters(a.position.y);
+            std::int64_t const y_mm = toMillimeters(a.body.position.y);
             if (a.agent_id == ego && (y_mm > 100 || y_mm < -100)) moved_off_slice = true;
         }
     }
@@ -1113,7 +1113,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
 
     // Teleport the carrier onto its own (team 2) stand.
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    carrying.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
     server.resetAgent(ego, carrying);
     server.tick();  // captures
     link.server().send(server.snapshot());

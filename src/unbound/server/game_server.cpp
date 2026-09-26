@@ -123,7 +123,7 @@ std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {
     std::uint64_t const id = m_next_agent_id++;
     initial.agent_id = id;
     // Its first collision sweep must not start from wherever the default prev_position points.
-    initial.prev_position = initial.position;
+    initial.body.prev_position = initial.body.position;
     applyTeam(initial);
     m_names[id] = std::string(botDisplayName(initial.suit_type));
     m_world.agents.push_back(std::move(initial));
@@ -461,7 +461,7 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
         }
     }
     state.agent_id = agent_id;
-    state.prev_position = state.position;
+    state.body.prev_position = state.body.position;
     applyTeam(state);  // the team outlives the body, like the id
     // The old life's inputs must not drive the fresh spawn (a stale held-fire
     // would make it shoot by itself until the next real input arrives).
@@ -599,9 +599,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
     }
     for (PlayerState const& agent : m_world.agents) {
-        std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
-        std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
-        std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
+        std::int64_t const vx = agent.body.velocity.x.numerical_value_in(mm / s);
+        std::int64_t const vy = agent.body.velocity.y.numerical_value_in(mm / s);
+        std::int64_t const vz = agent.body.velocity.z.numerical_value_in(mm / s);
         auto const speed = static_cast<std::int32_t>(
             std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
         PlayerStats& stats = m_stats[agent.agent_id];
@@ -755,9 +755,9 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             // (should not happen: the grabber has a body the same tick it grabs).
             for (PlayerState const& agent : m_world.agents) {
                 if (agent.agent_id != e.agent) continue;
-                std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
-                std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
-                std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
+                std::int64_t const vx = agent.body.velocity.x.numerical_value_in(mm / s);
+                std::int64_t const vy = agent.body.velocity.y.numerical_value_in(mm / s);
+                std::int64_t const vz = agent.body.velocity.z.numerical_value_in(mm / s);
                 event.value = static_cast<std::int32_t>(
                     std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
                 break;

@@ -403,7 +403,7 @@ TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
     EXPECT_DOUBLE_EQ(sidearm_idle.forward.y, 0.0);
     EXPECT_DOUBLE_EQ(sidearm_idle.forward.z, 1.0);
 
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const capsule_center =
         feet +
         Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit::SuitType::k_heavy).height * 0.5};
@@ -435,7 +435,7 @@ TEST(WeaponPoseTest, BackMountLateralOffsetsAndSpineDistanceAreUnchanged) {
     Vec3<double> const heading = normalized(Vec3<double>{1.0, 0.5, 0.2});
     Vec3<double> const horizontal = normalized(Vec3<double>{heading.x, heading.y, 0.0});
 
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const capsule_center =
         feet +
         Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit::SuitType::k_heavy).height * 0.5};
@@ -481,7 +481,8 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
         Length const radius = suit::describe(suit).radius;
         Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
-        Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
         Vec3<Length> const capsule_center =
             feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
         ThrusterSpec const& back = thrusterLayout(suit)[0];
@@ -544,7 +545,7 @@ void expectLeftShoulderStowedClearsTheCapsuleTiltsTwentyDegreesAndSitsOnTheLeft(
     EXPECT_NEAR(angle_off_vertical_rad, 20.0 * std::numbers::pi_v<double> / 180.0, 1e-6)
         << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(weapon);
 
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
     Length const radius = suit::describe(suit).radius;

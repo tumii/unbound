@@ -169,15 +169,18 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                 // each value field is a fixed width -- with the default
                 // (monospace) ImGui font, this keeps the x/y/z columns lined
                 // up between the two rows.
-                ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
-                            static_cast<long long>(snapshot.position.x.numerical_value_in(mm)),
-                            static_cast<long long>(snapshot.position.y.numerical_value_in(mm)),
-                            static_cast<long long>(snapshot.position.z.numerical_value_in(mm)));
-                ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
-                            static_cast<long long>(snapshot.velocity.x.numerical_value_in(mm / s)),
-                            static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
-                            static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
-                ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
+                ImGui::Text(
+                    "position: x=%7lld y=%7lld z=%7lld mm",
+                    static_cast<long long>(snapshot.body.position.x.numerical_value_in(mm)),
+                    static_cast<long long>(snapshot.body.position.y.numerical_value_in(mm)),
+                    static_cast<long long>(snapshot.body.position.z.numerical_value_in(mm)));
+                ImGui::Text(
+                    "velocity: x=%7lld y=%7lld z=%7lld mm/s",
+                    static_cast<long long>(snapshot.body.velocity.x.numerical_value_in(mm / s)),
+                    static_cast<long long>(snapshot.body.velocity.y.numerical_value_in(mm / s)),
+                    static_cast<long long>(snapshot.body.velocity.z.numerical_value_in(mm / s)));
+                ImGui::Text("grounded=%d jetting=%d", snapshot.body.grounded,
+                            snapshot.body.jetting);
                 std::string_view const current_weapon_name =
                     weapon::displayName(currentWeapon(snapshot));
                 ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
@@ -1427,9 +1430,9 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
     std::vector<render::CompassTarget> targets;
     for (FlagState const& flag : *hud_state.flags) {
         double const dx = static_cast<double>(toMillimeters(flag.position.x)) -
-                          static_cast<double>(toMillimeters(snapshot.position.x));
+                          static_cast<double>(toMillimeters(snapshot.body.position.x));
         double const dy = static_cast<double>(toMillimeters(flag.position.y)) -
-                          static_cast<double>(toMillimeters(snapshot.position.y));
+                          static_cast<double>(toMillimeters(snapshot.body.position.y));
         // A flag within 1 m horizontally has no meaningful bearing to point at.
         if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;
         targets.push_back(render::CompassTarget{std::atan2(dy, dx), flag.team_id});

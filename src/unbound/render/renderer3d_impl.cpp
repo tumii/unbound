@@ -94,9 +94,9 @@ using render3d::Vec3;
                                                                  Vec3d const& aim_world_point) {
     double const capsule_center_up_mm = render::capsuleCenterUpMm(state.suit_type);
     Vec3d const capsule_center{
-        static_cast<double>(state.position.x.numerical_value_in(mm)),
-        static_cast<double>(state.position.y.numerical_value_in(mm)),
-        static_cast<double>(state.position.z.numerical_value_in(mm)) + capsule_center_up_mm};
+        static_cast<double>(state.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.body.position.z.numerical_value_in(mm)) + capsule_center_up_mm};
     Vec3d const to_aim = aim_world_point - capsule_center;
     Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
     return unbound::Vec3<double>{dir.x, dir.y, dir.z};
@@ -354,7 +354,7 @@ class Renderer3d final : public Renderer {
         m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
-        Vec3 const ego_pos = toRenderVec3(snapshot.position);
+        Vec3 const ego_pos = toRenderVec3(snapshot.body.position);
         // Identity color from the roster, pulled toward the team hue when the
         // agent is on one (render/visuals.hpp owns the palette and the blend).
         SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
@@ -363,7 +363,8 @@ class Renderer3d final : public Renderer {
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
         // agent instead of its own (absent) body; everything else is unchanged.
-        Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
+        Vec3 const anchor_pos =
+            s.follow_active ? toRenderVec3(s.follow_state.body.position) : ego_pos;
         suit::SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
@@ -943,7 +944,7 @@ class Renderer3d final : public Renderer {
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body    ? ego_pos
-                                  : s.follow_active ? toRenderVec3(s.follow_state.position)
+                                  : s.follow_active ? toRenderVec3(s.follow_state.body.position)
                                                     : cam.position;
         float const bounds_focus_x = static_cast<float>(bounds_focus.x);
         float const bounds_focus_y = static_cast<float>(bounds_focus.y);
@@ -1156,17 +1157,17 @@ class Renderer3d final : public Renderer {
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                     toRenderVec3(agent.state.position), color);
+                                     toRenderVec3(agent.state.body.position), color);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                    toRenderVec3(agent.state.position),
+                                                    toRenderVec3(agent.state.body.position),
                                                     render::k_shield_shell_inflate_scale,
                                                     *shell_color);
                 }
                 if (render::overchargeBlinkOn(agent.state, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                toRenderVec3(agent.state.position),
+                                                toRenderVec3(agent.state.body.position),
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
@@ -1174,8 +1175,8 @@ class Renderer3d final : public Renderer {
                 unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
                 double const remote_yaw = yawFromQuantum(agent.state.look.view_yaw);
                 render::addThrusters(*m_entity, *m_map, agent.state,
-                                     agentDebugOf(s.agent_debug, agent.state.agent_id), remote_yaw,
-                                     color, effect);
+                                     agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
+                                     remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
@@ -1186,8 +1187,9 @@ class Renderer3d final : public Renderer {
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.vitals.spawn_hold_remaining_ns) > 0) {
-                    addSpawnHoldShell(agent.state.suit_type, toRenderVec3(agent.state.position),
-                                      color, effect, /*draw_capsule=*/true);
+                    addSpawnHoldShell(agent.state.suit_type,
+                                      toRenderVec3(agent.state.body.position), color, effect,
+                                      /*draw_capsule=*/true);
                 }
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
@@ -1218,8 +1220,8 @@ class Renderer3d final : public Renderer {
                                                     ? std::atan2(ego_side_aim.y, ego_side_aim.x)
                                                     : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego,
-                                     agentDebugOf(s.agent_debug, s.ego.agent_id), ego_thruster_yaw,
-                                     player_color, player_effect_color);
+                                     agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
+                                     ego_thruster_yaw, player_color, player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,

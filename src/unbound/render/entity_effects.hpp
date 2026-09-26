@@ -25,9 +25,10 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`physics/thruster_layout.hpp`): bodies and glowing outlets (always,
-///   `body_color` darkened / `effect_color` respectively), cone flames while `state.jetting` for
-///   every thruster `thrusterFires` allows (brighter and fatter while `state.dash_flash_ticks >
-///   0`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the exhaust
+///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
+///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
+///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
+///   exhaust
 ///   -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what is
 ///   drawn is what the sim used for the ground-effect gain.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
@@ -36,7 +37,8 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 ///   flames (straight down when below `k_thruster_min_thrust_mm_per_s2`).
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
-                  double view_yaw_rad, SDL_FColor body_color, SDL_FColor effect_color);
+                  unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
+                  SDL_FColor effect_color);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot

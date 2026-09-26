@@ -492,15 +492,15 @@ double gapZoneWestEdgeMm() {
 PlayerState makeEgo(double x_mm, double z_mm) {
     PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
-    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                            exactLengthFromMm(std::llround(z_mm))};
-    state.prev_position = state.position;
+    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                                 exactLengthFromMm(std::llround(z_mm))};
+    state.body.prev_position = state.body.position;
     state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
-double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.z)); }
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step(s, input, k_step_now, tutorialMap()).state;
@@ -519,18 +519,19 @@ PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& inp
 PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
     PlayerState state = freshAgent();
     state.suit_type = suit::SuitType::k_light;
-    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                            exactLengthFromMm(std::llround(y_mm)),
-                                            exactLengthFromMm(std::llround(z_mm))};
-    state.prev_position = state.position;
+    state.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                 exactLengthFromMm(std::llround(y_mm)),
+                                                 exactLengthFromMm(std::llround(z_mm))};
+    state.body.prev_position = state.body.position;
     state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
 bool insideZone(MapZone const& zone, PlayerState const& s) {
-    return mapZoneContains(tutorialMap(), zone, static_cast<double>(toMillimeters(s.position.x)),
-                           static_cast<double>(toMillimeters(s.position.y)),
-                           static_cast<double>(toMillimeters(s.position.z)));
+    return mapZoneContains(tutorialMap(), zone,
+                           static_cast<double>(toMillimeters(s.body.position.x)),
+                           static_cast<double>(toMillimeters(s.body.position.y)),
+                           static_cast<double>(toMillimeters(s.body.position.z)));
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
@@ -553,7 +554,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
         input.ski_held = true;
         state = stepEgo(state, input);
         if (xMm(state) >= 16000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
+        if (state.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
         ASSERT_LT(xMm(state), gap_west_mm)
@@ -577,14 +578,14 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             input.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
+        if (state.body.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
             zMm(state) >= 6000.0) {
             landed_far_side = true;
         }
     }
     EXPECT_TRUE(landed_far_side) << "never landed grounded on the ledge/shore within 15 s; ended "
                                  << "at x=" << xMm(state) << " z=" << zMm(state)
-                                 << " grounded=" << state.grounded;
+                                 << " grounded=" << state.body.grounded;
 }
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
@@ -697,7 +698,7 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
     double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
                                  .height_mm.numerical_value_in(mm);
     PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 50.0);
-    state.grounded = true;
+    state.body.grounded = true;
     for (int t = 0; t < 300; ++t) {
         PlayerInputState input;
         input.jump_pressed = (t == 0);

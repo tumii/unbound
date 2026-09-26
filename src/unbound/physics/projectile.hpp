@@ -153,7 +153,7 @@ struct ProjectileState {
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
 ///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
 ///   stream): 2^31 mm, a representational bound -- far beyond any map -- that keeps
-///   `agent.position + attach_offset` clear of overflow; both decoders reject anything larger.
+///   `agent.body.position + attach_offset` clear of overflow; both decoders reject anything larger.
 inline constexpr std::int64_t k_max_wire_attach_offset_mm = std::int64_t{1} << 31;
 
 /// \brief The body `p` flies as: `weapon::projectile(p.weapon)`.
@@ -425,9 +425,9 @@ struct ContactRule {
 ///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
 ///   tick's end-of-tick z to `height +/- radius`: since the face's height varies with (x, y) on a
 ///   slope, that alone would leave the tick's END x/y at the clamped z -- not where the sphere's
-///   surface actually first crossed the face along its path. `out.position` is instead the actual
-///   crossing point, found by bisecting the tick's segment (already resolved against every other
-///   this-tick clamp) to `k_ground_crossing_bisection_iterations` (20) bounded
+///   surface actually first crossed the face along its path. `out.body.position` is instead the
+///   actual crossing point, found by bisecting the tick's segment (already resolved against every
+///   other this-tick clamp) to `k_ground_crossing_bisection_iterations` (20) bounded
 ///   classifyVolumeContact calls -- halving the remaining segment each time, so the result is
 ///   within segment_length / 2^20 of the true crossing (sub-micrometre even for the chaingun
 ///   round's ~8.3 m/tick, the fastest kind) -- see findGroundCrossing (projectile.cpp, file-local).
@@ -589,8 +589,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `armed_remaining_ns == 0` that hits an agent deals the direct hit above (damage, shock
 ///   overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and then,
 ///   instead of despawning, attaches: `motion = k_attached`, `attached_agent = agent.agent_id`,
-///   `position` the hit point (rounded to whole mm), `attach_offset = position - agent.position`,
-///   `velocity = agent.velocity`, `armed_remaining_ns` the weapon's
+///   `position` the hit point (rounded to whole mm), `attach_offset = position -
+///   agent.body.position`, `velocity = agent.body.velocity`, `armed_remaining_ns` the weapon's
 ///   `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now, owner, id, agent_id,
 ///   attach_offset}` goes to `attach_out` (if non-null). A weapon whose `fuse_after_impact` is 0
 ///   (or that has no `Fuse`) instead despawns at the hit point, like an impact round, and records
@@ -633,8 +633,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 /// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
 /// \detail For each `p` with `p.motion == k_attached`: if `agents` holds an agent with
 ///   `agent_id == p.attached_agent`, `armor > 0` and `spawn_hold_remaining_ns == 0`, then
-///   `p.prev_position = p.position`, `p.position = agent.position + p.attach_offset`,
-///   `p.velocity = agent.velocity`. Otherwise `p` detaches: `motion = k_free`,
+///   `p.prev_position = p.position`, `p.position = agent.body.position + p.attach_offset`,
+///   `p.velocity = agent.body.velocity`. Otherwise `p` detaches: `motion = k_free`,
 ///   `attached_agent = 0`, `attach_offset = 0`, position, `prev_position` and velocity unchanged,
 ///   and its `armed_remaining_ns` is kept (not reset), so it keeps counting down in free flight.
 ///   A round whose countdown ended this tick (`should_despawn`) is still carried, so its blast is

@@ -127,27 +127,27 @@ TEST(HudBarFractionTest, NegativeShieldClampsToZero) {
 
 TEST(HudBarFractionTest, ZeroVelocityIsZero) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 0.0f);
 }
 
 // 100 m/s = 360 km/h = k_hud_speed_bar_max_kph exactly -- the bar's full point.
 TEST(HudBarFractionTest, OneHundredMetersPerSecondFillsTheBar) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
 }
 
 // 50 m/s = 180 km/h = half of k_hud_speed_bar_max_kph.
 TEST(HudBarFractionTest, FiftyMetersPerSecondIsHalfTheBar) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, SpeedAboveTheMaxClampsToOne) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{200'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{200'000 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 1.0f);
 }
 
@@ -155,7 +155,7 @@ TEST(HudBarFractionTest, SpeedAboveTheMaxClampsToOne) {
 // 100 m/s (3-4-5 triangle scaled by 20), the exact full-bar speed.
 TEST(HudBarFractionTest, DiagonalVelocityUsesVectorMagnitude) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 80'000 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 80'000 * mm / s, 0 * mm / s};
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
 }
 
@@ -287,7 +287,7 @@ TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) 
     state.suit_type = suit::SuitType::k_medium;
     state.vitals.armor = 250;
     state.vitals.shield = 300;
-    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::string const health_before =
         hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh);
@@ -308,7 +308,7 @@ TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) 
 // hudBarUnitCaption's own job, not hudBarValueText's.
 TEST(HudBarValueTextTest, SpeedIsABareRoundedInteger) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_kmh), "180");
     EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_ms), "50");
     EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_mph), "112");
@@ -371,7 +371,7 @@ TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
 // test's own conversion.
 TEST(HudBarLabelTest, SpeedLabelIsRoundedIntegerPlusUnitCaption) {
     PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     EXPECT_EQ(hudBarLabel(HudBarStat::k_speed, state, SpeedUnit::k_kmh), "Speed 180 km/h");
     EXPECT_EQ(hudBarLabel(HudBarStat::k_speed, state, SpeedUnit::k_ms), "Speed 50 m/s");
 }
@@ -393,7 +393,7 @@ TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
     state.vitals.armor = 111;
-    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    state.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     for (HudBarStat const stat :
          {HudBarStat::k_health, HudBarStat::k_shield, HudBarStat::k_energy, HudBarStat::k_speed}) {

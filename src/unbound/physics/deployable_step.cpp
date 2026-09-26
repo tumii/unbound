@@ -176,9 +176,9 @@ DeployableState stepDeployableShield(DeployableState const& deployable, TickPoin
 
 Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputState const& input,
                                        GameMap const& map, DeployableKind kind) {
-    double const feet_x = static_cast<double>(toMillimeters(placer.position.x));
-    double const feet_y = static_cast<double>(toMillimeters(placer.position.y));
-    double const feet_z = static_cast<double>(toMillimeters(placer.position.z));
+    double const feet_x = static_cast<double>(toMillimeters(placer.body.position.x));
+    double const feet_y = static_cast<double>(toMillimeters(placer.body.position.y));
+    double const feet_z = static_cast<double>(toMillimeters(placer.body.position.z));
     // The capsule centre's x/y equal the feet's (only z is offset by half the suit height), so
     // the horizontal aim below needs no z term at all -- only the ground probe (which starts
     // from the feet, not the capsule centre) reads feet_z directly.
@@ -284,7 +284,7 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
 std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
                                    PlayerState const& agent) {
     Capsule const volume = suitCapsule(agent.suit_type);
-    Vec3<Length> const feet = toLengthVec(agent.position);
+    Vec3<Length> const feet = toLengthVec(agent.body.position);
     Vec3<Length> const center = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Length> bottom;
     Vec3<Length> top;

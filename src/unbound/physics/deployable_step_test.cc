@@ -313,9 +313,9 @@ PlayerState makePlacer(double x_mm, double y_mm, double z_mm) {
     placer.agent_id = 7;
     placer.team_id = 2;
     placer.suit_type = suit::SuitType::k_heavy;
-    placer.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
-                                             static_cast<Millimeters>(y_mm) * mm,
-                                             static_cast<Millimeters>(z_mm) * mm};
+    placer.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
+                                                  static_cast<Millimeters>(y_mm) * mm,
+                                                  static_cast<Millimeters>(z_mm) * mm};
     return placer;
 }
 
@@ -460,7 +460,8 @@ PlayerState makeAgentOfSuitAt(suit::SuitType suit, double x_mm) {
     PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit;
-    agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    agent.body.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
 
@@ -586,7 +587,8 @@ PlayerState makeAgentAt(double x_mm) {
     PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = suit::SuitType::k_light;
-    agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    agent.body.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
 }
 
@@ -751,7 +753,7 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
                           static_cast<double>(ds_mm) +
                               toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius));
     heavy.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
         << "the light's own axis distance must be the nearer of the two";
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
@@ -767,7 +769,7 @@ TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     heavy.agent_id = 1;
     PlayerState light = makeAgentOfSuitAt(suit::SuitType::k_light, 2900.0);
     light.agent_id = 2;
-    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+    ASSERT_LT(toMillimeters(light.body.position.x), toMillimeters(heavy.body.position.x))
         << "the light must be the nearer of the two by axis distance";
 
     std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.center, heavy);

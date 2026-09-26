@@ -48,9 +48,9 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
                                            suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
+    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                             exactLengthFromMm(std::llround(z_mm))};
+    p.body.prev_position = p.body.position;
     p.suit_type = suit;
     p.vitals.energy = suit::describe(suit).energy;
     p.vitals.armor = suit::describe(suit).armor;
@@ -118,10 +118,10 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     sig.push_back(static_cast<std::int64_t>(w.agents.size()));
     for (PlayerState const& a : w.agents) {
         sig.push_back(static_cast<std::int64_t>(a.agent_id));
-        sig.push_back(toMillimeters(a.position.x));
-        sig.push_back(toMillimeters(a.position.z));
-        sig.push_back(a.velocity.x.numerical_value_in(mm / s));
-        sig.push_back(a.velocity.z.numerical_value_in(mm / s));
+        sig.push_back(toMillimeters(a.body.position.x));
+        sig.push_back(toMillimeters(a.body.position.z));
+        sig.push_back(a.body.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(a.body.velocity.z.numerical_value_in(mm / s));
         sig.push_back(a.vitals.armor);
         sig.push_back(a.vitals.shield);
     }

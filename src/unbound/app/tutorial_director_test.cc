@@ -48,8 +48,8 @@ tutorial::CourseMap const& tutorialCourse() {
     return k_course;
 }
 
-double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
-double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.x)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.body.position.y)); }
 
 MapZone const& targetZone(tutorial::Phase phase) {
     return tutorialMap().zones[*tutorialCourse().target_zone[static_cast<std::size_t>(phase)]];
@@ -66,10 +66,10 @@ PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase pha
     s.agent_id = k_ego_agent_id;
     s.suit_type = suit::SuitType::k_light;
     s.team_id = 0;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                        exactLengthFromMm(std::llround(y_mm)),
-                                        exactLengthFromMm(std::llround(z_mm))};
-    s.prev_position = s.position;
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                             exactLengthFromMm(std::llround(y_mm)),
+                                             exactLengthFromMm(std::llround(z_mm))};
+    s.body.prev_position = s.body.position;
     s.weapons = tutorial::weaponsForPhase(phase);
     s.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
@@ -91,7 +91,7 @@ PlayerState groundedEgoAt(double x_mm, double y_mm, tutorial::Phase phase) {
     double const surface_mm =
         spawnSurfaceHeight(tutorialMap(), x_mm * mm, y_mm * mm).numerical_value_in(mm);
     PlayerState s = egoBodyAt(x_mm, y_mm, surface_mm, phase);
-    s.grounded = true;
+    s.body.grounded = true;
     return s;
 }
 
@@ -176,11 +176,11 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
-        if (phase == Phase::k_p_dash) body.dash_flash_ticks = 15;
-        if (phase == Phase::k_p_grind) body.structure_supported = true;
+        if (phase == Phase::k_p_dash) body.body.last_dash_at = h.server.state().tick;
+        if (phase == Phase::k_p_grind) body.body.structure_supported = true;
         if (phase == Phase::k_p_speed) {
             auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);
-            body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+            body.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
         }
         h.server.resetAgent(k_ego_agent_id, body);
         h.tickWithoutPhysics();

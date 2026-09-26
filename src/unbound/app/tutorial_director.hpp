@@ -156,7 +156,7 @@ class TutorialDirector final : public TutorialDirectorInterface {
     bool m_boss_dead = false;
     BossScript m_boss_script;
 
-    /// \brief Set whenever `ego->dash_flash_ticks > 0` while k_p_dash is active, cleared on every
+    /// \brief Set whenever `dashFlashActive(*ego, tick)` while k_p_dash is active, cleared on every
     ///   phase entry.
     bool m_dashed_this_phase = false;
     /// \brief Set whenever `ego->structure_supported` while k_p_grind is active, cleared on every

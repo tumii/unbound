@@ -376,7 +376,7 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     // pick would be relocated away from the host's.
     host.setSpawnReservationDistance(0.0);
     PlayerState host_spawn = makeAgent(111.0, 5000.0, k_ego_agent_id, suit::SuitType::k_heavy);
-    host_spawn.position.y = exactLengthFromMm(222);
+    host_spawn.body.position.y = exactLengthFromMm(222);
     host.respawnLocal(host_spawn, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
 
     std::uint64_t const my_id = handshake(host, link);
@@ -736,7 +736,8 @@ TEST(GameHostTest, ReserveOnlySpawnRequestUpdatesTheMarkerButNotTheBody) {
         if (a.agent_id == my_id) still_there = &a;
     }
     ASSERT_NE(still_there, nullptr);
-    EXPECT_EQ(toMillimeters(still_there->position.x), toMillimeters(body_before.position.x))
+    EXPECT_EQ(toMillimeters(still_there->body.position.x),
+              toMillimeters(body_before.body.position.x))
         << "reserve_only must never move the body";
 
     bool marker_updated = false;
@@ -903,16 +904,16 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     PlayerState const* const spawned = find_agent(my_id);
     ASSERT_NE(spawned, nullptr) << "no body within the next tick of the spawn request";
     EXPECT_GT(toNanos(spawned->vitals.spawn_hold_remaining_ns), 0);
-    EXPECT_EQ(toMillimeters(spawned->position.x), 800)
+    EXPECT_EQ(toMillimeters(spawned->body.position.x), 800)
         << "the body must land at the requested column";
     std::int32_t const armor_at_spawn = spawned->vitals.armor;
     std::int32_t const shield_at_spawn = spawned->vitals.shield;
-    Vec3Point<ExactLength> const position_at_spawn = spawned->position;
+    Vec3Point<ExactLength> const position_at_spawn = spawned->body.position;
 
     PlayerInputState fire;
     fire.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
     fire.fire_held = true;
-    fire.aim_target = spawned->position;
+    fire.aim_target = spawned->body.position;
 
     // Fire continuously while the target is still held: nothing changes.
     for (int t = 0; t < 20; ++t) {
@@ -927,7 +928,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
         << "test setup: the hold must still be running for this half of the check to mean anything";
     EXPECT_EQ(still_held->vitals.armor, armor_at_spawn);
     EXPECT_EQ(still_held->vitals.shield, shield_at_spawn);
-    EXPECT_EQ(toMillimeters(still_held->position.x), toMillimeters(position_at_spawn.x));
+    EXPECT_EQ(toMillimeters(still_held->body.position.x), toMillimeters(position_at_spawn.x));
 
     // Keep ticking (and firing) until the hold has run out.
     for (int t = 0; t < 100 && find_agent(my_id) != nullptr &&
@@ -2287,14 +2288,14 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     }
     ASSERT_NE(ego_after_promotion, nullptr)
         << "the ego's own promotion destroyed its standing body";
-    EXPECT_EQ(toMillimeters(ego_after_promotion->position.x),
-              toMillimeters(ego_before_promotion.position.x))
+    EXPECT_EQ(toMillimeters(ego_after_promotion->body.position.x),
+              toMillimeters(ego_before_promotion.body.position.x))
         << "the ego's promotion moved its body";
     // One tick of ordinary physics is a few mm at most; a teleport to
     // spawnPromoted's fallback (0, 0) point would be a ~5m jump, comfortably
     // outside this.
-    EXPECT_NEAR(toMillimeters(ego_after_promotion->position.z),
-                toMillimeters(ego_before_promotion.position.z), 50)
+    EXPECT_NEAR(toMillimeters(ego_after_promotion->body.position.z),
+                toMillimeters(ego_before_promotion.body.position.z), 50)
         << "the ego's promotion moved its body";
     EXPECT_EQ(ego_after_promotion->suit_type, ego_before_promotion.suit_type)
         << "the ego's promotion re-suited its body";
@@ -2445,8 +2446,10 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     };
     PlayerState const* const survivor_before = find_agent(id_a);
     ASSERT_NE(survivor_before, nullptr);
-    double const survivor_x_mm = static_cast<double>(toMillimeters(survivor_before->position.x));
-    double const survivor_y_mm = static_cast<double>(toMillimeters(survivor_before->position.y));
+    double const survivor_x_mm =
+        static_cast<double>(toMillimeters(survivor_before->body.position.x));
+    double const survivor_y_mm =
+        static_cast<double>(toMillimeters(survivor_before->body.position.y));
 
     // B dies. The mechanism is irrelevant to the round machinery being tested
     // here -- suicide is the cleanest deterministic trigger the wire protocol
@@ -2694,7 +2697,7 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
 
         for (PlayerState const& agent : host.state().agents) {
             if (agent.agent_id != my_id) continue;
-            last_x_mm = static_cast<double>(toMillimeters(agent.position.x));
+            last_x_mm = static_cast<double>(toMillimeters(agent.body.position.x));
             EXPECT_LE(last_x_mm, 20000.0 + 1e-6) << "tick " << t;
         }
     }
@@ -2808,8 +2811,8 @@ TEST(GameHostTest,
         map, initial, &link.server(),
         [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, 0.0, 0);
-            p.position.y = exactLengthFromMm(std::llround(y));
-            p.prev_position = p.position;
+            p.body.position.y = exactLengthFromMm(std::llround(y));
+            p.body.prev_position = p.body.position;
             p.suit_type = loadout.suit;
             p.weapons = loadout.weapons;
             return p;
@@ -2830,7 +2833,7 @@ TEST(GameHostTest,
 
     auto const position_of = [&](std::uint64_t id) -> std::optional<Vec3Point<ExactLength>> {
         for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return a.position;
+            if (a.agent_id == id) return a.body.position;
         }
         return std::nullopt;
     };

@@ -233,10 +233,10 @@ TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
     ASSERT_EQ(decoded.agents.size(), authoritative.agents.size());
     for (std::size_t i = 0; i < decoded.agents.size(); ++i) {
         EXPECT_EQ(decoded.agents[i].agent_id, authoritative.agents[i].agent_id);
-        EXPECT_EQ(toMillimeters(decoded.agents[i].position.x),
-                  toMillimeters(authoritative.agents[i].position.x));
-        EXPECT_EQ(toMillimeters(decoded.agents[i].position.z),
-                  toMillimeters(authoritative.agents[i].position.z));
+        EXPECT_EQ(toMillimeters(decoded.agents[i].body.position.x),
+                  toMillimeters(authoritative.agents[i].body.position.x));
+        EXPECT_EQ(toMillimeters(decoded.agents[i].body.position.z),
+                  toMillimeters(authoritative.agents[i].body.position.z));
         EXPECT_EQ(decoded.agents[i].vitals.armor, authoritative.agents[i].vitals.armor);
     }
     EXPECT_EQ(decoded.projectiles.size(), authoritative.projectiles.size());
@@ -255,7 +255,7 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);  // far away, just moving
     attacker.agent_id = 7;
-    attacker.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    attacker.body.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.agents = {victim, attacker};
     ProjectileState round;  // owned by 7, overlapping the victim at the origin
     round.owner = 7;
@@ -2015,7 +2015,7 @@ std::array<weapon::WeaponType, k_inventory_slot_count> const k_valid_light_loado
 TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEverythingElse) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(1234.0, 5678.0);
-    initial.velocity = Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, -50 * mm / s};
+    initial.body.velocity = Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, -50 * mm / s};
     initial.vitals.energy = 777;
     initial.vitals.armor = 321;
     initial.vitals.shield = 111;
@@ -2036,10 +2036,10 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
         EXPECT_EQ(remaining, 0 * ns);
     }
     // Untouched: position, velocity, energy, armor, shield.
-    EXPECT_EQ(toMillimeters(agent->position.x), toMillimeters(initial.position.x));
-    EXPECT_EQ(toMillimeters(agent->position.z), toMillimeters(initial.position.z));
-    EXPECT_EQ(agent->velocity.x.numerical_value_in(mm / s),
-              initial.velocity.x.numerical_value_in(mm / s));
+    EXPECT_EQ(toMillimeters(agent->body.position.x), toMillimeters(initial.body.position.x));
+    EXPECT_EQ(toMillimeters(agent->body.position.z), toMillimeters(initial.body.position.z));
+    EXPECT_EQ(agent->body.velocity.x.numerical_value_in(mm / s),
+              initial.body.velocity.x.numerical_value_in(mm / s));
     EXPECT_EQ(agent->vitals.energy, 777);
     EXPECT_EQ(agent->vitals.armor, 321);
     EXPECT_EQ(agent->vitals.shield, 111);
@@ -2267,7 +2267,8 @@ TEST(GameServerTest, CaptureEventBanksAScoreUnderScoringKindCaptures) {
         << "test setup: the agent must actually grab the flag first";
 
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
+    carrying.body.position =
+        Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
     server.resetAgent(id, carrying);
     server.tick();  // captures
 
@@ -2301,7 +2302,7 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
         << "test setup: the agent must actually grab the flag first";
 
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    carrying.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
     server.resetAgent(id, carrying);
     server.tick();
 
@@ -2350,14 +2351,14 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
 
     // 7 (team 2) grabs team 1's flag, then carries it home to capture.
     PlayerState grabbing = server.state().agents[0];
-    grabbing.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    grabbing.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     server.resetAgent(7, grabbing);
     server.tick();
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, 7).has_value())
         << "test setup: 7 must actually grab the flag first";
 
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    carrying.body.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
     server.resetAgent(7, carrying);
     server.tick();
     ASSERT_GT(server.teamScores()[2], 0) << "test setup: the capture must bank a score";
@@ -2437,7 +2438,7 @@ TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
     server.setModeRules(rules);
 
     PlayerState grabber = makeAgent(0.0, 0.0);  // exactly on team 1's stand
-    grabber.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 4000 * mm / s};
+    grabber.body.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 4000 * mm / s};
     std::uint64_t const id = server.addAgent(grabber);
     ASSERT_TRUE(server.assignTeam(id, 2));  // an enemy of team 1's flag
 
@@ -2456,9 +2457,9 @@ TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
         if (a.agent_id == id) moved = &a;
     }
     ASSERT_NE(moved, nullptr) << "test setup: the grabber must still have a body this tick";
-    double const vx = static_cast<double>(moved->velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(moved->velocity.y.numerical_value_in(mm / s));
-    double const vz = static_cast<double>(moved->velocity.z.numerical_value_in(mm / s));
+    double const vx = static_cast<double>(moved->body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(moved->body.velocity.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(moved->body.velocity.z.numerical_value_in(mm / s));
     double const speed_mm_s = std::sqrt(vx * vx + vy * vy + vz * vz);
     EXPECT_GT(grab_event->value, 0) << "the grabber was moving when it grabbed the flag";
     EXPECT_NEAR(static_cast<double>(grab_event->value), speed_mm_s, 1.0);
@@ -2486,7 +2487,8 @@ TEST(GameServerTest, CaptureProducesAFlagCapturedMatchEventAndCreditsTheCapturer
         << "test setup: the agent must actually grab the flag first";
 
     PlayerState carrying = server.state().agents[0];
-    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
+    carrying.body.position =
+        Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
     server.resetAgent(id, carrying);
     server.tick();  // captures
 
@@ -2731,7 +2733,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     flag.phase = FlagPhase::k_carried;
     flag.holder = 3;
     flag.stand = Vec3Point<ExactLength>{90'000 * mm, 90'000 * mm, 0 * mm};
-    flag.position = carrier.position;
+    flag.position = carrier.body.position;
     initial.flags = {flag};
     initial.flag_return_ns = 30'000'000'000 * ns;
 
@@ -2842,8 +2844,8 @@ GameMap sliceWarsValidMap() {
 // slice-wars zone actually occupies (makeDuelist only ever varies x, y = 0).
 PlayerState sliceWarsDuelist(double x_mm, double y_mm) {
     PlayerState p = makeDuelist(x_mm);
-    p.position.y = exactLengthFromMm(std::llround(y_mm));
-    p.prev_position = p.position;
+    p.body.position.y = exactLengthFromMm(std::llround(y_mm));
+    p.body.prev_position = p.body.position;
     return p;
 }
 
@@ -3016,8 +3018,8 @@ TEST(GameServerTest, SliceWarsCaptureEndsTheMatchAndTheFollowingIntermissionRese
     PlayerState const* attacker = findAgent(server.state(), a);
     ASSERT_NE(attacker, nullptr);
     PlayerState near_stand = *attacker;
-    near_stand.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
-    near_stand.prev_position = near_stand.position;
+    near_stand.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+    near_stand.body.prev_position = near_stand.body.position;
     server.resetAgent(a, near_stand);
     server.tick();
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, a).has_value())
@@ -3027,8 +3029,8 @@ TEST(GameServerTest, SliceWarsCaptureEndsTheMatchAndTheFollowingIntermissionRese
     attacker = findAgent(server.state(), a);
     ASSERT_NE(attacker, nullptr);
     PlayerState carrying = *attacker;
-    carrying.position = Vec3Point<ExactLength>{-5000 * mm, 6000 * mm, 0 * mm};
-    carrying.prev_position = carrying.position;
+    carrying.body.position = Vec3Point<ExactLength>{-5000 * mm, 6000 * mm, 0 * mm};
+    carrying.body.prev_position = carrying.body.position;
     server.resetAgent(a, carrying);
     server.tick();
 
@@ -3113,7 +3115,7 @@ PlayerState impactBody(std::uint64_t id, suit::SuitType suit, double x_mm, doubl
                        std::int64_t vx_mm_s, std::int64_t vz_mm_s) {
     PlayerState p = makeAgent(x_mm, z_mm, id, suit);
     p.vitals.armor = suit::describe(suit).armor;
-    p.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
+    p.body.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
     return p;
 }
 

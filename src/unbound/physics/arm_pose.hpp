@@ -287,7 +287,7 @@ namespace detail {
 ///   `idleArmWeaponDrop`, so a call the other way would recurse).
 [[nodiscard]] inline Vec3<Length> armRoot(PlayerState const& state, HeadingBasis const& heading) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Length const radius = suit::describe(state.suit_type).radius;
     Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center =
@@ -607,7 +607,7 @@ struct IdleWeaponBoxAxes {
                                      TickPoint now) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
 
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     double const f = suitOffsetScale(state.suit_type);
     Length const segment_radius = k_arm_segment_radius_mm * f;
 

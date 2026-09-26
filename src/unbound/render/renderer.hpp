@@ -194,7 +194,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
-///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
+///   (`PlayerState::body.skiing`). `aim_dir` feeds the held weapon box's pose (see
 ///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
 ///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
 ///   is a function of `state` alone. The shield border itself only appears while

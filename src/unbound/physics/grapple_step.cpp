@@ -65,7 +65,7 @@ Vec3<Speed> fromRawMetersPerSecond(Vec3d const& v) {
 }
 
 Vec3<Length> agentCenter(PlayerState const& agent) {
-    return toLengthVec(agent.position) +
+    return toLengthVec(agent.body.position) +
            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
 }
 
@@ -269,7 +269,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
                 continue;
             }
             far_center = agentCenter(*target);
-            far_velocity = Vec3<Speed>{target->velocity};
+            far_velocity = Vec3<Speed>{target->body.velocity};
             far_mass = suit::describe(target->suit_type).mass;
         } else {
             std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
@@ -318,17 +318,18 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             far_end = TetherEnd{toLengthVec(owner.grapple.bends[0]), Vec3<Speed>{}, std::nullopt};
         }
 
-        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.velocity},
+        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.body.velocity},
                                   suit::describe(owner.suit_type).mass};
         TetherImpulse const impulse =
             tetherImpulse(owner_end, far_end, owner_rest_mm * mm, owner_max_mm * mm, dt);
 
-        owner.velocity = toExactSpeedVec(Vec3<Speed>{owner.velocity} + impulse.delta_a);
+        owner.body.velocity = toExactSpeedVec(Vec3<Speed>{owner.body.velocity} + impulse.delta_a);
 
         if (owner.grapple.bend_count == 0) {
             if (owner.grapple.target == GrappleTargetKind::k_agent) {
                 PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
-                target->velocity = toExactSpeedVec(Vec3<Speed>{target->velocity} + impulse.delta_b);
+                target->body.velocity =
+                    toExactSpeedVec(Vec3<Speed>{target->body.velocity} + impulse.delta_b);
             } else if (owner.grapple.target == GrappleTargetKind::k_flag) {
                 std::size_t const flag_index = static_cast<std::size_t>(owner.grapple.target_id);
                 FlagState& flag = next->flags[flag_index];

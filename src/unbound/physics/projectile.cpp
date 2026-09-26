@@ -536,8 +536,8 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                            carrier->vitals.spawn_hold_remaining_ns == 0 * ns;
         if (rides) {
             p.prev_position = p.position;
-            p.position = carrier->position + p.attach_offset;
-            p.velocity = carrier->velocity;
+            p.position = carrier->body.position + p.attach_offset;
+            p.velocity = carrier->body.velocity;
         } else {
             p.motion = ProjectileMotion::k_free;
             p.attached_agent = 0;
@@ -622,11 +622,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         agent_masses[a] = suit::describe(agent.suit_type).mass;
         agent_radii[a] = volume.radius_mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.body.prev_position) + center_offset, volume,
                              capsule_bottom_prev[a], capsule_top_prev[a]);
-        capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume,
+        capsuleAxisEndpoints(toLengthVec(agent.body.position) + center_offset, volume,
                              capsule_bottom_now[a], capsule_top_now[a]);
-        agent_velocities[a] = agent.velocity;
+        agent_velocities[a] = agent.body.velocity;
     }
 
     for (std::size_t i = 0; i < count; ++i) {
@@ -794,7 +794,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             continue;
         }
         Vec3Point<ExactLength> const hit_point = toExactLengthPoint(positions[i]);
-        Vec3<ExactLength> const offset = hit_point - agent.position;
+        Vec3<ExactLength> const offset = hit_point - agent.body.position;
         std::uint64_t const projectile_id = projectile.id;
         ProjectileState& attached = (*projectiles)[i];
         attached.motion = ProjectileMotion::k_attached;
@@ -810,7 +810,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t a = 0; a < agent_count; ++a) {
-        (*agents)[a].velocity = toExactSpeedVec(agent_velocities[a]);
+        (*agents)[a].body.velocity = toExactSpeedVec(agent_velocities[a]);
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
@@ -912,7 +912,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
                                           ShotgunPelletMix const& pellet_mix,
                                           std::uint8_t damage_percent, weapon::WeaponType weapon,
                                           bool is_thrown = false) {
-    Vec3<Length> const ego_position = toLengthVec(state.position);
+    Vec3<Length> const ego_position = toLengthVec(state.body.position);
     Capsule const ego_volume = suitCapsule(state.suit_type);
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
     Vec3<Length> const ego_capsule_center =
@@ -986,7 +986,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
                   target_direction.z + right.z * pellet_mix.right_mix + up.z * pellet_mix.up_mix});
 
     Vec3<Speed> const launch_velocity =
-        Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
+        Vec3<Speed>{state.body.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
 
     ProjectileState out;
     out.spawn_timestamp = spawn_tick;

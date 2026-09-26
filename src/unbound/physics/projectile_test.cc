@@ -104,7 +104,7 @@ double speed(Vec3<ExactSpeed> const& v) {
 // multi-agent resolveProjectileCollisions, and writes the mutated ego back.
 void resolveEgoCollisions(PlayerState& ego, TickPoint now,
                           std::vector<ProjectileState>& projectiles) {
-    ego.prev_position = ego.position;
+    ego.body.prev_position = ego.body.position;
     std::vector<PlayerState> agents = {ego};
     resolveProjectileCollisions(&agents, now, &projectiles);
     ego = agents[0];
@@ -498,7 +498,8 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
     balls[1].velocity = Vec3<ExactSpeed>{-1000 * mm / s, 0 * mm / s, 0 * mm / s};  // approaching -x
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     double const momentum_before =
         static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)) +
@@ -545,7 +546,8 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     projectiles[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
@@ -598,7 +600,8 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAnExplosiveDetonatesB
     projectiles[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
@@ -627,7 +630,8 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeSti
     projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
@@ -661,7 +665,8 @@ TEST(ResolveProjectileCollisionsTest,
     projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
@@ -690,7 +695,8 @@ TEST(ResolveProjectileCollisionsTest, TwoSmallRoundsPassThroughEachOther) {
     rounds[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
     resolveEgoCollisions(ego, tickFromNanos(0), rounds);
 
     EXPECT_EQ(rounds[0].velocity.x, 2000 * mm / s);  // untouched -- passed through
@@ -721,7 +727,8 @@ TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
     projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    ego.body.position =
+        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
     EXPECT_LT(projectiles[0].velocity.x, 2000 * mm / s);  // the light round was knocked back
@@ -742,14 +749,14 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     balls[0].velocity = Vec3<ExactSpeed>{-10000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
-    EXPECT_LT(speed(ego.velocity),
+    EXPECT_LT(speed(ego.body.velocity),
               speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
-    EXPECT_GT(speed(ego.velocity), 0.0);
+    EXPECT_GT(speed(ego.body.velocity), 0.0);
     EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
     // Direct-hit damage applies on the bounce path too, not just despawn.
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
@@ -771,8 +778,8 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     // Past the owner self-collision grace (a round contacting the ego
     // within the first ~0.1s after firing is ignored -- see
@@ -782,7 +789,7 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     resolveEgoCollisions(ego, now, rounds);
 
     EXPECT_TRUE(rounds[0].should_despawn);
-    EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
+    EXPECT_EQ(ego.body.velocity.x, 0 * mm / s);  // no knockback from the impact itself
     // Direct-hit damage applies to shield even though this kind never explodes.
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
     EXPECT_EQ(ego.vitals.last_damage, now);
@@ -807,8 +814,8 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -840,8 +847,8 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -873,8 +880,8 @@ TEST(ResolveProjectileCollisionsTest,
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -915,8 +922,8 @@ TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProporti
         agents[0].agent_id = 2;
         agents[0].vitals.shield = 0;         // drained, so the hit reaches armor directly
         agents[0].vitals.armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
-        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].prev_position = agents[0].position;
+        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].body.prev_position = agents[0].body.position;
 
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
         return 1'000'000 - agents[0].vitals.armor;
@@ -967,8 +974,8 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     agents[0].agent_id = 2;
     agents[0].vitals.energy = 1000;
     agents[0].vitals.shield = 0;  // drained, so the hit lands on armor where this test can see it
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -992,8 +999,8 @@ TEST(ResolveProjectileCollisionsTest,
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
     agents[0].vitals.energy = 0;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1018,8 +1025,8 @@ TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNo
         std::vector<PlayerState> agents(1, freshAgent());
         agents[0].agent_id = 2;
         agents[0].vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
-        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].prev_position = agents[0].position;
+        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].body.prev_position = agents[0].body.position;
 
         std::vector<DamageEvent> damage;
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1036,8 +1043,8 @@ TEST(ResolveProjectileCollisionsTest, KineticDirectHitSetsFlagDropConc) {
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1051,8 +1058,8 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitSetsFlagDropInPlace) {
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1067,8 +1074,8 @@ TEST(ResolveProjectileCollisionsTest, ExplosivePayloadDirectHitNeverSetsFlagDrop
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1095,8 +1102,8 @@ TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1114,8 +1121,8 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 
         std::vector<PlayerState> agents(1, freshAgent());
         agents[0].agent_id = 2;  // same id as the round's own owner -- a self-hit
-        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].prev_position = agents[0].position;
+        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].body.prev_position = agents[0].body.position;
 
         std::vector<DamageEvent> damage;
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
@@ -1137,12 +1144,12 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].agent_id = 2;
     agents[0].team_id = 3;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
     agents[1].agent_id = 7;  // the round's own firer, far away, on the same team
     agents[1].team_id = 3;
-    agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
-    agents[1].prev_position = agents[1].position;
+    agents[1].body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].body.prev_position = agents[1].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
@@ -1162,13 +1169,13 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].agent_id = 2;
     agents[0].team_id = 3;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
     agents[0].vitals.last_shield_block = std::nullopt;
     agents[1].agent_id = 7;  // the round's own firer, far away, on the same team
     agents[1].team_id = 3;
-    agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
-    agents[1].prev_position = agents[1].position;
+    agents[1].body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].body.prev_position = agents[1].body.position;
 
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
@@ -1199,13 +1206,13 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         std::vector<PlayerState> agents(2, freshAgent());
         agents[0].agent_id = 2;
         agents[0].team_id = target_team;
-        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].prev_position = agents[0].position;
+        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].body.prev_position = agents[0].body.position;
         // The shooter itself, far away -- only there to give owner 7 a team.
         agents[1].agent_id = 7;
         agents[1].team_id = shooter_team;
-        agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
-        agents[1].prev_position = agents[1].position;
+        agents[1].body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+        agents[1].body.prev_position = agents[1].body.position;
 
         std::vector<DamageEvent> damage;
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
@@ -1243,7 +1250,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
     disc_state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     // Within the grace window (one tick after firing): no self-detonation,
     // no self-damage -- the disc passes through its owner.
@@ -1289,11 +1296,11 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
         std::vector<PlayerState> agents(2,
                                         freshAgent());  // [0] = ego (owner, id 0), [1] = bot (id 1)
         agents[0].agent_id = 0;
-        agents[0].position = ego_pos;
-        agents[0].prev_position = ego_pos;
+        agents[0].body.position = ego_pos;
+        agents[0].body.prev_position = ego_pos;
         agents[1].agent_id = 1;
-        agents[1].position = bot_pos;
-        agents[1].prev_position = bot_pos;
+        agents[1].body.position = bot_pos;
+        agents[1].body.prev_position = bot_pos;
         return agents;
     };
 
@@ -1329,11 +1336,11 @@ TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstI
     // no grace is involved.
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].agent_id = 1;  // far
-    agents[0].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
     agents[1].agent_id = 2;  // near
-    agents[1].position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
-    agents[1].prev_position = agents[1].position;
+    agents[1].body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    agents[1].body.prev_position = agents[1].body.position;
 
     // A chaingun round swept from x=0 to x=4000 in one tick, at capsule-center
     // height -- it passes through the near agent (x=1000) before the far one
@@ -1385,8 +1392,8 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     projectiles[0].velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     // Confirm there's genuinely no contact-level overlap at this distance.
     Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit::describe(suit).radius};
@@ -1440,8 +1447,8 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
         Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};  // moving away from the ego
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     TickPoint const spawn_tick_now_ns = tickFromNanos(10'000'000);  // one tick (10ms) after spawn
     resolveEgoCollisions(ego, spawn_tick_now_ns, projectiles);
@@ -1457,15 +1464,15 @@ TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
     ProjectileState const ball_before = balls[0];
 
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ego.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
-    Vec3<ExactSpeed> const ego_velocity_before = ego.velocity;
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
+    Vec3<ExactSpeed> const ego_velocity_before = ego.body.velocity;
 
     resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     EXPECT_EQ(balls[0].position.x, ball_before.position.x);
     EXPECT_EQ(balls[0].velocity.x, ball_before.velocity.x);
-    EXPECT_EQ(ego.velocity.x, ego_velocity_before.x);
+    EXPECT_EQ(ego.body.velocity.x, ego_velocity_before.x);
 }
 
 // The tunneling regression: a ball moving at a realistic launch speed
@@ -1479,9 +1486,9 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     suit::SuitType const suit = suit::SuitType::k_light;
     TestBall const ball;
     PlayerState ego = freshAgent();
-    ego.position = Vec3Point<ExactLength>{
+    ego.body.position = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, 0 * mm};  // capsule spans z=[0, suit::describe(suit).height]
-    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    ego.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<ProjectileState> balls(1);
     Millimeters const ego_mid_height =
@@ -1911,8 +1918,8 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     // Independently: the stationary agent's relative velocity IS the round's
     // own velocity.
@@ -2022,8 +2029,8 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
 TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
     state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
@@ -2053,8 +2060,9 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     // and the muzzle are different points -- both correct their own direction from their own
     // spawn position toward the same aim_target instead (see spawnFiredProjectile's doc comment),
     // so the two spawn points' rays to aim_target genuinely diverge by the offset between them.
-    Vec3<Speed> const thrown_launch = Vec3<Speed>{thrown.velocity} - Vec3<Speed>{state.velocity};
-    Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
+    Vec3<Speed> const thrown_launch =
+        Vec3<Speed>{thrown.velocity} - Vec3<Speed>{state.body.velocity};
+    Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.body.velocity};
     double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
     double const fired_speed = magnitude(fired_launch).numerical_value_in(mm / s);
     EXPECT_NEAR(thrown_speed, launchSpeedMmPerSecond(weapon::k_default_arm_throw), 1.0);
@@ -2090,8 +2098,8 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
 void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
     PlayerState state = freshAgent();
     state.suit_type = suit;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
     state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
@@ -2100,8 +2108,8 @@ void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
     ProjectileState const thrown =
         spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});
 
-    Vec3<Length> const true_center{state.position.x, state.position.y,
-                                   state.position.z + suit::describe(suit).height * 0.5};
+    Vec3<Length> const true_center{state.body.position.x, state.body.position.y,
+                                   state.body.position.z + suit::describe(suit).height * 0.5};
     Vec3<Length> const aim{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const direction = normalized(aim - true_center);
     Vec3<Length> const expected = throwOrigin(state, direction);
@@ -2128,11 +2136,11 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
 
     PlayerState light_state = freshAgent();
     light_state.suit_type = suit::SuitType::k_light;
-    light_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    light_state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState heavy_state = freshAgent();
     heavy_state.suit_type = suit::SuitType::k_heavy;
-    heavy_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    heavy_state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Length const light_distance =
         magnitude(throwOrigin(light_state, aim_dir) - eyePoint(light_state));
@@ -2151,7 +2159,7 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
 void expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType suit,
                                                   Vec3Point<ExactLength> const& aim_target) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     // throwOrigin/eyePoint (weapon_pose.hpp) and the spawn read state.suit_type -- without this,
     // every call would silently exercise Light's own (smallest) suitOffsetScale/eye height against
     // `suit`'s own (larger) capsule below, never actually testing Medium/Heavy's own throw origin.
@@ -2196,7 +2204,7 @@ TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForEverySu
 // properties"). Same state/aim, only the arm's charge differs.
 TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[0] = weapon::WeaponType::k_grenade_launcher_s;
     state.slots.current = 0;
     state.arm.item = ArmItem::k_grenade;
@@ -2225,7 +2233,7 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
 // default.
 TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2246,7 +2254,7 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
 TEST(SpawnFiredProjectileTest,
      DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2269,7 +2277,7 @@ TEST(SpawnFiredProjectileTest,
 // stay close to it, not fly off in some unrelated direction.
 TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCentrePellet) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2306,8 +2314,8 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
 // (feet + half the suit's own height) -- shared by the tests below so each computes its own
 // expectation the same way projectile.cpp does.
 Vec3<Length> capsuleCenterOf(PlayerState const& state, MilliMeterF64 suit_height_mm) {
-    return Vec3<Length>{state.position.x, state.position.y,
-                        state.position.z + suit_height_mm * 0.5};
+    return Vec3<Length>{state.body.position.x, state.body.position.y,
+                        state.body.position.z + suit_height_mm * 0.5};
 }
 
 // Doc contract (projectile.hpp's spawnFiredProjectile / physics/weapon_pose.hpp's muzzlePoint):
@@ -2315,7 +2323,7 @@ Vec3<Length> capsuleCenterOf(PlayerState const& state, MilliMeterF64 suit_height
 TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
@@ -2347,7 +2355,7 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
 TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheActualMuzzle) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2365,7 +2373,7 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
     Vec3<double> const expected_dir = normalized(aim_target - muzzle);
 
     Vec3<double> const launch_dir =
-        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity});
+        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.body.velocity});
     EXPECT_NEAR(launch_dir.x, expected_dir.x, 1e-6);
     EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-6);
     EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-6);
@@ -2393,7 +2401,7 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
 void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pitch_deg) {
     PlayerState state = freshAgent();
     state.suit_type = suit_type;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state.arm.item = ArmItem::k_weapon;
@@ -2428,7 +2436,7 @@ void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pi
 
     Vec3<double> const expected_dir = normalized(aim_target - expected_muzzle);
     Vec3<double> const launch_dir =
-        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity});
+        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.body.velocity});
     EXPECT_NEAR(launch_dir.x, expected_dir.x, 1e-3)
         << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
     EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-3)
@@ -2453,7 +2461,7 @@ TEST(SpawnFiredProjectileTest,
 TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2489,7 +2497,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
 // rollback netcode depends on (see replay_test.cc's own determinism tests at the stepWorld level).
 TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_disc_launcher_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
@@ -2529,9 +2537,9 @@ Length distanceFromRayToPoint(Vec3<Length> const& spawn, Vec3<double> const& dir
     return magnitude(target - closest);
 }
 
-// The launch direction alone: every test below fires from a stationary agent (state.velocity left
-// at its zero default), so a fired/thrown projectile's own velocity IS the launch velocity with
-// nothing inherited on top of it, and comparing it directly against aim_target is meaningful.
+// The launch direction alone: every test below fires from a stationary agent (state.body.velocity
+// left at its zero default), so a fired/thrown projectile's own velocity IS the launch velocity
+// with nothing inherited on top of it, and comparing it directly against aim_target is meaningful.
 Vec3<double> launchDirectionOf(ProjectileState const& p) {
     return normalized(Vec3<Speed>{p.velocity});
 }
@@ -2550,7 +2558,7 @@ void expectFiredRayPassesThroughAimTarget(suit::SuitType suit, weapon::WeaponTyp
                                           Vec3Point<ExactLength> const& aim_target) {
     PlayerState state = freshAgent();
     state.suit_type = suit;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.slots.current = static_cast<std::uint8_t>(slot);
 
@@ -2570,7 +2578,7 @@ void expectThrownRayPassesThroughAimTarget(suit::SuitType suit,
                                            Vec3Point<ExactLength> const& aim_target) {
     PlayerState state = freshAgent();
     state.suit_type = suit;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
@@ -2626,7 +2634,7 @@ TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAn
 TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsRotateAboutIt) {
     suit::SuitType const suit = suit::SuitType::k_light;
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2689,7 +2697,7 @@ void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(suit::SuitType suit,
                                                         InventorySlot slot) {
     PlayerState state = freshAgent();
     state.suit_type = suit;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(slot)] = weapon;
     state.slots.current = static_cast<std::uint8_t>(slot);
 
@@ -2716,7 +2724,7 @@ void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(suit::SuitType suit,
 void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType suit) {
     PlayerState state = freshAgent();
     state.suit_type = suit;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm.item = ArmItem::k_grenade;
 
     // A level aim_target can no longer land behind throwOrigin for any suit: with
@@ -3019,7 +3027,7 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 
     PlayerState ego = freshAgent();
     ego.agent_id = 0;
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     std::vector<ProjectileState> within = {make_grenade()};
     resolveEgoCollisions(ego, tickFromNanos(10'000'000), within);
@@ -3062,8 +3070,8 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
     agents[0].agent_id = 2;
     agents[0].vitals.shield = 0;
     agents[0].vitals.armor = 1'000'000;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::int32_t const predicted =
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
@@ -3093,8 +3101,8 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     agents[0].agent_id = 2;
     agents[0].vitals.shield = 0;
     agents[0].vitals.armor = 1'000'000;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::int32_t const predicted =
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
@@ -3130,8 +3138,8 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
     agents[0].agent_id = 2;
     agents[0].vitals.shield = 0;
     agents[0].vitals.armor = 1'000'000;
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
@@ -3147,7 +3155,7 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
@@ -3166,7 +3174,7 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 // kinetic now).
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_thumper;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -3192,7 +3200,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
          {weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_grenade_launcher_m,
           weapon::WeaponType::k_grenade_launcher_l}) {
         PlayerState state = freshAgent();
-        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
         state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
         state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
@@ -3210,7 +3218,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
 
 TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm.item = ArmItem::k_grenade;
 
     PlayerInputState input;
@@ -3223,7 +3231,7 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
 
 TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWeapon) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm.item = ArmItem::k_grenade;
     state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse);
@@ -3242,7 +3250,7 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
 
 TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
     PlayerState state = freshAgent();
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm.item = ArmItem::k_grenade;
     state.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
@@ -3453,8 +3461,8 @@ TEST(ResolveProjectileCollisionsTest,
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].agent_id = 2;  // not the round's owner (7) -- no self-collision grace applies
-    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].prev_position = agents[0].position;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
 
     std::vector<ProjectileState> projectiles = {stepped};
     std::vector<DamageEvent> damage;

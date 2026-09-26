@@ -46,7 +46,7 @@ bool sameKeyLevels(HudKeyLevels const& a, HudKeyLevels const& b) {
 PlayerState makeSnapshot(std::uint64_t agent_id, std::int64_t x_mm) {
     PlayerState s;
     s.agent_id = agent_id;
-    s.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
+    s.body.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), 0 * mm, 0 * mm};
     return s;
 }
 
@@ -216,7 +216,7 @@ TEST(BuildHudStateTest, NotSpectatingWithNoFollowedShowsTheEgosOwnSnapshot) {
 
     EXPECT_TRUE(state.has_player_state);
     EXPECT_EQ(state.snapshot.agent_id, input.snapshot.agent_id);
-    EXPECT_EQ(state.snapshot.position.x, input.snapshot.position.x);
+    EXPECT_EQ(state.snapshot.body.position.x, input.snapshot.body.position.x);
 }
 
 TEST(BuildHudStateTest, SpectatingWithNoFollowedHasNoPlayerState) {
@@ -238,7 +238,7 @@ TEST(BuildHudStateTest, SpectatingAndFollowingShowsTheFollowedAgent) {
 
     EXPECT_TRUE(state.has_player_state);
     EXPECT_EQ(state.snapshot.agent_id, other.agent_id);
-    EXPECT_EQ(state.snapshot.position.x, other.position.x);
+    EXPECT_EQ(state.snapshot.body.position.x, other.body.position.x);
 }
 
 TEST(BuildHudStateTest, FollowedWinsEvenWhenNotSpectating) {

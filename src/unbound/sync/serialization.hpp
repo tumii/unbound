@@ -73,9 +73,9 @@ namespace unbound {
 ///   `last_damage_yaw` in `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed
 ///   damage, read by `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space
 ///   shield shell in from a block instead of leaving it permanently drawn. Bumped to 38
-///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::jump_cooldown_remaining`
-///   (landing right after `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's
-///   own countdown, range-checked non-negative like
+///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::body.jump_cooldown_remaining`
+///   (landing right after the dash-flash countdown in `putPlayer`/`getPlayer`) -- the jump rate
+///   limit's own countdown, range-checked non-negative like
 ///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
 ///   (PLAN-weapon-common-cleanup) for no new field -- the heavy-bullet `weapon::ProjectileType` is
 ///   gone, so every later `ProjectileType` byte shifts down by one. Bumped to 40

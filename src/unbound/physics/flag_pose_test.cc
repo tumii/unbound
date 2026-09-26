@@ -68,7 +68,7 @@ TEST(FlagPoseAtTest, PatchNormalIsUnitAndPerpendicularToTbarAxisAndUp) {
 // idle (no charge, no cooldown) the pole's foot equals the throwing arm's own hand exactly.
 TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
     PlayerState holder;
-    holder.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
+    holder.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
     holder.suit_type = suit::SuitType::k_medium;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level, world +x
 

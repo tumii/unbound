@@ -99,7 +99,7 @@ constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
 // correction moved the predicted ego.
 std::optional<Vec3i> localAgentPositionMm(WorldState const& world, std::uint64_t id) {
     for (PlayerState const& agent : world.agents) {
-        if (agent.agent_id == id) return toRenderVec3i(agent.position);
+        if (agent.agent_id == id) return toRenderVec3i(agent.body.position);
     }
     return std::nullopt;
 }
@@ -240,8 +240,8 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
     world.slice = slice;
     world.agents.push_back(ego);  // ego keeps its default agent_id == k_ego_agent_id (0)
     std::array<SpawnPoint, 1> const ego_occupied = {
-        SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),
-                   static_cast<double>(toMillimeters(ego.position.y)), ego.team_id}};
+        SpawnPoint{static_cast<double>(toMillimeters(ego.body.position.x)),
+                   static_cast<double>(toMillimeters(ego.body.position.y)), ego.team_id}};
     for (PlayerState const& bot : spawnBots(map, slice, constraint, bot_rng, bot_count, bot_team,
                                             spawn_hold, ego_occupied)) {
         world.agents.push_back(bot);
@@ -388,7 +388,7 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
                                     Loadout const& loadout, NanosecondI64 spawn_hold) {
     assert(spawn_hold >= 0 * ns);
     PlayerState state;
-    state.position = Vec3Point<ExactLength>{
+    state.body.position = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
@@ -565,10 +565,10 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
     std::vector<LoopSource> loops;
     std::map<std::uint64_t, Vec3d> next_velocity;  // rebuilt so departed agents prune themselves
     for (PlayerState const& a : agents) {
-        SoundVec3 const pos = toSoundVec3(a.position);
-        Vec3d const vel = velocityMmPerS(a.velocity);
+        SoundVec3 const pos = toSoundVec3(a.body.position);
+        Vec3d const vel = velocityMmPerS(a.body.velocity);
         next_velocity[a.agent_id] = vel;
-        if (a.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
+        if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
         if (ui::isFaceGripLoaded(a)) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
@@ -2353,11 +2353,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 SpawnRequestData request;
                 request.loadout =
                     Loadout{respawn.initial_state.suit_type, respawn.initial_state.weapons};
-                request.x_mm = toMillimeters(respawn.initial_state.position.x);
+                request.x_mm = toMillimeters(respawn.initial_state.body.position.x);
                 // Clamped session: everyone shares the y=0 slice, so snap y.
                 // Unclamped: the pick's own y is the real spawn point.
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
-                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
+                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.body.position.y);
                 request.dir_x_milli =
                     static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
                 request.dir_y_milli =
