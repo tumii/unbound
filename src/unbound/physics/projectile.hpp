@@ -619,9 +619,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   past an agent above a ground hit").
 /// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
 ///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
-///   round's segment runs from its `prev_position` to the position it enters this pass with (its
-///   `stepProjectile` end position, unless the agent pass above already moved it); its `hit_t`
-///   position is the point `hit_t` along that segment. The contact normal `n` points from the
+///   round's segment runs from its `prev_position` to the position it holds when this pair is
+///   resolved (its `stepProjectile` end position, unless the agent pass above or an earlier pair
+///   already moved it); its `hit_t` position is the point `hit_t` along that segment. A round in
+///   several pairs is therefore approximated: a later pair sweeps the straight line from its
+///   `prev_position` to wherever an earlier pair left it. The contact normal `n` points from the
 ///   higher index toward the lower one and is the swept one, `+z` when that has zero length. For
 ///   a hitting pair (swept sphere-sphere overlap, earliest contact parameter `hit_t` in [0, 1], 0
 ///   when the two already overlap at tick start):
@@ -631,15 +633,17 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `triggersOnProjectileContact(round, now)` moves to its `hit_t` position and despawns with
 ///   its velocity unchanged (a sticky round despawns, it never sticks to a projectile). Both
 ///   trigger: nothing else changes. Exactly one triggers: the other round keeps the position it
-///   entered the pass with, and its velocity becomes the perfectly inelastic outcome of the two
-///   along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied only while
-///   the pair approaches along `n` (relative normal velocity below 0), else left unchanged.
-///   Neither triggers: both exchange velocity along `n` at the lesser restitution of the two
+///   holds when this pair is resolved, and its velocity becomes the perfectly inelastic outcome of
+///   the two along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied
+///   only while the pair approaches along `n` (relative normal velocity below 0), else left
+///   unchanged. Neither triggers: both exchange velocity along `n` at the lesser restitution of the
+///   two
 ///   (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
-///   each is placed at its `hit_t` position and advanced linearly with its new velocity for the
-///   remaining `(1 - hit_t)` of the tick, so a fast pair meets and rebounds instead of passing
-///   through; if `hit_t == 0` (overlapping at tick start) each keeps the position it entered the
-///   pass with. No round is ever moved back to its `prev_position` for a contact at tick start.
+///   each is placed at its `hit_t` position (a point on the path `stepProjectile` already checked
+///   against terrain, structures and map edges) with its new velocity and is not advanced further
+///   this tick, so a fast pair meets and rebounds instead of passing through; if `hit_t == 0`
+///   (overlapping at tick start) each keeps the position it holds when this pair is resolved. No
+///   round is ever moved back to its `prev_position` for a contact at tick start.
 ///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
 ///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
 ///   for the other) when the centres coincide within 1e-6 mm.
