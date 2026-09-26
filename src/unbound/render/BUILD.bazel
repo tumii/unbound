@@ -886,7 +886,6 @@ cc_test(
     deps = [
         ":hud",
         "//src/unbound/physics:types",
-        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -348,6 +348,8 @@ cc_test(
     srcs = ["loadout_test.cc"],
     deps = [
         ":types",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

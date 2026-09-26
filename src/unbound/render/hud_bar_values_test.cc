@@ -12,7 +12,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
-#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
 // exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from

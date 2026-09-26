@@ -23,7 +23,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName
@@ -542,7 +542,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         grapple_in.timestamp = railgun_in.timestamp;
         // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
         // PLAN-grapple-rope's own ground-outcome check (its own
-        // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract timer) since the flat
+        // Grapple::retract timer) since the flat
         // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the
         // arm hand's own height offset above the feet.

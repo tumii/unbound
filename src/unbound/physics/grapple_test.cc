@@ -26,7 +26,7 @@
 // The "hits a target" cases below deliberately pass a SHORTER range_mm than the production
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius-paired
 // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range (40 m): the underlying
-// swept-sphere-vs- capsule primitive picks its substep count from the swept displacement and the
+// swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
 // combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
 // sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
 // within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which the plan's

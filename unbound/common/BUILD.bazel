@@ -110,6 +110,7 @@ cc_test(
     name = "arm_item_extensions_test",
     srcs = ["weapon/arm_item_extensions_test.cc"],
     deps = [
+        ":extension",
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

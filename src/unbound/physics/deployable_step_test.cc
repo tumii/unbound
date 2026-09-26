@@ -1455,7 +1455,7 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
 
 // stepProtector's own \detail: "accelerates at up to Protector::turn_accel_max_rad_per_s2 toward
 // +/- Protector::turn_rate_max_rad_per_s ... else decelerates toward zero" -- aim_yaw_rate's own
-// tick-to- tick change never exceeds the accel cap integrated over one physics tick, same drive as
+// tick-to-tick change never exceeds the accel cap integrated over one physics tick, same drive as
 // above.
 TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
     DeployableState turret = makeTurret();
