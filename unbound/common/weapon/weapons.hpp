@@ -612,6 +612,20 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
+        {//
+         // the free flag: launched by the flag pass, never equipped; its throw speed is derived
+         // from the arm's throw energy (src physics/flag.hpp flagThrowSpeed)
+         .type = WeaponType::k_flag_throw,
+         .name = "flag_throw",
+         .display_name = "Flag",
+         .family = "flag",
+         .category = WeaponCategoryType::k_arm,
+         .projectile = ProjectileType::k_flag,
+         .behavior = ImpactBehavior::k_landing,
+         .payload = PayloadType::k_none,
+         .cooldown = 300'000'000 * ns,
+         .lifetime = k_infinite_lifetime,
+         .firing = {.pellets = 0, .damage = 0 * percent}},
     });
 
 static_assert(k_weapons.size() == toUnderlying(WeaponType::k_count), "one entry per WeaponType");

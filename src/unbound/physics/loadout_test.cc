@@ -824,6 +824,7 @@ TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
         if (!weapon::isArmItemWeapon(t) && !weapon::isArmOnly(t)) continue;
+        if (t == weapon::WeaponType::k_flag_throw) continue;
         Loadout loadout = defaultLoadout(SuitType::k_heavy);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = t;
         EXPECT_TRUE(validateLoadout(loadout)) << weapon::name(t);

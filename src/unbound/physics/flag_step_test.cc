@@ -1191,7 +1191,9 @@ TEST(ApplyFlagHitsTest, DirectHitSharesVelocityByTheInelasticCollisionRatioTimes
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
-    double const share = 0.25 / (0.25 + k_flag_mass_kg.numerical_value_in(kg));
+    double const share =
+        0.25 /
+        (0.25 + weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg));
     EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s),
                 100'000.0 * share * k_flag_direct_hit_scale, 1.0);
     EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
@@ -1310,7 +1312,9 @@ TEST(ApplyFlagHitsTest, TwoDirectHitsInOneTickAccumulate) {
     applyFlagHits(&next, damage_events, explosion_events);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    double const share = 0.25 / (0.25 + k_flag_mass_kg.numerical_value_in(kg));
+    double const share =
+        0.25 /
+        (0.25 + weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg));
     EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s),
                 2.0 * 100'000.0 * share * k_flag_direct_hit_scale, 2.0);
 }
@@ -1346,7 +1350,8 @@ TEST(ApplyFlagHitsTest, DirectHitPushScalesWithImpactorMassAcrossRealProjectileK
 
     double const chaingun_kg = chaingun_mass.numerical_value_in(kg);
     double const bolt_kg = bolt_mass.numerical_value_in(kg);
-    double const flag_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const flag_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const expected_ratio =
         (chaingun_kg / (chaingun_kg + flag_kg)) / (bolt_kg / (bolt_kg + flag_kg));
     EXPECT_NEAR(chaingun_dv / bolt_dv, expected_ratio, 1e-3)
@@ -1365,7 +1370,7 @@ TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
 
     std::vector<DamageEvent> const damage_events;
     std::vector<ExplosionEvent> const explosion_events = {explosionEventAt(
-        pointAt(1000.0, -500.0, -1000.0), weapon::ProjectileType::k_grenade)};  // base - (0,0,1000)
+        pointAt(1000.0, -500.0, -1000.0), weapon::ProjectileType::k_disc)};  // base - (0,0,1000)
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1389,9 +1394,9 @@ double distanceForGrenadeContributionMmPerS(double target_mm_per_s) {
     double const peak_impulse_kg_mm_per_s =
         yield.explosion_peak_impulse.numerical_value_in(kg * mm / s);
     double const radius_mm = toMillimetersF64(yield.explosion_radius_mm);
-    double const peak_contribution_mm_per_s = peak_impulse_kg_mm_per_s *
-                                              k_flag_explosion_impulse_scale /
-                                              k_flag_mass_kg.numerical_value_in(kg);
+    double const peak_contribution_mm_per_s =
+        peak_impulse_kg_mm_per_s * k_flag_explosion_impulse_scale /
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     return radius_mm * (1.0 - target_mm_per_s / peak_contribution_mm_per_s);
 }
 
@@ -1506,8 +1511,8 @@ TEST(ApplyFlagHitsTest, TwoSubThresholdExplosionsInOneTickNeverAccumulate) {
 TEST(ApplyFlagHitsTest,
      UnearthingBlastRaisesVelocityZToAtLeastTheLiftFloorEvenWhenLevelWithTheCom) {
     double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
-    double const magnitude_mm_s = threshold_mm_s + 3000.0;  // clearly above threshold, under both
-                                                            // the peak (8000) and the hit-delta cap
+    double const magnitude_mm_s = threshold_mm_s + 500.0;  // above threshold, under both the
+                                                           // peak and the hit-delta cap
     double const distance_mm = distanceForGrenadeContributionMmPerS(magnitude_mm_s);
 
     WorldState next;
@@ -1754,7 +1759,7 @@ TEST(ApplyFlagHitsTest,
     ExplosionEvent explosion;
     explosion.owner = 5;
     explosion.position = pointAt(0.0, 0.0, 0.0);
-    explosion.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+    explosion.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     std::vector<ExplosionEvent> const explosion_events = {explosion};
 
     applyFlagHits(&next, damage_events, explosion_events);

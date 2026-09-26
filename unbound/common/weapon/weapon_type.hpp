@@ -52,6 +52,7 @@ enum class WeaponType : U8 {
     k_ground_mine_explosive,
     k_ground_mine_impulse,
     k_ground_mine_shock,
+    k_flag_throw,
     //
     k_count  ///< sentinel for size check (must stay last)
 };

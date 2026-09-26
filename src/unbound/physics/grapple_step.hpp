@@ -97,8 +97,8 @@ struct TetherImpulse {
 ///   (0,0,suitHeightMm(suit_type)/2)`), its velocity and `massForSuitType`. `k_flag` --
 ///   `next->flags[grapple_target_id]` if the index is in range and the phase is `k_dropped` or
 ///   `k_flying`, else DETACHES (same fields); end = pole midpoint (`position +
-///   (0,0,k_flag_pole_height_mm/2)`), `flag.velocity`, `k_flag_mass_kg`. Once the far end is
-///   resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
+///   (0,0,k_flag_pole_height_mm/2)`), `flag.velocity`, the `k_flag` body's mass. Once the far end
+///   is resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
 ///   the cord (same fields as the F-cut DETACHES above, plus `arm_charge_ns = 0` and
 ///   `arm_cooldown_remaining = max(arm_cooldown_remaining, k_grapple_fire_cooldown_ns)`, matching
 ///   step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with

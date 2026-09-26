@@ -11,6 +11,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
@@ -276,7 +277,7 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             far_center = toLengthVec(flag.position) +
                          Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
             far_velocity = Vec3<Speed>{flag.velocity};
-            far_mass = k_flag_mass_kg;
+            far_mass = weapon::describe(weapon::ProjectileType::k_flag).mass;
         }
 
         Vec3<Length> const owner_center = agentCenter(owner);
