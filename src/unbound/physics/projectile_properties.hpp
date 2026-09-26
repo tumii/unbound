@@ -17,35 +17,27 @@ namespace unbound {
 // (unbound/common/weapon/weapons.hpp, explosion.hpp); this header only derives the per-projectile
 // view the step/collision kernel reads from those two.
 
-/// \brief What a projectile's firing weapon decides about its end: lifetime backstop,
-///   terrain bounce-vs-despawn behavior, and explosion yield. A view onto the weapon's own data
+/// \brief What a projectile's firing weapon decides about its end: lifetime backstop and
+///   explosion yield (its contact behavior is physics/projectile.hpp's `contactRule`). A view onto
+///   the weapon's own data
 ///   (`yieldPropertiesForWeapon`), not a table of its own.
 /// \detail `lifetime` is `weapon::k_infinite_lifetime` for a body that stays until removed (a
 ///   mine), see `isProjectileExpired`.
 struct ProjectileYieldProperties {
     NanosecondI64 lifetime = 0 * ns;
-    bool bounces_on_impact = false;
     bool has_explosion = false;
     MilliMeterF64 explosion_radius_mm = 0.0 * mm;
     MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
     double explosion_peak_damage = 0.0;  // hitpoints, see ProjectileEntity::explosionPeakDamage()
 };
 
-/// \brief Whether a body of `kind` bounces off terrain rather than despawning on its first impact
-///   (a grenade's or mortar shell's bounce window and fuse then decide when it stops bouncing).
-[[nodiscard]] constexpr bool bouncesOnImpact(weapon::ProjectileType kind) {
-    return kind == weapon::ProjectileType::k_ball || kind == weapon::ProjectileType::k_grenade ||
-           kind == weapon::ProjectileType::k_mine || kind == weapon::ProjectileType::k_mortar_shell;
-}
-
 /// \brief The yield of a projectile fired by `w`: `w`'s lifetime and `weapon::Explosion` (none for
-///   a weapon without one -- a bullet, a shuriken, a plain bolt), and whether its body bounces.
+///   a weapon without one -- a bullet, a shuriken, a plain bolt).
 [[nodiscard]] constexpr ProjectileYieldProperties yieldPropertiesForWeapon(weapon::WeaponType w) {
     weapon::WeaponDescription const& d = weapon::describe(w);
     weapon::Explosion const* const explosion = extension<weapon::Explosion>(w);
     ProjectileYieldProperties yield;
     yield.lifetime = d.lifetime;
-    yield.bounces_on_impact = bouncesOnImpact(d.projectile);
     if (explosion != nullptr) {
         yield.has_explosion = true;
         yield.explosion_radius_mm = explosion->radius;

@@ -288,7 +288,7 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.damage_percent = projectile.damage_percent;
     d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     d.mine_armed = false;
-    d.mine_hovers = chassisProperties(projectileBehavior(projectile)).hovers;
+    d.mine_hovers = contactRule(projectile, projectile.spawn_timestamp).hovers;
     return d;
 }
 

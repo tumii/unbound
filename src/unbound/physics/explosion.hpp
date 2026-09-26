@@ -79,8 +79,9 @@ struct Explosion {
 ///   (`explosionDamageFalloffFraction`/`explosionDamageAtDistance`) measure distance from
 ///   `explosion.position` to `PlayerState::position` directly -- the capsule's own base/feet
 ///   point, NOT its volumetric center or nearest-surface point (unlike the deployable pass below,
-///   which uses the nearest point of the deployable's own solid). Each projectile's mass is
-///   looked up via weapon::describe. Only velocities (and each agent's
+///   which uses the nearest point of the deployable's own solid). Only `k_free` projectiles are
+///   pushed (a stuck one keeps its zero velocity); each one's mass is looked up via
+///   weapon::describe. Only velocities (and each agent's
 ///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
 ///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent
 ///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent

@@ -2687,10 +2687,10 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
     }
 }
 
-// PLAN-impaler: bolt_ex explodes on ground contact with a small splash on top of its own
-// (smaller) direct-hit damage; a plain bolt has no splash at all -- both descend identically and
-// land at the same point, off a nearby agent's own capsule so only splash (never a direct hit)
-// could ever reach it.
+// PLAN-impaler: bolt_ex explodes with a small splash on top of its own (smaller) direct-hit
+// damage -- since PLAN-weapon-behavior-everywhere one fuse after sticking to the ground; a plain
+// bolt has no splash at all -- both descend identically and land at the same point, off a nearby
+// agent's own capsule so only splash (never a direct hit) could ever reach it.
 TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashButPlainBoltDoesNot) {
     GameMap const map = makeFlatTestMap();
     ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_ex_s).has_explosion);
@@ -2709,11 +2709,17 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     nearby.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
     nearby.prev_position = nearby.position;
 
-    WorldState ex_world;
-    ex_world.projectiles = {make_descending_bolt(weapon::WeaponType::k_impaler_ex_s)};
-    ex_world.agents = {nearby};
+    WorldState ex_next;
+    ex_next.projectiles = {make_descending_bolt(weapon::WeaponType::k_impaler_ex_s)};
+    ex_next.agents = {nearby};
     WorldStepEvents ex_events;
-    WorldState const ex_next = stepWorld(ex_world, WorldInput{}, map, nullptr, &ex_events);
+    std::int64_t const ex_fuse_ticks = extension<weapon::Fuse>(weapon::WeaponType::k_impaler_ex_s)
+                                           ->fuse_after_impact.numerical_value_in(ns) /
+                                       k_physics_tick_ns;
+    for (std::int64_t t = 0; t <= ex_fuse_ticks + 2 && ex_events.explosions.empty(); ++t) {
+        ex_events = WorldStepEvents{};
+        ex_next = stepWorld(ex_next, WorldInput{}, map, nullptr, &ex_events);
+    }
 
     ASSERT_EQ(ex_events.explosions.size(), 1u);
     EXPECT_EQ(weapon::projectile(ex_events.explosions.front().weapon),
@@ -2770,10 +2776,16 @@ TEST(StepWorldProjectileExplosionTest,
     bolt_ex.prev_position = bolt_ex.position;
     bolt_ex.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
-    WorldState bolt_world;
-    bolt_world.projectiles = {bolt_ex};
+    WorldState bolt_next;
+    bolt_next.projectiles = {bolt_ex};
     WorldStepEvents bolt_events;
-    WorldState const bolt_next = stepWorld(bolt_world, WorldInput{}, map, nullptr, &bolt_events);
+    std::int64_t const bolt_fuse_ticks =
+        extension<weapon::Fuse>(bolt_ex.weapon)->fuse_after_impact.numerical_value_in(ns) /
+        k_physics_tick_ns;
+    for (std::int64_t t = 0; t <= bolt_fuse_ticks + 2 && bolt_events.explosions.empty(); ++t) {
+        bolt_events = WorldStepEvents{};
+        bolt_next = stepWorld(bolt_next, WorldInput{}, map, nullptr, &bolt_events);
+    }
 
     ASSERT_EQ(bolt_events.explosions.size(), 1u);
     EXPECT_EQ(bolt_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
@@ -7904,10 +7916,10 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
         << "a mine has no team to shield it from a teammate's own shot";
 }
 
-// Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding on ground
-// contact near the mine (never touching it directly -- see the x offset below, well within
-// the ex-tip bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys it via
-// its blast, fired by a fellow team member, with friendly fire off.
+// Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding after
+// sticking to the ground near the mine (never touching it directly -- see the x offset below, well
+// within the ex-tip bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys it
+// via its blast, fired by a fellow team member, with friendly fire off.
 TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
     ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_impaler_ex_s).has_explosion);
@@ -7944,9 +7956,16 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     world.projectiles = {blast};
 
     WorldStepEvents events;
-    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+    WorldState next = world;
+    std::int64_t const fuse_ticks =
+        extension<weapon::Fuse>(blast.weapon)->fuse_after_impact.numerical_value_in(ns) /
+        k_physics_tick_ns;
+    for (std::int64_t t = 0; t <= fuse_ticks + 2 && events.explosions.empty(); ++t) {
+        events = WorldStepEvents{};
+        next = stepWorld(next, WorldInput{}, map, nullptr, &events);
+    }
 
-    // Two explosions land this tick: the bolt_ex's own ground-contact blast, and the mine's own
+    // Two explosions land on the blast tick: the bolt_ex's own blast, and the mine's own
     // chain-reaction detonation once that blast drives it to 0 hitpoints (TwoMinesOneMeterApart-
     // ChainReactInTheSameTick below pins the same chain-reaction-within-a-tick behaviour).
     EXPECT_EQ(events.explosions.size(), 2u);
