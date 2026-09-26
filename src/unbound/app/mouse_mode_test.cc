@@ -1,0 +1,64 @@
+#include "src/unbound/app/mouse_mode.hpp"
+
+#include "gtest/gtest.h"
+
+namespace unbound::app {
+namespace {
+
+// Playing in a mouselook view with nothing open: the mouse is captured.
+MouseOwners capturing() {
+    MouseOwners owners;
+    owners.view_mode = ViewMode::k_third;
+    return owners;
+}
+
+TEST(WantsRelativeMouseTest, PlayingSideViewWithNothingActiveReleases) {
+    EXPECT_FALSE(wantsRelativeMouse(MouseOwners{}));
+}
+
+TEST(WantsRelativeMouseTest, EveryModalReleasesAnOtherwiseCapturingState) {
+    bool MouseOwners::* const modals[] = {
+        &MouseOwners::config_menu_open, &MouseOwners::loadout_screen_open, &MouseOwners::chat_open,
+        &MouseOwners::key_picker_open, &MouseOwners::tutorial_dialog_open};
+    ASSERT_TRUE(wantsRelativeMouse(capturing()));
+    for (bool MouseOwners::* const modal : modals) {
+        MouseOwners owners = capturing();
+        owners.fly_active = true;
+        owners.spectate_following = true;
+        owners.*modal = true;
+        EXPECT_FALSE(wantsRelativeMouse(owners));
+    }
+}
+
+TEST(WantsRelativeMouseTest, EveryNonPlayingModeReleasesAnOtherwiseCapturingState) {
+    for (AppMode const mode : {AppMode::k_connecting, AppMode::k_birds_eye_select_spawn}) {
+        MouseOwners owners = capturing();
+        owners.fly_active = true;
+        owners.spectate_following = true;
+        owners.app_mode = mode;
+        EXPECT_FALSE(wantsRelativeMouse(owners));
+    }
+}
+
+TEST(WantsRelativeMouseTest, MouselookViewsCaptureWhilePlaying) {
+    MouseOwners owners;
+    owners.view_mode = ViewMode::k_third;
+    EXPECT_TRUE(wantsRelativeMouse(owners));
+    owners.view_mode = ViewMode::k_first;
+    EXPECT_TRUE(wantsRelativeMouse(owners));
+}
+
+TEST(WantsRelativeMouseTest, FlyCameraCapturesInSideView) {
+    MouseOwners owners;
+    owners.fly_active = true;
+    EXPECT_TRUE(wantsRelativeMouse(owners));
+}
+
+TEST(WantsRelativeMouseTest, SpectatorFollowCameraCapturesInSideView) {
+    MouseOwners owners;
+    owners.spectate_following = true;
+    EXPECT_TRUE(wantsRelativeMouse(owners));
+}
+
+}  // namespace
+}  // namespace unbound::app

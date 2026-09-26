@@ -1837,5 +1837,147 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
 
+// --- spawnRequestFor (PLAN-client-session-fixes) ----------------------------
+
+// A respawn for `loadout` at (x, y) mm, built the way the spawn screen builds one.
+RespawnRequest respawnFor(Loadout const& loadout, double x_mm, double y_mm) {
+    RespawnRequest respawn;
+    respawn.request_id = 1;
+    respawn.initial_state = makeSpawnState(makeFlatMap(), x_mm, y_mm, loadout, 0 * ns);
+    respawn.loadout = loadout;
+    return respawn;
+}
+
+// `defaultLoadout(suit)` with `arm` in the arm slot.
+Loadout withArm(suit::SuitType suit, weapon::WeaponType arm) {
+    Loadout loadout = defaultLoadout(suit);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm;
+    return loadout;
+}
+
+TEST(SpawnRequestForTest, CarriesThePickedArmWeaponForEveryLegalArmOnEverySuit) {
+    int checked = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.type == weapon::WeaponType::k_none || !fitsArmSlot(d.type)) continue;
+        for (int s = 0; s < static_cast<int>(suit::SuitType::k_count); ++s) {
+            Loadout const loadout = withArm(static_cast<suit::SuitType>(s), d.type);
+            if (!validateLoadout(loadout)) continue;
+            SpawnRequestData const result =
+                spawnRequestFor(respawnFor(loadout, 0.0, 0.0), /*clamped=*/false);
+            EXPECT_EQ(result.loadout.suit, loadout.suit) << weapon::describe(d.type).name;
+            EXPECT_EQ(result.loadout.weapons, loadout.weapons) << weapon::describe(d.type).name;
+            EXPECT_EQ(armWeapon(result.loadout), d.type) << weapon::describe(d.type).name;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0) << "no legal arm weapon found";
+}
+
+TEST(SpawnRequestForTest, ArmSlotComesFromTheLoadoutNotTheSpawnedStatesClearedSlot) {
+    Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
+    ASSERT_TRUE(validateLoadout(loadout));
+    RespawnRequest respawn = respawnFor(loadout, 0.0, 0.0);
+    respawn.initial_state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_none;
+    SpawnRequestData const result = spawnRequestFor(respawn, /*clamped=*/false);
+    EXPECT_EQ(armWeapon(result.loadout), weapon::WeaponType::k_grapple);
+}
+
+TEST(SpawnRequestForTest, ClampedZeroesYAndUnclampedKeepsTheStatesPosition) {
+    RespawnRequest const respawn =
+        respawnFor(defaultLoadout(suit::SuitType::k_light), 1234.0, -567.0);
+    SpawnRequestData const clamped = spawnRequestFor(respawn, /*clamped=*/true);
+    SpawnRequestData const free = spawnRequestFor(respawn, /*clamped=*/false);
+    std::int64_t const x = toMillimeters(respawn.initial_state.body.position.x);
+    std::int64_t const y = toMillimeters(respawn.initial_state.body.position.y);
+    ASSERT_NE(y, 0) << "test setup: pick a non-zero y";
+    EXPECT_EQ(clamped.x_mm, x);
+    EXPECT_EQ(clamped.y_mm, 0);
+    EXPECT_EQ(free.x_mm, x);
+    EXPECT_EQ(free.y_mm, y);
+}
+
+TEST(SpawnRequestForTest, DirectionIsQuantizedToThousandths) {
+    RespawnRequest respawn = respawnFor(defaultLoadout(suit::SuitType::k_light), 0.0, 0.0);
+    respawn.direction = Vec3d{0.6, 0.8, 0.0};
+    SpawnRequestData const diagonal = spawnRequestFor(respawn, /*clamped=*/false);
+    EXPECT_EQ(diagonal.dir_x_milli, 600);
+    EXPECT_EQ(diagonal.dir_y_milli, 800);
+    respawn.direction = Vec3d{-1.0, 0.0, 0.0};
+    SpawnRequestData const back = spawnRequestFor(respawn, /*clamped=*/false);
+    EXPECT_EQ(back.dir_x_milli, -1000);
+    EXPECT_EQ(back.dir_y_milli, 0);
+}
+
+TEST(SpawnRequestForTest, CopiesReserveOnlyBothWays) {
+    RespawnRequest respawn = respawnFor(defaultLoadout(suit::SuitType::k_light), 0.0, 0.0);
+    respawn.reserve_only = true;
+    EXPECT_TRUE(spawnRequestFor(respawn, /*clamped=*/false).reserve_only);
+    respawn.reserve_only = false;
+    EXPECT_FALSE(spawnRequestFor(respawn, /*clamped=*/false).reserve_only);
+}
+
+// Smoke: a joiner whose k_spawn_request is spawnRequestFor of its respawn spawns on the host with
+// the arm it picked, through a host whose spawn factory is makeSpawnState (what the session
+// threads' host uses).
+PlayerState joinerBodyOnHost(Loadout const& loadout) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns)};
+    initial.agents.front().agent_id = k_ego_agent_id;
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    SpawnRequestData const request =
+        spawnRequestFor(respawnFor(loadout, 1000.0, 0.0), /*clamped=*/true);
+    Channel& client = link.client();
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(request));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    for (PlayerState const& a : host.state().agents) {
+        if (my_id != k_unspawned_agent_id && a.agent_id == my_id) return a;
+    }
+    ADD_FAILURE() << "the joiner never got a body";
+    return PlayerState{};
+}
+
+TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithTheGrappleArm) {
+    Loadout const loadout = withArm(suit::SuitType::k_light, weapon::WeaponType::k_grapple);
+    ASSERT_TRUE(validateLoadout(loadout));
+    PlayerState const body = joinerBodyOnHost(loadout);
+    EXPECT_EQ(body.arm.weapon, weapon::WeaponType::k_grapple);
+    EXPECT_EQ(body.arm.item, ArmItem::k_grapple);
+}
+
+TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
+    weapon::WeaponType const sticky_shock =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock);
+    ASSERT_NE(sticky_shock, weapon::WeaponType::k_none);
+    ASSERT_NE(sticky_shock, weapon::k_default_arm_throw);
+    Loadout const loadout = withArm(suit::SuitType::k_light, sticky_shock);
+    ASSERT_TRUE(validateLoadout(loadout));
+    PlayerState const body = joinerBodyOnHost(loadout);
+    EXPECT_EQ(body.arm.weapon, sticky_shock);
+    EXPECT_EQ(body.arm.item, ArmItem::k_grenade);
+}
+
 }  // namespace
 }  // namespace unbound
