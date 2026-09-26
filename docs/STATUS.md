@@ -669,7 +669,8 @@ history of `docs/plans/PLAN-keymapping.md`)
   replay path). `applyDamage` returns health removed; the collision/explosion
   resolvers report attributed damage; `stepWorld` attributes kills at the
   prune. The reusable stream sounds and the remote-round-density fix will share.
-- Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
+- Suits (light/medium/heavy: rows of `//unbound/common:suit`, `step` reads
+  `prev.suit_type`; the CRTP went with PLAN-suit-common-table, merged 2026-09-26 `b39900b`) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
 - **Tutorial course from map zones, name dialog, teaching popups** (landed

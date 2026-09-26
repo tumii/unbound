@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D14, O6
+Next: D15, O6
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -20,6 +20,7 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - D11: flag-as-projectile round 2: I reverted my own round-1 ask (F4, full-rate grapple drag of a landed flag): it kept a flag on a taut rope untouchable and could stall it in the air until its return timer. The drag is back at every other tick with the flag touchable every other tick, closest to main where it was touchable every tick.
 - D12: arm-item-extensions: accepted three new allowed edges `render:backend_3d`, `server`, `sync` -> `common` (the plan said "no new edge"; each makes an existing indirect-through-physics dependency direct, which is this series' goal).
 - D13: arm-item-extensions merged after its one fix round without a second reviewer pass: the only must-fix was a stale docstring, the rest includes and comments; suite and depgraph check run on main after the merge.
+- D14: client-actions brief: the verified addendum (`.handover/client-actions-addendum.md`, re-checked against landed code) is binding where it contradicts the plan; it keeps `arm_weapon` in `AgentArm` riding every snapshot (loadout message carries only the weapons), reversing my pre-series recommendation, because the decoder and flag release need the pair together.
 
 ## Open points (O)
 
@@ -114,6 +115,20 @@ MERGED `fdace24`, 200/200 tests. One fix round (stale `stepProtector` contract, 
 - plan file: deleted.
 - worktree and branch: worktree `agent-a053fe47dce56919e` left, branch kept.
 - journals: unchanged: none.
+
+### PLAN-suit-common-table (high pair)
+
+The three suits are rows of `//unbound/common:suit`; the suit CRTP, the physics `SuitType`, the runtime helpers and the four `massForSuitType` copies are gone, and `step` reads `prev.suit_type`. The coder showed the kernel output identical to the old one (replay hash over 8554 signatures, uncommitted), about 125 targets now depend on `common:suit` directly, and four targets dropped physics entirely.
+
+MERGED `b39900b`, 202/202 tests. No fix round; one contract-gap round (preconditions on functions that lost their light fallback, exact parse and decode contracts, spawn-marker suit byte range-checked), not counted. reviewer_high "mergeable as is". No art critic: nothing visible changes.
+- STATUS: touched: the "Suits" line in "What works today".
+- ISSUES: touched: new "Suit-common-table leftovers"; closes "Physical-damage leftovers" (f).
+- PLAYTEST: touched: §DS 640-644.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `unbound/common` entry (`suit/`), physics `suit.hpp`/`loadout.hpp`/`bot_name.hpp`, invariants line, `input:keymap` and common's in-edges (name-status: `unbound/common/suit/*` added).
+- plan file: deleted.
+- worktree and branch: worktree `agent-a8b1ce59c313e8d65` left, branch kept.
+- journals: unchanged: coder_high's `.handover/PLAN-suit-common-table.md` in its worktree; folded here.
 
 ## Dependency audit
 
