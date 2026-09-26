@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -531,6 +533,75 @@ TEST(HudBarValuesSmokeTest, DefaultLayoutsStatusBarsReadInRangeNonEmptyLabels) {
         ++checked;
     }
     EXPECT_EQ(checked, 3);
+}
+
+// -- armPipColor -------------------------------------------------------------------------------
+
+// k_grenade: the thrown weapon's payload colour, white when the payload has none -- for every
+// arm-throwable weapon in the table.
+TEST(ArmPipColorTest, GrenadeWearsThePayloadColourOrWhiteForEveryArmThrowable) {
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (!weapon::isArmThrowable(w)) continue;
+        Color const expected =
+            weapon::describe(weapon::payload(w)).color.value_or(Color{255, 255, 255, 255});
+        EXPECT_EQ(armPipColor(ArmItem::k_grenade, w), expected) << i;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(ArmPipColorTest, WeaponArmWearsTheRailgunColour) {
+    EXPECT_EQ(armPipColor(ArmItem::k_weapon, weapon::k_default_arm_throw),
+              weapon::color(weapon::WeaponType::k_railgun));
+}
+
+TEST(ArmPipColorTest, GrappleArmWearsTheGrappleColour) {
+    EXPECT_EQ(armPipColor(ArmItem::k_grapple, weapon::k_default_arm_throw),
+              weapon::color(weapon::WeaponType::k_grapple));
+}
+
+TEST(ArmPipColorTest, ProtectorAndFlagWearTheDefaultThrowColour) {
+    for (ArmItem item : {ArmItem::k_protector_turret, ArmItem::k_flag}) {
+        EXPECT_EQ(armPipColor(item, weapon::k_default_arm_throw),
+                  weapon::color(weapon::k_default_arm_throw));
+    }
+}
+
+// arm_weapon is read only for k_grenade: any other item ignores it.
+TEST(ArmPipColorTest, NonGrenadeItemsIgnoreTheArmWeapon) {
+    for (ArmItem item :
+         {ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple, ArmItem::k_flag}) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (!weapon::isArmThrowable(w)) continue;
+            EXPECT_EQ(armPipColor(item, w), armPipColor(item, weapon::k_default_arm_throw))
+                << static_cast<int>(item) << " " << i;
+        }
+    }
+}
+
+// -- dashMarkerFractions ---------------------------------------------------------------------
+
+TEST(DashMarkerFractionsTest, OneMarkerPerAffordableDashAtKCostOverEnergyForEverySuit) {
+    for (std::size_t s = 0; s < static_cast<std::size_t>(suit::SuitType::k_count); ++s) {
+        auto const t = static_cast<suit::SuitType>(s);
+        auto const energy = suit::describe(t).energy;
+        auto const cost = suit::describe(t).dash_energy_cost;
+        std::vector<float> const marks = dashMarkerFractions(t);
+        ASSERT_EQ(marks.size(), static_cast<std::size_t>(energy / cost)) << s;
+        ASSERT_FALSE(marks.empty()) << s;
+        for (std::size_t k = 0; k < marks.size(); ++k) {
+            float const expected = static_cast<float>((k + 1) * static_cast<std::size_t>(cost)) /
+                                   static_cast<float>(energy);
+            EXPECT_FLOAT_EQ(marks[k], expected) << s << " k=" << k + 1;
+            EXPECT_GT(marks[k], 0.0f);
+            EXPECT_LE(marks[k], 1.0f);
+            if (k > 0) EXPECT_GT(marks[k], marks[k - 1]);
+        }
+        EXPECT_EQ(marks.back() == 1.0f, energy % cost == 0) << s;
+    }
 }
 
 }  // namespace
