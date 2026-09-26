@@ -23,6 +23,7 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
+        ":round_ledger",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
         "//src/unbound/client:game_client",

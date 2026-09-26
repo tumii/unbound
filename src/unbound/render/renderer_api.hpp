@@ -13,6 +13,7 @@
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -185,6 +186,10 @@ struct FrameScene {
 
     std::vector<RenderAgent> agents;
     std::vector<ProjectileState> projectiles;
+    /// Every round that ended within `k_trail_history_retention_ns` (`SessionView::ended_rounds`):
+    /// both renderers complete or seed a trail from each (`mergeEndedRound`), so a round that
+    /// never appeared in a rendered snapshot is still drawn.
+    std::vector<EndedRound> ended_rounds;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
     // PLAN-flag: the sim's own flags (rides every snapshot) and the map's own flag-stand

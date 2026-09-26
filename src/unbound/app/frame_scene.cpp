@@ -78,6 +78,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     }
 
     scene.projectiles = input.projectiles;
+    scene.ended_rounds = input.ended_rounds;
     scene.explosions = input.explosions;
     scene.deployables = input.deployables;
     scene.flags = input.flags;
