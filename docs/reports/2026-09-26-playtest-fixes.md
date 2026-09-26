@@ -1,6 +1,6 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D4, O2
+Next: D6, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
@@ -11,6 +11,8 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D1: the architecture-debt planning (non-physics extraction) was handed to the idle interactive session unbound-d1 as the planner, with the dependency audit of the 2026-09-25 report as input; its plans are asked to sequence after these nine.
 - D2: dash-gravity-loss's worktree was branched from hud-findings' head (I spawned it while standing in that worktree); no rewrite: it merges only after hud-findings, when those commits are already on main.
 - D3: hud-findings: the bar value label moves out of the bar body onto the caption row, right-aligned, for every bar, so the new dash markers are never covered (reviewer and art critic blocker; also resolves ISSUES "Status-bar numbers inside the fill"). A visible change to every bar; overrule if you want the numbers back inside.
+- D4: projectile-pair-contacts: a pair where neither round triggers now continues from its contact point with its new velocity for the rest of the tick (reviewer_high: with end-of-tick positions kept, fast grenades and balls passed through each other, against the plan's Goal and playtest step 4); a pair overlapping at tick start is still never rewound (no freeze). The plan's AC3 ("never assigned from a hit_t interpolation") is narrowed accordingly.
+- D5: hud-findings round 2 (vertical bars without markers keep their value inside the bar, above the unit; the vertical energy bar puts it below): I judged the one reshoot myself (`/tmp/unbound_sv/hud4/`) instead of a third critic pass.
 
 ## Open points (O)
 
