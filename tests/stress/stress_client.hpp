@@ -12,7 +12,6 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -98,7 +97,7 @@ class StressClient {
     // every rebuilt client.
     std::optional<MovementConstraint> m_constraint;
     std::optional<SimRulesData> m_sim_rules;
-    ReliableEventReceiver m_event_receiver;
+
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;
     int m_tick = 0;

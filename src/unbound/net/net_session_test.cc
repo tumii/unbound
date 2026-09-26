@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -10,9 +9,9 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -791,11 +790,12 @@ TEST(NetSessionTest, WholeSessionIsReproducible) {
     EXPECT_EQ(a.last_applied_tick, b.last_applied_tick);
 }
 
-// End-to-end reliable event delivery over a LOSSY simulated session: the
-// server feeds WorldStepEvents through a ReliableEventSender (included-until-
-// acked each snapshot cadence), sends the serialized batch through a
-// LoopbackLink with 25% drop, and the client drains via ReliableEventReceiver
-// + acks. Asserts EVERY produced event is delivered exactly once, in seq order.
+// End-to-end game-event delivery over a LOSSY simulated session: the server
+// accumulates WorldStepEvents and sends them as k_game_events through its
+// ReliableStream on the snapshot cadence (resent until acked), over a
+// LoopbackLink with 25% drop, and the client unwraps them through its own
+// ReliableStream, which acks. Asserts EVERY produced event is delivered
+// exactly once, in production order.
 TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
@@ -810,138 +810,113 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     cond.seed = 0xDEADBEEF;
     LoopbackLink link(cond);
 
-    ReliableEventSender sender;
-    ReliableEventReceiver receiver;
-
     constexpr int k_ticks = 600;
     constexpr int k_snapshot_cadence = 5;
+    ReliableStream server_stream{ReliableStreamConfig{.resend_interval_ticks = k_snapshot_cadence}};
+    ReliableStream client_stream;
 
-    int total_events_pushed = 0;
-    std::vector<std::uint64_t> delivered_owners;  // records owner for order check
-    std::set<std::uint64_t> delivered_seqs;
+    std::vector<NetGameEvent> produced;
+    std::vector<NetGameEvent> pending;
+    std::vector<NetGameEvent> delivered;
     std::int64_t last_applied = -1;
+    std::int64_t stream_ticks = 0;
 
-    for (int t = 1; t <= k_ticks; ++t) {
-        link.advance();
-
-        // --- Client side: receive snapshots + event batches ---
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
-                for (auto const& ev : newly_delivered) {
-                    ASSERT_TRUE(delivered_seqs
-                                    .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)
-                                    .second)
-                        << "Duplicate event delivery";
-                    delivered_owners.push_back(ev.owner);
-                }
-                // Send ack back to server.
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            } else {
-                // Snapshot.
-                WorldState snap =
-                    deserializeWorldState(std::vector<std::byte>(dg.begin() + 1, dg.end()));
+    // Client side: everything goes through its stream (acks owed go back out); game events are
+    // collected, snapshots applied.
+    auto const client_receive = [&] {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) {
+            if (!dg.empty()) client_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_game_events) {
+                std::vector<NetGameEvent> const events = decodeGameEvents(dg);
+                delivered.insert(delivered.end(), events.begin(), events.end());
+            } else if (messageType(dg) == MessageType::k_snapshot) {
+                WorldState const snap = decodeSnapshot(dg);
                 if (toNanos(snap.tick) > last_applied) {
                     client.applySnapshot(snap);
                     last_applied = toNanos(snap.tick);
                 }
             }
         }
-
-        // --- Client predict + send input ---
-        PlayerInputState const stamped = predictStamped(client, egoInput(t));
-        link.client().send(serializePlayerInput(stamped));
-
-        // --- Server side: ingest inputs + acks ---
-        for (auto const& [from, dg] : link.server().receive()) {
+        for (std::vector<std::byte>& out : client_stream.drainOutgoing(stream_ticks)) {
+            link.client().send(std::move(out));
+        }
+    };
+    // Server side: acks retire the stream's outbox; everything else is the ego's (untagged)
+    // input.
+    auto const server_receive = [&] {
+        std::vector<std::vector<std::byte>> acks;
+        for (auto& [from, dg] : link.server().receive()) {
             if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                sender.onAck(decodeEventAck(dg));
+            if (static_cast<std::uint8_t>(dg[0]) ==
+                static_cast<std::uint8_t>(MessageType::k_reliable_ack)) {
+                server_stream.unwrap(std::move(dg), &acks);
             } else {
                 server.setInput(ego, deserializePlayerInput(dg));
             }
         }
+    };
+    auto const server_send = [&] {
+        for (std::vector<std::byte>& out : server_stream.drainOutgoing(stream_ticks)) {
+            link.server().send(std::move(out));
+        }
+    };
+
+    for (int t = 1; t <= k_ticks; ++t) {
+        ++stream_ticks;
+        link.advance();
+        client_receive();
+
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
+        link.client().send(serializePlayerInput(stamped));
+
+        server_receive();
         server.setInput(bot, botInput(t));
         server.tick();
 
-        // Push this tick's events into the reliable sender.
-        auto const& step_events = server.events();
-        auto net = toNetEvents(step_events);
-        total_events_pushed += static_cast<int>(net.size());
-        for (auto& ev : net) sender.push(std::move(ev));
+        std::vector<NetGameEvent> const net = toNetEvents(server.events());
+        produced.insert(produced.end(), net.begin(), net.end());
+        pending.insert(pending.end(), net.begin(), net.end());
 
-        // On snapshot cadence, send event batch + snapshot.
+        // On the snapshot cadence: the accumulated events (at most 255 per message), then the
+        // snapshot.
         if (t % k_snapshot_cadence == 0) {
-            // Event batch (included-until-acked).
-            auto batch = sender.unacked(512);
-            if (!batch.empty()) {
-                auto event_payload = encodeEvents(batch);
-                std::vector<std::byte> event_dg;
-                event_dg.push_back(static_cast<std::byte>(MessageType::k_events));
-                event_dg.insert(event_dg.end(), event_payload.begin(), event_payload.end());
-                link.server().send(event_dg);
+            for (std::size_t first = 0; first < pending.size();
+                 first += k_max_game_events_per_message) {
+                std::size_t const last =
+                    std::min(first + k_max_game_events_per_message, pending.size());
+                server_stream.send(encodeGameEvents(std::vector<NetGameEvent>(
+                    pending.begin() + static_cast<std::ptrdiff_t>(first),
+                    pending.begin() + static_cast<std::ptrdiff_t>(last))));
             }
-            // Snapshot.
+            pending.clear();
             link.server().send(encodeSnapshot(server.state()));
         }
+        server_send();
     }
 
-    // Drain phase: keep exchanging event batches + acks until all events are
-    // delivered (simulates the real session continuing to tick after the last
-    // game event is produced). Cap at 200 extra rounds to avoid infinite loops.
-    for (int drain = 0; drain < 200 && receiver.ackSeq() < sender.nextSeq() - 1; ++drain) {
+    // Drain phase: keep the streams exchanging resends and acks until every event is delivered
+    // (the real session keeps ticking after the last game event). Capped at 200 extra rounds.
+    for (int drain = 0; drain < 200 && delivered.size() < produced.size(); ++drain) {
+        ++stream_ticks;
         link.advance();
-
-        // Server sends unacked events.
-        auto batch = sender.unacked(512);
-        if (!batch.empty()) {
-            auto event_payload = encodeEvents(batch);
-            std::vector<std::byte> event_dg;
-            event_dg.push_back(static_cast<std::byte>(MessageType::k_events));
-            event_dg.insert(event_dg.end(), event_payload.begin(), event_payload.end());
-            link.server().send(event_dg);
-        }
-
-        // Client receives.
-        for (auto const& [from, dg] : link.client().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
-                for (auto const& ev : newly_delivered) {
-                    ASSERT_TRUE(delivered_seqs
-                                    .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)
-                                    .second);
-                    delivered_owners.push_back(ev.owner);
-                }
-                link.client().send(encodeEventAck(receiver.ackSeq()));
-            }
-        }
-
-        // Server ingests acks.
-        for (auto const& [from, dg] : link.server().receive()) {
-            if (dg.empty()) continue;
-            auto const tag = static_cast<std::uint8_t>(dg[0]);
-            if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                sender.onAck(decodeEventAck(dg));
-            }
-        }
+        client_receive();
+        server_receive();
+        server_send();
     }
 
-    // The firing pattern produces events -- verify some were pushed.
-    EXPECT_GT(total_events_pushed, 0) << "no events produced (test setup broken)";
-
-    // ALL events must be delivered exactly once and in seq order.
-    EXPECT_EQ(static_cast<int>(delivered_owners.size()), total_events_pushed)
-        << "not all events delivered under 25% loss";
-
-    // Verify monotonic owner pattern (events were pushed in tick order, so
-    // owner ids should be non-decreasing within each event kind, but globally
-    // the seq order is the delivery contract).
-    EXPECT_EQ(receiver.ackSeq(), static_cast<std::uint64_t>(total_events_pushed));
+    ASSERT_GT(produced.size(), 0U) << "no events produced (test setup broken)";
+    ASSERT_EQ(delivered.size(), produced.size()) << "not all events delivered under 25% loss";
+    for (std::size_t i = 0; i < produced.size(); ++i) {
+        EXPECT_EQ(delivered[i].kind, produced[i].kind) << "kind mismatch at index " << i;
+        EXPECT_EQ(delivered[i].owner, produced[i].owner) << "owner mismatch at index " << i;
+        EXPECT_EQ(delivered[i].projectile_id, produced[i].projectile_id)
+            << "projectile id mismatch at index " << i;
+        EXPECT_EQ(toNanos(delivered[i].tick), toNanos(produced[i].tick))
+            << "tick mismatch at index " << i;
+    }
 }
 
 // PLAN-flag smoke test: a fixture map with two flag stands (teams 1 and 2). The joining client's

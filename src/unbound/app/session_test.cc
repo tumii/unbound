@@ -1585,11 +1585,10 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
         ++t;
     };
 
-    // Phase 1: the shooter fires; the watcher ingests and ACKs every batch --
-    // acking is what lets the host prune its ring (ReliableEventSender::
-    // onAck), which is what makes a delivered-seq reset actually fatal below
-    // (an un-acked ring would still hold seq 1 for a reset receiver to
-    // re-find).
+    // Phase 1: the shooter fires; the watcher ingests and ACKs every message --
+    // acking is what lets the host retire its stream's outbox, which is what
+    // makes a delivered-seq reset actually fatal below (an un-acked outbox
+    // would still resend seq 1 for a reset stream to re-find).
     // The chaingun spins up (its fire rate ramps rather than firing at full
     // rate immediately), so this needs real time to accumulate a healthy
     // seq count -- otherwise the respawn below lands too early for the ring

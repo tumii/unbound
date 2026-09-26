@@ -564,8 +564,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
-        case MessageType::k_event_ack:
-            break;  // the retired event channel's ack: game events ride the reliable stream
         case MessageType::k_hello:
         case MessageType::k_welcome:
         case MessageType::k_snapshot:
@@ -578,7 +576,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
         case MessageType::k_spawn_markers:
-        case MessageType::k_events:
         case MessageType::k_game_events:
         case MessageType::k_match_state:
         case MessageType::k_sim_rules:

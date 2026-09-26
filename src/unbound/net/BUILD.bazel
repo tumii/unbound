@@ -161,35 +161,6 @@ cc_library(
     ],
 )
 
-# Reliable game-event delivery: sender ring, receiver dedup/ordering, and
-# wire serialization for the included-until-acked event channel.
-cc_library(
-    name = "reliable_events",
-    srcs = ["reliable_events.cpp"],
-    hdrs = ["reliable_events.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:weapon",
-        ":game_events",
-        ":messages",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-    ],
-)
-
-cc_test(
-    name = "reliable_events_test",
-    srcs = ["reliable_events_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":messages",
-        ":reliable_events",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The payload-agnostic reliable sub-stream over a Channel: sender outbox with
 # timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
 # transport-neutral -- what one-shot messages (hit confirms, later chat and
@@ -227,7 +198,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
-        ":reliable_events",
+        ":game_events",
         ":reliable_stream",
         "//src/unbound/client:game_client",
         "//src/unbound/physics:sim",
