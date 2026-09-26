@@ -23,6 +23,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
@@ -252,13 +253,13 @@ TEST(StepWorldTest, FlagCarrierClimbsSlowerThanANonCarrierUnderTheSameJetInput) 
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
     PlayerState non_carrier = PlayerState{};
     non_carrier.agent_id = 2;
-    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.suit_type = suit::SuitType::k_light;
     non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
 
     WorldState world;
@@ -289,13 +290,13 @@ TEST(StepWorldTest, FlagCarrierFreeFallFromRestMatchesANonCarrierOnTheFirstTick)
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
     PlayerState non_carrier = PlayerState{};
     non_carrier.agent_id = 2;
-    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.suit_type = suit::SuitType::k_light;
     non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
 
     WorldState world;
@@ -324,7 +325,7 @@ TEST(StepWorldTest, NonFlagArmItemsNeverReceiveTheFlagCarryCorrectionRegardlessO
     for (std::size_t i = 0; i < non_flag_items.size(); ++i) {
         PlayerState agent = PlayerState{};
         agent.agent_id = i + 1;
-        agent.suit_type = SuitType::k_light;
+        agent.suit_type = suit::SuitType::k_light;
         agent.arm_item = non_flag_items[i];
         agent.position =
             Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 5000 * mm, 0 * mm, 5000 * mm};
@@ -363,14 +364,14 @@ TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualSta
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50000 * mm};  // high: never lands
     carrier.velocity = level_flight_velocity;
 
     PlayerState twin = PlayerState{};
     twin.agent_id = 2;
-    twin.suit_type = SuitType::k_light;
+    twin.suit_type = suit::SuitType::k_light;
     twin.position = Vec3Point<ExactLength>{0 * mm, 5000 * mm, 50000 * mm};
     twin.velocity = level_flight_velocity;
 
@@ -400,7 +401,7 @@ TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
 
@@ -441,13 +442,13 @@ TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState non_carrier = PlayerState{};
     non_carrier.agent_id = 2;
-    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.suit_type = suit::SuitType::k_light;
     non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
 
     WorldState world;
@@ -523,9 +524,9 @@ TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOn
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_heavy;
+    agent.suit_type = suit::SuitType::k_heavy;
     agent.arm_item = ArmItem::k_protector_turret;
-    agent.grenades_ready = armCapacity(SuitType::k_heavy, ArmItem::k_protector_turret);
+    agent.grenades_ready = armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -571,10 +572,10 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -583,7 +584,7 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     ASSERT_EQ(after.deployables.size(), 1u);
     EXPECT_EQ(after.deployables[0].kind, DeployableKind::k_mine);
     ASSERT_EQ(after.agents.size(), 1u);
-    EXPECT_EQ(after.agents[0].grenades_ready, suit::describe(SuitType::k_light).grenades - 1);
+    EXPECT_EQ(after.agents[0].grenades_ready, suit::describe(suit::SuitType::k_light).grenades - 1);
 }
 
 TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
@@ -594,10 +595,10 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
 
@@ -737,10 +738,10 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
-    agent.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    agent.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
 
@@ -967,9 +968,9 @@ TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_item = ArmItem::k_weapon;
-    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
+    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_weapon);
     std::uint8_t const initial_ready = agent.grenades_ready;
     world.agents.push_back(agent);
 
@@ -988,9 +989,9 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_item = ArmItem::k_grapple;
-    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     world.agents.push_back(agent);
 
     PlayerInputState held;
@@ -1028,9 +1029,9 @@ TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
     WorldState world;
     PlayerState agent;
     agent.agent_id = 1;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.arm_item = ArmItem::k_grapple;
-    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    agent.grenades_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
     world.agents.push_back(agent);
 
     PlayerInputState held;
@@ -1440,9 +1441,9 @@ TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
         EXPECT_LE(with_jump_spam, baseline + 5.0 * boost) << name;
     };
 
-    check(SuitType::k_light, "Light");
-    check(SuitType::k_medium, "Medium");
-    check(SuitType::k_heavy, "Heavy");
+    check(suit::SuitType::k_light, "Light");
+    check(suit::SuitType::k_medium, "Medium");
+    check(suit::SuitType::k_heavy, "Heavy");
 }
 
 // The second suspect the plan named (the perpendicular part's slope-normal
@@ -1472,7 +1473,7 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
     PlayerInputState ski_and_jump_spam = ski_only;
     ski_and_jump_spam.jump_pressed = true;
 
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_5s);
     double const with_jump_spam = finalHorizontalSpeedMmS(suit, map, ski_and_jump_spam, k_ticks_5s);
     double const boost = k_jump_directional_boost.numerical_value_in(mm / s);
@@ -1525,9 +1526,9 @@ TEST(StepTest, JumpTriggerSetsCooldownToSuitInterval) {
         EXPECT_EQ(jumped.jump_cooldown_remaining, k_jump_min_interval) << name;
     };
 
-    check(SuitType::k_light, "Light");
-    check(SuitType::k_medium, "Medium");
-    check(SuitType::k_heavy, "Heavy");
+    check(suit::SuitType::k_light, "Light");
+    check(suit::SuitType::k_medium, "Medium");
+    check(suit::SuitType::k_heavy, "Heavy");
 }
 
 // "decayed by dt every tick otherwise": an idle tick (no fresh commit) must reduce the cooldown by
@@ -1657,9 +1658,9 @@ TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
                   << " ms, interval=" << interval_ms << " ms\n";
     };
 
-    measure(SuitType::k_light, "Light");
-    measure(SuitType::k_medium, "Medium");
-    measure(SuitType::k_heavy, "Heavy");
+    measure(suit::SuitType::k_light, "Light");
+    measure(suit::SuitType::k_medium, "Medium");
+    measure(suit::SuitType::k_heavy, "Heavy");
 }
 
 // --- Dash: the double-tap timing that used to live in step() now lives in
@@ -1679,7 +1680,7 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
 
     PlayerState const next = step(state, input, map);
 
-    EXPECT_GT(next.velocity.x, dashImpulse(SuitType::k_light) * 0.9);
+    EXPECT_GT(next.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9);
 }
 
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
@@ -3187,9 +3188,9 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     input.move_right = true;
     PlayerState const next = step(state, input, map);
 
-    EXPECT_GT(next.velocity.x, dashImpulse(SuitType::k_light) * 0.9)
+    EXPECT_GT(next.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9)
         << "test setup: the dash must fire";
-    EXPECT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(SuitType::k_light));
+    EXPECT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light));
 }
 
 // Test contract (d): a dash refused for lack of energy neither moves the agent nor overcharges it.
@@ -3198,7 +3199,7 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.energy =
-        suit::describe(SuitType::k_light).dash_energy_cost - 1;  // just short of the cost
+        suit::describe(suit::SuitType::k_light).dash_energy_cost - 1;  // just short of the cost
 
     PlayerInputState input;
     input.jet_held = true;
@@ -3206,7 +3207,7 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     input.move_right = true;
     PlayerState const next = step(state, input, map);
 
-    EXPECT_LT(next.velocity.x, dashImpulse(SuitType::k_light) * 0.5)
+    EXPECT_LT(next.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.5)
         << "an underfunded dash must not deliver its impulse";
     EXPECT_EQ(next.overcharge_remaining_ns, 0 * ns);
 }
@@ -3225,7 +3226,7 @@ TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
     input.move_right = true;
     PlayerState const next = step(state, input, map);
 
-    EXPECT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(SuitType::k_light))
+    EXPECT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
         << "a fresh dash must raise the overcharge to its full duration even a tick from expiry";
 }
 
@@ -3273,9 +3274,9 @@ void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
 }
 
 TEST(StepDashEnergyTest, DashFromRestAddsTheImpulseCostsTheCostAndOverchargesPerSuit) {
-    expectDashFromRestMatchesTheSuit(SuitType::k_light);
-    expectDashFromRestMatchesTheSuit(SuitType::k_medium);
-    expectDashFromRestMatchesTheSuit(SuitType::k_heavy);
+    expectDashFromRestMatchesTheSuit(suit::SuitType::k_light);
+    expectDashFromRestMatchesTheSuit(suit::SuitType::k_medium);
+    expectDashFromRestMatchesTheSuit(suit::SuitType::k_heavy);
 }
 
 // Criterion 5 and the boundary: no regen on any tick whose prev is still overcharged (the last is
@@ -3305,21 +3306,22 @@ void expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType suit) {
 }
 
 TEST(StepDashEnergyTest, NoRegenWhileTheDashOverchargeRunsAndRegenOnTheFirstFreeTickPerSuit) {
-    expectNoRegenUntilTheDashOverchargeRunsOut(SuitType::k_light);
-    expectNoRegenUntilTheDashOverchargeRunsOut(SuitType::k_medium);
-    expectNoRegenUntilTheDashOverchargeRunsOut(SuitType::k_heavy);
+    expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_light);
+    expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_medium);
+    expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_heavy);
 }
 
 // Criterion 6: a dash never shortens a longer overcharge -- the decayed longer value stays.
 TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) {
     GameMap const map = makeFlatTestMap();
-    NanosecondI64 const longer = dashOverchargeNs(SuitType::k_light) + 50 * k_physics_tick_ns * ns;
-    PlayerState state = airborneAtRestWithFullEnergy(SuitType::k_light);
+    NanosecondI64 const longer =
+        dashOverchargeNs(suit::SuitType::k_light) + 50 * k_physics_tick_ns * ns;
+    PlayerState state = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
     state.overcharge_remaining_ns = longer;
 
     PlayerState const next = step(state, dashRightInput(), map);
 
-    ASSERT_GT(next.velocity.x, dashImpulse(SuitType::k_light) * 0.9)
+    ASSERT_GT(next.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9)
         << "test setup: the dash must fire";
     EXPECT_EQ(next.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
 }
@@ -3328,17 +3330,17 @@ TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) 
 // fourth request is refused; once the overcharge expires energy rises again.
 TEST(StepDashEnergyTest, LightSuitDashesThreeTimesThenIsRefusedThenRegenerates) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_GE(suit::describe(SuitType::k_light).energy,
-              3 * suit::describe(SuitType::k_light).dash_energy_cost)
+    ASSERT_GE(suit::describe(suit::SuitType::k_light).energy,
+              3 * suit::describe(suit::SuitType::k_light).dash_energy_cost)
         << "test setup: three dashes must be affordable";
-    ASSERT_LT(
-        suit::describe(SuitType::k_light).energy -
-            3 * suit::describe(SuitType::k_light).dash_energy_cost +
-            static_cast<std::int32_t>(suit::describe(SuitType::k_light).energy_regen_per_second *
-                                      k_physics_tick_ns / 1'000'000'000LL),
-        suit::describe(SuitType::k_light).dash_energy_cost)
+    ASSERT_LT(suit::describe(suit::SuitType::k_light).energy -
+                  3 * suit::describe(suit::SuitType::k_light).dash_energy_cost +
+                  static_cast<std::int32_t>(
+                      suit::describe(suit::SuitType::k_light).energy_regen_per_second *
+                      k_physics_tick_ns / 1'000'000'000LL),
+              suit::describe(suit::SuitType::k_light).dash_energy_cost)
         << "test setup: a fourth must not be, even with the first dash tick's own regen";
-    PlayerState state = airborneAtRestWithFullEnergy(SuitType::k_light);
+    PlayerState state = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
     PlayerInputState const idle;
     // Enough idle ticks to separate the dash edges, far inside one overcharge.
     int const gap_ticks = 3;
@@ -3346,11 +3348,12 @@ TEST(StepDashEnergyTest, LightSuitDashesThreeTimesThenIsRefusedThenRegenerates) 
     for (int dash = 1; dash <= 3; ++dash) {
         std::int32_t const before = state.energy;
         state = step(state, dashRightInput(), map);
-        ASSERT_EQ(state.overcharge_remaining_ns, dashOverchargeNs(SuitType::k_light))
+        ASSERT_EQ(state.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
             << "dash " << dash;
         // Dashes 2 and 3 start overcharged, so nothing regenerates on their tick.
         if (dash > 1)
-            EXPECT_EQ(before - state.energy, suit::describe(SuitType::k_light).dash_energy_cost)
+            EXPECT_EQ(before - state.energy,
+                      suit::describe(suit::SuitType::k_light).dash_energy_cost)
                 << dash;
         for (int t = 0; t < gap_ticks; ++t) state = step(state, idle, map);
     }
@@ -3596,7 +3599,7 @@ TEST(DamageLandsDeployableOverloadTest, TeamZeroOnEitherSideAlwaysLands) {
 namespace {
 
 // An agent standing (feet at this position) with the given suit.
-PlayerState agentAt(SuitType suit_type, double feet_x_mm) {
+PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
     PlayerState state;
     state.suit_type = suit_type;
     state.position =
@@ -3610,8 +3613,8 @@ TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrical
     // Two light agents (radius 300mm each -> 600mm combined) with feet
     // 400mm apart overlap by 200mm; equal masses split the push evenly, so
     // each moves out 100mm and they end up exactly touching (600mm apart).
-    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
-                                       agentAt(SuitType::k_light, 400.0)};
+    std::vector<PlayerState> agents = {agentAt(suit::SuitType::k_light, 0.0),
+                                       agentAt(suit::SuitType::k_light, 400.0)};
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
@@ -3625,8 +3628,8 @@ TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrical
 TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
     // a moving into b (+x) with b at rest -- after resolution they must no
     // longer be approaching along the contact normal.
-    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
-                                       agentAt(SuitType::k_light, 400.0)};
+    std::vector<PlayerState> agents = {agentAt(suit::SuitType::k_light, 0.0),
+                                       agentAt(suit::SuitType::k_light, 400.0)};
     agents[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> const tick_start = agents;
@@ -3641,8 +3644,8 @@ TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
 TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
     // Light (100kg) vs heavy (700kg) overlapping: the inverse-mass split
     // makes the light body absorb the bulk of the positional correction.
-    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
-                                       agentAt(SuitType::k_heavy, 500.0)};
+    std::vector<PlayerState> agents = {agentAt(suit::SuitType::k_light, 0.0),
+                                       agentAt(suit::SuitType::k_heavy, 500.0)};
     Millimeters const light_start = agents[0].position.x.numerical_value_in(mm);
     Millimeters const heavy_start = agents[1].position.x.numerical_value_in(mm);
 
@@ -3658,8 +3661,8 @@ TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
 }
 
 TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
-    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
-                                       agentAt(SuitType::k_light, 5000.0)};
+    std::vector<PlayerState> agents = {agentAt(suit::SuitType::k_light, 0.0),
+                                       agentAt(suit::SuitType::k_light, 5000.0)};
 
     std::vector<PlayerState> const tick_start = agents;
     std::vector<DamageEvent> damage;
@@ -3686,10 +3689,10 @@ bool sameVelocity(Vec3<ExactSpeed> const& a, Vec3<ExactSpeed> const& b) {
     return sameComponents(a, b);
 }
 
-constexpr std::array<SuitType, 3> k_crash_suits = {SuitType::k_light, SuitType::k_medium,
-                                                   SuitType::k_heavy};
+constexpr std::array<suit::SuitType, 3> k_crash_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-PlayerState crashAgent(SuitType suit, double feet_x_mm, std::uint64_t id, double vx_mm_s) {
+PlayerState crashAgent(suit::SuitType suit, double feet_x_mm, std::uint64_t id, double vx_mm_s) {
     PlayerState state = agentAt(suit, feet_x_mm);
     state.agent_id = id;
     state.armor = suit::describe(suit).armor;
@@ -3698,7 +3701,7 @@ PlayerState crashAgent(SuitType suit, double feet_x_mm, std::uint64_t id, double
     return state;
 }
 
-KilogramF64 massOf(SuitType suit) { return suit::describe(suit).mass; }
+KilogramF64 massOf(suit::SuitType suit) { return suit::describe(suit).mass; }
 
 double armorFractionLost(PlayerState const& before, PlayerState const& after) {
     return static_cast<double>(before.armor - after.armor) /
@@ -3742,8 +3745,8 @@ void expectCrashEventsMatchArmorDrops(std::vector<PlayerState> const& before,
 
 TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
     double const safe_mm_s = k_impact_safe_speed.numerical_value_in(mm / s);
-    for (SuitType sa : k_crash_suits) {
-        for (SuitType sb : k_crash_suits) {
+    for (suit::SuitType sa : k_crash_suits) {
+        for (suit::SuitType sb : k_crash_suits) {
             for (double closing : {safe_mm_s * 0.5, safe_mm_s}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
                                                    crashAgent(sb, 300.0, 2, 0.0)};
@@ -3764,8 +3767,8 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
 
 TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollisionEvent) {
     // Two lights closing at 100 m/s: equal masses, so both sides are hurt under either split.
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(1'000'000), &damage, false);
@@ -3777,8 +3780,8 @@ TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollision
 }
 
 TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction) {
-    for (SuitType sa : k_crash_suits) {
-        for (SuitType sb : k_crash_suits) {
+    for (suit::SuitType sa : k_crash_suits) {
+        for (suit::SuitType sb : k_crash_suits) {
             if (sa == sb) continue;
             for (double closing : {40'000.0, 70'000.0, 100'000.0, 200'000.0}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
@@ -3799,8 +3802,8 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
         }
     }
     // The scan above is not vacuous: a fast Light into a standing Heavy does hurt the Light.
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(SuitType::k_heavy, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
+                                       crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -3811,10 +3814,10 @@ TEST(ResolveAgentCollisionsTest, HeadOnLightsSwappingSidesWithinATickDoNotPassTh
     // 100 m/s each: 1 m per tick. Tick-start feet at -500/+500, end at +500/-500: 1000 mm apart at
     // both ends against a 600 mm radii sum, so only the sweep can see the crossing.
     std::vector<PlayerState> const tick_start = {
-        crashAgent(SuitType::k_light, -500.0, 1, 100'000.0),
-        crashAgent(SuitType::k_light, 500.0, 2, -100'000.0)};
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 500.0, 1, 100'000.0),
-                                       crashAgent(SuitType::k_light, -500.0, 2, -100'000.0)};
+        crashAgent(suit::SuitType::k_light, -500.0, 1, 100'000.0),
+        crashAgent(suit::SuitType::k_light, 500.0, 2, -100'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 500.0, 1, 100'000.0),
+                                       crashAgent(suit::SuitType::k_light, -500.0, 2, -100'000.0)};
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
@@ -3824,10 +3827,10 @@ TEST(ResolveAgentCollisionsTest, HeadOnLightsSwappingSidesWithinATickDoNotPassTh
 TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
     // Light at 400 m/s from 2 m before a standing Heavy to 2 m past it; radii sum 1 m.
     std::vector<PlayerState> const tick_start = {
-        crashAgent(SuitType::k_light, -2000.0, 1, 400'000.0),
-        crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 2000.0, 1, 400'000.0),
-                                       crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+        crashAgent(suit::SuitType::k_light, -2000.0, 1, 400'000.0),
+        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 2000.0, 1, 400'000.0),
+                                       crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
@@ -3836,8 +3839,8 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
 }
 
 TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
     agents[0].team_id = 1;
     agents[1].team_id = 1;
     std::vector<PlayerState> const before = agents;
@@ -3857,8 +3860,9 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
         bool friendly_fire;
     };
     for (Case c : {Case{1, true}, Case{0, false}}) {
-        std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
-                                           crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+        std::vector<PlayerState> agents = {
+            crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
+            crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
         agents[0].team_id = c.team;
         agents[1].team_id = c.team;
         std::vector<PlayerState> const before = agents;
@@ -3872,8 +3876,8 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
 }
 
 TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(SuitType::k_light, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
+                                       crashAgent(suit::SuitType::k_light, 300.0, 2, 0.0)};
     agents[1].spawn_hold_remaining_ns = 500'000'000 * ns;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
@@ -3886,11 +3890,12 @@ TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
 TEST(ResolveAgentCollisionsTest, UnmatchedTickStartMeansNoSweep) {
     // End poses 1000 mm apart (no overlap); tick-start poses that would sweep them through each
     // other carry ids nobody has, so there is no sweep and the pair is left as is.
-    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 500.0, 1, 100'000.0),
-                                          crashAgent(SuitType::k_light, -500.0, 2, -100'000.0)};
+    std::vector<PlayerState> const end = {
+        crashAgent(suit::SuitType::k_light, 500.0, 1, 100'000.0),
+        crashAgent(suit::SuitType::k_light, -500.0, 2, -100'000.0)};
     std::vector<PlayerState> const strangers = {
-        crashAgent(SuitType::k_light, -500.0, 7, 100'000.0),
-        crashAgent(SuitType::k_light, 500.0, 8, -100'000.0)};
+        crashAgent(suit::SuitType::k_light, -500.0, 7, 100'000.0),
+        crashAgent(suit::SuitType::k_light, 500.0, 8, -100'000.0)};
     std::vector<PlayerState> agents = end;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, strangers, tickFromNanos(0), &damage, false);
@@ -3904,8 +3909,8 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartMeansNoSweep) {
 }
 
 TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPoseCheck) {
-    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 0.0, 1, 30'000.0),
-                                          crashAgent(SuitType::k_heavy, 500.0, 2, -5'000.0)};
+    std::vector<PlayerState> const end = {crashAgent(suit::SuitType::k_light, 0.0, 1, 30'000.0),
+                                          crashAgent(suit::SuitType::k_heavy, 500.0, 2, -5'000.0)};
     std::vector<PlayerState> with_self = end;
     std::vector<PlayerState> with_none = end;
     std::vector<DamageEvent> damage_self;
@@ -3928,10 +3933,10 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPose
 TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKeepTheirOrder) {
     // 100 m/s each, 1.7 m apart at tick start: end feet at +150/-150 (overlapping past centre).
     std::vector<PlayerState> const tick_start = {
-        crashAgent(SuitType::k_light, -850.0, 1, 100'000.0),
-        crashAgent(SuitType::k_light, 850.0, 2, -100'000.0)};
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 150.0, 1, 100'000.0),
-                                       crashAgent(SuitType::k_light, -150.0, 2, -100'000.0)};
+        crashAgent(suit::SuitType::k_light, -850.0, 1, 100'000.0),
+        crashAgent(suit::SuitType::k_light, 850.0, 2, -100'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 150.0, 1, 100'000.0),
+                                       crashAgent(suit::SuitType::k_light, -150.0, 2, -100'000.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -3944,10 +3949,10 @@ TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKee
 TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnItsOwnSide) {
     // Light at 150 m/s from 1.2 m before a standing Heavy (radii sum 1 m) to 0.3 m past it.
     std::vector<PlayerState> const tick_start = {
-        crashAgent(SuitType::k_light, -1200.0, 1, 150'000.0),
-        crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 300.0, 1, 150'000.0),
-                                       crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+        crashAgent(suit::SuitType::k_light, -1200.0, 1, 150'000.0),
+        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 300.0, 1, 150'000.0),
+                                       crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -3961,10 +3966,11 @@ TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnIts
 // A contact already present at tick start (a resting shove) falls back to the end-pose check:
 // the same push-apart as with no tick-start poses at all.
 TEST(ResolveAgentCollisionsTest, ContactAlreadyTouchingAtTickStartKeepsThePushApart) {
-    std::vector<PlayerState> const tick_start = {crashAgent(SuitType::k_light, 0.0, 1, 1'000.0),
-                                                 crashAgent(SuitType::k_heavy, 700.0, 2, 0.0)};
-    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 10.0, 1, 1'000.0),
-                                          crashAgent(SuitType::k_heavy, 700.0, 2, 0.0)};
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, 1'000.0),
+        crashAgent(suit::SuitType::k_heavy, 700.0, 2, 0.0)};
+    std::vector<PlayerState> const end = {crashAgent(suit::SuitType::k_light, 10.0, 1, 1'000.0),
+                                          crashAgent(suit::SuitType::k_heavy, 700.0, 2, 0.0)};
     std::vector<PlayerState> swept = end;
     std::vector<PlayerState> fallback = end;
     std::vector<DamageEvent> damage_swept;
@@ -3982,10 +3988,11 @@ TEST(ResolveAgentCollisionsTest, ContactAlreadyTouchingAtTickStartKeepsThePushAp
 }
 
 TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappedBack) {
-    std::vector<PlayerState> const tick_start = {crashAgent(SuitType::k_light, 0.0, 1, -20'000.0),
-                                                 crashAgent(SuitType::k_light, 500.0, 2, 20'000.0)};
-    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, -200.0, 1, -20'000.0),
-                                          crashAgent(SuitType::k_light, 700.0, 2, 20'000.0)};
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, -20'000.0),
+        crashAgent(suit::SuitType::k_light, 500.0, 2, 20'000.0)};
+    std::vector<PlayerState> const end = {crashAgent(suit::SuitType::k_light, -200.0, 1, -20'000.0),
+                                          crashAgent(suit::SuitType::k_light, 700.0, 2, 20'000.0)};
     std::vector<PlayerState> agents = end;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -4000,8 +4007,8 @@ TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappe
 // Coarse hurt direction: each damaged side's last_damage_yaw points toward the other's side
 // (0 = +x, a half turn = -x), within a quarter turn. Both start facing +y so a no-op is visible.
 TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
-    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
     agents[0].last_damage_yaw = 16384;
     agents[1].last_damage_yaw = 16384;
     std::vector<PlayerState> const before = agents;
@@ -4019,8 +4026,8 @@ TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
 }
 
 TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
-    for (SuitType sa : k_crash_suits) {
-        for (SuitType sb : k_crash_suits) {
+    for (suit::SuitType sa : k_crash_suits) {
+        for (suit::SuitType sb : k_crash_suits) {
             std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, 60'000.0),
                                                crashAgent(sb, 300.0, 2, -20'000.0)};
             std::vector<PlayerState> const before = agents;
@@ -4078,7 +4085,7 @@ GameMap makeWallMap() {
 // tests in surface_contact_test.cc use.
 PlayerState attachedWallRider(double vy) {
     PlayerState rider;
-    rider.suit_type = SuitType::k_light;
+    rider.suit_type = suit::SuitType::k_light;
     rider.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 2000 * mm};
     rider.prev_position = rider.position;
     rider.velocity =
@@ -4086,7 +4093,7 @@ PlayerState attachedWallRider(double vy) {
     // Funded so the energy-fed edge hold is paid for (a drained pool would let
     // the ride sink -- that gate is exercised separately below). No jet key is
     // ever held in these tests, so energy never engages the jets.
-    rider.energy = suit::describe(SuitType::k_light).energy;
+    rider.energy = suit::describe(suit::SuitType::k_light).energy;
     rider.structure_supported = true;
     rider.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return rider;
@@ -4240,7 +4247,8 @@ TEST(WallRideSteeringTest, RestingRideEmptiesThenDrifts) {
     in.view_yaw = k_yaw_plus_y_wall;
 
     double const dt = k_physics_tick.numerical_value_in(s);
-    double const regen_per_tick = suit::describe(SuitType::k_light).energy_regen_per_second * dt;
+    double const regen_per_tick =
+        suit::describe(suit::SuitType::k_light).energy_regen_per_second * dt;
     double const cost_per_tick_at_1g = k_energy_drain_per_second * dt * k_attach_grip_cost_factor;
 
     int drained_tick = -1;
@@ -4318,10 +4326,10 @@ TEST(WallRideSteeringTest, SubVerticalFaceIsAFreeSkiSlide) {
     map.structures.push_back(ramp);
 
     PlayerState a;
-    a.suit_type = SuitType::k_light;
+    a.suit_type = suit::SuitType::k_light;
     a.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 3100 * mm};  // a hair above the ramp
     a.prev_position = a.position;
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState in;
     in.ski_held = true;
     in.attach_held = true;
@@ -4469,12 +4477,12 @@ constexpr std::uint16_t k_yaw_plus_y = 16384;  // heading +y
 // A light terrain skier moving along +x at `vx` mm/s on flat ground.
 PlayerState flatSkier(double vx) {
     PlayerState a;
-    a.suit_type = SuitType::k_light;
+    a.suit_type = suit::SuitType::k_light;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     a.prev_position = a.position;
     a.velocity =
         Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
     return a;
 }
 
@@ -4558,12 +4566,12 @@ TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
 TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
     GameMap const map = makeWallMap();
     PlayerState a;
-    a.suit_type = SuitType::k_light;
+    a.suit_type = suit::SuitType::k_light;
     a.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 8000 * mm};
     a.prev_position = a.position;
     a.velocity =
         Vec3<ExactSpeed>{0 * (mm / s), 8000 * (mm / s), -28000 * (mm / s)};  // ~29 m/s dive
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
@@ -4589,7 +4597,7 @@ TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
 namespace {
 
 int const k_regen_per_tick =
-    static_cast<int>(suit::describe(SuitType::k_light).energy_regen_per_second *
+    static_cast<int>(suit::describe(suit::SuitType::k_light).energy_regen_per_second *
                      k_physics_tick.numerical_value_in(s));
 
 // Rides a plumb wall for `ticks` holding the given movement key, funded, and
@@ -4598,7 +4606,7 @@ int const k_regen_per_tick =
 int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState in;
     in.ski_held = true;
     in.attach_held = true;
@@ -4609,7 +4617,7 @@ int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, freeHeading());
     }
-    return k_regen_per_tick * ticks - (a.energy - suit::describe(SuitType::k_light).energy);
+    return k_regen_per_tick * ticks - (a.energy - suit::describe(suit::SuitType::k_light).energy);
 }
 
 }  // namespace
@@ -4683,12 +4691,12 @@ TEST(EdgeHoldEnergyTest, PlumbWallHoldDepletesThePoolThenTheRideSinks) {
 TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) {
     GameMap const map = makeWallMap();
     PlayerState a;
-    a.suit_type = SuitType::k_heavy;
+    a.suit_type = suit::SuitType::k_heavy;
     a.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 3000 * mm};
     a.prev_position = a.position;
     Speed const vz0 = -2200.0 * mm / s;
     a.velocity = Vec3<ExactSpeed>{0 * (mm / s), 1500 * (mm / s), -2200 * (mm / s)};
-    a.energy = suit::describe(SuitType::k_heavy).energy;
+    a.energy = suit::describe(suit::SuitType::k_heavy).energy;
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
@@ -4782,9 +4790,9 @@ Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
 TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
     int const ticks = 25;
     Speed const vz_jet = wallRideFinalVz(/*ski=*/true, /*jet=*/true,
-                                         suit::describe(SuitType::k_light).energy, ticks);
+                                         suit::describe(suit::SuitType::k_light).energy, ticks);
     Speed const vz_ski = wallRideFinalVz(/*ski=*/true, /*jet=*/false,
-                                         suit::describe(SuitType::k_light).energy, ticks);
+                                         suit::describe(suit::SuitType::k_light).energy, ticks);
     EXPECT_GT(vz_jet, -1500 * mm / s);          // jet-hold nearly levels the drift
     EXPECT_LT(vz_ski, vz_jet - 1000 * mm / s);  // ski-alone lags well behind
 
@@ -4793,7 +4801,7 @@ TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
     GameMap const map = makeWallMap();
     auto end_energy = [&](bool jet) {
         PlayerState a = divingWallRider(9000.0, -4000.0);
-        a.energy = suit::describe(SuitType::k_light).energy;
+        a.energy = suit::describe(suit::SuitType::k_light).energy;
         PlayerInputState in;
         in.ski_held = true;
         in.attach_held = true;
@@ -4814,7 +4822,7 @@ TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
 // attach-ride) both leave the drift far less leveled than ski + jet.
 TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
     int const ticks = 25;
-    int const full = suit::describe(SuitType::k_light).energy;
+    int const full = suit::describe(suit::SuitType::k_light).energy;
     Speed const both = wallRideFinalVz(/*ski=*/true, /*jet=*/true, full, ticks);
     Speed const ski_only = wallRideFinalVz(/*ski=*/true, /*jet=*/false, full, ticks);
     Speed const jet_only = wallRideFinalVz(/*ski=*/false, /*jet=*/true, full, ticks);
@@ -4923,13 +4931,13 @@ TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxe
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState twin = PlayerState{};
     twin.agent_id = 2;
-    twin.suit_type = SuitType::k_light;
+    twin.suit_type = suit::SuitType::k_light;
     twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
 
     WorldState world;
@@ -4955,7 +4963,7 @@ TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxe
     Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
 
     Vec3<Speed> const expected_correction = expectedFlagCorrection(
-        suit::describe(SuitType::k_light).mass, start_velocity_carrier, twin_dv_full,
+        suit::describe(suit::SuitType::k_light).mass, start_velocity_carrier, twin_dv_full,
         /*gravity_taxed_out=*/true, k_physics_tick_ns * ns);
     Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
     Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
@@ -4976,13 +4984,13 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // clear of the ground
 
     PlayerState twin = PlayerState{};
     twin.agent_id = 2;
-    twin.suit_type = SuitType::k_light;
+    twin.suit_type = suit::SuitType::k_light;
     twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
 
     WorldState world;
@@ -4997,9 +5005,9 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
 
     Vec3<Speed> const twin_velocity{next.agents[1].velocity};
     Vec3<Speed> const twin_dv_full = twin_velocity;  // both started at rest
-    Vec3<Speed> const expected_correction =
-        expectedFlagCorrection(suit::describe(SuitType::k_light).mass, Vec3<Speed>{}, twin_dv_full,
-                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_correction = expectedFlagCorrection(
+        suit::describe(suit::SuitType::k_light).mass, Vec3<Speed>{}, twin_dv_full,
+        /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
     Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
     Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
 
@@ -5038,9 +5046,9 @@ TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) 
 
     Vec3<Speed> const twin_velocity{twin_next.velocity};
     Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity;
-    Vec3<Speed> const expected_correction =
-        expectedFlagCorrection(suit::describe(SuitType::k_light).mass, start_velocity, twin_dv_full,
-                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_correction = expectedFlagCorrection(
+        suit::describe(suit::SuitType::k_light).mass, start_velocity, twin_dv_full,
+        /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
     Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
     Vec3<Speed> const carrier_velocity{carrier_next.velocity};
 
@@ -5059,13 +5067,13 @@ TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravity
 
     PlayerState carrier = PlayerState{};
     carrier.agent_id = 1;
-    carrier.suit_type = SuitType::k_light;
+    carrier.suit_type = suit::SuitType::k_light;
     carrier.arm_item = ArmItem::k_flag;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerState twin = PlayerState{};
     twin.agent_id = 2;
-    twin.suit_type = SuitType::k_light;
+    twin.suit_type = suit::SuitType::k_light;
     twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
 
     WorldState world;
@@ -5085,7 +5093,7 @@ TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravity
     Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
 
     Vec3<Speed> const expected_correction = expectedFlagCorrection(
-        suit::describe(SuitType::k_light).mass, start_velocity_carrier, twin_dv_full,
+        suit::describe(suit::SuitType::k_light).mass, start_velocity_carrier, twin_dv_full,
         /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
     Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
     Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
@@ -5463,13 +5471,13 @@ TEST(SmokeTest, StepWorldParksAFundedRiderAndDriftsAnUnfundedOne) {
         return stepWorld(world, input, map);
     };
 
-    WorldState funded = one_agent_world(suit::describe(SuitType::k_light).energy);
+    WorldState funded = one_agent_world(suit::describe(suit::SuitType::k_light).energy);
     for (int t = 0; t < 100; ++t) funded = tick_once(funded);
     ASSERT_EQ(funded.agents.size(), 1u);
     PlayerState const& parked = funded.agents.front();
     EXPECT_TRUE(parked.structure_supported);
     EXPECT_LT(rideSpeedMmS(parked), 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
-    EXPECT_LT(parked.energy, suit::describe(SuitType::k_light).energy);
+    EXPECT_LT(parked.energy, suit::describe(suit::SuitType::k_light).energy);
 
     WorldState drained = one_agent_world(0);
     for (int t = 0; t < 100; ++t) drained = tick_once(drained);
@@ -5518,13 +5526,13 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     dash_input.dash_pressed = true;
     dash_input.move_right = true;
     PlayerState const dashed = step(at_rest, dash_input, map);
-    EXPECT_GT(dashed.velocity.x, dashImpulse(SuitType::k_light) * 0.9);
+    EXPECT_GT(dashed.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9);
 
     // ski_held + attach_held, heading into a wall: attaches (the attach-contact
     // tests cover the rest of the fresh-grab/continued-ride behavior).
     GameMap const wall_map = makeWallMap();
     PlayerState approaching;
-    approaching.suit_type = SuitType::k_light;
+    approaching.suit_type = suit::SuitType::k_light;
     approaching.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
     approaching.prev_position = approaching.position;
     approaching.velocity = Vec3<ExactSpeed>{11000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -6509,9 +6517,9 @@ TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
 
 TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
-    double const boundary_mm = spec.range.numerical_value_in(mm) +
-                               suit::describe(SuitType::k_light).radius.numerical_value_in(mm) +
-                               1.0;
+    double const boundary_mm =
+        spec.range.numerical_value_in(mm) +
+        suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm) + 1.0;
 
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
@@ -6526,7 +6534,7 @@ TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetFarAboveIsNotHit) {
-    double const z_mm = 2.0 * suit::describe(SuitType::k_light).height.numerical_value_in(mm);
+    double const z_mm = 2.0 * suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm);
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
         meleeTargetAt(
@@ -6894,8 +6902,9 @@ TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
     double const pitch = std::numbers::pi / 3.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
-    double const boundary_mm = spec.range.numerical_value_in(mm) +
-                               suit::describe(SuitType::k_light).radius.numerical_value_in(mm);
+    double const boundary_mm =
+        spec.range.numerical_value_in(mm) +
+        suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm);
 
     std::vector<PlayerState> agents = {attacker,
                                        meleeTargetAt(2, pointFromOrigin(f, boundary_mm - 1.0)),
@@ -6947,9 +6956,9 @@ TEST(ResolveMeleeHitsTest, ThicknessBoundaryHoldsAlongTheSwingNormalAndCountsAsI
     double const pitch = std::numbers::pi / 4.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
     Vec3<double> const n = meleeSwingNormal(yaw, pitch);
-    double const threshold_mm =
-        (suit::describe(SuitType::k_light).height * 0.5 + suit::describe(SuitType::k_light).radius)
-            .numerical_value_in(mm);
+    double const threshold_mm = (suit::describe(suit::SuitType::k_light).height * 0.5 +
+                                 suit::describe(suit::SuitType::k_light).radius)
+                                    .numerical_value_in(mm);
 
     std::vector<PlayerState> agents = {attacker,
                                        meleeTargetAt(2, pointFromOrigin(n, threshold_mm - 5.0)),
@@ -7238,7 +7247,7 @@ PlayerState shockLanceState() {
 TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheCost) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
-    state.energy = suit::describe(SuitType::k_light).energy;
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
     ASSERT_GT(spec.energy_cost, 0) << "test setup: the lance must actually cost energy";
 
@@ -7250,7 +7259,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
     EXPECT_TRUE(next.melee_requested_this_tick);
     EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
     EXPECT_EQ(next.melee_cooldown_remaining, meleeCooldown(weapon::WeaponType::k_shock_lance));
-    EXPECT_EQ(next.energy, suit::describe(SuitType::k_light).energy - spec.energy_cost);
+    EXPECT_EQ(next.energy, suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
 }
 
 // Energy exactly at the cost: the gate ("prev.energy >= cost") must still let the swing commit.
@@ -7298,13 +7307,13 @@ TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStarts
 TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLaterMisses) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
-    state.energy = suit::describe(SuitType::k_light).energy;
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
 
     PlayerInputState input;
     input.melee_pressed = true;
     PlayerState const next = step(state, input, map);
-    ASSERT_EQ(next.energy, suit::describe(SuitType::k_light).energy - spec.energy_cost);
+    ASSERT_EQ(next.energy, suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
 
     // A target well outside range: the swing must miss.
     double const far_mm = spec.range.numerical_value_in(mm) * 3.0;
@@ -7315,7 +7324,7 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
     resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
 
     EXPECT_TRUE(dmg.empty()) << "test setup: the swing must actually miss";
-    EXPECT_EQ(agents[0].energy, suit::describe(SuitType::k_light).energy - spec.energy_cost)
+    EXPECT_EQ(agents[0].energy, suit::describe(suit::SuitType::k_light).energy - spec.energy_cost)
         << "a miss must not refund the energy cost already paid at commit";
 }
 
@@ -7325,7 +7334,7 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
 TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOverchargingHit) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
-    state.energy = suit::describe(SuitType::k_light).energy;
+    state.energy = suit::describe(suit::SuitType::k_light).energy;
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
 
     PlayerInputState input;
@@ -7333,7 +7342,7 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     input.view_yaw = 0;  // decodes to +x -- the same convention ResolveMeleeHitsTest's own section
                          // comment establishes and verifies.
     PlayerState const attacker = step(state, input, map);
-    ASSERT_EQ(attacker.energy, suit::describe(SuitType::k_light).energy - spec.energy_cost);
+    ASSERT_EQ(attacker.energy, suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
     ASSERT_TRUE(attacker.melee_requested_this_tick);
 
     PlayerState const target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
@@ -7398,7 +7407,7 @@ TEST(StepArmIntegrationTest,
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input = armInput();
-    ASSERT_EQ(state.grenades_ready, suit::describe(SuitType::k_light).grenades);
+    ASSERT_EQ(state.grenades_ready, suit::describe(suit::SuitType::k_light).grenades);
     std::int64_t const spinup_ticks = armSpinupTicks();
 
     auto const throw_one = [&] {
@@ -8141,7 +8150,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
     WorldState world;
 
     double const heavy_center_z_mm =
-        toMillimetersF64(suit::describe(SuitType::k_heavy).height) * 0.5;
+        toMillimetersF64(suit::describe(suit::SuitType::k_heavy).height) * 0.5;
     DeployableState mine;
     mine.id = 1;
     mine.kind = DeployableKind::k_mine;
@@ -8156,7 +8165,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 
     PlayerState heavy;
     heavy.agent_id = 1;
-    heavy.suit_type = SuitType::k_heavy;
+    heavy.suit_type = suit::SuitType::k_heavy;
     heavy.position = Vec3Point<ExactLength>{30000 * mm, 0 * mm, 0 * mm};  // far outside any radius
     world.agents = {heavy};
 
@@ -8173,7 +8182,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 
     // The capture radius stepMine's own doc gives (grenade blast radius * the arm fraction),
     // derived from the same tables the implementation reads rather than a pinned literal.
-    double const heavy_radius_mm = toMillimetersF64(suit::describe(SuitType::k_heavy).radius);
+    double const heavy_radius_mm = toMillimetersF64(suit::describe(suit::SuitType::k_heavy).radius);
     double const capture_radius_mm =
         toMillimetersF64(
             yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
@@ -8229,7 +8238,7 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     owner.prev_position = owner.position;
     PlayerState target;
     target.agent_id = 2;
-    target.suit_type = SuitType::k_medium;
+    target.suit_type = suit::SuitType::k_medium;
     target.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
     target.prev_position = target.position;
     world.agents = {owner, target};
@@ -8297,7 +8306,7 @@ double blastSpeedAtFixedDistance(GameMap const& map, weapon::WeaponType weapon,
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
-    target.suit_type = SuitType::k_light;
+    target.suit_type = suit::SuitType::k_light;
     target.position = Vec3Point<ExactLength>{target_x_mm * mm, 0 * mm, 0 * mm};
     target.prev_position = target.position;
     world.agents = {target};
@@ -8372,7 +8381,7 @@ BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType 
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
-    target.suit_type = SuitType::k_light;
+    target.suit_type = suit::SuitType::k_light;
     target.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
     target.prev_position = target.position;
     world.agents = {target};
@@ -8505,12 +8514,12 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     WorldState world;
     PlayerState thrower;
     thrower.agent_id = 1;
-    thrower.suit_type = SuitType::k_heavy;
+    thrower.suit_type = suit::SuitType::k_heavy;
     thrower.arm_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
-    thrower.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
+    thrower.grenades_ready = suit::describe(suit::SuitType::k_heavy).grenades;
     PlayerState bot;
     bot.agent_id = 2;
-    bot.suit_type = SuitType::k_medium;
+    bot.suit_type = suit::SuitType::k_medium;
     bot.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
     bot.prev_position = bot.position;
     world.agents = {thrower, bot};
@@ -9025,7 +9034,7 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
 
     PlayerState const next = step(state, in, map);
 
-    ASSERT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(SuitType::k_light))
+    ASSERT_EQ(next.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
         << "test setup: the dash must overcharge this same tick";
     EXPECT_GT(next.arm_charge_ns, 0 * ns)
         << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
@@ -9186,7 +9195,7 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
 
     PlayerState target;
     target.agent_id = 2;
-    target.suit_type = SuitType::k_light;
+    target.suit_type = suit::SuitType::k_light;
     target.position = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 0 * mm};
     target.prev_position = target.position;
     world.agents = {shooter, target};
@@ -9229,14 +9238,14 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     WorldState world;
     PlayerState a;
     a.agent_id = 1;
-    a.suit_type = SuitType::k_light;
+    a.suit_type = suit::SuitType::k_light;
     a.arm_weapon = sticky_shock;
     a.arm_item = armItemForWeapon(sticky_shock);
-    a.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    a.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
     PlayerState b;
     b.agent_id = 2;
-    b.suit_type = SuitType::k_light;
+    b.suit_type = suit::SuitType::k_light;
     b.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 0 * mm};
     world.agents = {a, b};
 

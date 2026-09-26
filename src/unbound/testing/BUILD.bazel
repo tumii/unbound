@@ -36,6 +36,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:suit",
     ],
 )
 
@@ -44,6 +45,7 @@ cc_test(
     srcs = ["net_test_util_test.cc"],
     deps = [
         ":net_test_util",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

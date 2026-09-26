@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "src/unbound/core/units.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -20,7 +21,7 @@ constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_input_lead_ticks = 3;
 }  // namespace
 
-weapon::WeaponType weaponForSuit(SuitType suit) {
+weapon::WeaponType weaponForSuit(suit::SuitType suit) {
     Loadout const loadout = defaultLoadout(suit);
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)];
 }

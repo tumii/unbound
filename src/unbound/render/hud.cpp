@@ -23,7 +23,6 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
@@ -41,6 +40,7 @@
 #include "src/unbound/render/weapon_pips.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -1679,8 +1679,8 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 }  // namespace
 
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
-                             SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
-                             float heading_dy) {
+                             suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
+                             float heading_dx, float heading_dy) {
     render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
     float const disc_radius_px = glyph.disc_radius_px;
     int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);

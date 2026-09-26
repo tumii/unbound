@@ -6,6 +6,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // grenadePipFills only -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers exercised by
 // playtest instead (see the plan's Test contract).
@@ -14,8 +15,8 @@ namespace {
 
 TEST(GrenadePipFillsTest, AFullLightPouchFillsExactlyItsThreeOwnPipsAndNoMore) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
-    state.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    state.suit_type = suit::SuitType::k_light;
+    state.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     state.grenade_reload_remaining_ns = 0 * ns;
 
     std::array<float, 5> const fills = grenadePipFills(state);
@@ -30,7 +31,7 @@ TEST(GrenadePipFillsTest, AFullLightPouchFillsExactlyItsThreeOwnPipsAndNoMore) {
 // 1 - 2.5/10 = 0.75, per grenadePipFills' own doc comment.
 TEST(GrenadePipFillsTest, OneReadyWithTwoPointFiveSecondsLeftShowsSeventyFivePercentOnTheNextPip) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.grenades_ready = 1;
     state.grenade_reload_remaining_ns = 2'500'000'000 * ns;
 
@@ -45,7 +46,7 @@ TEST(GrenadePipFillsTest, OneReadyWithTwoPointFiveSecondsLeftShowsSeventyFivePer
 // ready 0: only pip 0 shows the refill progress, every other pip is 0.
 TEST(GrenadePipFillsTest, ReadyZeroShowsOnlyTheRefillProgressOnTheFirstPip) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.grenades_ready = 0;
     state.grenade_reload_remaining_ns =
         4'000'000'000 * ns;  // 60% of the way to k_grenade_reload_ns
@@ -62,12 +63,12 @@ TEST(GrenadePipFillsTest, ReadyZeroShowsOnlyTheRefillProgressOnTheFirstPip) {
 // "including i == state.grenades_ready on a full pouch -> 0.0" per the doc.
 TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
-    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
+    state.suit_type = suit::SuitType::k_heavy;
+    state.grenades_ready = suit::describe(suit::SuitType::k_heavy).grenades;
     state.grenade_reload_remaining_ns = 1'000'000'000 * ns;  // stale/leftover, must be ignored
 
     std::array<float, 5> const fills = grenadePipFills(state);
-    for (std::size_t i = 0; i < suit::describe(SuitType::k_heavy).grenades; ++i) {
+    for (std::size_t i = 0; i < suit::describe(suit::SuitType::k_heavy).grenades; ++i) {
         EXPECT_FLOAT_EQ(fills[i], 1.0f) << "pip " << i;
     }
 }
@@ -76,9 +77,9 @@ TEST(GrenadePipFillsTest, AFullPouchNeverShowsARefillPipEvenIfTheTimerIsStale) {
 // is meaningful.
 TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
-    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
-    ASSERT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
+    state.suit_type = suit::SuitType::k_heavy;
+    state.grenades_ready = suit::describe(suit::SuitType::k_heavy).grenades;
+    ASSERT_EQ(suit::describe(suit::SuitType::k_heavy).grenades, 5);
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
@@ -88,7 +89,7 @@ TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
 // grenade-only formula -- the protector's own 1-pip, 50s pouch.
 TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyPercentOnPipZero) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
+    state.suit_type = suit::SuitType::k_heavy;
     state.arm_item = ArmItem::k_protector_turret;
     state.grenades_ready = 0;
     state.grenade_reload_remaining_ns =
@@ -108,7 +109,7 @@ TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyP
 TEST(GrenadePipFillsTest,
      ArmWeaponOneReadyFifteenSecondsIntoTheThirtySecondReloadShowsHalfOnPipOne) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.arm_item = ArmItem::k_weapon;
     state.grenades_ready = 1;
     state.grenade_reload_remaining_ns =
@@ -127,10 +128,10 @@ TEST(GrenadePipFillsTest,
 // full Heavy pouch (5) fills every meaningful pip.
 TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
+    state.suit_type = suit::SuitType::k_heavy;
     state.arm_item = ArmItem::k_grapple;
-    state.grenades_ready = suit::describe(SuitType::k_heavy).grenades;
-    ASSERT_EQ(suit::describe(SuitType::k_heavy).grenades, 5);
+    state.grenades_ready = suit::describe(suit::SuitType::k_heavy).grenades;
+    ASSERT_EQ(suit::describe(suit::SuitType::k_heavy).grenades, 5);
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);

@@ -15,6 +15,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Locks in the core determinism property stepWorld() exists to provide: a
 // recorded (initial WorldState + per-tick WorldInput) stream re-simulates to
@@ -29,7 +30,7 @@ namespace {
 // testing/net_test_util.hpp, byte-identical to what used to be defined here.
 
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
-                      SuitType suit) {
+                      suit::SuitType suit) {
     PlayerState s;
     s.agent_id = agent_id;
     s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
@@ -60,12 +61,14 @@ WorldState makeInitialWorld() {
     WorldState w;
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
-    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    w.agents.push_back(ego);                                                    // ego (id 0)
-    w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
-    w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
+    w.agents.push_back(ego);  // ego (id 0)
+    w.agents.push_back(
+        makeAgent(1, 1500.0, 0.0, 5000.0, suit::SuitType::k_medium));  // bot ahead (id 1)
+    w.agents.push_back(
+        makeAgent(2, -2000.0, 0.0, 6000.0, suit::SuitType::k_heavy));  // bot behind (id 2)
     // A grenade falling onto the forward bot (exercises fuse/proximity ->
     // explosion -> splash) and a bouncing test ball moving down the slice.
     // High ids so they don't alias the ego's owner-scoped shot ids.
@@ -215,12 +218,12 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
 
-    PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     railgunner.arm_item = ArmItem::k_weapon;
     railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
 
-    PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
     // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
     // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
@@ -299,7 +302,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.slice = Slice{};
-    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
     ego.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
@@ -495,7 +498,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
 
-    PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
@@ -579,7 +582,7 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
     initial.constraint = freeHeading();
-    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, SuitType::k_light);
+    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
@@ -641,7 +644,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
     initial.constraint = freeHeading();
-    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, SuitType::k_light);
+    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
@@ -1023,9 +1026,10 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
 
     WorldState initial;
     initial.slice = Slice{};
-    PlayerState const attacker = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    PlayerState const target = makeAgent(1, first_aim.x * distance_mm, first_aim.y * distance_mm,
-                                         5000.0 + first_aim.z * distance_mm, SuitType::k_light);
+    PlayerState const attacker = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
+    PlayerState const target =
+        makeAgent(1, first_aim.x * distance_mm, first_aim.y * distance_mm,
+                  5000.0 + first_aim.z * distance_mm, suit::SuitType::k_light);
     initial.agents = {attacker, target};
 
     int const ticks = 300;
@@ -1079,7 +1083,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.slice = Slice{};
-    PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_shotgun;
     agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -1123,18 +1127,19 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     initial.slice = Slice{};
     initial.tick = tickFromNanos(0);
 
-    PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_heavy);
+    PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_heavy);
     protector_placer.arm_item = ArmItem::k_protector_turret;
-    protector_placer.grenades_ready = armCapacity(SuitType::k_heavy, ArmItem::k_protector_turret);
+    protector_placer.grenades_ready =
+        armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
     initial.agents.push_back(protector_placer);
 
-    PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, suit::SuitType::k_light);
     mine_placer.arm_weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    mine_placer.grenades_ready = suit::describe(SuitType::k_light).grenades;
+    mine_placer.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
     initial.agents.push_back(mine_placer);
 
-    PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, suit::SuitType::k_light);
     initial.agents.push_back(walker);
 
     DeployableState existing_mine;

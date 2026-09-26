@@ -30,6 +30,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -1462,7 +1463,7 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type,
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, suit::SuitType suit_type,
                SDL_FColor const& color) {
     Capsule const capsule = suitCapsule(suit_type);
     // Center-anchored suit-radius tube (matching the 3D ego streak), one fixed

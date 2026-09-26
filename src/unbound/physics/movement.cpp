@@ -5,6 +5,7 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 

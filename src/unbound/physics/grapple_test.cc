@@ -15,6 +15,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 
 // grappleCast's own \detail (PLAN-arm-alternatives): a sphere of
@@ -68,7 +69,7 @@ StructurePrimitive makeBox(double center_x_mm, double half_x_mm, double half_y_m
 // `capsule_center_z_mm` -- so a caller can aim a level ray at any fixed z and be sure it actually
 // crosses the capsule, without hand-tuning per-suit radius/height numbers into the fixture.
 PlayerState makeAgentWithCapsuleCenterAt(std::uint64_t id, double x_mm, double capsule_center_z_mm,
-                                         SuitType suit = SuitType::k_light) {
+                                         suit::SuitType suit = suit::SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
     p.suit_type = suit;

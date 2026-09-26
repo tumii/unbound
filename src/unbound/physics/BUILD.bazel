@@ -124,6 +124,7 @@ cc_library(
         ":types",
         "//src/unbound/world:jet_clearance",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
     ],
 )
@@ -141,6 +142,7 @@ cc_library(
         ":types",
         "//src/unbound/core",
         "//src/unbound/world",
+        "//unbound/common:suit",
     ],
 )
 
@@ -161,6 +163,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -183,6 +186,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -194,6 +198,7 @@ cc_test(
     srcs = ["jet_ground_effect_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -205,6 +210,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -215,6 +221,7 @@ cc_test(
     srcs = ["heading_movement_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -225,6 +232,7 @@ cc_test(
     srcs = ["collision_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -235,6 +243,7 @@ cc_test(
     srcs = ["surface_contact_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -247,6 +256,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -259,6 +269,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -281,6 +292,7 @@ cc_test(
     srcs = ["bot_name_test.cc"],
     deps = [
         ":types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -292,6 +304,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -303,6 +316,7 @@ cc_test(
     deps = [
         ":types",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -329,6 +343,7 @@ cc_test(
     deps = [
         ":types",
         "//src/unbound/core",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -339,6 +354,7 @@ cc_test(
     srcs = ["weapon_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -351,6 +367,7 @@ cc_test(
     deps = [
         ":types",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -364,6 +381,7 @@ cc_test(
     srcs = ["loadout_stats_test.cc"],
     deps = [
         ":types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -424,6 +442,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -438,6 +457,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -477,6 +497,7 @@ cc_test(
     deps = [
         ":types",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -490,6 +511,7 @@ cc_test(
     deps = [
         ":types",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -503,6 +525,7 @@ cc_test(
     srcs = ["flag_step_test.cc"],
     deps = [
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         ":sim",
         "//src/unbound/sync:serialization",
@@ -519,6 +542,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -530,6 +554,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -541,6 +566,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -553,6 +579,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -578,6 +605,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -591,6 +619,7 @@ cc_test(
     srcs = ["collision_performance_test.cc"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -604,6 +633,7 @@ cc_test(
     data = ["//maps:cave_fpsmap"],
     deps = [
         ":sim",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -620,6 +650,7 @@ cc_test(
         ":sim",
         ":tutorial_course",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -634,6 +665,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -4,27 +4,30 @@
 
 #include "src/unbound/core/vec3.hpp"  // toRenderVec3i
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::render {
 
-unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(unbound::SuitType suit_type) {
+unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(
+    unbound::suit::SuitType suit_type) {
     unbound::Capsule const capsule = unbound::suitCapsule(suit_type);
     return {static_cast<float>(capsule.radiusMm().numerical_value_in(unbound::mm)),
             static_cast<float>(capsule.segment_length_mm.numerical_value_in(unbound::mm))};
 }
 
-double capsuleCenterUpMm(unbound::SuitType suit_type) {
+double capsuleCenterUpMm(unbound::suit::SuitType suit_type) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(suit_type);
     return static_cast<double>(dims.cylinder_height_mm) / 2.0 + static_cast<double>(dims.radius_mm);
 }
 
-double spawnGhostShellRadiusMm(unbound::SuitType suit_type, double margin_scale) {
+double spawnGhostShellRadiusMm(unbound::suit::SuitType suit_type, double margin_scale) {
     return capsuleCenterUpMm(suit_type) * margin_scale;
 }
 
-int suitMeshIndex(unbound::SuitType suit_type) {
+int suitMeshIndex(unbound::suit::SuitType suit_type) {
     return static_cast<int>(unbound::toUnderlying(suit_type));
 }
 

@@ -20,7 +20,6 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerTag/PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)

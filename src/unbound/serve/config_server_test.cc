@@ -22,6 +22,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --
@@ -890,7 +891,8 @@ TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const response = httpRequest(port, "GET", "/loadout_tables");
         ASSERT_TRUE(response.has_value());
-        for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        for (suit::SuitType const suit :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
             LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
             EXPECT_NE(response->find(std::to_string(stats.armor_max)), std::string::npos)
                 << stats.suit_name << " armor_max " << stats.armor_max;

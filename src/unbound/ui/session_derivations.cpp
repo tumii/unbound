@@ -9,6 +9,7 @@
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -25,7 +26,7 @@ PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t age
 // remembered suit for a bot no longer live, else "agent <id>".
 std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster,
                     std::span<PlayerState const> others,
-                    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory) {
+                    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
     if (PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) return tag->name;
     for (PlayerState const& b : others) {
         if (b.agent_id == agent_id) return std::string(botDisplayName(b.suit_type));
@@ -111,7 +112,7 @@ std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segmen
 std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory) {
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
     std::vector<ScoreRow> rows;
     rows.reserve(stats.size());
     for (PlayerScore const& s : stats) {
@@ -175,7 +176,7 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const
 std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory,
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
     render::SpeedUnit speed_unit, std::int64_t now_ns) {
     std::vector<HudAnnouncement> out;
@@ -206,8 +207,8 @@ std::vector<HudAnnouncement> eventLogFrom(
 std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory, std::uint8_t viewer_team,
-    std::int64_t now_ns) {
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
+    std::uint8_t viewer_team, std::int64_t now_ns) {
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;

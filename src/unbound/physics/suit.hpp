@@ -8,9 +8,6 @@
 
 namespace unbound {
 
-/// \brief Transitional: the suit enum now lives in //unbound/common:suit.
-using suit::SuitType;
-
 /// \brief Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3 thrust bonus).
 /// \detail Applied uniformly to every suit since the CSV gives thruster *count*, not force.
 inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;

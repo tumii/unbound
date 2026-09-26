@@ -11,6 +11,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // wheelMaskForName / resolveAction: the app-edge translation from GameConfig's
 // SDL-free binding NAMES to InputBindings::Action -- see
@@ -104,8 +105,8 @@ TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNe
     EgoContext ego;
     ego.has_body = true;
     ego.grounded = true;
-    ego.weapons = defaultLoadout(SuitType::k_heavy).weapons;  // every slot occupied, no gaps
-    ego.current_slot = 1;                                     // sidearm
+    ego.weapons = defaultLoadout(suit::SuitType::k_heavy).weapons;  // every slot occupied, no gaps
+    ego.current_slot = 1;                                           // sidearm
 
     PlayerInputState const out =
         mapper.map(levels, ego, KeymapSettings{}, tickFromNanos(0), Vec3d{}, MouseLookAngles{});

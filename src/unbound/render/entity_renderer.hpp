@@ -70,7 +70,7 @@ class EntityRenderer {
     };
 
     /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
-    ///   mapping (main.cpp constructs the array in SuitType order).
+    ///   mapping (main.cpp constructs the array in suit::SuitType order).
     static constexpr int k_suit_mesh_count = 3;
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines

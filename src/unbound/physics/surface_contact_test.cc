@@ -12,6 +12,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -48,7 +49,7 @@ StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, do
 
 PlayerState lightAgentAt(double x_mm, double vx_mm_s) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.position =
         Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(x_mm)) * mm, 0 * mm, 0 * mm};
     state.prev_position = state.position;
@@ -208,7 +209,7 @@ namespace {
 // to a resting contact (the state where the swept query reports hit_t == 0).
 PlayerState agentRestingOnBoxTop(GameMap const& map, double box_top_z) {
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(SuitType::k_light).energy;
+    agent.energy = suit::describe(suit::SuitType::k_light).energy;
     agent.position.z =
         static_cast<std::int64_t>(std::llround(box_top_z + 100.0)) * mm;  // a hair above the top
     PlayerInputState input;
@@ -265,7 +266,7 @@ TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
     // Walk into the wall until it rests against the face (grounded, overlapping
     // at tick start), then jet up while still pressing into it.
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(SuitType::k_light).energy;
+    agent.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState walk;
     walk.move_right = true;
     for (int t = 0; t < 200; ++t) {
@@ -864,7 +865,7 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     double const dt = k_physics_tick.numerical_value_in(s);
     double const friction = k_ski_friction_coeff.numerical_value_in(mp_units::one / s);
     double const drag =
-        suit::describe(SuitType::k_light).air_drag.numerical_value_in(mp_units::one / mm);
+        suit::describe(suit::SuitType::k_light).air_drag.numerical_value_in(mp_units::one / mm);
     double dissipated = 0.0;
     double worst_residual = 0.0;
     double x_max = 0.0;
@@ -901,7 +902,8 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     double const v0 = 12000.0;
     PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
     a.position.z = 2000 * mm;
-    a.energy = suit::describe(SuitType::k_light).energy;  // funded, unlike the free-swing pin above
+    a.energy =
+        suit::describe(suit::SuitType::k_light).energy;  // funded, unlike the free-swing pin above
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
 
@@ -914,7 +916,7 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     double const dt = k_physics_tick.numerical_value_in(s);
     double const friction = k_ski_friction_coeff.numerical_value_in(mp_units::one / s);
     double const drag =
-        suit::describe(SuitType::k_light).air_drag.numerical_value_in(mp_units::one / mm);
+        suit::describe(suit::SuitType::k_light).air_drag.numerical_value_in(mp_units::one / mm);
     double dissipated = 0.0;
     double worst_residual = 0.0;
     int compressed_ticks = 0;
@@ -1184,7 +1186,7 @@ namespace {
 // A wall-rider carrying enough +y speed to hold the ski attach, plus jet energy.
 PlayerState jettingWallRider(double vy_mm_s) {
     PlayerState a = wallRider(vy_mm_s);
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
     return a;
 }
 
@@ -1267,7 +1269,7 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     GameMap const map = flatMap();  // no structures => never attached
     PlayerState a = lightAgentAt(0.0, 0.0);
     a.position.z = 5000 * mm;  // airborne
-    a.energy = suit::describe(SuitType::k_light).energy;
+    a.energy = suit::describe(suit::SuitType::k_light).energy;
 
     PlayerInputState in;
     in.jet_held = true;
@@ -1282,7 +1284,7 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     ASSERT_FALSE(out.structure_supported);
     // Unchanged world-space formula: normalize((walk.x, walk.y, dir_z)) * thrust
     // = normalize((0, 1, -1)) * thrust.
-    double const thrust = thrustAccel(SuitType::k_light).numerical_value_in(mm / (s * s));
+    double const thrust = thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const c = thrust / std::sqrt(2.0);
     EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
     EXPECT_NEAR(out.debug.thrust_accel.y, c, 1.0);

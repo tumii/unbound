@@ -48,6 +48,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -194,8 +195,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
     // exactly as a human's own requested point does (server/spawn_select.hpp
     // is that same authoritative picker both paths share).
     std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);  // +-40m along the slice
-    std::array<SuitType, 3> const suit_types = {SuitType::k_light, SuitType::k_medium,
-                                                SuitType::k_heavy};
+    std::array<suit::SuitType, 3> const suit_types = {
+        suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     std::vector<PlayerState> bots;
     if (count <= 0) return bots;
     bots.reserve(static_cast<std::size_t>(count));
@@ -209,7 +210,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
     std::vector<SpawnPoint> occupied(initial_occupied.begin(), initial_occupied.end());
     occupied.reserve(occupied.size() + static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i) {
-        SuitType const suit_type = suit_types[static_cast<std::size_t>(i) % suit_types.size()];
+        suit::SuitType const suit_type =
+            suit_types[static_cast<std::size_t>(i) % suit_types.size()];
         double const offset = offset_dist(rng);
         double const requested_x = slice.origin.x + slice.direction.x * offset;
         double const requested_y = slice.origin.y + slice.direction.y * offset;

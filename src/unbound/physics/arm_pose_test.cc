@@ -16,6 +16,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
@@ -31,7 +32,8 @@ inline constexpr Length k_tol = 1e-6 * mm;
 
 NanosecondI64 const k_reload = weapon::describe(weapon::k_default_arm_throw).cooldown;
 
-std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
+std::array<suit::SuitType, 3> const k_suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                               suit::SuitType::k_heavy};
 std::array<Vec3<double>, 4> const k_cardinal_aims = {
     Vec3<double>{1.0, 0.0, 0.0},
     Vec3<double>{-1.0, 0.0, 0.0},
@@ -181,8 +183,8 @@ TEST(ArmKeyframesTest, FlagHandOffsetIsRightBehindAndAboveTheRoot) {
 TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChainConstraint) {
     std::array<ArmItem, 5> const items = {ArmItem::k_grenade, ArmItem::k_protector_turret,
                                           ArmItem::k_weapon, ArmItem::k_grapple, ArmItem::k_flag};
-    std::array<SuitType, 3> const suits = {SuitType::k_light, SuitType::k_medium,
-                                           SuitType::k_heavy};
+    std::array<suit::SuitType, 3> const suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                                 suit::SuitType::k_heavy};
     std::array<Vec3<double>, 4> const cardinal_aims = {
         Vec3<double>{1.0, 0.0, 0.0},
         Vec3<double>{-1.0, 0.0, 0.0},
@@ -190,7 +192,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
         Vec3<double>{0.0, -1.0, 0.0},
     };
     for (ArmItem item : items) {
-        for (SuitType suit : suits) {
+        for (suit::SuitType suit : suits) {
             for (Vec3<double> const& aim : cardinal_aims) {
                 PlayerState state;
                 state.arm_item = item;
@@ -208,7 +210,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
 
 // --- armWeaponBoxPose (PLAN-weapon-presentation) ---
 
-PlayerState makeArmWeaponState(SuitType suit, weapon::WeaponType arm_weapon) {
+PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapon) {
     PlayerState state;
     state.suit_type = suit;
     state.arm_item = ArmItem::k_weapon;
@@ -222,7 +224,7 @@ PlayerState makeArmWeaponState(SuitType suit, weapon::WeaponType arm_weapon) {
 // own \detail: solvePosture's contract is "within the tolerance", not bit-exact).
 TEST(ArmWeaponBoxPoseTest,
      AtFullHeldOrientationMatchesHeldWeaponPoseAndGripIsWithinChainTolerance) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state.slot_switch_ticks = 0;
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.2, -0.1});
@@ -253,7 +255,7 @@ TEST(ArmWeaponBoxPoseTest,
 // horizontal ("out of sight in first person") -- the plan's own >= 15 degree bound, checked loosely
 // since the actual idle tilt is much steeper.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 0;
@@ -283,7 +285,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
 // slotSwitchProgress increases from 0 to 1 -- "forward between the two (angle monotone in
 // progress)".
 TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWithProgress) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
@@ -312,7 +314,7 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
 // k_right_shoulder held pose's own centre z at a LEVEL heading, plus the box's own up half extent.
 TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEverySuit) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
         WeaponBoxPose const held = weaponPose(state, heading.horizontal, InventorySlot::k_arm,
@@ -327,7 +329,7 @@ TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEver
 // "Invariant under aim_dir's own pitch -- only heading matters": every pitch at the SAME yaw
 // yields the identical cap.
 TEST(IdleArmWeaponTopZTest, InvariantUnderAimPitchForTheSameHeading) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     double const yaw_rad = 0.4;
     Length const level = idleArmWeaponTopZ(state, aimDirFromYawPitch(yaw_rad, 0.0));
     for (double pitch_deg : {-60.0, -20.0, 20.0, 60.0}) {
@@ -356,7 +358,7 @@ std::array<double, 3> const k_idle_pitch_degrees = {-60.0, 0.0, 60.0};
 TEST(ArmWeaponBoxPoseTest,
      IdleMaxCornerZStaysWithinTheCapAndAboveTheShoulderAcrossSuitsAndPitches) {
     Length const one_mm = 1.0 * mm;
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -380,7 +382,7 @@ TEST(ArmWeaponBoxPoseTest,
 // \detail documents, checked across every suit and the same pitch sweep as the corner-z bound
 // above.
 TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -408,13 +410,13 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     PlayerState becoming_current =
-        makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+        makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     becoming_current.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     becoming_current.slot_switch_ticks = k_slot_switch_ticks;
     ASSERT_NEAR(slotSwitchProgress(becoming_current), 0.0, 1e-9);
 
     PlayerState never_selected =
-        makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
+        makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     never_selected.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     never_selected.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     never_selected.slot_switch_ticks = 0;
@@ -447,7 +449,7 @@ Vec3<double> const k_world_up{0.0, 0.0, 1.0};
 // position and height, but is pushed straight back out of the body along -heading.horizontal to
 // the capsule radius plus the root joint sphere's own radius, so the sphere sits on the back
 // surface instead of inside it. PLAN-arm-kinematics keeps this formula verbatim.
-Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
+Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {
     Length const radius = suit::describe(suit).radius;
     Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
@@ -467,7 +469,7 @@ Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
 // exceeds the ordinary suit-height ceiling, so the hand reaches `throwOrigin` unclamped from above
 // rather than stopping at the fixed ceiling. `feet.z` is 0 for every test state here
 // (default-constructed PlayerState).
-Length clampedZ(SuitType suit, Length z) {
+Length clampedZ(suit::SuitType suit, Length z) {
     Length const floor = 0.0 * mm + k_arm_pose_z_margin_mm;
     Length const ordinary_ceiling = 0.0 * mm + suit::describe(suit).height - k_arm_pose_z_margin_mm;
     Length const ceiling = std::max(ordinary_ceiling, z);
@@ -480,7 +482,7 @@ Length clampedZ(SuitType suit, Length z) {
 // height -- doesn't need a test rewrite.
 TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHeight) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         ArmPose const pose = armPose(state, aim);
@@ -514,7 +516,7 @@ TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHei
 // own acceptance criterion.
 TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
     Length const one_mm = 1.0 * mm;
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         double const f = suitOffsetScale(suit);
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
@@ -549,7 +551,7 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
 // within their limits ("turn angles ~155 deg / ~115 deg, base direction ~34 deg off straight
 // down" -- angles scale-independent, so identical for every suit).
 TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
@@ -570,7 +572,7 @@ TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
 // otherwise requires (`solvePosture`'s own documented contract for an unreachable target still
 // applies as a fallback below, in case a future retune reopens the gap).
 TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReachSphere) {
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
@@ -621,7 +623,7 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
         return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
     };
 
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
         std::vector<PlayerState> states;
         for (double frac : fractions) {
@@ -660,7 +662,7 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
 
 TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     Vec3<double> const aim{0.0, 0.0, 1.0};
     ArmPose const pose = armPose(state, aim);
     EXPECT_TRUE(std::isfinite(pose.root.x.numerical_value_in(mm)));
@@ -679,7 +681,7 @@ TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
 
 TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         ArmPose const pose = armPose(state, aim);
@@ -705,7 +707,7 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
         return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
     };
 
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         Length const feet_z = 0.0 * mm;
         // The band bound itself is a target `armPose` z-clamps its effector target to before
         // solving; `posturePath`'s own convergence tolerance (`k_arm_chain_target_tolerance_mm`)
@@ -796,7 +798,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
     NanosecondI64 const ret = k_arm_throw_return_ns;
     auto const tick_ns = static_cast<std::int64_t>(k_arm_chain_step_s * 1e9);
 
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         double const f = suitOffsetScale(suit);
         auto const max_step_for = [f](ArmPhase phase) {
             return 2.0 * 3.0 * k_arm_segment_length_mm * f *
@@ -864,7 +866,7 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
         return magnitude(Vec3<Length>{p.x, p.y, 0.0 * mm});
     };
 
-    for (SuitType suit : k_suits) {
+    for (suit::SuitType suit : k_suits) {
         Length const clearance = suit::describe(suit).radius +
                                  k_arm_segment_radius_mm * suitOffsetScale(suit) -
                                  k_arm_capsule_clip_tolerance_mm;
@@ -922,7 +924,7 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
 // Sphere above).
 TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThrowOrigin) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
 
     PlayerState idle_state;
     idle_state.suit_type = suit;

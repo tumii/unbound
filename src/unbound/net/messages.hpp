@@ -9,13 +9,13 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 
@@ -176,7 +176,7 @@ struct SpawnMarkerData {
     std::int64_t y_mm = 0;
     std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
     std::int32_t dir_y_milli = 0;     // unit direction y * 1000
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
 };
 
 /// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a

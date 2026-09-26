@@ -8,6 +8,7 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 

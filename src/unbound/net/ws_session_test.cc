@@ -18,6 +18,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // THE drop-in proof for the WebSocket transport: the exact join/spawn/step/
 // snapshot flow the UDP session test runs, driven over WebSocketChannels
@@ -67,7 +68,7 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
             if (id == k_unspawned_agent_id) {
                 if (!spawn_requested) {
                     client_link->send(encodeSpawnRequest(
-                        SpawnRequestData{defaultLoadout(SuitType::k_light), 3000, 0}));
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 3000, 0}));
                     spawn_requested = true;
                 }
             } else {
@@ -179,8 +180,8 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         }
         if (connected && !queued) {
             client_stream.send(encodePlayerInfo(info));
-            client_stream.send(
-                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 2000, 0}));
+            client_stream.send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 2000, 0}));
             queued = true;
         }
         for (std::vector<std::byte>& out : client_stream.drainOutgoing(now_ticks++)) {
@@ -247,7 +248,7 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
                 if (id == k_unspawned_agent_id) {
                     if (spawn_requested[i]) continue;
                     client_links[i].send(encodeSpawnRequest(
-                        SpawnRequestData{defaultLoadout(SuitType::k_light),
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
                                          1000 * static_cast<std::int64_t>(i), 0}));
                     spawn_requested[i] = true;
                 } else {

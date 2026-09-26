@@ -14,6 +14,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The tutorial course as a phase table plus the names of the map zones it reacts to
 // (PLAN-tutorial-course-zones). Every place the course cares about -- targets, respawn anchors,
@@ -239,7 +240,7 @@ struct CourseMap {
 ///   pistol arrives on k_fire's entry); k_disc..k_done: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry). Melee always fills slot 0 (validateLoadout
 ///   never allows an empty melee slot) but is not taught as a course mechanic. Every set passes
-///   validateLoadout for SuitType::k_light. Pure.
+///   validateLoadout for suit::SuitType::k_light. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     auto const p = static_cast<std::uint8_t>(phase);
@@ -300,7 +301,7 @@ struct CourseMap {
 ///   {k_sticky, k_impulse} (the behind-the-player branch alternates sticky kinetic grenades with
 ///   the shotgun). Satisfies validateLoadout.
 [[nodiscard]] constexpr Loadout bossLoadout() {
-    return Loadout{SuitType::k_heavy,
+    return Loadout{suit::SuitType::k_heavy,
                    {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
                     weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_disc_launcher_m,
                     weapon::WeaponType::k_mortar, weapon::WeaponType::k_grenade_sticky_impulse}};

@@ -2,7 +2,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 

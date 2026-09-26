@@ -13,8 +13,8 @@
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
                                                   // many consumers (render/net/sync/app).
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -106,7 +106,7 @@ struct PlayerState {
     // is templated on the suit, but this state object alone flows on to
     // rendering and collision, which need to know how big this player's
     // capsule is.
-    SuitType suit_type = SuitType::k_light;
+    suit::SuitType suit_type = suit::SuitType::k_light;
     // Which team this agent plays for: 0 = no team (FFA, and every mode with
     // team_count == 0), otherwise a numbered team in [1, k_max_teams], or the
     // k_spectator_team sentinel (world/game_mode.hpp). The server owns it and

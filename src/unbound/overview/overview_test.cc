@@ -15,6 +15,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // buildOverviewFrame's own contract (both overloads): order preserved, caps enforced by
 // truncation keeping the first entries, is_viewer set on exactly the matching id, heading zeroed
@@ -25,7 +26,7 @@ namespace unbound {
 namespace {
 
 PlayerState makePlayer(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm,
-                       SuitType suit = SuitType::k_light, std::uint8_t team_id = 0) {
+                       suit::SuitType suit = suit::SuitType::k_light, std::uint8_t team_id = 0) {
     PlayerState p;
     p.agent_id = id;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
@@ -71,7 +72,7 @@ TEST(BuildOverviewFrameTest, EmptySourceGivesEmptyVectorsTickAndMapDims) {
 
 TEST(BuildOverviewFrameTest, OneAgentCopiesPositionTeamAndSuit) {
     GameMap const map = makeFlatMap();
-    std::vector<PlayerState> const agents = {makePlayer(7, 1234, -5678, SuitType::k_heavy,
+    std::vector<PlayerState> const agents = {makePlayer(7, 1234, -5678, suit::SuitType::k_heavy,
                                                         /*team_id=*/3)};
     OverviewSource source;
     source.agents = agents;
@@ -82,7 +83,7 @@ TEST(BuildOverviewFrameTest, OneAgentCopiesPositionTeamAndSuit) {
     EXPECT_EQ(oa.x_mm, 1234);
     EXPECT_EQ(oa.y_mm, -5678);
     EXPECT_EQ(oa.team_id, 3);
-    EXPECT_EQ(oa.suit, SuitType::k_heavy);
+    EXPECT_EQ(oa.suit, suit::SuitType::k_heavy);
 }
 
 TEST(BuildOverviewFrameTest, IsViewerIsSetOnlyForTheMatchingId) {
@@ -328,8 +329,8 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(2'000'000'000);
-    world.agents = {makePlayer(0, 100, 200, SuitType::k_medium, 1),
-                    makePlayer(1, -100, -200, SuitType::k_light, 2)};
+    world.agents = {makePlayer(0, 100, 200, suit::SuitType::k_medium, 1),
+                    makePlayer(1, -100, -200, suit::SuitType::k_light, 2)};
     world.projectiles = {makeShot(50, 60, weapon::ProjectileType::k_disc)};
     world.explosions = {makeBlast(10, 20, tickFromNanos(1'900'000'000))};
     world.flags = {makeFlagHome(1, 1000, 2000)};

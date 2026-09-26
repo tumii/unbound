@@ -35,6 +35,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
@@ -220,7 +221,7 @@ TEST(IsLocalConfirmedHitTest, FalseForAZeroAmountHitOnSomeoneElse) {
 // at zero.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryCooldown) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -238,7 +239,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 // that merely defaulted the field (instead of actually copying it) would be caught.
 TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
     GameMap const map = makeFlatMap();
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
                                                weapon::PayloadType::k_impulse));
 
@@ -246,7 +247,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 
     EXPECT_EQ(weapon::behavior(spawn.arm_weapon), weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(weapon::payload(spawn.arm_weapon), weapon::PayloadType::k_impulse);
-    EXPECT_EQ(spawn.grenades_ready, suit::describe(SuitType::k_heavy).grenades);
+    EXPECT_EQ(spawn.grenades_ready, suit::describe(suit::SuitType::k_heavy).grenades);
     EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
 }
 
@@ -254,7 +255,8 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 // criterion ("Spawn gives grenades_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
 TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     GameMap const map = makeFlatMap();
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
         EXPECT_EQ(spawn.grenades_ready, suit::describe(suit).grenades)
             << "suit " << static_cast<int>(suit);
@@ -265,7 +267,7 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
 // verbatim, whatever the caller passes.
 TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
 
     PlayerState const held = makeSpawnState(map, 0.0, 0.0, loadout, 250'000'000 * ns);
     EXPECT_EQ(held.spawn_hold_remaining_ns, 250'000'000 * ns);
@@ -279,7 +281,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
 // magazine_reload_remaining all-zero.
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
     GameMap const map = makeFlatMap();
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_impaler_s;
 
@@ -301,7 +303,7 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
 // life took).
 TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -311,7 +313,7 @@ TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
 // no map lookup at all.
 TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoMapLookup) {
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
 
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 5000.0, loadout, 0 * ns);
 
@@ -329,7 +331,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
         if (weapon::isArmThrowable(d.type)) arm_weapons.push_back(d.type);
     }
     for (weapon::WeaponType const w : arm_weapons) {
-        Loadout loadout = defaultLoadout(SuitType::k_heavy);
+        Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
         ASSERT_TRUE(validateLoadout(loadout)) << weapon::name(w);
 
@@ -338,7 +340,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
         EXPECT_EQ(spawn.arm_item, armItemForWeapon(w)) << weapon::name(w);
     }
 
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmChoices(loadout, ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
                   weapon::PayloadType::k_explosive, weapon::WeaponType::k_railgun);
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
@@ -353,7 +355,7 @@ TEST(MakeSpawnStateOnSurfaceTest, TheArmCarriesTheLoadoutsArmWeaponAndItsItem) {
 // whole point of "delegates" is that nothing else about the spawn differs either.
 TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHeight) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     double const surface_mm = spawnSurfaceHeight(map, 0.0 * mm, 0.0 * mm).numerical_value_in(mm);
 
     PlayerState const via_map = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
@@ -389,7 +391,7 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     PlayerState const ego =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world =
@@ -403,7 +405,7 @@ TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     PlayerState const ego =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world =
@@ -425,9 +427,9 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
         spawnBots(map, slice, clampedTo(slice), rng, /*count=*/5, /*team_id=*/0, 0 * ns);
 
     ASSERT_EQ(bots.size(), 5u);
-    std::vector<SuitType> const expected = {SuitType::k_light, SuitType::k_medium,
-                                            SuitType::k_heavy, SuitType::k_light,
-                                            SuitType::k_medium};
+    std::vector<suit::SuitType> const expected = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                                  suit::SuitType::k_heavy, suit::SuitType::k_light,
+                                                  suit::SuitType::k_medium};
     for (std::size_t i = 0; i < bots.size(); ++i) {
         EXPECT_EQ(bots[i].suit_type, expected[i]);
         EXPECT_EQ(bots[i].agent_id, k_ego_agent_id + 1 + i);
@@ -579,7 +581,7 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 // rather than the highest-index tied one) would be caught.
 TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) {
     GameMap const map = makeFlatMap();
-    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_pistol;
 
@@ -614,7 +616,8 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     WorldState world;
     world.tick = tickFromNanos(0);
     world.slice = Slice{};
-    PlayerState other = makeSpawnState(map, 100.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+    PlayerState other =
+        makeSpawnState(map, 100.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     other.agent_id = 7;
     world.agents.push_back(other);
 
@@ -641,7 +644,8 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     // (world_step.cpp: stepped.timestamp = next.tick) without calling it --
     // so the no-op check below isn't 0 == 0 by accident.
     world.tick = tickFromNanos(5'000'000'000);
-    PlayerState live = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+    PlayerState live =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     live.timestamp = world.tick;
     world.agents.push_back(live);
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
@@ -716,10 +720,10 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
     world.tick = tickFromNanos(0);
     world.slice = Slice{};
     PlayerState other =
-        makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     other.agent_id = k_ego_agent_id + 1;
     PlayerState local =
-        makeSpawnState(map, 1000.0, 2000.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 1000.0, 2000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     local.agent_id = k_ego_agent_id;
     // The local agent deliberately sits AFTER the other one, mirroring setWorld's own "never the
     // vector front" rule tested above.
@@ -787,7 +791,7 @@ constexpr int k_regression_net_wait_ms = 300;  // ~30 ticks at 100Hz: warmup nev
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -830,7 +834,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDuelMode) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -868,7 +872,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -912,7 +916,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
 // slot instead.
 TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_medium);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     ASSERT_NE(initial_state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_melee))
         << "test setup: the default loadout must not itself default to melee";
@@ -957,7 +961,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
 // Same root cause, on the listen-host's own ego (runHostThread's setLocalInput path).
 TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNotMelee) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_medium);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
@@ -1003,8 +1007,8 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
 // whatever slot the first spawn armed the override with would be caught.
 TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnASecondSpawnToo) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout_a = defaultLoadout(SuitType::k_light);
-    Loadout const loadout_b = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout_a = defaultLoadout(suit::SuitType::k_light);
+    Loadout const loadout_b = defaultLoadout(suit::SuitType::k_heavy);
     ASSERT_NE(defaultSpawnSlot(loadout_a.weapons), defaultSpawnSlot(loadout_b.weapons))
         << "test setup: the two loadouts must default to different slots";
     PlayerState const spawn_a = makeSpawnState(map, 0.0, 0.0, loadout_a, 0 * ns);
@@ -1060,8 +1064,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
 // Same as above, on the listen-host's own ego (runHostThread's setLocalInput path).
 TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnASecondSpawnToo) {
     GameMap const map = makeFlatMap();
-    Loadout const loadout_a = defaultLoadout(SuitType::k_light);
-    Loadout const loadout_b = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout_a = defaultLoadout(suit::SuitType::k_light);
+    Loadout const loadout_b = defaultLoadout(suit::SuitType::k_heavy);
     ASSERT_NE(defaultSpawnSlot(loadout_a.weapons), defaultSpawnSlot(loadout_b.weapons))
         << "test setup: the two loadouts must default to different slots";
     PlayerState const spawn_a = makeSpawnState(map, 0.0, 0.0, loadout_a, 0 * ns);
@@ -1129,7 +1133,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     }
 
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_medium);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     WorldState const initial_world;  // no host ego needed for this test
     GameHost host(
@@ -1194,7 +1198,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     }
 
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_medium);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     WorldState const initial_world;
     GameHost host(
@@ -1279,8 +1283,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
                 // Medium's small slot holds a chaingun (automatic, ~67ms cooldown) -- these
                 // tests need the same fast, held-fire pacing the old single chaingun
                 // weapon::WeaponType gave every suit.
-                client.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 0, 0}));
+                client.send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -1579,8 +1583,8 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
             }
         }
         if (!respawned) {
-            watcher_link.send(
-                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 500, 0}));
+            watcher_link.send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 500, 0}));
         }
     }
     ASSERT_TRUE(respawned) << "test setup: the watcher never got a second (respawn) Welcome";
@@ -1690,7 +1694,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     }
 
     GameMap const map = makeFlatMap();
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
     PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
     WorldState const initial_world;
     GameHost host(

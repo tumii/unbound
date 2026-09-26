@@ -12,12 +12,14 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The client predicts locally and reconciles against server snapshots. Two
 // properties: (1) after reconciling to a *current* snapshot it is
@@ -351,9 +353,9 @@ TEST(GameClientTest,
     EXPECT_TRUE(dropped);
 
     ASSERT_EQ(server.state().agents.size(), 1u);
-    ASSERT_EQ(server.state().agents[0].suit_type, SuitType::k_light) << "test setup";
+    ASSERT_EQ(server.state().agents[0].suit_type, suit::SuitType::k_light) << "test setup";
     EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns,
-              dashOverchargeNs(SuitType::k_light));
+              dashOverchargeNs(suit::SuitType::k_light));
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);

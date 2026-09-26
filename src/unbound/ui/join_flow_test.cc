@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -142,9 +143,9 @@ TEST(JoinFlowTest, ForfeitingTheBodyLandsOnTheSpawnStep) {
 // The per-team loadout seam exists and answers for every suit today.
 TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamToday) {
     for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
-        EXPECT_TRUE(suitAllowedForTeam(SuitType::k_light, team));
-        EXPECT_TRUE(suitAllowedForTeam(SuitType::k_medium, team));
-        EXPECT_TRUE(suitAllowedForTeam(SuitType::k_heavy, team));
+        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_light, team));
+        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_medium, team));
+        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_heavy, team));
     }
 }
 

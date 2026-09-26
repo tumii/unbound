@@ -11,6 +11,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
@@ -30,7 +31,7 @@ std::int32_t armSpinupTicks() {
 
 PlayerState makeBoss() {
     PlayerState boss;
-    boss.suit_type = SuitType::k_heavy;
+    boss.suit_type = suit::SuitType::k_heavy;
     boss.weapons = tutorial::bossLoadout().weapons;
     boss.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     boss.prev_position = boss.position;

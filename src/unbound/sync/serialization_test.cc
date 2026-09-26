@@ -26,6 +26,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -127,7 +128,7 @@ PlayerState makeAgentAlpha() {
     p.armor = 273;
     p.shield = 199;
     p.last_damage = tickFromNanos(1'100'000'000);  // present branch
-    p.suit_type = SuitType::k_heavy;
+    p.suit_type = suit::SuitType::k_heavy;
     p.team_id = 2;
     p.grounded = true;
     p.structure_supported = true;
@@ -155,7 +156,7 @@ PlayerState makeAgentBeta() {
     p.agent_id = 9;
     p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
     p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
+    p.suit_type = suit::SuitType::k_light;
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
     // The other attachment latch, so a round trip has to carry both apart.
     p.wall_supported = true;

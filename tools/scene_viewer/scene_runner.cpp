@@ -13,10 +13,10 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::tools {
 

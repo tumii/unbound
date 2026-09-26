@@ -12,6 +12,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Acceptance tests for the free-heading (unclamped) sim mode: with the plane
 // clamp dropped, horizontal accel follows the input's quantized view_yaw (W/S
@@ -71,7 +72,7 @@ PlayerState agentAt(double x_mm, double y_mm, double z_mm) {
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
     s.prev_position = s.position;
-    s.suit_type = SuitType::k_light;
+    s.suit_type = suit::SuitType::k_light;
     return s;
 }
 

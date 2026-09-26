@@ -9,9 +9,9 @@
 
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::app {
 
