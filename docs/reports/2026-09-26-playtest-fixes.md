@@ -1,6 +1,6 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D12, O2
+Next: D13, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
@@ -19,6 +19,7 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D9: loadout-weapon-cards merged without a second reviewer pass: the reviewer's only must-fix was missing stat tests (now in, catching a rounding defect fixed in round 1); I judged the art round's reshoot myself (`/tmp/unbound_sv/loadout2/`).
 - D10: projectile-map-edge: a round that crosses the map edge this tick still gets the direct-hit agent sweep over its whole segment (the plan said stamped rounds skip every pass); literal reading made agents near the edge immune to fast outgoing rounds and broke four SliceWars tests. Rounds stamped on earlier ticks skip everything. Proximity, pair and planted-flag passes stay skipped on the crossing tick (filed).
 - D11: client-session-fixes merged without an art critic: its only visible change is the loadout window's title text, and the Escape and cursor behaviour cannot be driven in the scene viewer (menus take no input there); PLAYTEST 692-694 carry it.
+- D12: tracer-visibility: on a joining client the round ledger must not take remote rounds from the predicted world (they fly on past a server-side hit until the next full snapshot, so trails overshoot the target); remote rounds come from what the renderer draws (the reconstructor), or, if that is not cheap, a joiner ledgers only its own rounds and a remote point-blank pellet stays undrawn for joiners (filed). The plan assumed the predicted world carries remote rounds as the renderer sees them.
 
 ## Open points (O)
 
