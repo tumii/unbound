@@ -111,10 +111,12 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return {cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad), std::sin(pitch_rad)};
 }
 
-/// \brief `aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch))`
+/// \brief `aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
+/// pitchFromQuantum(state.look.view_pitch))`
 ///   -- a remote agent's authoritative aim for every presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
-    return aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch));
+    return aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
+                              pitchFromQuantum(state.look.view_pitch));
 }
 
 /// \brief Unit direction of the melee swing at sweep angle \p sweep_rad (0 = centre of the arc,

@@ -386,29 +386,29 @@ TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
 TEST(BuildHudStateTest, CompassYawRadEqualsYawFromQuantumOfTheEgosOwnSnapshotWithABody) {
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.view_yaw = 16384;  // pi/2
+    input.snapshot.look.view_yaw = 16384;  // pi/2
     input.spectating = false;
     input.followed = nullptr;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadUsesTheFollowedAgentsOwnYawWhileSpectating) {
     PlayerState other = makeSnapshot(42, 2000);
-    other.view_yaw = 8192;  // pi/4
+    other.look.view_yaw = 8192;  // pi/4
     HudStateInput input;
     input.snapshot = makeSnapshot(7, 1000);
-    input.snapshot.view_yaw = 16384;  // must NOT be read while a followed agent is present
+    input.snapshot.look.view_yaw = 16384;  // must NOT be read while a followed agent is present
     input.spectating = true;
     input.followed = &other;
 
     HudState const state = buildHudState(input);
 
     ASSERT_TRUE(state.compass_yaw_rad.has_value());
-    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.view_yaw));
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.look.view_yaw));
 }
 
 TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {

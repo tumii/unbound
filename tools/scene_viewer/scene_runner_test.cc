@@ -101,7 +101,7 @@ TEST(BuildSceneSetupTest, YawDegBecomesTheSameQuantumAngleHppWouldProduce) {
     script.agents[1].yaw_deg = 90.0;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
-    EXPECT_EQ(setup.world.agents[1].view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(setup.world.agents[1].look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
 
 TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {

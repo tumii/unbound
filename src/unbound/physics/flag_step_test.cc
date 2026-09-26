@@ -771,7 +771,7 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     agent.arm_item = ArmItem::k_flag;
     agent.grenades_ready = 1;
     // A view straight up (pitch = +90deg -> quarter turn): aimDirFromViewAngles gives (0, 0, 1).
-    agent.view_pitch = k_pitch_quarter_turn_units;
+    agent.look.view_pitch = k_pitch_quarter_turn_units;
     next.agents = {agent};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;

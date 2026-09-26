@@ -74,12 +74,12 @@ TEST(AimDirFromYawPitchTest, IsUnitLengthOverAGridOfAngles) {
 
 TEST(AimDirFromViewAnglesTest, MatchesYawPitchOfTheStatesOwnQuantizedFields) {
     PlayerState state;
-    state.view_yaw = yawToQuantum(1.234);
-    state.view_pitch = pitchToQuantum(-0.4);
+    state.look.view_yaw = yawToQuantum(1.234);
+    state.look.view_pitch = pitchToQuantum(-0.4);
 
     Vec3<double> const actual = aimDirFromViewAngles(state);
-    Vec3<double> const expected =
-        aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch));
+    Vec3<double> const expected = aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw),
+                                                     pitchFromQuantum(state.look.view_pitch));
     EXPECT_NEAR(actual.x, expected.x, 1e-12);
     EXPECT_NEAR(actual.y, expected.y, 1e-12);
     EXPECT_NEAR(actual.z, expected.z, 1e-12);

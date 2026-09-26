@@ -94,7 +94,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.fov_deg = input.fov_deg;
     hud_state.compass_yaw_rad =
         hud_state.has_player_state
-            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.view_yaw))
+            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.look.view_yaw))
             : std::nullopt;
     hud_state.announcements = input.announcements;
     hud_state.event_log = input.event_log;

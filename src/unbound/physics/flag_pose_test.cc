@@ -83,7 +83,7 @@ TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
 TEST(HeldFlagPoseTest, LeanDirectionIsIndependentOfViewPitch) {
     PlayerState level;
     PlayerState pitched = level;
-    pitched.view_pitch = 8000;
+    pitched.look.view_pitch = 8000;
 
     Vec3<double> const level_aim = aimDirFromViewAngles(level);
     Vec3<double> const pitched_aim = aimDirFromViewAngles(pitched);
