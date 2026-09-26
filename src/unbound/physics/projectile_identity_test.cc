@@ -10,8 +10,10 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
@@ -66,6 +68,24 @@ TEST(ProjectileIdentityTest, HelpersReadEveryArmThrowable) {
 
 TEST(ProjectileIdentityTest, DefaultConstructedProjectileIsABall) {
     EXPECT_EQ(projectileBody(ProjectileState{}), weapon::ProjectileType::k_ball);
+}
+
+// spawnThrownProjectile's own contract: the thrown projectile is the arm weapon, for every arm
+// throwable that flies (a k_placed one is placed, never thrown).
+TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
+    for (weapon::WeaponType const w : armThrowables()) {
+        if (weapon::behavior(w) == weapon::ImpactBehavior::k_placed) continue;
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.arm_weapon = w;
+        state.arm_item = armItemForWeapon(w);
+        PlayerInputState input;
+        input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
+
+        ProjectileState const thrown =
+            spawnThrownProjectile(state, input, LightSuit{}, MovementConstraint{});
+        EXPECT_EQ(thrown.weapon, state.arm_weapon) << weapon::name(w);
+    }
 }
 
 // --- isGrenadeBody ---
