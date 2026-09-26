@@ -1,10 +1,10 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D7, O2
+Next: D8, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
-- client/UI lane: hud-findings -> loadout-weapon-cards -> client-session-fixes -> server-view-policy -> tracer-visibility (last: shares renderers with hud-findings and projectile-map-edge step 3)
+- client/UI lane: hud-findings -> loadout-weapon-cards -> server-view-policy -> client-session-fixes -> tracer-visibility (D8) (last: shares renderers with hud-findings and projectile-map-edge step 3)
 
 ## Decisions (D)
 
@@ -14,6 +14,8 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D4 (amended in round 2): projectile-pair-contacts: a pair where neither round triggers now stops at its contact point with its new velocity (round 1 also advanced it for the rest of the tick, which reviewer_high found unchecked against the map) (reviewer_high: with end-of-tick positions kept, fast grenades and balls passed through each other, against the plan's Goal and playtest step 4); a pair overlapping at tick start is still never rewound (no freeze). The plan's AC3 ("never assigned from a hit_t interpolation") is narrowed accordingly.
 - D5: hud-findings round 2 (vertical bars without markers keep their value inside the bar, above the unit; the vertical energy bar puts it below): I judged the one reshoot myself (`/tmp/unbound_sv/hud4/`) instead of a third critic pass.
 - D6: projectile-pair-contacts: the ground sink under a falling round (first contact bit-for-bit main's behaviour) was not made a third fix round; its test was reduced to the plan's promise (never freeze, recover the surface within a few ticks) and a grenade-under-mortar variant added, which passes; the sink is filed in ISSUES.
+- D7: flag-hit-volume-and-mass: in a pair with a flying flag where neither round triggers, the partner bounces with its own restitution (not the lesser, which is the flag's 0), as it does off a planted flag; otherwise a grenade stops dead against the cloth and drifts through it (reviewer, contradicting the plan's own "a bouncing partner separates through its own velocity").
+- D8: client/UI lane order changed: server-view-policy runs before client-session-fixes (both touch main.cpp; server-view-policy does not touch the loadout screen that loadout-weapon-cards is still being tested on).
 
 ## Open points (O)
 
