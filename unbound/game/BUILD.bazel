@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Game rules over the //unbound/common tables. Like //unbound/common it reaches
+# nothing in //src (scripts/check_structural_deps.sh assertion 7) and depends
+# only on //unbound/common.
+package(default_visibility = [
+    "//src:__subpackages__",  # legacy tree, migrating into //unbound
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "game",
+    hdrs = [],
+    deps = [],
+)

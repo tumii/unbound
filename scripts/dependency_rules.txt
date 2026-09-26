@@ -25,6 +25,11 @@ client -> world
 
 config -> world
 
+# //unbound/game: the game rules over the //unbound/common tables
+# (PLAN-extract-0-game-package). Reaches nothing in //src
+# (scripts/check_structural_deps.sh assertion 7).
+game -> common
+
 input -> core
 input -> physics
 
