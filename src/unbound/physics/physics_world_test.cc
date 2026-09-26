@@ -1689,7 +1689,7 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
 
     PlayerState const next = step(state, input, k_step_now, map).state;
 
-    EXPECT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9);
+    EXPECT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
 }
 
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
@@ -3253,7 +3253,7 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     input.controls.move_right = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
 
-    EXPECT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9)
+    EXPECT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
         << "test setup: the dash must fire";
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light));
 }
@@ -3272,7 +3272,7 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     input.controls.move_right = true;
     PlayerState const next = step(state, input, k_step_now, map).state;
 
-    EXPECT_LT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.5)
+    EXPECT_LT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.5)
         << "an underfunded dash must not deliver its impulse";
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, 0 * ns);
 }
@@ -3321,8 +3321,8 @@ void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     PlayerState const state = airborneAtRestWithFullEnergy(suit);
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
-    EXPECT_GT(next.body.velocity.x, dashImpulse(suit) * 0.9) << suit::displayName(suit);
-    EXPECT_LE(next.body.velocity.x, dashImpulse(suit) * 1.0) << suit::displayName(suit);
+    EXPECT_GT(next.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
+    EXPECT_LE(next.body.velocity.x, dashImpulse(suit, 0.0) * 1.0) << suit::displayName(suit);
     // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
     // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
     // taken a little below full so the cap on the idle tick's regen does not hide it.
@@ -3388,7 +3388,7 @@ TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) 
 
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
-    ASSERT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9)
+    ASSERT_GT(next.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
         << "test setup: the dash must fire";
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
 }
@@ -5576,7 +5576,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     dash_input.intents.dash_pressed = true;
     dash_input.controls.move_right = true;
     PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
-    EXPECT_GT(dashed.body.velocity.x, dashImpulse(suit::SuitType::k_light) * 0.9);
+    EXPECT_GT(dashed.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
 
     // ski_held + attach_held, heading into a wall: attaches (the attach-contact
     // tests cover the rest of the fresh-grab/continued-ride behavior).

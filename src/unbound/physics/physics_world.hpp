@@ -111,35 +111,36 @@ struct AgentStep {
 ///   a late commit's charge is `one tick + lag` (what the in-time commit's charge would be at
 ///   `now`), the stamps (`switched_at`, `last_dash_at`) are the latest performed tick, the melee
 ///   wedge the latest performed swing's, and every dash and jump impulse is applied at `now`, in
-///   performed order. Late actions are ordered by tick only within one kind (or the arm's
-///   commit/release sequence): across kinds step()'s evaluation order rules, so a late fire at T1
-///   and a late reload at T2 > T1 are judged reload first, a late cast and a later late cut cut
-///   first. Every refused action lands in `AgentStepOutput::rejected` with
-///   `k_gate_closed` and has no effect. A list of only in-time actions behaves exactly as the
-///   decide path that recorded it.
-///   Pure function: the same (prev, input, now, map, constraint) always produces the
-///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
-///   `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged agent, against tick
-///   0). This is what makes the simulation deterministically re-computable from a recorded input
-///   stream (the map and constraint are both static for a given session). The suit is a runtime
-///   value read from the state, no template and no virtual dispatch. `constraint` selects the
-///   movement mode (see MovementConstraint). CLAMPED (the default -- implicitly built from a Slice)
-///   is the 2D behavior: `slice.direction` sets which way "left/right" move, and every tick the
-///   resulting position and horizontal velocity are *projected back onto the slice line* -- not
-///   just given a preferred direction -- because the real 3D terrain's normal generally isn't
-///   symmetric about an arbitrarily chosen line, so slope/gravity interactions would otherwise
-///   drift the player off it, silently desyncing from the 2D renderer (which only ever draws the
-///   ground along the ideal line). This is what lets the playable 2D slice be reoriented to any
-///   angle while staying internally consistent. Defaults to the original line: through the origin,
-///   along x. UNCLAMPED (free heading) instead drives movement from the input's quantized view_yaw
-///   and skips the slice projection -- see step()'s body. Jetting is a hard on/off gate, not a
-///   proportional one: every jetting branch gets full thrust or none. A directed jet accelerates by
-///   the unit jet direction times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free
-///   flight additionally times the ground-effect gain (physics/jet_ground_effect.hpp), attached to
-///   a face without it; a hover or a jet hold instead cancels gravity exactly. Every jetting tick
-///   drains `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain
-///   across ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn
-///   already running
+///   performed order; each dash adds `dashImpulse(suit, dash_dir.z)` along its `dash_dir` (its
+///   authored direction, projected onto the ground plane when grounded). Late actions are ordered
+///   by tick only within one kind (or the arm's commit/release sequence): across kinds step()'s
+///   evaluation order rules, so a late fire at T1 and a late reload at T2 > T1 are judged reload
+///   first, a late cast and a later late cut cut first. Every refused action lands in
+///   `AgentStepOutput::rejected` with `k_gate_closed` and has no effect. A list of only in-time
+///   actions behaves exactly as the decide path that recorded it. Pure function: the same (prev,
+///   input, now, map, constraint) always produces the same output state. `now` is the one clock
+///   step() reads: the shield regen gate below measures `now - 1 tick` against
+///   `prev.vitals.last_damage` (and, for a never-damaged agent, against tick 0). This is what makes
+///   the simulation deterministically re-computable from a recorded input stream (the map and
+///   constraint are both static for a given session). The suit is a runtime value read from the
+///   state, no template and no virtual dispatch. `constraint` selects the movement mode (see
+///   MovementConstraint). CLAMPED (the default -- implicitly built from a Slice) is the 2D
+///   behavior: `slice.direction` sets which way "left/right" move, and every tick the resulting
+///   position and horizontal velocity are *projected back onto the slice line* -- not just given a
+///   preferred direction -- because the real 3D terrain's normal generally isn't symmetric about an
+///   arbitrarily chosen line, so slope/gravity interactions would otherwise drift the player off
+///   it, silently desyncing from the 2D renderer (which only ever draws the ground along the ideal
+///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
+///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
+///   (free heading) instead drives movement from the input's quantized view_yaw and skips the slice
+///   projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional one: every
+///   jetting branch gets full thrust or none. A directed jet accelerates by the unit jet direction
+///   times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free flight additionally times
+///   the ground-effect gain (physics/jet_ground_effect.hpp), attached to a face without it; a hover
+///   or a jet hold instead cancels gravity exactly. Every jetting tick drains
+///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain across
+///   ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already
+///   running
 ///   (`prev.body.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a
 ///   fresh press (`!prev.body.jetting`) instead needs at least `k_energy_drain_per_second *
 ///   (k_jet_initiate_ms / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of

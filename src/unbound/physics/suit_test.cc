@@ -54,7 +54,7 @@ TEST(SuitTest, DashImpulseIsEfficiencyTimesJetEquivalentForEverySuit) {
         EXPECT_QUANTITY_EQ(
             thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
                               static_cast<double>(k_energy_drain_per_second) * s),
-            dashImpulse(t));
+            dashImpulse(t, 0.0));
     }
 }
 
@@ -66,8 +66,8 @@ TEST(SuitTest, DashImpulseIsStrictlyBelowTheJetEquivalentForEverySuit) {
         Speed const jet_equivalent =
             thrustAccel(t) * (static_cast<double>(suit::describe(t).dash_energy_cost) /
                               static_cast<double>(k_energy_drain_per_second) * s);
-        EXPECT_LT(dashImpulse(t), jet_equivalent) << suit::displayName(t);
-        EXPECT_GT(dashImpulse(t), 0.0 * jet_equivalent) << suit::displayName(t);
+        EXPECT_LT(dashImpulse(t, 0.0), jet_equivalent) << suit::displayName(t);
+        EXPECT_GT(dashImpulse(t, 0.0), 0.0 * jet_equivalent) << suit::displayName(t);
     }
 }
 
