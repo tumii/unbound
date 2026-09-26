@@ -8,10 +8,13 @@ namespace unbound {
 
 namespace {
 
+/// \brief `v` as plain millimetre magnitudes.
 Vec3<double> toMmVec(Vec3<Length> const& v) {
     return Vec3<double>{toMillimetersF64(v.x), toMillimetersF64(v.y), toMillimetersF64(v.z)};
 }
 
+/// \brief The patch half of `sweptSphereFlagHit`: the first substep sample at which the sphere
+///   overlaps the patch at the interpolated base, nullopt when none does.
 std::optional<FlagContact> patchSweep(Vec3<Length> const& sphere_start,
                                       Vec3<Length> const& sphere_end, Length radius,
                                       Vec3<Length> const& base_start,
@@ -40,7 +43,7 @@ FlagHitVolume flagHitVolume(Vec3<Length> const& base) {
     FlagPose const pose = flagPoseAt(toMmVec(base));
     FlagHitVolume volume;
     volume.pole_bottom = base;
-    volume.pole_top = base + Vec3<Length>{0.0 * mm, 0.0 * mm, Length{k_flag_pole_height_mm}};
+    volume.pole_top = base + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm};
     volume.pole_radius = k_flag_pole_radius_mm;
     volume.patch.kind = StructureKind::k_box;
     volume.patch.center_x_mm = pose.patch_center.x;
@@ -57,7 +60,7 @@ std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
                                               Vec3<Length> const& sphere_end, Length radius,
                                               Vec3<Length> const& base_start,
                                               Vec3<Length> const& base_end) {
-    Vec3<Length> const rise{0.0 * mm, 0.0 * mm, Length{k_flag_pole_height_mm}};
+    Vec3<Length> const rise{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm};
     std::optional<FlagContact> pole;
     double pole_t = 0.0;
     Vec3<double> pole_normal;
