@@ -348,6 +348,11 @@ tools/scene_viewer -> common
 # PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
 # weapon's weapon::Fuse (fuse_after_impact) when a k_attach event arrives
 client -> common
+# PLAN-arm-item-extensions: the protector's numbers (weapon::Protector) are read by the 3D
+# turret draw, the slice-wars turret spawn and the deployable decode guard
+render:backend_3d -> common
+server -> common
+sync -> common
 
 testing -> core
 testing -> physics
