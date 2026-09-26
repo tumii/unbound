@@ -548,9 +548,12 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (PLAN-hud-findings fix round
     // 1: inside, it covered the energy bar's dash markers): a horizontal bar draws it
     // right-aligned on the caption row, the same row as the left-aligned stat name, bottoms
-    // aligned just above the bar; a vertical bar (too narrow to share that row) draws it centred
-    // on the bar one row higher, directly above the stat name. Empty for `k_arm`. Haloed
-    // (addTextWithHalo) as before.
+    // aligned just above the bar. A vertical bar without markers (every stat but energy, e.g.
+    // the speed bar) keeps its pre-fix-round-1 place INSIDE the bar body at the bottom-right
+    // corner (inset k_hud_row_value_inset_px), directly above its unit caption below the bar
+    // (fix round 2: above the name it was small and far from "km/h"); a vertical energy bar,
+    // whose markers the value would cover, draws it centred directly BELOW the bar instead
+    // (energy has no unit caption there). Empty for `k_arm`. Haloed (addTextWithHalo).
     if (e.label) {
         std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
@@ -558,11 +561,13 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                 calcTextSizeAt(value.c_str(), render::k_hud_row_value_font_px);
             float const caption_row_bottom = rect.y - render::k_hud_row_caption_gap_px;
             ImVec2 value_pos(rect.x + rect.w - value_size.x, caption_row_bottom - value_size.y);
-            if (!e.horizontal) {
-                float const name_h = calcTextSizeAt("Ag", render::k_hud_row_caption_font_px).y;
-                value_pos = ImVec2(
-                    rect.x + (rect.w - value_size.x) / 2.0f,
-                    caption_row_bottom - name_h - render::k_hud_row_caption_gap_px - value_size.y);
+            if (!e.horizontal && dash_markers.empty()) {
+                value_pos =
+                    ImVec2(rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
+                           rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
+            } else if (!e.horizontal) {
+                value_pos = ImVec2(rect.x + (rect.w - value_size.x) / 2.0f,
+                                   rect.y + rect.h + render::k_hud_row_caption_gap_px);
             }
             addTextWithHalo(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
                             render::k_hud_row_value_font_px);
