@@ -1499,6 +1499,7 @@ TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].arm_item = ArmItem::k_grapple;
+    world.agents[0].arm_weapon = weapon::WeaponType::k_grapple;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].arm_item,
               ArmItem::k_grapple);
 

@@ -758,9 +758,12 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
 ///   damage see the halved value; a `k_shock` throwable's own damage rule
 ///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::energy` instead of
-///   this field. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set
-///   and `armPlaces` is false (so `state.arm_weapon` is a throwable that flies); any arm weapon is
-///   fired the same way.
+///   this field. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set,
+///   `arm_item == k_grenade` and `armPlaces` is false (so `state.arm_weapon` is a throwable that
+///   flies).
+/// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned
+///   projectile's helpers assert on a body-less weapon; `PlayerState::arm_weapon`'s legal set
+///   guarantees it whenever `arm_item == k_grenade`).
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);

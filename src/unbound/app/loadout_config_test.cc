@@ -479,6 +479,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     PlayerState railgunner = makeAgent(0.0, 5000.0);
     railgunner.suit_type = SuitType::k_light;
     railgunner.arm_item = ArmItem::k_weapon;
+    railgunner.arm_weapon = weapon::WeaponType::k_railgun;
     railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
     railgunner.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
@@ -487,6 +488,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     PlayerState grappler = makeAgent(-3000.0, 5000.0);
     grappler.suit_type = SuitType::k_light;
     grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm_weapon = weapon::WeaponType::k_grapple;
     grappler.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
     std::uint64_t const joiner_grapple = server.addAgent(grappler);
 
