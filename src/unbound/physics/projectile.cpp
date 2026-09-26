@@ -159,6 +159,10 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
     return rule;
 }
 
+bool triggersOnProjectileContact(ProjectileState const& p, TickPoint now) {
+    return !contactRule(p, now).bounces;
+}
+
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
     return stepProjectile(prev, map, now, constraint, map.structures);
@@ -830,8 +834,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
-        // Two small rounds pass through each other -- see isSmall. Small-vs-large
-        // still deflects; large-vs-large is unchanged.
         if (isSmall(projectileBody((*projectiles)[i])) &&
             isSmall(projectileBody((*projectiles)[j]))) {
             continue;
@@ -846,7 +848,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // the hit point (the explosion pass then spawns the blast, world_step.cpp), no
             // velocity exchange -- this is a general rule (a hand chaingun round gets it too, not
             // just the protector's rounds). Exactly one of the pair must be small; two smalls
-            // never reach here (skipped above) and two explosive larges keep today's bounce.
+            // never reach here (skipped above).
             bool const i_small = isSmall(projectileBody((*projectiles)[i]));
             bool const j_small = isSmall(projectileBody((*projectiles)[j]));
             bool const i_explosive = hasExtension<weapon::Explosion>((*projectiles)[i].weapon);
@@ -864,14 +866,47 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             if (!exchanges_momentum((*projectiles)[i]) || !exchanges_momentum((*projectiles)[j])) {
                 continue;
             }
-            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-            positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
+            Vec3<double> const up{0.0, 0.0, 1.0};
+            if (dot(normal, normal) <= 0.0) normal = up;
+            bool const i_triggers = triggersOnProjectileContact((*projectiles)[i], now);
+            bool const j_triggers = triggersOnProjectileContact((*projectiles)[j], now);
+            if (i_triggers) {
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                should_despawn[i] = true;
+            }
+            if (j_triggers) {
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
+                should_despawn[j] = true;
+            }
+            if (i_triggers && j_triggers) continue;
+            if (i_triggers || j_triggers) {
+                Vec3<Speed> velocity_i = velocities[i];
+                Vec3<Speed> velocity_j = velocities[j];
+                resolveBodyCollision(&velocity_i, properties[i].mass, &velocity_j,
+                                     properties[j].mass, normal, 0.0);
+                if (i_triggers) {
+                    velocities[j] = velocity_j;
+                } else {
+                    velocities[i] = velocity_i;
+                }
+                continue;
+            }
             double const combined_restitution =
                 std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                  properties[j].mass, normal, combined_restitution);
-            positions[i] = positions[i] + normal * (penetration * 0.5);
-            positions[j] = positions[j] - normal * (penetration * 0.5);
+            if (hit_t > 0.0) {
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
+            }
+            Vec3<Length> const offset = positions[i] - positions[j];
+            Length const distance = magnitude(offset);
+            Length const overlap = properties[i].radius + properties[j].radius - distance;
+            if (overlap > 0.0 * mm) {
+                Vec3<double> const push_normal = distance < 1e-6 * mm ? up : normalized(offset);
+                positions[i] = positions[i] + push_normal * (overlap * 0.5);
+                positions[j] = positions[j] - push_normal * (overlap * 0.5);
+            }
         }
     }
 

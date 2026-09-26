@@ -551,29 +551,18 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
 
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
-    // They were approaching; after resolution they must be separating
-    // (or at least not still closing), proving the overlap was actually
-    // detected and resolved using each one's own (different) radius --
-    // using either one's radius for both would still detect *some*
-    // overlap here, so the real check is in the next assertion: the
-    // masses used must be each weapon's own (chaingun 0.15kg, ball
-    // 5.0kg), not a single shared value, which the momentum split below
-    // confirms.
-    EXPECT_GE(projectiles[1].velocity.x - projectiles[0].velocity.x, -1.0 * mm / s);
-    // Lighter chaingun round (0.15kg) should come away with a larger
-    // *signed* velocity change than the heavier ball (5.0kg) from the
-    // same impulse -- only true if each element's own mass was actually
-    // used. (Combined restitution here is min(0.0, 0.9) = 0.0, a fully
-    // inelastic collision, so both end up at the *same* final velocity
-    // -- comparing post-collision speed *magnitude* against a shared
-    // baseline would wrongly read as "equal" for both; the actual,
-    // mass-dependent difference only shows up in how far each one's own
-    // signed velocity moved from where it started.)
-    double const round_velocity_change = std::abs(
-        static_cast<double>(projectiles[0].velocity.x.numerical_value_in(mm / s)) - 2000.0);
-    double const ball_velocity_change = std::abs(
-        static_cast<double>(projectiles[1].velocity.x.numerical_value_in(mm / s)) - (-2000.0));
-    EXPECT_GT(round_velocity_change, ball_velocity_change);
+    // PLAN-projectile-pair-contacts: the round triggers on the contact (it despawns), the ball
+    // continues and takes the perfectly inelastic share of the round's momentum along the normal.
+    // With each element's own mass the lighter round moves the heavier ball by less than half the
+    // closing speed (a shared mass would split it exactly in half); the overlap itself is only
+    // found with each element's own radius.
+    ASSERT_TRUE(projectiles[0].should_despawn);
+    EXPECT_FALSE(projectiles[1].should_despawn);
+    double const closing_speed = 4000.0;
+    double const ball_velocity_change =
+        static_cast<double>(projectiles[1].velocity.x.numerical_value_in(mm / s)) - (-2000.0);
+    EXPECT_GT(ball_velocity_change, 0.0);
+    EXPECT_LT(ball_velocity_change, closing_speed / 2.0);
 }
 
 // --- The bullet-detonates-explosive pair rule (PLAN-deployables) ---
@@ -609,9 +598,10 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAnExplosiveDetonatesB
     EXPECT_TRUE(projectiles[1].should_despawn);
 }
 
-// A chaingun round sweeping through a non-exploding large (a TestBall) keeps today's bounce --
-// only an explosive kind is detonated by a bullet hit.
-TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeStillDeflects) {
+// A chaingun round sweeping through a non-exploding large (a TestBall) does not detonate it --
+// only an explosive kind is detonated by a bullet hit. The round ends at the contact (it triggers,
+// PLAN-projectile-pair-contacts) and the ball flies on, pushed.
+TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargePushesItOn) {
     ChaingunRound const round;
     TestBall const ball;
     double const combined_radius =
@@ -633,20 +623,22 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeSti
     ego.body.position =
         Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
+    Vec3Point<ExactLength> const ball_before = projectiles[1].position;
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
-    EXPECT_FALSE(projectiles[0].should_despawn);
+    EXPECT_TRUE(projectiles[0].should_despawn);
     EXPECT_FALSE(projectiles[1].should_despawn);
-    EXPECT_NE(projectiles[1].velocity.x, -500 * mm / s);
+    EXPECT_GT(projectiles[1].velocity.x, -500 * mm / s);           // pushed along the bullet's +x
+    EXPECT_QUANTITY_EQ(ball_before.x, projectiles[1].position.x);  // never set back
+    EXPECT_QUANTITY_EQ(ball_before.z, projectiles[1].position.z);
 }
 
 // PLAN-shuriken-launcher: the shuriken has no explosion
 // (yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), so the
-// small-vs-exploding- large mutual-despawn pair rule does NOT apply to it -- a chaingun round
-// sweeping through one bounces off like any other large non-exploding body, exactly like the
-// test-ball case above.
-TEST(ResolveProjectileCollisionsTest,
-     BulletSweepingThroughAShurikenStillDeflectsInsteadOfDetonating) {
+// small-vs-exploding-large rule does not apply to it. PLAN-projectile-pair-contacts: both the
+// chaingun round and the shuriken trigger on a projectile contact (neither bounces), so both end
+// at the contact and neither velocity changes.
+TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAShurikenEndsBothAtTheContact) {
     ASSERT_FALSE(yieldPropertiesForWeapon(weapon::WeaponType::k_shuriken_launcher_s).has_explosion);
     ChaingunRound const round;
     MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
@@ -668,11 +660,13 @@ TEST(ResolveProjectileCollisionsTest,
     ego.body.position =
         Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
+    ASSERT_TRUE(triggersOnProjectileContact(projectiles[0], tickFromNanos(0)));
+    ASSERT_TRUE(triggersOnProjectileContact(projectiles[1], tickFromNanos(0)));
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
-    EXPECT_FALSE(projectiles[0].should_despawn);
-    EXPECT_FALSE(projectiles[1].should_despawn);
-    EXPECT_NE(projectiles[1].velocity.x, -500 * mm / s);
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_TRUE(projectiles[1].should_despawn);
+    EXPECT_EQ(projectiles[1].velocity.x, -500 * mm / s);
 }
 
 // Two small rounds (chaingun) on a head-on collision course pass straight
@@ -706,9 +700,9 @@ TEST(ResolveProjectileCollisionsTest, TwoSmallRoundsPassThroughEachOther) {
 }
 
 // The cut is small-small ONLY: a small round overlapping a large ball still
-// deflects (its velocity changes), so chaingun fire still ricochets off discs/
-// test balls.
-TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
+// interacts with it -- the round ends at the contact and the ball is pushed along the round's
+// direction (PLAN-projectile-pair-contacts).
+TEST(ResolveProjectileCollisionsTest, SmallRoundStillPushesALargeBall) {
     ChaingunRound const round;
     TestBall const ball;
     double const combined =
@@ -729,9 +723,13 @@ TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
     PlayerState ego = freshAgent();
     ego.body.position =
         Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    Vec3Point<ExactLength> const ball_before = projectiles[1].position;
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
-    EXPECT_LT(projectiles[0].velocity.x, 2000 * mm / s);  // the light round was knocked back
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_GT(projectiles[1].velocity.x, -500 * mm / s);
+    EXPECT_QUANTITY_EQ(ball_before.x, projectiles[1].position.x);  // keeps its input position
+    EXPECT_QUANTITY_EQ(ball_before.z, projectiles[1].position.z);
 }
 
 TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
