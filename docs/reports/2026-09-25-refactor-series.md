@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D12, O6
+Next: D14, O6
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -18,6 +18,8 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - D9: weapon-behavior-everywhere round 2: a loose round (free, countdown running) is exempt from the round-round pair pass and from blast push, like stuck and attached rounds; otherwise several bolts coming off a dead target together froze in mid-air and the next blast launched one ~250 m up (breaking the plan's AC6). The plan text says blasts push every `k_free` round; this narrows it.
 - D10: flag-as-projectile: protectors do not target flying flags (the plan gave flag rounds `owner_team` 0, so every protector not owned by the thrower would have shot at them); keeps the pre-plan behaviour. Revisit if turrets should shoot flags.
 - D11: flag-as-projectile round 2: I reverted my own round-1 ask (F4, full-rate grapple drag of a landed flag): it kept a flag on a taut rope untouchable and could stall it in the air until its return timer. The drag is back at every other tick with the flag touchable every other tick, closest to main where it was touchable every tick.
+- D12: arm-item-extensions: accepted three new allowed edges `render:backend_3d`, `server`, `sync` -> `common` (the plan said "no new edge"; each makes an existing indirect-through-physics dependency direct, which is this series' goal).
+- D13: arm-item-extensions merged after its one fix round without a second reviewer pass: the only must-fix was a stale docstring, the rest includes and comments; suite and depgraph check run on main after the merge.
 
 ## Open points (O)
 
@@ -98,6 +100,20 @@ MERGED `e1e1de1`, 199/199 tests. Two fix rounds, both counted; reviewer_high "me
 - plan file: deleted. Its "no caps without asking" rule goes into GUIDELINES only on your word; not written (see points of attention).
 - worktree and branch: worktree `agent-a747fe21674613db4` left (locked), branch kept.
 - journals: unchanged: coder_high's `.handover/PLAN-flag-as-projectile.md` lives in its worktree; folded here.
+
+### PLAN-arm-item-extensions
+
+Every grapple and protector number now lives in `weapon::Grapple` / `weapon::Protector` extension rows in `//unbound/common`, the turret gun is `Protector::gun`, and `NewtonF64` moved to `unbound/common/units.hpp`; values are bit-identical. Three more targets now depend on `common` directly (D12).
+
+MERGED `fdace24`, 200/200 tests. One fix round (stale `stepProtector` contract, include and BUILD hygiene), counted; merged without re-review (D13). No art critic: nothing visible changes.
+- STATUS: touched: new "Grapple and protector numbers in //unbound/common" bullet.
+- ISSUES: touched: new "Arm-item-extensions leftovers" (turn-rate question, arm pouch follow-up); closes "Grapple-rope leftovers" (b).
+- PLAYTEST: touched: §DR 639.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `unbound/common` entry (`grapple.hpp`, `protector.hpp`, `NewtonF64`) and common's in-edges (name-status: two headers added).
+- plan file: deleted.
+- worktree and branch: worktree `agent-a053fe47dce56919e` left, branch kept.
+- journals: unchanged: none.
 
 ## Dependency audit
 

@@ -23,7 +23,8 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types      app depends on everything
 common (//unbound/common) <- core, world, physics, audio, net, overview, ui, client,
-                              render:hud, render:visuals, tools/scene_viewer
+                              render:hud, render:visuals, render:backend_3d, server, sync,
+                              tools/scene_viewer
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
@@ -58,13 +59,14 @@ common (//unbound/common) <- core, world, physics, audio, net, overview, ui, cli
 
 - **`unbound/common`** (`//unbound/common`, one Bazel package; a leaf, depends on nothing in
   `src/`): pure types and definitions shared by every layer. `fundamental_types.hpp`,
-  `units.hpp` (mp-units quantities), `enum.hpp`, `extension.hpp` (per-row optional
+  `units.hpp` (mp-units quantities, incl. `NewtonF64`), `enum.hpp`, `extension.hpp` (per-row optional
   extensions), `color.hpp`, `namespace.hpp`; `weapon/` (`:weapon`): `weapon_type.hpp`,
   `projectile_type.hpp`, `payload_type.hpp`, `impact_behavior.hpp`, the category and
   description headers, the tables `weapons.hpp` (`weapon::describe`, arm predicates
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
   `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
-  per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`,
+  per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`, `grapple.hpp`
+  (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`),
   `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`. Include the narrowest header (the enum
   header when only the type is named) and give the including target a direct
   `//unbound/common:*` dep so `scripts/dependency-graph.sh` sees the edge. Human review

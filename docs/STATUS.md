@@ -1225,6 +1225,11 @@ history of `docs/plans/PLAN-keymapping.md`)
   starts 0.3 m from the camera and reads as a cone in first person, a shot
   fired dead away from the chase camera is edge-on and invisible, the Heavy's
   joints scale with the suit while the segments do not (a bead chain) — ISSUES.
+- **Grapple and protector numbers in `//unbound/common`** (PLAN-arm-item-extensions, merged
+  2026-09-26 `fdace24`): every grapple and protector tuning number is a `weapon::Grapple` /
+  `weapon::Protector` extension row (`unbound/common/weapon/grapple.hpp`, `protector.hpp`); the
+  turret gun is `Protector::gun`; `NewtonF64` lives in `unbound/common/units.hpp`. Values
+  unchanged. The constant names in the paragraphs below predate the move.
 - **Grapple rope: bends around structures, legible misses** (landed 2026-09-15
   `e6f7c27`, PLAN-grapple-rope; design in git history of
   `docs/plans/PLAN-grapple-rope.md`; PLAYTEST §BR). `grappleCast` takes the map
