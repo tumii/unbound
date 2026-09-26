@@ -1,6 +1,6 @@
 # 2026-09-26 playtest-fix series (nine minor plans), attended
 
-Next: D6, O2
+Next: D7, O2
 
 Order, two lanes, at most two coders at once (from the plans' own conflict notes):
 - sim lane: projectile-pair-contacts (high pair) -> dash-gravity-loss -> flag-hit-volume-and-mass -> projectile-map-edge
@@ -13,6 +13,7 @@ Order, two lanes, at most two coders at once (from the plans' own conflict notes
 - D3: hud-findings: the bar value label moves out of the bar body onto the caption row, right-aligned, for every bar, so the new dash markers are never covered (reviewer and art critic blocker; also resolves ISSUES "Status-bar numbers inside the fill"). A visible change to every bar; overrule if you want the numbers back inside.
 - D4 (amended in round 2): projectile-pair-contacts: a pair where neither round triggers now stops at its contact point with its new velocity (round 1 also advanced it for the rest of the tick, which reviewer_high found unchecked against the map) (reviewer_high: with end-of-tick positions kept, fast grenades and balls passed through each other, against the plan's Goal and playtest step 4); a pair overlapping at tick start is still never rewound (no freeze). The plan's AC3 ("never assigned from a hit_t interpolation") is narrowed accordingly.
 - D5: hud-findings round 2 (vertical bars without markers keep their value inside the bar, above the unit; the vertical energy bar puts it below): I judged the one reshoot myself (`/tmp/unbound_sv/hud4/`) instead of a third critic pass.
+- D6: projectile-pair-contacts: the ground sink under a falling round (first contact bit-for-bit main's behaviour) was not made a third fix round; its test was reduced to the plan's promise (never freeze, recover the surface within a few ticks) and a grenade-under-mortar variant added, which passes; the sink is filed in ISSUES.
 
 ## Open points (O)
 
@@ -43,6 +44,20 @@ MERGED `1f388b8`, 208/208 tests. Reviewer "mergeable after the doc sentence". No
 - PLAYTEST: touched: §DV 663-665.
 - KEYS: unchanged: no bindings.
 - MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-projectile-pair-contacts (high pair)
+
+Round-round contacts now end triggering rounds at the contact, push continuing ones inelastically, and let two bouncing rounds rebound without ever rewinding to their tick start, so balls under protector fire and mortars hit by bolts no longer freeze mid-air. Review found fast bouncing pairs passing through each other (D4), then the fix's unchecked advance into terrain (D4 amended); a pre-existing ground sink stays filed (D6).
+
+MERGED `69913b5`, 209/209 tests. Two fix rounds, counted; reviewer_high "merge after reducing the sink test", done.
+- STATUS: touched: new "Projectile pair contacts" bullet.
+- ISSUES: touched: new "Projectile-pair-contacts leftovers"; closes "Weapon-behavior-everywhere leftovers" (f).
+- PLAYTEST: touched: §DW 666-669.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: `triggersOnProjectileContact` lives in `projectile.hpp`, already listed.
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.

@@ -1463,6 +1463,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   `WeaponType`); a flag release restores `armItemForWeapon(arm_weapon)`. The wire rejects an
   `arm_weapon` outside the arm slot or with a mismatched `arm_item`, a projectile weapon
   with no body and a blast source with no `weapon::Explosion`. Snapshot format 42.
+- **Projectile pair contacts** (PLAN-projectile-pair-contacts, merged 2026-09-26 `69913b5`).
+  In the round-round pass a round that `triggersOnProjectileContact` (impact and sticky rounds,
+  bouncy rounds past their window) ends at the contact; the other takes the inelastic push and
+  flies on; two bouncing rounds exchange velocity at the lesser restitution and stop at their
+  contact points; a pair overlapping at tick start keeps its positions and is pushed apart. No
+  round is rewound to its tick start, so the mid-air freeze is gone.
 - **Impact behaviors everywhere** (PLAN-weapon-behavior-everywhere, merged 2026-09-26
   `1552ca3`; design and contact-rule table in git history of the plan). One
   `contactRule(p, now)` decides bounce, stick, hover, proximity and hard fuse from the

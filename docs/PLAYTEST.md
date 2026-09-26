@@ -360,3 +360,10 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 663. Each suit, hovering in the air, double-tap up. Correct: a small hop up; light the most, heavy barely. Wrong: the heavy still rockets tens of metres. Over-corrected: no suit gains any height.
 664. Each suit, horizontal dash: unchanged (641 still holds).
 665. Tutorial "Dash over the wall" with the light suit: can you still clear it with an up-forward dash? If not, report it; the wall height is a map-editor change (ISSUES "Dash-energy leftovers" (c)).
+
+## DW. Projectile pair contacts (PLAN-projectile-pair-contacts, merged 2026-09-26 `69913b5`; every pair class, tick-start overlaps, fast head-on pairs, the protector stream and disc-on-flag tested through stepWorld; no picture)
+
+666. Local CTF on `rolling_hills`, a protector placed near you. Fire the ball launcher over the protector. Correct: every ball keeps flying and falls in an arc, nudged by the bullets. Wrong: a ball hangs in the air.
+667. Fire a mortar and hit it with an ex-tip impaler bolt. Correct: the bolt explodes on the shell, and the shell flies on (pushed) and explodes by its own fuse or contact. Wrong: the shell stops mid-air.
+668. Throw the flag and hit it in flight with a disc. Correct: the disc explodes on the flag. Wrong: the disc bounces off.
+669. Throw two grenades into each other inside their bounce window. Correct: they bounce apart. Wrong: they pass through each other or stick together.
