@@ -1166,8 +1166,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             target_client_ns += k_tick_ns;
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
-                PlayerInputState const stamped = client->predict(ego_input, &predicted_debug);
+                PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
                 session_view.setAgentDebug(std::move(predicted_debug));
+                PlayerInputState stamped = ego_input;
+                stamped.controls.tick = predicted.controls.tick;
                 link->client().send(serializePlayerInput(stamped));
             }
             // (3) Server buffers the tick-tagged inputs (bots stand: no input),
@@ -2392,9 +2394,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
-                PlayerInputState const stamped = client->predict(input, &predicted_debug);
+                PredictedTick const predicted = client->predict(input, &predicted_debug);
                 session_view.setAgentDebug(std::move(predicted_debug));
-                if (client->lastAttachRefused()) session_view.setAttachRefused(true);
+                if (predicted.attach_refused) session_view.setAttachRefused(true);
+                PlayerInputState stamped = input;
+                stamped.controls.tick = predicted.controls.tick;
                 input_history.push_back(stamped);
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
             }
