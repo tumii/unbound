@@ -57,6 +57,7 @@ cc_library(
         "weapon/damage_profile.hpp",
         "weapon/explosion.hpp",
         "weapon/fuse.hpp",
+        "weapon/grapple.hpp",
         "weapon/impact_behavior.hpp",
         "weapon/impact_behavior_description.hpp",
         "weapon/impact_behaviors.hpp",

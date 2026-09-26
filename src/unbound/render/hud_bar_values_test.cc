@@ -12,6 +12,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
 // exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from
@@ -210,13 +211,14 @@ TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
 // weapon::describe(an arm throwable).cooldown -- the grapple's own 1.5s cycle is a different value
 // from the grenade/protector throw's own cooldown every case above measures against.
 TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
-    ASSERT_NE(k_grapple_fire_cooldown_ns, weapon::describe(weapon::k_default_arm_throw).cooldown)
+    ASSERT_NE(weapon::describe(weapon::WeaponType::k_grapple).cooldown,
+              weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the two cooldowns must differ for this to distinguish them";
 
     PlayerState state;
     state.arm_item = ArmItem::k_grapple;
     state.arm_charge_ns = 0 * ns;
-    state.arm_cooldown_remaining = k_grapple_fire_cooldown_ns / 4;
+    state.arm_cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
 }
 
@@ -436,7 +438,7 @@ TEST(ArmFillFractionTest, IdleWithNoCooldownIsOne) {
 TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQuarters) {
     PlayerState state;
     state.arm_item = ArmItem::k_grapple;
-    state.arm_cooldown_remaining = k_grapple_fire_cooldown_ns / 4;
+    state.arm_cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
     EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 

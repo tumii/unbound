@@ -32,7 +32,7 @@ struct TetherImpulse {
 };
 
 /// \brief The hard stop of a band whose rest length is `rest`: `rest + max(rest *
-///   k_grapple_stretch_ratio, k_grapple_min_stretch_mm)` -- developer decision 2026-09-13
+///   Grapple::stretch_ratio, Grapple::min_stretch)` -- developer decision 2026-09-13
 ///   ("+20 %, at least +1 m"). Strictly greater than `rest` for every `rest >= 0`. Pure.
 [[nodiscard]] Length grappleMaxLength(Length rest);
 
@@ -42,12 +42,12 @@ struct TetherImpulse {
 /// \pre `dt > 0`; `max > rest >= 0`; at least one end has a mass; a present `mass > 0 kg`.
 /// \detail With `d = b.center - a.center`, `L = |d|`, `n = d / L`, inverse masses `w_a`/`w_b`
 ///   (0 for a nullopt mass), `w = w_a + w_b`: (1) `L < 1 mm` or `w == 0` returns zeros. (2) Slack,
-///   `L <= rest`: zeros. (3) Spring, `rest < L`: a force `F = k_grapple_full_stretch_force *
+///   `L <= rest`: zeros. (3) Spring, `rest < L`: a force `F = Grapple::full_stretch_force *
 ///   clamp((L - rest) / (max - rest), 0, 1)` along the cord for `dt` -- impulse `P = F * dt`,
 ///   `delta_a = +n * P * w_a`, `delta_b = -n * P * w_b` (momentum is conserved; an immovable end
 ///   receives nothing and the other end the whole pull). (4) Hard stop, additionally when `L >=
 ///   max`: the post-spring separating speed `v_sep = dot((b.velocity + delta_b) - (a.velocity +
-///   delta_a), n)` plus the position-error bias `k_grapple_constraint_bias * (L - max) / dt` is,
+///   delta_a), n)` plus the position-error bias `Grapple::constraint_bias * (L - max) / dt` is,
 ///   if positive, removed by the impulse `J = (v_sep + bias) / w` split the same way (`delta_a +=
 ///   n * J * w_a`, `delta_b -= n * J * w_b`). Only the radial component along `n` is ever
 ///   touched: velocity tangential to the cord passes through unchanged (a body flying past a fixed
@@ -62,16 +62,18 @@ struct TetherImpulse {
 ///   (the caller cuts the cord instead).
 /// \pre `owner` non-null; `owner->grapple_target != k_none`; `owner->grapple_bend_count <=
 ///   k_grapple_max_bends`.
-/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a `k_grapple_hook_radius_mm` sphere from the
+/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a `weapon::describe(k_grapple_hook).radius`
+/// sphere from the
 ///   point after `grapple_bends[0]` (`grapple_bends[1]` if `grapple_bend_count == 2`, else
 ///   `far_end`) to `owner_end`; if the sweep finds no contact, drop `grapple_bends[0]` (shifting
 ///   `grapple_bends[1]` down when there were two) and decrement `grapple_bend_count`. Wrap: sweep
 ///   the same radius from the point after `owner_end` (`grapple_bends[0]` if any bend remains
 ///   after the unwrap step, else `far_end`) to `owner_end`; a contact at point `c` with outward
 ///   normal `n` strictly more than one hook radius short of `owner_end` inserts `round(c + n *
-///   k_grapple_hook_radius_mm)` at the front of `grapple_bends` (nearest the owner) and increments
-///   `grapple_bend_count` -- unless `grapple_bend_count` is already at `k_grapple_max_bends`, in
-///   which case the state is left untouched and this returns true. Both sweeps' own start point
+///   weapon::describe(k_grapple_hook).radius)` at the front of `grapple_bends` (nearest the owner)
+///   and increments `grapple_bend_count` -- unless `grapple_bend_count` is already at
+///   `k_grapple_max_bends`, in which case the state is left untouched and this returns true. Both
+///   sweeps' own start point
 ///   (`far_end`/an existing bend) already rests exactly one hook radius off the surface it came
 ///   from (grappleCast's own anchor rule; this function's own inserted bend points), so whatever
 ///   solid is already touching that exact point (a static query padded slightly past the sweep's
@@ -103,8 +105,8 @@ struct TetherImpulse {
 ///   the `k_flag` body's. Once the far end
 ///   is resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
 ///   the cord (same fields as the F-cut DETACHES above, plus `arm_charge_ns = 0` and
-///   `arm_cooldown_remaining = max(arm_cooldown_remaining, k_grapple_fire_cooldown_ns)`, matching
-///   step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
+///   `arm_cooldown_remaining = max(arm_cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
+///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
 ///   `grapple_bend_count == 0` the pull is owner-centre to far-end exactly as before
 ///   (`rest = grapple_rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
 ///   as resolved above). With `grapple_bend_count > 0` the pull is owner-centre to

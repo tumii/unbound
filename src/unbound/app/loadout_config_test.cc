@@ -23,6 +23,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 // The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName
@@ -540,10 +541,11 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         PlayerInputState grapple_in;
         grapple_in.timestamp = railgun_in.timestamp;
         // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
-        // PLAN-grapple-rope's own ground-outcome check (its own k_grapple_retract_ns timer) since
-        // the flat map's floor sits at z=0 -- this test is only about the cast reaching the host
-        // on the release tick, so it aims somewhere the flat floor can never intercept regardless
-        // of the arm hand's own height offset above the feet.
+        // PLAN-grapple-rope's own ground-outcome check (its own
+        // extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract timer) since the flat
+        // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
+        // release tick, so it aims somewhere the flat floor can never intercept regardless of the
+        // arm hand's own height offset above the feet.
         grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
         grapple_in.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
         PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
@@ -563,7 +565,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {
                 if (a.agent_id != joiner_grapple) continue;
-                EXPECT_EQ(a.grapple_remaining_ns, k_grapple_line_ns)
+                EXPECT_EQ(a.grapple_remaining_ns,
+                          weapon::describe(weapon::WeaponType::k_grapple).lifetime)
                     << "the host's own world must carry the cast on the exact release tick";
                 release_tick_ran = true;
             }
