@@ -33,9 +33,9 @@ inline constexpr float k_shield_flash_peak_alpha = 1.0f;
 ///   the flash at peak -- sustained fire keeps the shell lit and re-peaking rather than fading to
 ///   0 between hits.
 [[nodiscard]] inline float shieldFlashAlpha(unbound::PlayerState const& state, TickPoint now) {
-    if (!state.last_shield_block.has_value()) return 0.0f;
-    if (state.armor <= 0) return 0.0f;
-    NanosecondI64 age = now - *state.last_shield_block;
+    if (!state.vitals.last_shield_block.has_value()) return 0.0f;
+    if (state.vitals.armor <= 0) return 0.0f;
+    NanosecondI64 age = now - *state.vitals.last_shield_block;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_shield_flash_duration_ns) return 0.0f;
     double const decay = std::exp(-static_cast<double>(toNanos(age)) / k_shield_flash_tau_ns);

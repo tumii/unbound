@@ -296,7 +296,7 @@ class GameServer {
 
     /// \brief Adds a deployable to the authoritative world and returns its id.
     /// \pre Call between ticks (setConstraint's discipline). `state.half_extents` > 0 on every
-    ///   axis, `state.hitpoints >= 1`, `0 <= state.shield <= state.shield_max`,
+    ///   axis, `state.hitpoints >= 1`, `0 <= state.vitals.shield <= state.shield_max`,
     ///   `state.hitpoints <= state.hitpoints_max`, `state.team_id` is 0 or in [1, k_max_teams]
     ///   (never k_spectator_team), `state.kind < k_deployable_kind_count` -- a violation returns 0
     ///   and adds nothing.

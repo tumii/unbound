@@ -15,27 +15,27 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
 TEST(ShieldFlashAlphaTest, UnsetLastShieldBlockIsZero) {
     PlayerState state;
-    state.last_shield_block = std::nullopt;
+    state.vitals.last_shield_block = std::nullopt;
     EXPECT_EQ(shieldFlashAlpha(state, k_now), 0.0f);
 }
 
 TEST(ShieldFlashAlphaTest, AgeZeroIsPeak) {
     PlayerState state;
-    state.last_shield_block = k_now;
+    state.vitals.last_shield_block = k_now;
     EXPECT_FLOAT_EQ(shieldFlashAlpha(state, k_now), k_shield_flash_peak_alpha);
 }
 
 TEST(ShieldFlashAlphaTest, StrictlyDecreasesAcrossThreeAges) {
     PlayerState youngest;
-    youngest.last_shield_block =
+    youngest.vitals.last_shield_block =
         tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns) / 6);
 
     PlayerState middle = youngest;
-    middle.last_shield_block =
+    middle.vitals.last_shield_block =
         tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns) / 3);
 
     PlayerState oldest = youngest;
-    oldest.last_shield_block =
+    oldest.vitals.last_shield_block =
         tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns) / 2);
 
     float const youngest_alpha = shieldFlashAlpha(youngest, k_now);
@@ -50,27 +50,28 @@ TEST(ShieldFlashAlphaTest, StrictlyDecreasesAcrossThreeAges) {
 
 TEST(ShieldFlashAlphaTest, ExactlyDurationIsZero) {
     PlayerState state;
-    state.last_shield_block = tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns));
+    state.vitals.last_shield_block =
+        tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns));
     EXPECT_EQ(shieldFlashAlpha(state, k_now), 0.0f);
 }
 
 TEST(ShieldFlashAlphaTest, BeyondDurationIsZero) {
     PlayerState state;
-    state.last_shield_block =
+    state.vitals.last_shield_block =
         tickFromNanos(1'000'000'000 - toNanos(k_shield_flash_duration_ns) * 2);
     EXPECT_EQ(shieldFlashAlpha(state, k_now), 0.0f);
 }
 
 TEST(ShieldFlashAlphaTest, DeadAgentIsZeroEvenAtAgeZero) {
     PlayerState state;
-    state.last_shield_block = k_now;
-    state.armor = 0;
+    state.vitals.last_shield_block = k_now;
+    state.vitals.armor = 0;
     EXPECT_EQ(shieldFlashAlpha(state, k_now), 0.0f);
 }
 
 TEST(ShieldFlashAlphaTest, LastShieldBlockLaterThanTimestampCountsAsAgeZero) {
     PlayerState state;
-    state.last_shield_block = tickFromNanos(1'000'000'000 + 50'000'000);
+    state.vitals.last_shield_block = tickFromNanos(1'000'000'000 + 50'000'000);
     EXPECT_FLOAT_EQ(shieldFlashAlpha(state, k_now), k_shield_flash_peak_alpha);
 }
 
@@ -80,7 +81,7 @@ TEST(ShieldFlashAlphaTest, BoundedByZeroAndPeakAcrossTheWholeWindow) {
     PlayerState state;
     std::int64_t const duration_ns = toNanos(k_shield_flash_duration_ns);
     for (std::int64_t age_ns = 0; age_ns < duration_ns; age_ns += duration_ns / 20) {
-        state.last_shield_block = tickFromNanos(1'000'000'000 - age_ns);
+        state.vitals.last_shield_block = tickFromNanos(1'000'000'000 - age_ns);
         float const alpha = shieldFlashAlpha(state, k_now);
         EXPECT_GE(alpha, 0.0f) << "age_ns=" << age_ns;
         EXPECT_LE(alpha, k_shield_flash_peak_alpha) << "age_ns=" << age_ns;

@@ -56,7 +56,7 @@ PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
     s.prev_position = s.position;
-    s.energy = suit::describe(suit::SuitType::k_light).energy;
+    s.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return s;
 }
 
@@ -359,7 +359,7 @@ TEST(VolumeContactBoundary, LateralMotionOutOfTheShaftIsBlockedAtEverySpeed) {
         hover.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.energy = suit::describe(suit::SuitType::k_light).energy;
+            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -380,7 +380,7 @@ TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
         hover.jet_held = true;
         double furthest_mm = 0.0;
         for (int t = 0; t < 40; ++t) {
-            state.energy = suit::describe(suit::SuitType::k_light).energy;
+            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
             state = stepAgent(state, hover, map);
             furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
         }
@@ -807,7 +807,7 @@ TEST(VolumeContactProperty, HighSpeedFlightsNeverEndInsideSolid) {
             input.ski_held = next() > 0.5;
             input.attach_held = next() > 0.5;
             for (int t = 0; t < 40; ++t) {
-                state.energy = suit::describe(suit::SuitType::k_light).energy;
+                state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                 PlayerState const before = state;
                 state = stepAgent(state, input, fixture.map);
                 ASSERT_FALSE(feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state)))
@@ -885,7 +885,7 @@ TEST(VolumeContactProperty, LeavingAVoidRegionLaterallyNeverTunnelsOrTeleports) 
                         PlayerInputState hover;
                         hover.jet_held = true;
                         for (int t = 0; t < 60; ++t) {
-                            state.energy = suit::describe(suit::SuitType::k_light).energy;
+                            state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                             PlayerState const before = state;
                             state = stepAgent(state, hover, fixture.map);
                             ASSERT_FALSE(

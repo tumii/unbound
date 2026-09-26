@@ -152,7 +152,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) 
     WorldState next;
     next.flag_return_ns = 10'000'000'000 * ns;
     PlayerState holder = agentAt(9, 0.0, 0.0, 0.0);
-    holder.armor = 0;
+    holder.vitals.armor = 0;
     holder.arm.item = ArmItem::k_flag;
     holder.arm.weapon = weapon::WeaponType::k_protector;
     holder.arm.items_ready = 1;
@@ -532,7 +532,7 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         PlayerState dead = agentAt(1, 0.0, 0.0, 0.0);
         dead.team_id = 2;
         dead.arm.item = ArmItem::k_grenade;
-        dead.armor = 0;
+        dead.vitals.armor = 0;
         next.agents = {dead};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
         resolveFlagTouches(&next, nullptr);
@@ -543,7 +543,7 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         PlayerState held = agentAt(1, 0.0, 0.0, 0.0);
         held.team_id = 2;
         held.arm.item = ArmItem::k_grenade;
-        held.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
         next.agents = {held};
         next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
         resolveFlagTouches(&next, nullptr);
@@ -560,7 +560,7 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotGrabAnEnemyHomeFlag) {
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
     enemy.arm.item = ArmItem::k_grenade;
-    enemy.overcharge_remaining_ns = k_overcharge_ns;
+    enemy.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -578,7 +578,7 @@ TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotReturnItsOwnDroppedFlag) {
     PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
     agent.team_id = 1;
     agent.arm.item = ArmItem::k_grenade;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
     FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);  // stand far away
     flag.phase = FlagPhase::k_dropped;
@@ -599,7 +599,7 @@ TEST(ResolveFlagTouchesTest, TheSameTouchGrabsOnceOverchargeHasExpired) {
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
     enemy.arm.item = ArmItem::k_grenade;
-    enemy.overcharge_remaining_ns = 0 * ns;  // just expired
+    enemy.vitals.overcharge_remaining_ns = 0 * ns;  // just expired
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
 
@@ -951,7 +951,7 @@ TEST(ApplyForcedFlagDropsTest, DeadTargetStillDropsTheFlag) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm.item = ArmItem::k_flag;
-    carrier.armor = 0;
+    carrier.vitals.armor = 0;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1062,7 +1062,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
     PlayerState carrier = agentAt(5, 1000.0, 2000.0, 300.0);
     carrier.arm.item = ArmItem::k_flag;
     carrier.arm.items_ready = 1;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
     carrier.velocity = Vec3<ExactSpeed>{4000 * (mm / s), -1000 * (mm / s), 500 * (mm / s)};
     next.agents = {carrier};
 
@@ -1119,8 +1119,8 @@ TEST(DropFlagsOfOverchargedCarriersTest, DeadOverchargedCarrierIsLeftToAdvanceFl
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm.item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
-    carrier.armor = 0;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.armor = 0;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1141,8 +1141,8 @@ TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEnti
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm.item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
-    carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1163,7 +1163,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyR
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
     agent.arm.item = ArmItem::k_flag;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
     next.flags = {};  // inconsistent: nothing actually held
 
@@ -1180,7 +1180,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedAgentNotHoldingTheFlagArmIsU
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
     agent.arm.item = ArmItem::k_grenade;
-    agent.overcharge_remaining_ns = k_overcharge_ns;
+    agent.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
 
     WorldStepEvents events;
@@ -1195,7 +1195,7 @@ TEST(DropFlagsOfOverchargedCarriersTest, NullEventsOutIsAccepted) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm.item = ArmItem::k_flag;
-    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.vitals.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1300,7 +1300,7 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
     world.agents[0].position.z = 5000 * mm;
     world.agents[0].prev_position = world.agents[0].position;
     world.agents[0].velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    world.agents[0].overcharge_remaining_ns = k_overcharge_ns;
+    world.agents[0].vitals.overcharge_remaining_ns = k_overcharge_ns;
 
     WorldStepEvents events;
     world = stepWorld(world, input, map, nullptr, &events);  // the swing's own end -- suppressed
@@ -1474,7 +1474,7 @@ TEST(StepWorldFlagIntegrationTest,
     prev.flag_return_ns = 20'000'000'000 * ns;
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-    carrier.energy = 0;
+    carrier.vitals.energy = 0;
     carrier.arm.item = ArmItem::k_flag;
     prev.agents = {carrier};
 
@@ -1608,7 +1608,7 @@ TEST(StepWorldFlagIntegrationTest,
         prev.flag_return_ns = 20'000'000'000 * ns;
 
         PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-        carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        carrier.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
         carrier.arm.item = ArmItem::k_flag;
         prev.agents = {carrier};
 
@@ -2093,7 +2093,7 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
     WorldState world;
     world.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(4, 1000.0, 2000.0, 500.0);
-    holder.armor = 0;
+    holder.vitals.armor = 0;
     holder.arm.item = ArmItem::k_flag;
     holder.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     world.agents = {holder};

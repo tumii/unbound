@@ -631,7 +631,7 @@ TEST(StepMineTest, ArmedWithNoAgentsAtAllClearsAlertAndNeverDetonates) {
 TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    agent.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_alert);
@@ -640,7 +640,7 @@ TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
 TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
     DeployableState const mine = makeArmedMine(0.0);
     PlayerState agent = makeAgentAt(0.0);
-    agent.armor = 0;
+    agent.vitals.armor = 0;
     MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
 }

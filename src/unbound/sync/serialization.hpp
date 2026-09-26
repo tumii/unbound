@@ -48,7 +48,7 @@ namespace unbound {
 ///   `toUnderlying(weapon::WeaponType::k_count)` 21 -> 27). Bumped to 29
 ///   (PLAN-shock-payload-flag-drop) for `weapon::PayloadType::k_shock` (then `k_grenade_payloads` 2
 ///   -> 3, read by the existing `weapon::PayloadType` range checks -- no new wire field there),
-///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
+///   `PlayerState::vitals.overcharge_remaining_ns` (landing right after `stowed_arm_item` in
 ///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
 ///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for
 ///   `DeployableState::mine_arm_remaining_ns`/`mine_armed_at`/`mine_alert` (landing right after
@@ -59,7 +59,7 @@ namespace unbound {
 ///   the old semantics must not silently accept the new bytes. Bumped to 32
 ///   (PLAN-event-feed-polish): `MatchEventKind` grew `k_flag_dropped` (12), read by
 ///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew. Bumped to
-///   33 (PLAN-hurt-ring) for `PlayerState::last_damage_yaw` (`u16`, landing right after
+///   33 (PLAN-hurt-ring) for `PlayerState::vitals.last_damage_yaw` (`u16`, landing right after
 ///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
@@ -69,7 +69,7 @@ namespace unbound {
 ///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
 ///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
 ///   build's decoder would reject a byte a new build legitimately writes. Bumped to 37
-///   (PLAN-night9-shield-flash) for `PlayerState::last_shield_block` (landing right after
+///   (PLAN-night9-shield-flash) for `PlayerState::vitals.last_shield_block` (landing right after
 ///   `last_damage_yaw` in `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed
 ///   damage, read by `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space
 ///   shield shell in from a block instead of leaving it permanently drawn. Bumped to 38
@@ -151,7 +151,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// bitmask that was present in the serialized data.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
 /// count, a `PlayerState::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
-/// negative decoded `PlayerState::spawn_hold_remaining_ns`,
+/// negative decoded `PlayerState::vitals.spawn_hold_remaining_ns`,
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and

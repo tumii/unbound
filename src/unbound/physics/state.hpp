@@ -29,6 +29,53 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief What keeps an agent alive and what hurts it: the energy/armor/shield pools, the damage
+///   stamps the regen gate and the HUD read, and the overcharge/spawn-hold timers.
+struct AgentVitals {
+    /// Energy pool units, see constants.hpp.
+    std::int32_t energy = 1000;
+    /// Armor hitpoints -- never regenerates (per "csvs/unbound - numbers - armors.csv": armor-regen
+    /// is explicitly 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
+    std::int32_t armor = 500;
+    /// Shield hitpoints -- genuinely suit-independent (the same CSV row gives 500 for all three
+    /// suits, unlike energy/armor). Regen is gated by `last_damage`: see
+    /// shieldRegenRateHpPerSecond (physics_world.hpp).
+    std::int32_t shield = k_shield_max_hitpoints;
+    /// The last tick any damage (shield or armor) was taken, or nullopt if never -- gates shield
+    /// regen. A fresh spawn's state is always default-constructed (GameServer::resetAgent,
+    /// app/session.hpp's makeSpawnState/makeSpawnStateOnSurface never set this field themselves),
+    /// so every respawned body starts at nullopt -- a new life never inherits a stale regen gate.
+    std::optional<TickPoint> last_damage;
+    /// World yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of the horizontal
+    /// direction from this agent toward the source of the last damage it took -- meaningful only
+    /// while `last_damage` is set. Written by physics_world.hpp's recordDamageDirection, called
+    /// right after whichever applyDamage/applyArmorDamage call actually removed hitpoints; a source
+    /// whose horizontal offset is below 1 mm (directly overhead/underfoot) leaves this at its
+    /// previous value instead of snapping to an arbitrary bearing.
+    std::uint16_t last_damage_yaw = 0;
+    /// The last tick this agent's SHIELD (not armor) absorbed > 0 hitpoints of damage, or nullopt
+    /// if never -- what render::shieldFlashAlpha (render/shield_flash.hpp) reads to fade the
+    /// world-space shield shell in from a block. Set only by applyDamage (physics_world.hpp) when
+    /// the shield portion of its removal is > 0; applyArmorDamage (melee) never touches it. Inert
+    /// for the sim itself -- stepWorld never reads it, only overwrites it. Same fresh-spawn
+    /// guarantee as `last_damage`.
+    std::optional<TickPoint> last_shield_block;
+    /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick in step(),
+    /// which skips ONLY the not-jetting regen line while this is positive (jet/edge-hold drain are
+    /// unaffected) and, while positive at the START of a tick (see `isOvercharged`), makes the arm
+    /// inert for that whole tick. Raised to `k_overcharge_ns` by: a landing shock hit, whether a
+    /// direct hit (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
+    /// `weapon::PayloadType::k_shock` -- taking the max of itself and `k_overcharge_ns` (never
+    /// lowered by a hit); or the agent's OWN dash (`step()`), which raises it to at least the
+    /// suit's `dashOverchargeNs()` (never lowering it).
+    NanosecondI64 overcharge_remaining_ns = 0 * ns;
+    /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place,
+    /// invulnerable, every command but the weapon-slot selection ignored (physics_world.hpp step /
+    /// applyDamage). Set by the spawn factory from the session's respawn delay, counted down by
+    /// step(), 0 for a live body.
+    NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
+};
+
 /// \brief The inventory slots: which one is equipped, the swap animation's stamp, and each slot's
 ///   fire cooldown and magazine (indexed by `InventorySlot`).
 struct AgentSlots {
@@ -182,42 +229,7 @@ struct PlayerState {
     // is what lets *every* agent (ego + bots) be a projectile target
     // without threading a separate previous-state through.
     Vec3Point<ExactLength> prev_position;
-    Vec3<ExactSpeed> velocity;   // mm/s (typed authoritative state)
-    std::int32_t energy = 1000;  // energy pool units, see constants.hpp
-    // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
-    // armors.csv": armor-regen is explicitly 0 for every suit). Damage
-    // hits `shield` first; only the overflow reaches this.
-    std::int32_t armor = 500;
-    // Shield hitpoints -- genuinely suit-independent (the same CSV row
-    // gives 500 for all three suits, unlike energy/armor), so this isn't
-    // a suit accessor the way those are. Regen is gated by
-    // `last_damage`: see shieldRegenRateHpPerSecond (physics_world.hpp).
-    std::int32_t shield = k_shield_max_hitpoints;
-    // Timestamp of the last tick any damage (shield or armor) was taken,
-    // or nullopt if never -- gates shield regen. A fresh spawn's PlayerState is always
-    // default-constructed (GameServer::resetAgent, app/session.hpp's makeSpawnState/
-    // makeSpawnStateOnSurface never set this field themselves), so every respawned body starts at
-    // nullopt regardless of what its previous life last held -- a new life never inherits a stale
-    // regen gate from the one before it.
-    std::optional<TickPoint> last_damage;
-    // World yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of the horizontal
-    // direction from this agent toward the source of the last damage it took -- meaningful only
-    // while `last_damage` is set. Written by physics_world.hpp's recordDamageDirection, called
-    // right after whichever applyDamage/applyArmorDamage call actually removed hitpoints; a source
-    // whose horizontal offset is below 1 mm (directly overhead/underfoot) leaves this at its
-    // previous value instead of snapping to an arbitrary bearing. Authoritative, rides the wire.
-    std::uint16_t last_damage_yaw = 0;
-    // Timestamp of the last tick this agent's SHIELD (not armor) absorbed > 0 hitpoints of
-    // damage, or nullopt if never -- what render::shieldFlashAlpha (render/shield_flash.hpp)
-    // reads to fade the world-space shield shell in from a block instead of leaving it
-    // permanently drawn. Set only by applyDamage (physics_world.hpp) when the shield portion of
-    // its removal is > 0; applyArmorDamage (melee) never touches it, since melee bypasses shield
-    // entirely. Inert for the sim itself -- stepWorld never reads it, only overwrites it -- so a
-    // predicting client can never mispredict physics off it. Authoritative, rides the wire. Same
-    // fresh-spawn guarantee as last_damage above: a respawned body's PlayerState is always
-    // default-constructed (nullopt), so a new life never flashes from a shield block its previous
-    // life took.
-    std::optional<TickPoint> last_shield_block;
+    Vec3<ExactSpeed> velocity;  // mm/s (typed authoritative state)
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
     // reads its tunables from this field (suit::describe), and rendering and
@@ -308,24 +320,7 @@ struct PlayerState {
     // step() itself.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 
-    /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
-    /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
-    /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
-    /// live body. Rides the wire (a predicting client must agree on when the hold ends).
-    NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
-
-    /// Time this agent stays overcharged, 0 = not
-    /// overcharged -- decays by dt each tick in step(), which skips ONLY the not-jetting regen
-    /// line while this is positive (jet/edge-hold drain are unaffected) and, while positive at the
-    /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
-    /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
-    /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
-    /// `weapon::PayloadType::k_shock` -- taking the max of itself and
-    /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`), which raises
-    /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
-    /// wire.
-    NanosecondI64 overcharge_remaining_ns = 0 * ns;
-
+    AgentVitals vitals;
     AgentSlots slots;
     AgentArm arm;
     AgentGrapple grapple;
@@ -370,7 +365,7 @@ struct PlayerState {
 ///   starting the very tick it becomes overcharged, one tick sooner than `step()`'s own prev-based
 ///   gates. Pure.
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
-    return state.overcharge_remaining_ns > 0 * ns;
+    return state.vitals.overcharge_remaining_ns > 0 * ns;
 }
 
 /// \brief One agent's sampled input for one tick -- what KeyMapper produces and stepWorld() reads

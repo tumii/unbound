@@ -158,7 +158,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                 break;
             case FlagPhase::k_carried: {
                 PlayerState* holder = findAgentMutable(next->agents, flag.holder);
-                if (holder != nullptr && holder->armor > 0) {
+                if (holder != nullptr && holder->vitals.armor > 0) {
                     flag.position = holder->position;
                     break;
                 }
@@ -204,7 +204,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         if (isOvercharged(agent)) continue;
         bool acted = false;
 
@@ -408,7 +408,7 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
 
 void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         if (agent.arm.item != ArmItem::k_flag) continue;
         if (!isOvercharged(agent)) continue;
 

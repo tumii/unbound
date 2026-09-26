@@ -599,7 +599,7 @@ NetGameEvent makeAttachEvent(TickPoint tick, std::uint64_t projectile_id, std::u
 PlayerState agentAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     PlayerState a;
     a.agent_id = id;
-    a.armor = 100;
+    a.vitals.armor = 100;
     a.position = position;
     a.prev_position = position;
     a.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};

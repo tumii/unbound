@@ -227,7 +227,7 @@ TickPoint getTick(Reader& r) { return tickFromNanos(r.i64()); }
 void putNanos(Bytes& b, NanosecondI64 n) { putI64(b, toNanos(n)); }
 NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 
-// PlayerState::spawn_hold_remaining_ns is counted down by step() and never negative on any
+// PlayerState::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
 // legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
 // checked* enum readers above.
 NanosecondI64 checkedNonNegativeNanos(Reader& r) {
@@ -440,6 +440,29 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putVitals(Bytes& b, AgentVitals const& vitals) {
+    putI32(b, vitals.energy);
+    putI32(b, vitals.armor);
+    putI32(b, vitals.shield);
+    putOptTick(b, vitals.last_damage);
+    putU16(b, vitals.last_damage_yaw);
+    putOptTick(b, vitals.last_shield_block);
+    putNanos(b, vitals.spawn_hold_remaining_ns);
+    putNanos(b, vitals.overcharge_remaining_ns);
+}
+AgentVitals getVitals(Reader& r) {
+    AgentVitals vitals;
+    vitals.energy = r.i32();
+    vitals.armor = r.i32();
+    vitals.shield = r.i32();
+    vitals.last_damage = getOptTick(r);
+    vitals.last_damage_yaw = r.u16();
+    vitals.last_shield_block = getOptTick(r);
+    vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
+    vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    return vitals;
+}
+
 void putSlots(Bytes& b, AgentSlots const& slots) {
     putU8(b, slots.current);
     putU8(b, slots.previous);
@@ -535,12 +558,6 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putPoint(b, p.position);
     putPoint(b, p.prev_position);
     putVel(b, p.velocity);
-    putI32(b, p.energy);
-    putI32(b, p.armor);
-    putI32(b, p.shield);
-    putOptTick(b, p.last_damage);
-    putU16(b, p.last_damage_yaw);
-    putOptTick(b, p.last_shield_block);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
     putBool(b, p.grounded);
@@ -555,8 +572,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.jump_cooldown_remaining);
     for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
 
-    putNanos(b, p.spawn_hold_remaining_ns);
-    putNanos(b, p.overcharge_remaining_ns);
+    putVitals(b, p.vitals);
     putSlots(b, p.slots);
     putArm(b, p.arm);
     putGrapple(b, p.grapple);
@@ -570,12 +586,6 @@ PlayerState getPlayer(Reader& r) {
     p.position = getPoint(r);
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
-    p.energy = r.i32();
-    p.armor = r.i32();
-    p.shield = r.i32();
-    p.last_damage = getOptTick(r);
-    p.last_damage_yaw = r.u16();
-    p.last_shield_block = getOptTick(r);
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
     p.grounded = r.boolean();
@@ -590,8 +600,7 @@ PlayerState getPlayer(Reader& r) {
     p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
 
-    p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
-    p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.vitals = getVitals(r);
     p.slots = getSlots(r);
     p.arm = getArm(r);
     p.grapple = getGrapple(r);

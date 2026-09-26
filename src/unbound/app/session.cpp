@@ -392,8 +392,8 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
-    state.energy = suit::describe(loadout.suit).energy;
-    state.armor = suit::describe(loadout.suit).armor;
+    state.vitals.energy = suit::describe(loadout.suit).energy;
+    state.vitals.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
     state.arm.weapon = armWeapon(loadout);
@@ -410,7 +410,7 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.slots.magazine_reload_remaining.fill(0 * ns);
     state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
     state.arm.refill_remaining_ns = 0 * ns;
-    state.spawn_hold_remaining_ns = spawn_hold;
+    state.vitals.spawn_hold_remaining_ns = spawn_hold;
     return state;
 }
 

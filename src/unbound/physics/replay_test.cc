@@ -130,12 +130,12 @@ void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
     sig.push_back(a.velocity.x.numerical_value_in(mm / s));
     sig.push_back(a.velocity.y.numerical_value_in(mm / s));
     sig.push_back(a.velocity.z.numerical_value_in(mm / s));
-    sig.push_back(a.energy);
-    sig.push_back(a.armor);
-    sig.push_back(a.shield);
+    sig.push_back(a.vitals.energy);
+    sig.push_back(a.vitals.armor);
+    sig.push_back(a.vitals.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
     sig.push_back(a.wall_supported ? 1 : 0);
-    sig.push_back(toNanos(a.spawn_hold_remaining_ns));
+    sig.push_back(toNanos(a.vitals.spawn_hold_remaining_ns));
 }
 
 std::vector<std::int64_t> signature(WorldState const& w) {
@@ -305,7 +305,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
     ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    ego.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
+    ego.vitals.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
     initial.agents.push_back(ego);
 
     int const ticks = 60;  // spans the hold boundary and runs on well past it
@@ -326,7 +326,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     }
 
     ASSERT_FALSE(a.agents.empty());
-    EXPECT_EQ(toNanos(a.agents.front().spawn_hold_remaining_ns), 0)
+    EXPECT_EQ(toNanos(a.agents.front().vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold must have run out well before the end of this trajectory";
 }
 
@@ -1064,7 +1064,8 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
         trajectory_a.push_back(melee_signature(a));
     }
     ASSERT_GT(a.agents.size(), 1u);
-    EXPECT_LT(a.agents[1].armor, 500) << "test setup: the first swing (t=0) never actually landed";
+    EXPECT_LT(a.agents[1].vitals.armor, 500)
+        << "test setup: the first swing (t=0) never actually landed";
 
     WorldState b = initial;
     for (int t = 0; t < ticks; ++t) {

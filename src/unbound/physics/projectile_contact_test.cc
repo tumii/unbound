@@ -73,8 +73,8 @@ PlayerState standingAgent(std::uint64_t id) {
     PlayerState a;
     a.agent_id = id;
     a.suit_type = suit::SuitType::k_light;
-    a.shield = 0;
-    a.armor = 1'000'000;
+    a.vitals.shield = 0;
+    a.vitals.armor = 1'000'000;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     a.prev_position = a.position;
     return a;
@@ -408,7 +408,7 @@ ProjectileState attachedTo(std::uint64_t agent_id) {
 
 PlayerState movedAgent(std::uint64_t id) {
     PlayerState a = standingAgent(id);
-    a.armor = 100;
+    a.vitals.armor = 100;
     a.position = Vec3Point<ExactLength>{3000 * mm, 400 * mm, 1200 * mm};
     a.velocity = Vec3<ExactSpeed>{5000 * mm / s, -700 * mm / s, 300 * mm / s};
     return a;
@@ -454,7 +454,7 @@ TEST(CarryAttachedProjectilesTest, MissingAgentDetachesInPlaceKeepingTheCountdow
 
 TEST(CarryAttachedProjectilesTest, DeadAgentDetachesTheRound) {
     PlayerState agent = movedAgent(4);
-    agent.armor = 0;
+    agent.vitals.armor = 0;
     ProjectileState const before = attachedTo(4);
     std::vector<ProjectileState> rounds = {before};
     carryAttachedProjectiles({agent}, &rounds);
@@ -463,7 +463,7 @@ TEST(CarryAttachedProjectilesTest, DeadAgentDetachesTheRound) {
 
 TEST(CarryAttachedProjectilesTest, SpawnHeldAgentDetachesTheRound) {
     PlayerState agent = movedAgent(4);
-    agent.spawn_hold_remaining_ns = 100'000'000 * ns;
+    agent.vitals.spawn_hold_remaining_ns = 100'000'000 * ns;
     ProjectileState const before = attachedTo(4);
     std::vector<ProjectileState> rounds = {before};
     carryAttachedProjectiles({agent}, &rounds);
@@ -543,13 +543,13 @@ GameMap smokeMap() {
 WorldState impalerDuel() {
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
-    shooter.armor = 1000;
+    shooter.vitals.armor = 1000;
     auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     shooter.weapons[slot] = WeaponType::k_impaler_ex_s;
     shooter.slots.current = static_cast<std::uint8_t>(slot);
     shooter.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_impaler_ex_s);
     PlayerState target = standingAgent(k_target);
-    target.armor = 1'000'000;
+    target.vitals.armor = 1'000'000;
     target.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
     target.prev_position = target.position;
     world.agents = {shooter, target};
@@ -683,8 +683,8 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
 
     for (PlayerState& a : world.agents) {
         if (a.agent_id == k_target) {
-            a.armor = 1;
-            a.shield = 0;
+            a.vitals.armor = 1;
+            a.vitals.shield = 0;
         }
     }
 
@@ -787,10 +787,11 @@ void expectCrossingRoundAttaches(WeaponType w) {
     EXPECT_EQ(hits, 1u) << static_cast<int>(w);
     PlayerState const* hurt = agentById(world, k_target);
     ASSERT_NE(hurt, nullptr);
-    ASSERT_TRUE(hurt->last_damage.has_value());
+    ASSERT_TRUE(hurt->vitals.last_damage.has_value());
     // Hurt direction points back where the round flew in from (-x, a half turn), which needs a
     // non-zero impact velocity.
-    EXPECT_NEAR(static_cast<double>(hurt->last_damage_yaw), 32768.0, 200.0) << static_cast<int>(w);
+    EXPECT_NEAR(static_cast<double>(hurt->vitals.last_damage_yaw), 32768.0, 200.0)
+        << static_cast<int>(w);
     ASSERT_EQ(events.attaches.size(), 1u) << static_cast<int>(w);
     EXPECT_EQ(events.attaches[0].agent_id, k_target);
     ProjectileState const* p = roundById(world, 555);
@@ -817,7 +818,7 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
     shooter.position = Vec3Point<ExactLength>{-10'000 * mm, 0 * mm, 0 * mm};
     shooter.prev_position = shooter.position;
     PlayerState carrier = standingAgent(k_target);
-    carrier.armor = 1;
+    carrier.vitals.armor = 1;
     carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     carrier.prev_position = carrier.position;
     world.agents = {shooter, carrier};
@@ -926,7 +927,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, TeammateStillCarriesTheRoundWithFr
     std::vector<AttachEvent> attaches;
     resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false, &attaches);
 
-    EXPECT_EQ(agents[0].armor, agent.armor) << "friendly fire off: no damage";
+    EXPECT_EQ(agents[0].vitals.armor, agent.vitals.armor) << "friendly fire off: no damage";
     EXPECT_TRUE(damage.empty());
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_attached);
     EXPECT_EQ(rounds[0].attached_agent, 2u);
@@ -1081,7 +1082,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, FlagRoundPassesThroughAnAgentWitho
     ProjectileState p = roundSweepingIntoAgent(WeaponType::k_flag_throw);
     p.id = flagProjectileId(0, 1);
     std::vector<PlayerState> agents = {standingAgent(2)};
-    auto const armor_before = agents[0].armor;
+    auto const armor_before = agents[0].vitals.armor;
     std::vector<ProjectileState> rounds = {p};
     std::vector<DamageEvent> damage;
     std::vector<AttachEvent> attaches;
@@ -1090,7 +1091,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, FlagRoundPassesThroughAnAgentWitho
 
     EXPECT_TRUE(damage.empty());
     EXPECT_TRUE(attaches.empty());
-    EXPECT_EQ(agents[0].armor, armor_before);
+    EXPECT_EQ(agents[0].vitals.armor, armor_before);
     ASSERT_EQ(rounds.size(), 1u);
     EXPECT_FALSE(rounds[0].should_despawn);
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);

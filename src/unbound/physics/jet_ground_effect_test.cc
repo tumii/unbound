@@ -225,8 +225,9 @@ TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGai
     high.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
     PlayerState const high_next = step(high, input, k_step_now, map).state;
 
-    ASSERT_EQ(grounded.energy, high.energy);  // same starting pool
-    EXPECT_EQ(grounded.energy - grounded_next.energy, high.energy - high_next.energy);
+    ASSERT_EQ(grounded.vitals.energy, high.vitals.energy);  // same starting pool
+    EXPECT_EQ(grounded.vitals.energy - grounded_next.vitals.energy,
+              high.vitals.energy - high_next.vitals.energy);
 }
 
 // --- dash_flash_ticks: set on the dash tick, decays to 0, a fresh dash resets it. ---
@@ -319,7 +320,7 @@ TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJe
     ExactLength const high_climb = high_world.agents.front().position.z - 4000 * mm;
 
     EXPECT_GT(grounded_climb, high_climb);
-    EXPECT_EQ(grounded_world.agents.front().energy, high_world.agents.front().energy);
+    EXPECT_EQ(grounded_world.agents.front().vitals.energy, high_world.agents.front().vitals.energy);
 }
 
 }  // namespace unbound

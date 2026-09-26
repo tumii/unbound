@@ -1185,7 +1185,7 @@ class Renderer3d final : public Renderer {
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
-                if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
+                if (toNanos(agent.state.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(agent.state.suit_type, toRenderVec3(agent.state.position),
                                       color, effect, /*draw_capsule=*/true);
                 }
@@ -1221,7 +1221,7 @@ class Renderer3d final : public Renderer {
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), ego_thruster_yaw,
                                      player_color, player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
-                if (toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
                                       /*draw_capsule=*/true);
                 }
@@ -1246,7 +1246,7 @@ class Renderer3d final : public Renderer {
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
                 if (s.view_mode == ViewMode::k_first &&
-                    toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                    toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
                                       /*draw_capsule=*/false);
                 }

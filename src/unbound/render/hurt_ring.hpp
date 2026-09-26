@@ -54,9 +54,9 @@ inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 ///   peak) and levels out approaching 0, so successive hits visibly pulse instead of holding a
 ///   near-constant glow.
 [[nodiscard]] inline float hurtRingAlpha(unbound::PlayerState const& state, TickPoint now) {
-    if (!state.last_damage.has_value()) return 0.0f;
-    if (state.armor <= 0) return 0.0f;
-    NanosecondI64 age = now - *state.last_damage;
+    if (!state.vitals.last_damage.has_value()) return 0.0f;
+    if (state.vitals.armor <= 0) return 0.0f;
+    NanosecondI64 age = now - *state.vitals.last_damage;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_hurt_ring_duration_ns) return 0.0f;
     double const t =
@@ -127,11 +127,11 @@ namespace detail {
 inline constexpr float k_overcharge_ring_alpha = 0.6f;
 
 /// \brief The overcharge part of the ring for `state`: `k_overcharge_ring_alpha` while
-///   `isOvercharged(state)` and `state.armor > 0`, else 0.
+///   `isOvercharged(state)` and `state.vitals.armor > 0`, else 0.
 /// \detail Constant for the whole overcharge -- independent of `last_damage`, of the time left
 ///   and of what caused the overcharge (a shock hit or the agent's own dash). Pure.
 [[nodiscard]] constexpr float overchargeRingAlpha(unbound::PlayerState const& state) {
-    if (!isOvercharged(state) || state.armor <= 0) return 0.0f;
+    if (!isOvercharged(state) || state.vitals.armor <= 0) return 0.0f;
     return k_overcharge_ring_alpha;
 }
 

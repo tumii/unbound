@@ -528,9 +528,10 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
                            char const* name) {
     double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
     float const armor_frac =
-        armor_max > 0.0 ? static_cast<float>(std::clamp(state.armor / armor_max, 0.0, 1.0)) : 0.0f;
+        armor_max > 0.0 ? static_cast<float>(std::clamp(state.vitals.armor / armor_max, 0.0, 1.0))
+                        : 0.0f;
     float const shield_frac = static_cast<float>(
-        std::clamp(static_cast<double>(state.shield) / k_shield_max_hitpoints, 0.0, 1.0));
+        std::clamp(static_cast<double>(state.vitals.shield) / k_shield_max_hitpoints, 0.0, 1.0));
 
     SDL_FPoint const top = worldToScreen(camera, center_s, capsule_top_z);
     float const bar_w = std::max(k_status_bar_min_width_px,
@@ -1362,7 +1363,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
     // spawn orb read straight off the state, no separate preview/marker path any more
     // (PLAN-spawn-funnel).
-    if (toNanos(state.spawn_hold_remaining_ns) > 0) {
+    if (toNanos(state.vitals.spawn_hold_remaining_ns) > 0) {
         double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
         double const shell_radius_mm = render::spawnGhostShellRadiusMm(
             state.suit_type, render::k_spawn_ghost_shell_margin_scale);

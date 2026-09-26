@@ -230,9 +230,9 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     agent.team_id = 1;
     agent.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
     agent.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
-    agent.armor = 400;
-    agent.shield = 500;
-    agent.energy = 900;
+    agent.vitals.armor = 400;
+    agent.vitals.shield = 500;
+    agent.vitals.energy = 900;
     agent.slots.current = 2;
     agent.weapons[2] = WeaponType::k_chaingun_s;
     agent.arm.items_ready = 3;

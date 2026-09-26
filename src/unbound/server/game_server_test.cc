@@ -206,7 +206,7 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
 TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
     WorldState initial;
     PlayerState ego = makeAgent(0.0, 5000.0, k_ego_agent_id);
-    ego.armor = 0;  // already dead: the next tick's prune must remove it
+    ego.vitals.armor = 0;  // already dead: the next tick's prune must remove it
     initial.agents = {ego};
     GameServer server(makeFlatMap(), initial, 64);
 
@@ -237,7 +237,7 @@ TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
                   toMillimeters(authoritative.agents[i].position.x));
         EXPECT_EQ(toMillimeters(decoded.agents[i].position.z),
                   toMillimeters(authoritative.agents[i].position.z));
-        EXPECT_EQ(decoded.agents[i].armor, authoritative.agents[i].armor);
+        EXPECT_EQ(decoded.agents[i].vitals.armor, authoritative.agents[i].vitals.armor);
     }
     EXPECT_EQ(decoded.projectiles.size(), authoritative.projectiles.size());
 }
@@ -251,8 +251,8 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     initial.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);  // origin
     victim.agent_id = 2;
-    victim.armor = 1;  // one hit kills it
-    victim.shield = 0;
+    victim.vitals.armor = 1;  // one hit kills it
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);  // far away, just moving
     attacker.agent_id = 7;
     attacker.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -293,8 +293,8 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
     initial.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.agent_id = 2;
-    victim.armor = 1;
-    victim.shield = 0;
+    victim.vitals.armor = 1;
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);
     attacker.agent_id = 7;
     initial.agents = {victim, attacker};
@@ -340,8 +340,8 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
 // overlapping each other.
 void addDamagingHit(WorldState& world, std::uint64_t attacker_id, double lane_offset_mm) {
     PlayerState victim = makeAgent(lane_offset_mm, 0.0, 90000 + attacker_id);
-    victim.armor = 100;
-    victim.shield = 0;
+    victim.vitals.armor = 100;
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(lane_offset_mm + 50000.0, 0.0, attacker_id);
     world.agents.push_back(victim);
     world.agents.push_back(attacker);
@@ -759,8 +759,8 @@ TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     initial.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.agent_id = 2;
-    victim.armor = 1;
-    victim.shield = 0;
+    victim.vitals.armor = 1;
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);
     attacker.agent_id = 7;
     initial.agents = {victim, attacker};
@@ -789,8 +789,8 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     initial.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0);
     victim.agent_id = 2;
-    victim.armor = 1;
-    victim.shield = 0;
+    victim.vitals.armor = 1;
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);
     attacker.agent_id = 7;
     initial.agents = {victim, attacker};
@@ -1203,8 +1203,8 @@ std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_
     auto add_victim = [&](std::uint64_t killer_id) {
         double const x_mm = k_victim_x_mm[slot++];
         PlayerState victim = makeAgent(x_mm, 0.0, next_id++);
-        victim.armor = 1;
-        victim.shield = 0;
+        victim.vitals.armor = 1;
+        victim.vitals.shield = 0;
         initial.agents.push_back(victim);
         ProjectileState round;
         round.owner = killer_id;
@@ -1357,8 +1357,8 @@ TEST(GameServerTest, ChatRefusesEmptyAndWhitespaceOnlyLines) {
 // A spawnable duelist body: one point of armor, so a single burst decides it.
 PlayerState makeDuelist(double x_mm) {
     PlayerState p = makeAgent(x_mm, 0.0);
-    p.armor = 1;
-    p.shield = 0;
+    p.vitals.armor = 1;
+    p.vitals.shield = 0;
     return p;
 }
 
@@ -1661,11 +1661,12 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
 }
 
 // PLAN-hurt-ring: killAgent's own doc says it "drains this agent's armor" directly -- bypassing
-// applyDamage/applyArmorDamage entirely, unlike every real hit. PlayerState::last_damage_yaw's own
-// field doc names recordDamageDirection (called only right after an applyDamage/applyArmorDamage
-// that actually removed hitpoints) as its one writer, so a suicide must leave both last_damage and
-// last_damage_yaw untouched even though it zeroes the agent's armor outright -- checked before the
-// next tick() prunes the body, per killAgent's own "NEXT tick's stepWorld kills it" doc.
+// applyDamage/applyArmorDamage entirely, unlike every real hit.
+// PlayerState::vitals.last_damage_yaw's own field doc names recordDamageDirection (called only
+// right after an applyDamage/applyArmorDamage that actually removed hitpoints) as its one writer,
+// so a suicide must leave both last_damage and last_damage_yaw untouched even though it zeroes the
+// agent's armor outright -- checked before the next tick() prunes the body, per killAgent's own
+// "NEXT tick's stepWorld kills it" doc.
 TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
     GameServer server(makeFlatMap(), Slice{}, 64);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
@@ -1677,9 +1678,9 @@ TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
     for (PlayerState const& agent : server.state().agents) {
         if (agent.agent_id != id) continue;
         checked = true;
-        EXPECT_LE(agent.armor, 0);
-        EXPECT_FALSE(agent.last_damage.has_value());
-        EXPECT_EQ(agent.last_damage_yaw, 0);
+        EXPECT_LE(agent.vitals.armor, 0);
+        EXPECT_FALSE(agent.vitals.last_damage.has_value());
+        EXPECT_EQ(agent.vitals.last_damage_yaw, 0);
     }
     EXPECT_TRUE(checked);
 }
@@ -2015,9 +2016,9 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(1234.0, 5678.0);
     initial.velocity = Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, -50 * mm / s};
-    initial.energy = 777;
-    initial.armor = 321;
-    initial.shield = 111;
+    initial.vitals.energy = 777;
+    initial.vitals.armor = 321;
+    initial.vitals.shield = 111;
     initial.slots.cooldown_remaining[0] = 500'000'000 * ns;
     initial.slots.cooldown_remaining[2] = 250'000'000 * ns;
     std::uint64_t const id = server.addAgent(initial);
@@ -2039,9 +2040,9 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     EXPECT_EQ(toMillimeters(agent->position.z), toMillimeters(initial.position.z));
     EXPECT_EQ(agent->velocity.x.numerical_value_in(mm / s),
               initial.velocity.x.numerical_value_in(mm / s));
-    EXPECT_EQ(agent->energy, 777);
-    EXPECT_EQ(agent->armor, 321);
-    EXPECT_EQ(agent->shield, 111);
+    EXPECT_EQ(agent->vitals.energy, 777);
+    EXPECT_EQ(agent->vitals.armor, 321);
+    EXPECT_EQ(agent->vitals.shield, 111);
 }
 
 // PLAN-impaler: setAgentWeapons' own doc contract -- every magazine_rounds/magazine_reload_
@@ -2320,8 +2321,8 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     WorldState initial;
     initial.slice = Slice{};
     PlayerState victim = makeAgent(0.0, 0.0, 2);
-    victim.armor = 1;
-    victim.shield = 0;
+    victim.vitals.armor = 1;
+    victim.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0, 7);
     initial.agents = {victim, attacker};
     // Owned by 7, overlapping the victim: a kill, for stats().
@@ -2607,7 +2608,7 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
 }
 
 // PLAN-event-feed-polish: a carrier's death drops the flag (physics/flag_step.cpp's advanceFlags,
-// the holder->armor <= 0 branch); the server maps that FlagEvent into a k_flag_dropped match
+// the holder->vitals.armor <= 0 branch); the server maps that FlagEvent into a k_flag_dropped match
 // event, detail 0 (dropped, not thrown), naming the agent the flag left.
 TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithDetailZero) {
     GameMap map = makeFlatMap();
@@ -2629,7 +2630,7 @@ TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithD
         << "test setup: the agent must actually grab the flag first";
 
     PlayerState dying = server.state().agents[0];
-    dying.armor = 0;
+    dying.vitals.armor = 0;
     server.resetAgent(id, dying);
     server.tick();  // advanceFlags sees a dead holder and drops the flag
 
@@ -2712,9 +2713,9 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
     initial.slice = Slice{};
     PlayerState carrier = makeAgent(0.0, 0.0);
     carrier.agent_id = 3;
-    carrier.armor = 1'000'000;  // must outlast whatever this tick's blast deals -- only survival,
-                                // not the exact remainder, is asserted below
-    carrier.shield = 0;
+    carrier.vitals.armor = 1'000'000;  // must outlast whatever this tick's blast deals -- only
+                                       // survival, not the exact remainder, is asserted below
+    carrier.vitals.shield = 0;
     carrier.arm.item = ArmItem::k_flag;
     // An arm weapon whose item is NOT k_grenade/k_protector_turret (armCanHandleFlag): the arm
     // the forced drop restores must not itself be grab-eligible, or the carrier (still standing
@@ -2761,7 +2762,7 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
         if (a.agent_id == 3) after = &a;
     }
     ASSERT_NE(after, nullptr) << "test setup: the carrier must survive this hit";
-    EXPECT_GT(after->armor, 0);
+    EXPECT_GT(after->vitals.armor, 0);
 
     ASSERT_FALSE(flagIndexHeldBy(server.state().flags, 3).has_value())
         << "test setup: the shock hit must actually force the flag loose within these ticks";
@@ -3111,7 +3112,7 @@ TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisab
 PlayerState impactBody(std::uint64_t id, suit::SuitType suit, double x_mm, double z_mm,
                        std::int64_t vx_mm_s, std::int64_t vz_mm_s) {
     PlayerState p = makeAgent(x_mm, z_mm, id, suit);
-    p.armor = suit::describe(suit).armor;
+    p.vitals.armor = suit::describe(suit).armor;
     p.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
     return p;
 }
@@ -3152,9 +3153,9 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
 
     for (PlayerState const& a : server.state().agents) {
         if (a.agent_id != k_heavy) continue;
-        EXPECT_GT(a.armor, 0);
+        EXPECT_GT(a.vitals.armor, 0);
         double const heavy_lost =
-            static_cast<double>(suit::describe(suit::SuitType::k_heavy).armor - a.armor) /
+            static_cast<double>(suit::describe(suit::SuitType::k_heavy).armor - a.vitals.armor) /
             suit::describe(suit::SuitType::k_heavy).armor;
         double const light_lost = 1.0;  // it died
         EXPECT_LE(heavy_lost, light_lost);

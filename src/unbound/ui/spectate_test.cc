@@ -10,7 +10,7 @@ namespace {
 unbound::PlayerState makeAgent(std::uint64_t agent_id, std::int32_t armor, std::uint8_t team_id) {
     unbound::PlayerState agent;
     agent.agent_id = agent_id;
-    agent.armor = armor;
+    agent.vitals.armor = armor;
     agent.team_id = team_id;
     return agent;
 }
@@ -57,7 +57,7 @@ TEST(SpectateTest, HudSourceIsTheFollowedAgentWhileFollowing) {
     unbound::PlayerState const* const followed = unbound::ui::followedAgent(agents, spectate);
     ASSERT_NE(followed, nullptr);
     EXPECT_EQ(followed->agent_id, 2U);
-    EXPECT_EQ(followed->armor, 250);
+    EXPECT_EQ(followed->vitals.armor, 250);
 }
 
 TEST(SpectateTest, HudSourceIsNothingWhileFreeFlyingOrTargetless) {

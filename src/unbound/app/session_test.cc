@@ -270,10 +270,10 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
 
     PlayerState const held = makeSpawnState(map, 0.0, 0.0, loadout, 250'000'000 * ns);
-    EXPECT_EQ(held.spawn_hold_remaining_ns, 250'000'000 * ns);
+    EXPECT_EQ(held.vitals.spawn_hold_remaining_ns, 250'000'000 * ns);
 
     PlayerState const live = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
-    EXPECT_EQ(live.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
 // PLAN-impaler: makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
@@ -308,7 +308,7 @@ TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_FALSE(spawn.last_shield_block.has_value());
+    EXPECT_FALSE(spawn.vitals.last_shield_block.has_value());
 }
 
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
@@ -571,7 +571,8 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
         spawnBots(map, slice, clampedTo(slice), rng, /*count=*/3, /*team_id=*/0, 333'000'000 * ns);
 
     ASSERT_EQ(bots.size(), 3u);
-    for (PlayerState const& bot : bots) EXPECT_EQ(bot.spawn_hold_remaining_ns, 333'000'000 * ns);
+    for (PlayerState const& bot : bots)
+        EXPECT_EQ(bot.vitals.spawn_hold_remaining_ns, 333'000'000 * ns);
 }
 
 // makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's
@@ -629,7 +630,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     LocalPlayerView const spectator = builder.current().local;
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
-    EXPECT_EQ(spectator.state.armor, 0);
+    EXPECT_EQ(spectator.state.vitals.armor, 0);
     EXPECT_EQ(builder.current().others->size(), 1u) << "everyone else is still published";
 
     // The same bodiless view with the default kind is a death/funnel step

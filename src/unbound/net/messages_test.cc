@@ -27,7 +27,7 @@ WorldState makeWorld() {
     PlayerState ego;
     ego.agent_id = 0;
     ego.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 5000 * mm};
-    ego.armor = 100;
+    ego.vitals.armor = 100;
     PlayerState bot;
     bot.agent_id = 3;
     bot.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};

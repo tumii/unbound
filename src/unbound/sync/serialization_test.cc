@@ -63,10 +63,10 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.velocity.x.numerical_value_in(mm / s));
     sig.push_back(p.velocity.y.numerical_value_in(mm / s));
     sig.push_back(p.velocity.z.numerical_value_in(mm / s));
-    sig.push_back(p.energy);
-    sig.push_back(p.armor);
-    sig.push_back(p.shield);
-    appendOptTick(sig, p.last_damage);
+    sig.push_back(p.vitals.energy);
+    sig.push_back(p.vitals.armor);
+    sig.push_back(p.vitals.shield);
+    appendOptTick(sig, p.vitals.last_damage);
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
     sig.push_back(p.grounded ? 1 : 0);
     sig.push_back(p.team_id);
@@ -120,10 +120,10 @@ PlayerState makeAgentAlpha() {
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.prev_position = Vec3Point<ExactLength>{1200 * mm, -560 * mm, 8800 * mm};
     p.velocity = Vec3<ExactSpeed>{340 * (mm / s), -12 * (mm / s), 5678 * (mm / s)};
-    p.energy = 815;
-    p.armor = 273;
-    p.shield = 199;
-    p.last_damage = tickFromNanos(1'100'000'000);  // present branch
+    p.vitals.energy = 815;
+    p.vitals.armor = 273;
+    p.vitals.shield = 199;
+    p.vitals.last_damage = tickFromNanos(1'100'000'000);  // present branch
     p.suit_type = suit::SuitType::k_heavy;
     p.team_id = 2;
     p.grounded = true;
@@ -154,7 +154,7 @@ PlayerState makeAgentBeta() {
     // The other attachment latch, so a round trip has to carry both apart.
     p.wall_supported = true;
     p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    p.last_damage = std::nullopt;  // absent branch
+    p.vitals.last_damage = std::nullopt;  // absent branch
     return p;
 }
 
@@ -893,7 +893,7 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 
 // PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
 // carrier (PlayerState::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
-// PlayerState::overcharge_remaining_ns.
+// PlayerState::vitals.overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -918,22 +918,22 @@ TEST(SerializationTest, ProjectileOfAShockWeaponRoundTripsItsShockPayload) {
 TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].overcharge_remaining_ns = 1'750'000'000 * ns;
+    world.agents[0].vitals.overcharge_remaining_ns = 1'750'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(toNanos(restored.agents[0].overcharge_remaining_ns), 1'750'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].vitals.overcharge_remaining_ns), 1'750'000'000);
 }
 
-// PLAN-hurt-ring: PlayerState::last_damage_yaw rides right after last_damage.
+// PLAN-hurt-ring: PlayerState::vitals.last_damage_yaw rides right after last_damage.
 TEST(SerializationTest, PlayerLastDamageYawRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+    world.agents[0].vitals.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].last_damage_yaw, world.agents[0].last_damage_yaw);
+    EXPECT_EQ(restored.agents[0].vitals.last_damage_yaw, world.agents[0].vitals.last_damage_yaw);
 }
 
 // last_damage_yaw is meaningful only while last_damage is set, but it still rides the wire
@@ -941,25 +941,26 @@ TEST(SerializationTest, PlayerLastDamageYawRoundTrips) {
 TEST(SerializationTest, PlayerLastDamageYawIsZeroWhenLastDamageIsUnset) {
     WorldState const world = makeVariedWorld();
     ASSERT_GE(world.agents.size(), 2u);
-    ASSERT_FALSE(world.agents[1].last_damage.has_value());
-    EXPECT_EQ(world.agents[1].last_damage_yaw, 0);
+    ASSERT_FALSE(world.agents[1].vitals.last_damage.has_value());
+    EXPECT_EQ(world.agents[1].vitals.last_damage_yaw, 0);
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_GE(restored.agents.size(), 2u);
-    EXPECT_FALSE(restored.agents[1].last_damage.has_value());
-    EXPECT_EQ(restored.agents[1].last_damage_yaw, 0);
+    EXPECT_FALSE(restored.agents[1].vitals.last_damage.has_value());
+    EXPECT_EQ(restored.agents[1].vitals.last_damage_yaw, 0);
 }
 
-// PLAN-night9-shield-flash: PlayerState::last_shield_block rides right after last_damage_yaw
+// PLAN-night9-shield-flash: PlayerState::vitals.last_shield_block rides right after last_damage_yaw
 // (format v37) -- the set branch.
 TEST(SerializationTest, PlayerLastShieldBlockRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].last_shield_block = tickFromNanos(1'150'000'000);
+    world.agents[0].vitals.last_shield_block = tickFromNanos(1'150'000'000);
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].last_shield_block, world.agents[0].last_shield_block);
+    EXPECT_EQ(restored.agents[0].vitals.last_shield_block,
+              world.agents[0].vitals.last_shield_block);
 }
 
 // The unset (never blocked) branch must also survive a snapshot -- makeAgentBeta's own fixture
@@ -967,11 +968,11 @@ TEST(SerializationTest, PlayerLastShieldBlockRoundTrips) {
 TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
     WorldState const world = makeVariedWorld();
     ASSERT_GE(world.agents.size(), 2u);
-    ASSERT_FALSE(world.agents[1].last_shield_block.has_value());
+    ASSERT_FALSE(world.agents[1].vitals.last_shield_block.has_value());
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_GE(restored.agents.size(), 2u);
-    EXPECT_FALSE(restored.agents[1].last_shield_block.has_value());
+    EXPECT_FALSE(restored.agents[1].vitals.last_shield_block.has_value());
 }
 
 // PLAN-night10-ski-jump-exploit fix round 2: PlayerState::jump_cooldown_remaining rides right
@@ -1195,23 +1196,23 @@ TEST(SerializationTest, ShieldAboveShieldMaxThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-spawn-funnel: PlayerState::spawn_hold_remaining_ns, wire format v15.
+// PLAN-spawn-funnel: PlayerState::vitals.spawn_hold_remaining_ns, wire format v15.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, SpawnHoldRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn_hold_remaining_ns = 250'000'000 * ns;
+    world.agents[0].vitals.spawn_hold_remaining_ns = 250'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(toNanos(restored.agents[0].spawn_hold_remaining_ns), 250'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].vitals.spawn_hold_remaining_ns), 250'000'000);
 }
 
 TEST(SerializationTest, NegativeSpawnHoldThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn_hold_remaining_ns = -1 * ns;
+    world.agents[0].vitals.spawn_hold_remaining_ns = -1 * ns;
 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
