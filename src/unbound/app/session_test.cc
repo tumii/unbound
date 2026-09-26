@@ -1837,6 +1837,41 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
 
+// PLAN-tracer-visibility: publish carries the ledger's ended rounds; resetRounds bumps the epoch by
+// exactly one and the next publish carries empty ended_rounds with that new epoch.
+TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRounds) {
+    ProjectileState p;
+    p.id = 11;
+    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    WorldState with_round;
+    with_round.tick = tickFromNanos(0);
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    EXPECT_EQ(builder.current().round_epoch, 0u);
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    SessionView const before = buffer.read();
+    ASSERT_EQ(before.ended_rounds->size(), 1u);
+    EXPECT_EQ(before.ended_rounds->front().id, 11u);
+    EXPECT_EQ(before.round_epoch, 0u);
+
+    builder.resetRounds();
+    builder.publish(&buffer);
+    SessionView const after = buffer.read();
+    EXPECT_TRUE(after.ended_rounds->empty());
+    EXPECT_EQ(after.round_epoch, before.round_epoch + 1);
+
+    builder.resetRounds();
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
+}
+
 // --- spawnRequestFor (PLAN-client-session-fixes) ----------------------------
 
 // A respawn for `loadout` at (x, y) mm, built the way the spawn screen builds one.

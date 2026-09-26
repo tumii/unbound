@@ -1029,6 +1029,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 if (agent.agent_id == k_ego_agent_id) agent.team_id = session_team;
             }
             server = GameServer(*active_map, std::move(world), k_history_capacity);
+            session_view.resetRounds();
             server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
@@ -1119,6 +1120,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 owned_map = std::move(new_map);
                 active_map = &*owned_map;
                 server.resetWorld(*active_map, std::move(initial));
+                session_view.resetRounds();
                 scheduled_explosions.clear();
                 if (k_networked) rebuild_client();
                 // Not flushed here -- see the respawn rebuild's own comment above.
@@ -1183,6 +1185,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
+                session_view.observeRounds(client->state());
                 session_view.setAgentDebug(std::move(predicted_debug));
                 link->client().send(encodeInputs({predicted.controls}));
                 // The link only delays (no drop), so the actions need no reliable wrapper here.
@@ -1224,6 +1227,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             server.setInput(k_ego_agent_id, ego_input);
             std::vector<AgentDebugSample> server_debug;
             server.tick(&step_timing, &server_debug);
+            session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
         }
 
@@ -1563,6 +1567,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 owned_map = std::move(new_map);
                 active_map = &*owned_map;
                 host.changeMap(*stem, *active_map, std::move(initial));
+                session_view.resetRounds();
                 session_view.setSession(
                     SessionInfo{!session_constraint.clamped(), respawn_delay_s,
                                 spawn_reservation_distance_m, mapPathForStem(*stem),
@@ -1576,6 +1581,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         WorldStepTiming step_timing;
         std::vector<AgentDebugSample> host_debug;
         host.tick(&step_timing, &host_debug);
+        session_view.observeRounds(host.state());
         session_view.setAgentDebug(std::move(host_debug));
         publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
@@ -1751,6 +1757,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // client.emplace there rebuilds against the NEW map, never this stale one.
             if (client) next_action_seq = client->nextActionSeq();
             client.reset();
+            session_view.resetRounds();
             local_id = k_unspawned_agent_id;
             awaiting_map_welcome = true;
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
@@ -1782,6 +1789,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity, next_action_seq);
+                    session_view.resetRounds();
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
@@ -2055,6 +2063,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (client) next_action_seq = client->nextActionSeq();
                         client.emplace(*active_map, local_id, std::move(world),
                                        k_input_log_capacity, next_action_seq);
+                        session_view.resetRounds();
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -2433,6 +2442,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
+                {
+                    // The ledger sees what the renderer draws: remote rounds from the
+                    // reconstructor (stepped to this predicted tick; the per-loop step below is
+                    // then a no-op), own rounds from the predicted world.
+                    WorldState const& predicted_world = client->state();
+                    remote_reconstructor.step(client->tick(), *active_map,
+                                              announced_constraint.value_or(MovementConstraint{}),
+                                              predicted_world.deployables, predicted_world.agents);
+                    WorldState observed;
+                    observed.tick = predicted_world.tick;
+                    observed.projectiles = remote_reconstructor.projectiles();
+                    for (ProjectileState const& p : predicted_world.projectiles) {
+                        if (p.owner == local_id) observed.projectiles.push_back(p);
+                    }
+                    session_view.observeRounds(observed);
+                }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 if (predicted.attach_refused) session_view.setAttachRefused(true);
                 input_history.push_back(predicted.controls);

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
+#include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -15,6 +16,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -45,6 +47,15 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// Every round that ended within `k_trail_history_retention_ns` of the latest stepped world,
+    /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
+    std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
+        std::make_shared<std::vector<EndedRound> const>();
+    /// Bumped by every `SessionViewBuilder::resetRounds` (respawn rebuild, map change, reconnect):
+    /// the world clock and round ids may restart, so a renderer seeing a new value drops every
+    /// projectile trail it holds (`FrameScene::round_epoch`). Published together with the
+    /// emptied `ended_rounds`, so no stale ended round ever carries the new epoch.
+    std::uint64_t round_epoch = 0;
     /// The force breakdown of every agent the publishing thread stepped this tick (the local
     /// server's, the host's or the predicting client's own world), by agent id.
     std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
@@ -112,14 +123,37 @@ class SessionViewBuilder {
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.
     void setConnectProgress(ConnectProgress progress);
+    /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
+    ///   every stepped world, not only the published one. `setWorld` does not observe.
+    /// \detail The source each thread main feeds, so the ledger sees what the renderer draws:
+    ///   the local session, the authoritative world it steps (`GameServer::state()` after each
+    ///   tick) or, on its simulated-ping path, the predicted client world after each
+    ///   `GameClient::predict`; the host, `GameHost::state()` after each tick; a joining client,
+    ///   after each `GameClient::predict`, a world holding the predicted world's own rounds (owner
+    ///   == the local agent) plus `RemoteProjectileReconstructor::projectiles()` stepped to that
+    ///   predicted tick. The reconstructor drops a remote round in the `step` call where it hits,
+    ///   so a remote round that spawns and hits within one `step` call, catch-up included, is never
+    ///   observed and stays undrawn on a joiner: a remote fire event arrives about one round trip
+    ///   late and a single `step` catches up over that whole gap, so this covers every remote round
+    ///   whose flight is shorter than that delay, not only a one-tick point-blank pellet; a remote
+    ///   round's end point is its last position before the hit, never a predicted overshoot.
+    /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
+    ///   the last `resetRounds`.
+    void observeRounds(WorldState const& world);
+    /// \brief `RoundLedger::reset` on the builder's ledger (map change, world reset, reconnect)
+    ///   and increments `SessionView::round_epoch`. The next `publish` then carries an empty
+    ///   `ended_rounds` and the new epoch.
+    void resetRounds();
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
-    /// \brief Publishes a fresh shared_ptr copy of `current()` to `out`.
+    /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds`, then
+    ///   publishes a fresh shared_ptr copy of `current()` to `out`.
     /// \pre `out != nullptr`.
     void publish(SnapshotBuffer<SessionView>* out);
 
    private:
     SessionView m_view;
+    RoundLedger m_round_ledger;
 };
 
 }  // namespace unbound
