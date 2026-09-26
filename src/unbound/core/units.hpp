@@ -58,10 +58,6 @@ using PerSecondF64 = mp_units::quantity<mp_units::one / mp_units::si::second, do
 using PerSecondSquaredF64 =
     mp_units::quantity<mp_units::one / (mp_units::si::second * mp_units::si::second), double>;
 
-// Force, double newtons -- the grapple cord's spring pull (PLAN-grapple-physics); multiplying by
-// a SecondF64 duration gives a MomentumF64 impulse.
-using NewtonF64 = mp_units::quantity<mp_units::si::newton, double>;
-
 // Boundary helpers for code outside `namespace unbound` (chrono interop, the
 // deliberately-untyped render/trail layer) that works in raw int64/double
 // values without the bare unit symbols in scope.
