@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -181,6 +183,147 @@ TEST(MapEdgeStepTest, ARoundWhoseSurfaceOverhangsTheEdgeTouchesNothing) {
     EXPECT_FALSE(next.should_despawn);
     EXPECT_FALSE(next.left_map_at.has_value());
     EXPECT_GT(next.velocity.x, 0 * mm / s);
+}
+
+// --- stepProjectile: rolling, resting and grazing contacts at the edge ---
+
+// Bouncing rows (no despawn on a surface contact inside their bounce window): the dev ball and
+// two fused ones.
+constexpr std::array k_rollers{WeaponType::k_ball_launcher, WeaponType::k_grenade_launcher_s,
+                               WeaponType::k_mortar};
+constexpr int k_roll_ticks = 40;
+
+// Steps `state` from tick 1 for up to k_roll_ticks ticks; every tick it must not despawn. Returns
+// the tick it was stamped on, or 0.
+int rollUntilStamped(GameMap const& map, ProjectileState state) {
+    for (int t = 1; t <= k_roll_ticks; ++t) {
+        state = stepProjectile(state, map, at(t * k_tick));
+        EXPECT_FALSE(state.should_despawn) << "tick " << t;
+        if (state.should_despawn) return 0;
+        if (state.left_map_at.has_value()) {
+            EXPECT_EQ(*state.left_map_at, at(t * k_tick));
+            EXPECT_GE(Length{state.position.x}, halfWidth(map));
+            return t;
+        }
+    }
+    return 0;
+}
+
+void expectInsideBounceWindow(WeaponType w) {
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(w);
+    if (fuse == nullptr) return;  // bounces for its whole lifetime
+    EXPECT_GT(fuse->bounce_window, (k_roll_ticks + 1) * k_tick * ns);
+    EXPECT_GT(fuse->hard_fuse, (k_roll_ticks + 1) * k_tick * ns);
+}
+
+TEST(MapEdgeRollTest, ARoundRollingOnFlatGroundAtTheEdgeCrossesIt) {
+    GameMap const map = flatFloor();
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        expectInsideBounceWindow(w);
+        ProjectileState const start = flyingRound(
+            w,
+            Vec3Point<ExactLength>{7800 * mm, 0 * mm,
+                                   static_cast<Millimeters>(std::ceil(radiusMm(w))) * mm},
+            Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
+TEST(MapEdgeRollTest, ARoundRestingRightAtTheEdgeAndNudgedOutwardCrossesIt) {
+    GameMap const map = flatFloor();
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        ProjectileState const start = flyingRound(
+            w,
+            Vec3Point<ExactLength>{7999 * mm, 0 * mm,
+                                   static_cast<Millimeters>(std::ceil(radiusMm(w))) * mm},
+            Vec3<ExactSpeed>{300 * mm / s, 0 * mm / s, 0 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
+TEST(MapEdgeRollTest, ARoundRollingOnAStructureTopAtTheEdgeCrossesIt) {
+    GameMap map = flatFloor();
+    StructurePrimitive deck;  // a 1 m high deck reaching over the edge
+    deck.kind = StructureKind::k_box;
+    deck.center_x_mm = 7500.0;
+    deck.half_x_mm = 1000.0;
+    deck.half_y_mm = 2000.0;
+    deck.center_z_mm = 500.0;
+    deck.half_z_mm = 500.0;
+    map.structures.push_back(deck);
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        ProjectileState const start = flyingRound(
+            w,
+            Vec3Point<ExactLength>{7800 * mm, 0 * mm,
+                                   static_cast<Millimeters>(1000.0 + std::ceil(radiusMm(w))) * mm},
+            Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
+// 16 m x 16 m, ground falling 1 mm per 10 mm toward +x, running across the +x edge.
+GameMap slopeAcrossTheEdge() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    constexpr double k_slope = -0.1;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_slope, 0.0, [](double x_mm, double) { return k_slope * x_mm; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(MapEdgeRollTest, ARoundRollingDownASlopeAcrossTheEdgeCrossesIt) {
+    GameMap const map = slopeAcrossTheEdge();
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        double const x = 7800.0;
+        // Resting on the plane: centre one radius along its normal (a few mm of slack upward).
+        double const z = -0.1 * x + std::ceil(radiusMm(w) * std::sqrt(1.01)) + 1.0;
+        ProjectileState const start =
+            flyingRound(w,
+                        Vec3Point<ExactLength>{static_cast<Millimeters>(x) * mm, 0 * mm,
+                                               static_cast<Millimeters>(z) * mm},
+                        Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, -300 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
+TEST(MapEdgeRollTest, ASteepGroundHitJustShortOfTheEdgeHoldsTheRoundBack) {
+    GameMap const map = flatFloor();
+    double const r = radiusMm(WeaponType::k_ball_launcher);
+    // Falling steeply: reaches the ground about 20 mm short of the edge, well over the 2 mm band.
+    ProjectileState const prev = flyingRound(
+        WeaponType::k_ball_launcher,
+        Vec3Point<ExactLength>{7960 * mm, 0 * mm, static_cast<Millimeters>(r + 100.0) * mm},
+        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, -25'000 * mm / s});
+    ProjectileState const next = stepProjectile(prev, map, at(k_tick));
+    EXPECT_FALSE(next.left_map_at.has_value());
+    EXPECT_FALSE(next.should_despawn);
+    EXPECT_GT(next.velocity.z, 0 * mm / s);  // the ordinary bounce
+}
+
+TEST(MapEdgeRollTest, AWallRightAtTheEdgeThatTurnsTheRoundBackKeepsItInside) {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 8200.0;  // face at x = 7990 mm, 10 mm inside the edge
+    wall.half_x_mm = 210.0;
+    wall.half_y_mm = 2000.0;
+    wall.center_z_mm = 3000.0;
+    wall.half_z_mm = 2000.0;
+    map.structures.push_back(wall);
+    ProjectileState const prev = flyingRound(
+        WeaponType::k_ball_launcher, Vec3Point<ExactLength>{7800 * mm, 0 * mm, 3000 * mm}, k_out_x);
+    ProjectileState const next = stepProjectile(prev, map, at(k_tick));
+    EXPECT_FALSE(next.left_map_at.has_value());
+    EXPECT_FALSE(next.should_despawn);
+    EXPECT_LT(next.velocity.x, 0 * mm / s);
+    EXPECT_LE(Length{next.position.x}, halfWidth(map));
 }
 
 // --- stepProjectile: a stamped round ---
