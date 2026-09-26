@@ -9,12 +9,15 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 // PLAN-grapple-rope's own Test contract for grappleRopeGeometry (a)-(d): the polyline/alpha
 // grappleRopeGeometry's own \detail promises for each of the cord's presentation states. Every
 // point here is compared as a raw mm double (points_mm is deliberately untyped Vec3<double>, not
-// an mp-units quantity) -- never the k_grapple_flyoff_speed_mm_s/k_grapple_retract_ns/
-// k_grapple_line_ns VALUES themselves, only the documented formulas that use them.
+// an mp-units quantity) -- never the
+// extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->flyoff_speed/extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract/
+// weapon::describe(weapon::WeaponType::k_grapple).lifetime VALUES themselves, only the documented
+// formulas that use them.
 namespace unbound {
 namespace {
 
@@ -71,7 +74,7 @@ TEST(GrappleRopeGeometryTest, RetractingAtHalfRemainingPutsTheHookAtTheMidpoint)
     PlayerState s;
     s.grapple_target = GrappleTargetKind::k_none;
     s.grapple_miss = GrappleMissKind::k_retracting;
-    s.grapple_remaining_ns = k_grapple_retract_ns / 2;
+    s.grapple_remaining_ns = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract / 2;
     s.grapple_anchor = pointAt(2000.0, 4000.0, 0.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
@@ -90,7 +93,7 @@ TEST(GrappleRopeGeometryTest, RetractingAtFullRemainingPutsTheHookAtTheAnchor) {
     PlayerState s;
     s.grapple_target = GrappleTargetKind::k_none;
     s.grapple_miss = GrappleMissKind::k_retracting;
-    s.grapple_remaining_ns = k_grapple_retract_ns;
+    s.grapple_remaining_ns = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
     s.grapple_anchor = pointAt(2000.0, 4000.0, 0.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
 
@@ -101,13 +104,14 @@ TEST(GrappleRopeGeometryTest, RetractingAtFullRemainingPutsTheHookAtTheAnchor) {
     EXPECT_DOUBLE_EQ(rope.alpha, 1.0);
 }
 
-// (c) Flying off at t=0 (remaining = the full k_grapple_line_ns duration): the cast line
-// unshifted, alpha 1.
+// (c) Flying off at t=0 (remaining = the full
+// weapon::describe(weapon::WeaponType::k_grapple).lifetime duration): the cast line unshifted,
+// alpha 1.
 TEST(GrappleRopeGeometryTest, FlyingOffAtTZeroIsTheUnshiftedCastLineAtAlphaOne) {
     PlayerState s;
     s.grapple_target = GrappleTargetKind::k_none;
     s.grapple_miss = GrappleMissKind::k_flying_off;
-    s.grapple_remaining_ns = k_grapple_line_ns;
+    s.grapple_remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
     s.grapple_cast_origin = pointAt(0.0, 0.0, 900.0);
     s.grapple_anchor = pointAt(40000.0, 0.0, 900.0);
     Vec3<double> const hand{0.0, 0.0, 900.0};
@@ -133,8 +137,13 @@ TEST(GrappleRopeGeometryTest, FlyingOffAtTOneIsShiftedBySpeedTimesDurationAtAlph
     GrappleRope const rope = grappleRopeGeometry(s, hand);
 
     ASSERT_EQ(rope.points_mm.size(), 2u);
-    double const duration_s = static_cast<double>(toNanos(k_grapple_line_ns)) * 1e-9;
-    double const shift_mm = k_grapple_flyoff_speed_mm_s * duration_s;  // t=1, dir=(1,0,0)
+    double const duration_s =
+        static_cast<double>(toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime)) *
+        1e-9;
+    double const shift_mm =
+        static_cast<double>(extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
+                                ->flyoff_speed.numerical_value_in(mm / mp_units::si::second)) *
+        duration_s;  // t=1, dir=(1,0,0)
     expectVec3dNear(rope.points_mm[0], Vec3<double>{shift_mm, 0.0, 900.0}, 1e-3);
     expectVec3dNear(rope.points_mm[1], Vec3<double>{40000.0 + shift_mm, 0.0, 900.0}, 1e-3);
     EXPECT_DOUBLE_EQ(rope.alpha, 0.0);

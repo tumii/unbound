@@ -21,14 +21,16 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 // PLAN-grapple-physics: physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
 // per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios named in the plan's
 // own Test contract. Never pins the k_grapple_* tuning constants' own magnitudes (the plan's
 // "Never test" list) -- every assertion below is a relation (direction, momentum conservation,
 // monotonicity, a documented boundary) rather than a retunable number; where a constant is named
-// symbolically (e.g. `k_grapple_full_stretch_force`) it is because the property under test is the
-// FORMULA that uses it, not the number itself.
+// symbolically (e.g.
+// `extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force`) it is because
+// the property under test is the FORMULA that uses it, not the number itself.
 namespace unbound {
 namespace {
 
@@ -174,7 +176,8 @@ void expectPointsNear(Vec3Point<ExactLength> const& actual, Vec3Point<ExactLengt
 // --- grappleMaxLength ---
 
 TEST(GrappleMaxLengthTest, ZeroRestUsesTheMinimumStretch) {
-    EXPECT_QUANTITY_NEAR(k_grapple_min_stretch_mm, grappleMaxLength(0.0 * m), 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->min_stretch,
+                         grappleMaxLength(0.0 * m), 1e-6 * mm);
 }
 
 // 3 m rest: 20% = 0.6 m, under the 1 m floor -- max = 3 + 1 = 4 m.
@@ -249,8 +252,8 @@ TEST(TetherImpulseTest, ExactlyAtRestYieldsZero) {
 }
 
 // Spring, world anchor: at the exact midpoint of the stretch band, the force is exactly half of
-// k_grapple_full_stretch_force (the linear-in-L shape of F(L) named by the plan's acceptance
-// criteria) and the immovable anchor receives nothing.
+// extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force (the linear-in-L
+// shape of F(L) named by the plan's acceptance criteria) and the immovable anchor receives nothing.
 TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFullForce) {
     KilogramF64 const mass = LightSuit::mass();
     Length const rest = 1.0 * m;
@@ -260,7 +263,9 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtHalfStretchPullsTheOwnerByHalfTheFull
 
     TetherImpulse const out = tetherImpulse(a, b, rest, max, k_dt);
 
-    Speed const expected = 0.5 * k_grapple_full_stretch_force / mass * k_dt;
+    Speed const expected =
+        0.5 * extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force / mass *
+        k_dt;
     EXPECT_QUANTITY_NEAR(expected, out.delta_a.x, expected * 1e-9);
     EXPECT_QUANTITY_NEAR(0.0 * m / s, out.delta_a.y, 1e-9 * m / s);
     EXPECT_QUANTITY_NEAR(0.0 * m / s, out.delta_a.z, 1e-9 * m / s);
@@ -279,7 +284,8 @@ TEST(TetherImpulseTest, SpringWorldAnchorAtExactlyMaxWithNoVelocityAppliesOnlyTh
 
     TetherImpulse const out = tetherImpulse(a, b, rest, max, k_dt);
 
-    Speed const expected = k_grapple_full_stretch_force / mass * k_dt;
+    Speed const expected =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force / mass * k_dt;
     EXPECT_QUANTITY_NEAR(expected, out.delta_a.x, expected * 1e-9);
 }
 
@@ -338,7 +344,9 @@ TEST(TetherImpulseTest, PastMaxWithNoVelocityPullsInwardAtLeastThePureBias) {
 
     TetherImpulse const out = tetherImpulse(a, b, rest, max, k_dt);
 
-    Speed const pure_bias = k_grapple_constraint_bias * overshoot / k_dt;
+    Speed const pure_bias =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->constraint_bias * overshoot /
+        k_dt;
     EXPECT_GT(out.delta_a.x.numerical_value_in(m / s), 0.0)
         << "must pull inward (toward the anchor, +x here)";
     EXPECT_GE(out.delta_a.x.numerical_value_in(m / s),
@@ -425,7 +433,9 @@ TEST(UpdateGrappleBendsTest, ABoxBetweenFormsOneBendAtContactPlusHookRadius) {
 
     EXPECT_FALSE(cut);
     ASSERT_EQ(owner.grapple_bend_count, 1);
-    double const expected_x_mm = 10000.0 + 500.0 + k_grapple_hook_radius_mm.numerical_value_in(mm);
+    double const expected_x_mm =
+        10000.0 + 500.0 +
+        weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
     expectPointsNear(owner.grapple_bends[0], pointAt(expected_x_mm, 0.0, k_k_wrap_z_mm));
 }
 
@@ -1101,7 +1111,7 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     ASSERT_EQ(world.agents.size(), 1u);
     PlayerState const& after = world.agents.front();
     EXPECT_EQ(after.grapple_target, GrappleTargetKind::k_none);
-    EXPECT_EQ(after.grapple_remaining_ns, k_grapple_line_ns);
+    EXPECT_EQ(after.grapple_remaining_ns, weapon::describe(weapon::WeaponType::k_grapple).lifetime);
     EXPECT_QUANTITY_EQ(velocity_before_release.x, after.velocity.x);
     EXPECT_QUANTITY_EQ(velocity_before_release.y, after.velocity.y);
 }

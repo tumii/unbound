@@ -289,11 +289,11 @@ struct PlayerState {
     /// Meaningful while `grapple_target != k_none` or `grapple_remaining_ns > 0`; both renderers
     /// draw the cord to it in either case (`grappleCordVisible`). Authoritative, rides the wire.
     Vec3Point<ExactLength> grapple_anchor;
-    /// Time the post-miss cord stays drawn: set by stepWorld's cast to `k_grapple_line_ns` (1s,
-    /// PLAN-grapple-rope: also the k_flying_off duration) on a `k_miss` cast, to
-    /// `k_grapple_retract_ns` (400ms) on a `k_ground` cast, 0 on a `k_attached` cast, decayed by
-    /// dt to 0 every tick in step() otherwise -- reaching 0 clears `grapple_miss` to `k_none`.
-    /// Authoritative, rides the wire.
+    /// Time the post-miss cord stays drawn: set by stepWorld's cast to
+    /// `weapon::describe(k_grapple).lifetime` (1s, PLAN-grapple-rope: also the k_flying_off
+    /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
+    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
+    /// `grapple_miss` to `k_none`. Authoritative, rides the wire.
     NanosecondI64 grapple_remaining_ns = 0 * ns;
     /// The rope's own bend points against solids between the owner and the far end, nearest the
     /// owner first (`grapple_bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`.

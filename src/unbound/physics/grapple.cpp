@@ -12,10 +12,18 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
 namespace {
+
+constexpr weapon::Grapple const& k_grapple_spec =
+    *extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+
+constexpr MilliMeterF64 k_hook_radius_mm =
+    weapon::describe(weapon::ProjectileType::k_grapple_hook).radius;
 
 using Millimeters = std::int64_t;
 
@@ -42,7 +50,7 @@ Capsule collisionVolumeForSuitType(SuitType suit_type) {
     return LightSuit::collisionVolume();
 }
 
-// The whole cast is one swept-sphere query over up to k_grapple_range_mm (40m); the underlying
+// The whole cast is one swept-sphere query over up to the grapple's range (40m); the underlying
 // primitives (sweptStructureContacts/sweptSphereCapsuleOverlap) pick their own substep count from
 // chooseSweepSubstepCount(displacement, combined_radius), which is clamped to 64 substeps for
 // cost -- fine for a single tick's own (short) displacement, but over a full 40m sweep that clamp
@@ -73,9 +81,8 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
 
     if (!solids.empty()) {
         double struct_hit_t = 0.0;
-        std::vector<SurfaceContact> const contacts =
-            sweptStructureContacts(solids, seg_start, seg_start, seg_end, seg_end,
-                                   k_grapple_hook_radius_mm, &struct_hit_t);
+        std::vector<SurfaceContact> const contacts = sweptStructureContacts(
+            solids, seg_start, seg_start, seg_end, seg_end, k_hook_radius_mm, &struct_hit_t);
         if (!contacts.empty()) {
             best = SegmentHit{struct_hit_t, GrappleTargetKind::k_world, 0, Vec3<Length>{}};
         }
@@ -94,8 +101,8 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
         Vec3<double> normal{};
         Length penetration{};
         bool const hit =
-            sweptSphereCapsuleOverlap(seg_start, seg_end, k_grapple_hook_radius_mm, bottom, bottom,
-                                      top, top, volume.radius_mm, &hit_t, &normal, &penetration);
+            sweptSphereCapsuleOverlap(seg_start, seg_end, k_hook_radius_mm, bottom, bottom, top,
+                                      top, volume.radius_mm, &hit_t, &normal, &penetration);
         if (hit && (!best.has_value() || hit_t < best->hit_t)) {
             best = SegmentHit{hit_t, GrappleTargetKind::k_agent, agent.agent_id, center};
         }
@@ -112,9 +119,9 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
         double hit_t = 0.0;
         Vec3<double> normal{};
         Length penetration{};
-        bool const hit = sweptSphereCapsuleOverlap(
-            seg_start, seg_end, k_grapple_hook_radius_mm, bottom, bottom, top, top,
-            k_grapple_flag_hit_radius_mm, &hit_t, &normal, &penetration);
+        bool const hit = sweptSphereCapsuleOverlap(seg_start, seg_end, k_hook_radius_mm, bottom,
+                                                   bottom, top, top, k_grapple_spec.flag_hit_radius,
+                                                   &hit_t, &normal, &penetration);
         if (hit && (!best.has_value() || hit_t < best->hit_t)) {
             best =
                 SegmentHit{hit_t, GrappleTargetKind::k_flag, static_cast<std::uint64_t>(i), center};
@@ -176,8 +183,8 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
     Vec3<double> const origin_raw{static_cast<double>(origin.x.numerical_value_in(mm)),
                                   static_cast<double>(origin.y.numerical_value_in(mm)),
                                   static_cast<double>(origin.z.numerical_value_in(mm))};
-    ClearanceHit const ground =
-        clearanceAlong(map, origin_raw, dir, range_mm_raw, k_grapple_ground_step_mm, 0.0);
+    ClearanceHit const ground = clearanceAlong(
+        map, origin_raw, dir, range_mm_raw, k_grapple_spec.ground_step.numerical_value_in(mm), 0.0);
 
     if (attach.has_value() && (!ground.hit || attach->distance_mm <= ground.distance_mm)) {
         return GrappleHit{attach->anchor, attach->kind, attach->target_id,

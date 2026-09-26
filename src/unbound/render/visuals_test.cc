@@ -17,6 +17,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 
 namespace unbound {
 namespace {
@@ -347,9 +348,10 @@ TEST(BeamSegmentTest, VerticalOverHorizontalRatioMatchesTheFiredVelocitysOwnRati
 
 // End-to-end: a railgun fired dead level at a 40m box through a real stepWorld tick lands within
 // one grapple hook's own radius (the nearest "small tolerance" concept this codebase names,
-// PLAN-arm-alternatives' own k_grapple_hook_radius_mm) of the box's near face -- the physical
-// ground truth beamSegment's own `position_at_despawn` argument is supposed to reproduce almost
-// exactly (a structure hit is a clean swept-sphere stop, not the wall-clamp case above).
+// PLAN-arm-alternatives' own weapon::describe(weapon::ProjectileType::k_grapple_hook).radius) of
+// the box's near face -- the physical ground truth beamSegment's own `position_at_despawn` argument
+// is supposed to reproduce almost exactly (a structure hit is a clean swept-sphere stop, not the
+// wall-clamp case above).
 TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStepWorldFixture) {
     GameMap map;
     map.width_m = 200.0;
@@ -407,7 +409,8 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     BeamSegment const segment = beamSegment(start, despawn_position, round.velocity);
 
     double const box_face_x_mm = box.center_x_mm - box.half_x_mm;
-    double const tolerance_mm = k_grapple_hook_radius_mm.numerical_value_in(mm);
+    double const tolerance_mm =
+        weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
     EXPECT_NEAR(segment.end.x.numerical_value_in(mm), box_face_x_mm, tolerance_mm);
     EXPECT_NEAR(segment.end.y.numerical_value_in(mm), box.center_y_mm, tolerance_mm);
     EXPECT_NEAR(segment.end.z.numerical_value_in(mm), box.center_z_mm, tolerance_mm);
