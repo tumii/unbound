@@ -698,11 +698,10 @@ TEST(TutorialDirectorTest, TheBossSpawnsInsideTheBossSpawnZone) {
     EXPECT_TRUE(insideFootprint(spawnZone(tutorialCourse().boss_spawn).footprint, *boss));
 }
 
-// The player stands in front of the boss (smaller x, same y) -- the in-front volley runs slots
-// {4, 3, 2, 1}, the shotgun last. Over three full boss cycles, some tick must carry a whole
-// shotgun volley: weapon::describe(k_shotgun).firing.pellets FireEvents from the boss, all
-// k_bullet_light.
-TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
+// The player stands in front of the boss (smaller x, same y) -- the in-front volley runs
+// k_boss_volley_slots, which holds no shotgun (PLAN-tracer-visibility: the shotgun only at a target
+// behind). Over three full boss cycles the boss fires, but never a k_bullet_light round.
+TEST(TutorialDirectorTest, BossNeverFiresTheShotgunAtAnEgoInFront) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_boss);
     if (HasFatalFailure()) return;
@@ -711,26 +710,26 @@ TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
     ASSERT_TRUE(boss.has_value()) << "test setup: the boss never spawned";
     double const boss_x_mm = xMm(*boss);
 
-    std::size_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
     std::int32_t const cycle_ticks = k_boss_launch_ticks + 1000;
-    bool volley_seen = false;
-    for (std::int32_t t = 0; t < 3 * cycle_ticks && !volley_seen; ++t) {
+    std::size_t boss_fires = 0;
+    std::size_t boss_bullets = 0;
+    for (std::int32_t t = 0; t < 3 * cycle_ticks; ++t) {
         std::optional<PlayerState> const ego = h.ego();
         if (ego.has_value() && xMm(*ego) >= boss_x_mm) {
             ADD_FAILURE() << "the ego drifted behind the boss";
             break;
         }
         h.tick();
-        std::size_t boss_rounds = 0;
         for (FireEvent const& f : h.server.events().fires) {
-            if (f.owner == tutorial::k_boss_agent_id &&
-                weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light) {
-                ++boss_rounds;
+            if (f.owner != tutorial::k_boss_agent_id) continue;
+            ++boss_fires;
+            if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light) {
+                ++boss_bullets;
             }
         }
-        if (boss_rounds == pellets) volley_seen = true;
     }
-    EXPECT_TRUE(volley_seen) << "the boss never fired a shotgun volley at an ego in front of it";
+    EXPECT_GT(boss_fires, 0u) << "test premise: the boss never fired at an ego in front of it";
+    EXPECT_EQ(boss_bullets, 0u) << "the boss fired the shotgun at an ego in front of it";
 }
 
 // -- Marker and tasks

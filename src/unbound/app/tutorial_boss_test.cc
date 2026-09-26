@@ -101,7 +101,7 @@ TEST(BossInputTest, LaunchEndsInFallWithNothingHeldUntilGrounded) {
 // -- Volley stage: settle, then one shot per cooldown+gap wait, in k_boss_volley_slots order,
 // then back to k_launch. -------------------------------------------------------------------
 
-TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunches) {
+TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRelaunches) {
     PlayerState boss = makeBoss();
     BossScript script;
     TickPoint const now = tickFromNanos(0);
@@ -138,7 +138,7 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
         EXPECT_EQ(fired.intents.select_slot, expected_slot) << "shot " << shot_index;
     }
 
-    // The fourth shot's own call already reset the script to k_launch; the very next tick
+    // The last shot's own call already reset the script to k_launch; the very next tick
     // relaunches (jump_pressed on a fresh stage_ticks == 0).
     PlayerInputState const relaunch = drive_one_tick();
     EXPECT_TRUE(relaunch.intents.jump_pressed);
@@ -269,10 +269,10 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         << "the boss's behind-target branch never fired a six-pellet shotgun volley";
 }
 
-// Finding 6's own contract: a target in front keeps running the ORIGINAL four-weapon volley,
-// never throwing -- pinned with an explicit (not std::nullopt) in-front target, complementing
-// VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunches's std::nullopt coverage.
-TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
+// Finding 6's own contract: a target in front runs the k_boss_volley_slots volley, never
+// throwing -- pinned with an explicit (not std::nullopt) in-front target, complementing
+// VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRelaunches's std::nullopt coverage.
+TEST(BossInputTest, VolleyWithTargetInFrontRunsTheVolleySlots) {
     PlayerState boss = makeBoss();
     BossScript script;
     TickPoint const now = tickFromNanos(0);
