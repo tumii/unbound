@@ -2138,6 +2138,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   bodies stop at their contact poses for the rest of the tick.
 
 **Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
+- **Client-authored actions** (PLAN-client-actions, merged 2026-09-26 `845d09c`; design in git
+  history of the plan and the orchestrator's addendum). Discrete actions (fire, throw, switch,
+  dash, jump, melee, reload, grapple, placement, flag throw) are facts the client authors with
+  their tick and a `LaunchBasis`; the server applies them at that tick, late within 20 ticks with
+  back-dating and projectile catch-up, rejects the rest; verdicts go only to the author and only
+  for late or rejected actions. Snapshots name the highest action seq received, so the client
+  replays in-flight late actions. `PlayerState` is regrouped into role sub-structs with tick
+  stamps instead of countdowns; loadouts travel in `k_agent_loadouts`, not snapshots; one
+  reliable stream per joiner carries actions, verdicts, loadouts and `k_game_events` (map
+  generation stamped; the map-change SessionInfo + Welcome also ride it). Wire format 47.
+  The paragraphs below describe the older input path in part.
 - Server-authoritative + client prediction/reconciliation. **Tick-tagged
   input**: the client stamps each input with the tick it produces, the server
   applies it at exactly that tick — a correct prediction reconciles as a

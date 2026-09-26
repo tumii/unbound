@@ -116,7 +116,11 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
-`physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
+`physics_world.hpp` (`stepWorld` declaration; `step(prev, AgentInput, now, ...) -> AgentStep`),
+`agent_input.hpp` (`PlayerControls` + `PlayerIntents`), `agent_action.hpp` (`AgentAction`,
+`LaunchBasis`, verdicts, the 20-tick late window), `player_debug.hpp` (debug side channel),
+`action_gate.hpp` (`:sim`: gate predicates, `spawnFromBasis`, `stepAuthored`,
+`checkAuthoredActions`), `entity.hpp`, `suit.hpp`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `capacityHolds` (reads `suit::describe(t).capacity`)/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
 `loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
@@ -155,8 +159,10 @@ Transport and wire protocol. `channel.hpp` (the one deliberate runtime
 interface), `loopback_link.hpp` (deterministic lossy in-process link for tests),
 `udp_channel.hpp`, `port_mapping.hpp` (UPnP IGD request/release, the one includer of `//third_party/miniupnpc`), `websocket_channel.hpp`, `peer.hpp`, `messages.hpp``udp_channel.hpp`, `websocket_channel.hpp`, `peer.hpp`, `messages.hpp`
 (type-tagged datagrams: hello/welcome, snapshots full/lean, spawn, events, acks,
-chat, stats), `reliable_events.hpp` (sender ring + receiver dedup/order),
-`reliable_stream.hpp`. Tests include `net_session_test` (server + client
+chat, stats, and since PLAN-client-actions `k_agent_loadouts`, `k_actions`, `k_action_verdicts`,
+`k_game_events`), `game_events.hpp` (`:game_events`: the fire/attach/explosion/despawn events and
+their map-generation-stamped codec, carried on each joiner's reliable stream),
+`reliable_stream.hpp` (the one reliable channel; `reliable_events` is gone). Tests include `net_session_test` (server + client
 through a real link) and per-transport session tests.
 
 ### server

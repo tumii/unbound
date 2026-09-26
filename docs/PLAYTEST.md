@@ -319,3 +319,25 @@ No behaviour should change. Run `./play`, local game, testbed map.
 643. `./play --configure`, loadout tab.
    - Correct: the suit dropdown lists light / medium / heavy. Switching the suit filters the weapon positions as before.
 
+
+## DT. Client-authored actions (PLAN-client-actions, merged 2026-09-26 `845d09c`; equivalence, late apply, codecs, server late path, client replay and a lossy-link smoke tested in process; never run between two machines)
+
+
+Run from the repo root after the phase lands. Every step in both the 2D and the 3D backend unless it says otherwise, at 1080p and 720p (`graphics` domain, windowed).
+
+Phase 1:
+645. `./play`, local, each suit in turn: switch weapons with the number keys and the cycle keys. Correct: the swap animation plays as before (old weapon lowers, new one rises, same duration). Wrong: no animation, or the weapon pops. Over-corrected: animation replays on every snapshot.
+646. Double-tap jet to dash, each suit. Correct: the brighter dash flame shows for the same short time as before. Wrong: never shows, or stays on.
+647. `./play --host` on one machine, `./play --connect <ip>` on another, joiner picks a heavy loadout with a disc launcher in slot 1. The host sees the joiner's held weapon correctly within a moment of the spawn; the joiner sees the host's. Wrong: remote players hold the melee blade or nothing until the next life.
+
+Phase 2 (host + joiner as in 3; also `./play` local, which runs the 60 ms simulated-ping client path):
+648. Joiner with a disc launcher: stand on a slope, fire discs at a wall mark while the host shoots discs at the joiner's feet (splash pushes the joiner). Correct: every disc leaves from exactly where the joiner saw it leave, on the host's screen too (the host sees the same impact marks); no disc visibly jumps after leaving the barrel. Wrong: discs start from a slightly different place on the host, or a disc vanishes.
+649. Joiner: die, respawn, immediately press a different slot key. Correct: the selection sticks. Wrong: the weapon flips back to the spawn default or to the old slot.
+650. Joiner on Wi-Fi (or with the host under load): spam jump + dash on uneven ground for 30 s. Correct: no dash or jump the joiner saw is undone; at most an occasional tiny position nudge. Wrong: a visible dash "rubber-bands" back.
+651. Chaingun (automatic): hold fire for 5 s while strafing. Correct: the host sees the same stream of rounds, same count, no gaps. Wrong: gaps or doubled rounds.
+
+Phase 3:
+652. Host + joiner, 2 minutes of mixed combat. Remote projectiles, explosions and their sounds on the joiner behave exactly as before. Wrong: missing remote rounds or explosions, or sounds that play twice.
+
+653. Tutorial: accept a weapon grant, then switch weapons at once. Correct: the selection sticks. Wrong: it snaps back.
+654. Host changes the map with `/map <other map>` while the joiner fires. Correct: no stray rounds or explosions from the old map appear on the new one, and remote events keep arriving. Wrong: phantom rounds, or no remote events after the change. (Known hole: `/map` to the same map, ISSUES "Client-actions leftovers" (a).)
