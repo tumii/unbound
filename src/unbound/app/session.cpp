@@ -1662,6 +1662,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // The seq the next authored action gets, carried into every rebuilt client so seqs never
     // repeat within the session (a stale verdict must never name a fresh action).
     std::uint64_t next_action_seq = 1;
+    // The map generation of the world the last adopted Welcome carried: a k_game_events batch of
+    // any other generation belongs to another world (one the host has since changed away from,
+    // still being resent by the reliable stream) and is dropped.
+    std::uint32_t event_generation = 0;
     std::uint64_t local_id = k_unspawned_agent_id;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
@@ -1762,6 +1766,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity, next_action_seq);
+                    event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->phase,
@@ -1873,9 +1878,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // costs one tick, not a round trip.
     ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
-    // The highest map generation a k_game_events batch carried: older batches were produced
-    // before a map change the host has since made and are dropped.
-    std::uint32_t highest_event_generation = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
     // Remote explosions render from the reliable event stream at full rate
     // (see client/remote_explosion_feed.hpp), not sampled from snapshots.
@@ -2017,8 +2019,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // reconnect's Hello does, so ours must restart too.
                             reliable.reset();
                         }
-                        // A reconnect may meet a restarted host whose map generation starts over.
-                        if (was_reconnect) highest_event_generation = 0;
+                        // Set, not raised: a reconnect may meet a restarted host whose map
+                        // generation starts over.
+                        event_generation = decodeWelcomeMapGeneration(datagram);
                         last_welcome_ns = world_ns;
                         std::uint64_t const new_local_id = decodeWelcomeAgentId(datagram);
                         // True exactly once per session: the Welcome that hands
@@ -2209,10 +2212,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Reliable game events (fire/explosion/despawn) for remote projectile
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
-                        // A batch from before the host's latest map change is stale: dropped.
-                        std::uint32_t const generation = decodeGameEventsMapGeneration(datagram);
-                        if (generation < highest_event_generation) break;
-                        highest_event_generation = generation;
+                        // A batch of another world than the adopted Welcome's is stale: dropped.
+                        if (decodeGameEventsMapGeneration(datagram) != event_generation) break;
                         std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});

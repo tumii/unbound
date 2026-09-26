@@ -281,7 +281,10 @@ struct TeamAssignedData {
 std::vector<std::byte> encodeHello();
 /// \brief The Welcome: `agent_id` then `world` serialized with `SnapshotSections::k_full |
 ///   SnapshotSections::k_loadouts` -- the one snapshot that carries every agent's loadout.
-std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
+/// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
+///   changes: the generation every k_game_events batch for this world carries), then the world.
+std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
+                                     std::uint32_t map_generation = 0);
 /// \brief A k_inputs datagram: the redundant batch of the client's recent stamped controls
 ///   (oldest first), `serializePlayerControls` after the type byte.
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
@@ -433,6 +436,8 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
+/// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
+std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
 /// \brief Decodes k_inputs; throws std::runtime_error on a wrong type tag or whatever
 ///   `deserializePlayerControls` rejects (bad magic/version, an implausible count, truncation, a
 ///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range).

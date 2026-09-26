@@ -89,14 +89,18 @@ struct AgentStep {
 ///   as the controls, thrust_z as the vertical), the switched slot, the melee swing's yaw/pitch
 ///   from `basis`, a reload or fire only on `action.slot` == the equipped slot, the arm's throw
 ///   key as held on a commit tick (charge 0) and as held until the release/cast tick (charge
-///   running); the arm's in-time commit and release follow stepArm from the start-of-tick arm, and
-///   the late arm sequence then applies on its result. A late action skips the situational gate
+///   running); the late arm sequence applies first, as the arm state stepArm starts the tick from
+///   (a late commit makes the incoming charge `lag`, a late release clears the charge and raises
+///   the incoming cooldown so it reads `max(current, full - lag)` after this tick's decay), and
+///   the in-time commit and release then follow stepArm on that state. A late action skips the
+///   situational gate
 ///   and needs only that the body is not spawn-held (but for the arm throw) and its resource on
 ///   the running state: energy for a dash (and a direction) or a melee cost (the start-of-tick
 ///   energy less what earlier late dashes and swings of this tick spent), an occupied slot other
 ///   than the current one for a switch, a startable magazine in `action.slot` for a reload (a
-///   magazine weapon, no reload running, not full), a round in `action.slot`'s magazine and
-///   railgun ammo for a fire (both on `action.slot`, whatever is equipped), an attached cord for a
+///   magazine weapon, no reload running, not full), a projectile weapon in `action.slot`, a round
+///   in its magazine and railgun ammo for a fire (all on `action.slot`, whatever is equipped), an
+///   attached cord for a
 ///   cut (one cut per tick), an idle arm with a pouch item for a commit (not overcharged, not
 ///   cut, the item on the throw key), a charge at or past spin-up for a release, a non-grapple
 ///   item and no overcharge for a throw. Late actions apply cumulatively: every cooldown/timer one
@@ -107,7 +111,10 @@ struct AgentStep {
 ///   a late commit's charge is `one tick + lag` (what the in-time commit's charge would be at
 ///   `now`), the stamps (`switched_at`, `last_dash_at`) are the latest performed tick, the melee
 ///   wedge the latest performed swing's, and every dash and jump impulse is applied at `now`, in
-///   performed order. Every refused action lands in `AgentStepOutput::rejected` with
+///   performed order. Late actions are ordered by tick only within one kind (or the arm's
+///   commit/release sequence): across kinds step()'s evaluation order rules, so a late fire at T1
+///   and a late reload at T2 > T1 are judged reload first, a late cast and a later late cut cut
+///   first. Every refused action lands in `AgentStepOutput::rejected` with
 ///   `k_gate_closed` and has no effect. A list of only in-time actions behaves exactly as the
 ///   decide path that recorded it.
 ///   Pure function: the same (prev, input, now, map, constraint) always produces the

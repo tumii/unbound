@@ -299,7 +299,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     for (Joiner& joiner : m_joiners) {
         m_link->sendTo(joiner.peer, encodeSessionInfo(session_info));
         m_link->sendTo(joiner.peer, encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
-                                                  m_server.state()));
+                                                  m_server.state(), m_map_generation));
     }
 }
 
@@ -370,8 +370,8 @@ void GameHost::onHello(PeerId peer) {
                              m_server.state().constraint, m_respawn_delay_s,
                              m_reservation_mm / 1000.0, m_server_info_base.map_name}));
     // Report its id (or the unspawned sentinel) + world.
-    m_link->sendTo(
-        peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state()));
+    m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
+                                       m_server.state(), m_map_generation));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
     // Recent chat, so a joiner is not talking into a void. Team lines only when
@@ -461,7 +461,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 } else {
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
                 }
-                m_link->sendTo(peer, encodeWelcome(*joiner->agent_id, m_server.state()));
+                m_link->sendTo(
+                    peer, encodeWelcome(*joiner->agent_id, m_server.state(), m_map_generation));
             }
             break;
         }

@@ -1865,7 +1865,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         bool const has_round = magazineRounds(weapon) == 0 || magazine_ticks[slot].rounds > 0;
         bool const has_ammo =
             weapon != weapon::WeaponType::k_railgun || prev.arm.items_ready > railgun_rounds_spent;
-        if (!authored.admit(late_fire, !held && has_round && has_ammo)) continue;
+        bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
+        if (!authored.admit(late_fire, !held && fires_rounds && has_round && has_ammo)) continue;
         new_cooldowns[slot] = std::max<NanosecondI64>(
             new_cooldowns[slot],
             firingPropertiesForWeapon(weapon).fire_cooldown - authored.lagOf(late_fire));
@@ -2003,37 +2004,43 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     AgentAction const* const release_action = authored.takeInTime(release_kind);
     NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm.item);
     NanosecondI64 const arm_spinup_ns = armSpinupNs(prev.arm.item);
-    NanosecondI64 const arm_charge_input = overcharged ? fromNanos(0) : prev.arm.charge_ns;
+    NanosecondI64 arm_charge_input = overcharged ? fromNanos(0) : prev.arm.charge_ns;
+    NanosecondI64 arm_cooldown_input = prev.arm.cooldown_remaining;
+    std::uint8_t arm_items_input = prev.arm.items_ready;
+    bool arm_launched = false;
+    for (AgentAction const* late_arm_action : late_arm) {
+        NanosecondI64 const lag = authored.lagOf(late_arm_action);
+        if (late_arm_action->kind == ActionKind::k_arm_commit) {
+            bool const pouch_ready = !held && !grapple_cut && !overcharged &&
+                                     armUsesThrowKey(prev.arm.item) && arm_charge_input == 0 * ns &&
+                                     new_items_ready > 0;
+            if (authored.admit(late_arm_action, pouch_ready)) arm_charge_input = lag;
+            continue;
+        }
+        bool const charged =
+            !held && arm_charge_input > 0 * ns && arm_charge_input + tick_dt >= arm_spinup_ns;
+        if (!authored.admit(late_arm_action, charged)) continue;
+        arm_charge_input = 0 * ns;
+        arm_cooldown_input =
+            std::max<NanosecondI64>(arm_cooldown_input, arm_reload_ns - lag + tick_dt);
+        if (new_items_ready > 0) --new_items_ready;
+        if (arm_items_input > 0) --arm_items_input;
+        arm_launched = true;
+    }
     bool const throw_key_held =
         authored.applying() ? !held && (arm_charge_input == 0 * ns ? commit_action != nullptr
                                                                    : release_action == nullptr)
                             : input.intents.throw_held;
     bool const arm_held =
         !grapple_cut && !overcharged && throw_key_held && armUsesThrowKey(prev.arm.item);
-    ArmTick arm_tick =
-        stepArm(arm_charge_input, prev.arm.cooldown_remaining, arm_held, melee_locks_other_weapons,
-                prev.arm.items_ready, arm_spinup_ns, arm_reload_ns, tick_dt);
+    ArmTick const arm_tick =
+        stepArm(arm_charge_input, arm_cooldown_input, arm_held, melee_locks_other_weapons,
+                arm_items_input, arm_spinup_ns, arm_reload_ns, tick_dt);
     bool const arm_committed = arm_charge_input == 0 * ns && arm_tick.charge > 0 * ns;
     bool const in_time_launch = arm_tick.launch;
     NanosecondI64 const stepped_arm_cooldown = arm_tick.cooldown;
     if (in_time_launch && new_items_ready > 0) --new_items_ready;
-    bool arm_launched = in_time_launch;
-    for (AgentAction const* late_arm_action : late_arm) {
-        NanosecondI64 const lag = authored.lagOf(late_arm_action);
-        if (late_arm_action->kind == ActionKind::k_arm_commit) {
-            bool const pouch_ready = !held && !grapple_cut && !overcharged &&
-                                     armUsesThrowKey(prev.arm.item) && arm_tick.charge == 0 * ns &&
-                                     new_items_ready > 0;
-            if (authored.admit(late_arm_action, pouch_ready)) arm_tick.charge = tick_dt + lag;
-            continue;
-        }
-        bool const charged = !held && arm_tick.charge > 0 * ns && arm_tick.charge >= arm_spinup_ns;
-        if (!authored.admit(late_arm_action, charged)) continue;
-        arm_tick.charge = 0 * ns;
-        arm_tick.cooldown = std::max<NanosecondI64>(arm_tick.cooldown, arm_reload_ns - lag);
-        if (new_items_ready > 0) --new_items_ready;
-        arm_launched = true;
-    }
+    arm_launched = arm_launched || in_time_launch;
     authored.admit(commit_action, arm_committed);
     authored.admit(release_action, in_time_launch);
     bool const arm_launches_grapple = arm_launched && prev.arm.item == ArmItem::k_grapple;
