@@ -203,7 +203,7 @@ TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
 }
 
 // PLAN-loadout-screen-v2: the suit block's remaining fields (shield/energy-regen/thrusters/
-// dash-energy/weapon-slot-count) each read straight off the concrete suit class or the shared
+// dash-energy/weapon-slot-count) each read straight off the suit table or the shared
 // shield constant, for every suit -- not just the two fields the pre-existing test above covers.
 TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit) {
     struct Case {
