@@ -1,0 +1,29 @@
+#pragma once
+
+#include <cstdint>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+namespace unbound {
+
+/// \brief How long the render side keeps a trail's history, and the app side an ended round: at
+///   least the longest per-kind trail window (`render/visuals.hpp`'s `trailWindowNsForProjectile`,
+///   the rail slug's 1.5 s), so a trail can always fade smoothly to its oldest edge.
+inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;
+
+/// \brief A round that existed in the simulation and is gone, as the render side needs it to
+///   draw its whole path: where it left, where it ended, and when.
+/// \detail Filled by `app/round_ledger.hpp`'s `RoundLedger`; consumed by both renderers through
+///   `FrameScene::ended_rounds` and `render/visuals.hpp`'s `mergeEndedRound`.
+struct EndedRound {
+    std::uint64_t id = 0;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    Vec3Point<ExactLength> muzzle;            ///< prev_position of its first observed state
+    TickPoint spawn_tick = tickFromNanos(0);  ///< its spawn_timestamp
+    Vec3Point<ExactLength> end_position;      ///< position of its last observed state
+    TickPoint end_tick = tickFromNanos(0);    ///< the world tick of its last observed state
+};
+
+}  // namespace unbound

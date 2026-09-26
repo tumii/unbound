@@ -12,6 +12,7 @@
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
@@ -126,10 +127,9 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
 
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
-// History deques must retain at least the longest window above so a trail can
-// always fade smoothly to its oldest edge; entries beyond this are pruned. Bumped to 1.5s
-// (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
-inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
+// k_trail_history_retention_ns (render/ended_round.hpp): history deques retain at least the
+// longest window above so a trail can always fade smoothly to its oldest edge.
+static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
 inline constexpr float k_trail_start_alpha = 0.5f;
 
 /// \brief The drawn radius of a live `k_bullet_light`'s own head sphere AND its own trail/streak
