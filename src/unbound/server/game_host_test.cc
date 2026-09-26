@@ -738,6 +738,135 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     EXPECT_EQ(*announced, "maps/testbed.fpsmap");
 }
 
+// PLAN-server-view-policy: the slice-view flag rides every k_session_info the host sends --
+// at join, on the re-broadcast cadence and with a map change.
+namespace {
+
+// Every k_session_info the joiner received while running `ticks` host ticks, decoded.
+std::vector<SessionInfoData> collectSessionInfos(GameHost& host, LoopbackLink& link, int ticks) {
+    std::vector<SessionInfoData> out;
+    for (int t = 0; t < ticks; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) == MessageType::k_session_info) {
+                out.push_back(decodeSessionInfo(dg));
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    link.client().send(encodeHello());
+
+    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 20);
+    ASSERT_FALSE(infos.empty()) << "host never announced session info";
+    for (SessionInfoData const& info : infos) EXPECT_TRUE(info.slice_view_allowed);
+}
+
+// The plan's smoke: a no-slice host joined over the wire announces an unclamped session that
+// forbids the slice view, at join and on every cadence re-broadcast.
+TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.setSliceViewAllowed(false);
+    link.client().send(encodeHello());
+
+    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 600);
+    ASSERT_GE(infos.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
+    for (SessionInfoData const& info : infos) {
+        EXPECT_FALSE(info.slice_view_allowed);
+        EXPECT_FALSE(info.constraint.clamped());
+    }
+}
+
+TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    link.client().send(encodeHello());
+    std::vector<SessionInfoData> const before = collectSessionInfos(host, link, 20);
+    ASSERT_FALSE(before.empty());
+    EXPECT_TRUE(before.back().slice_view_allowed);
+
+    host.setSliceViewAllowed(false);
+    std::vector<SessionInfoData> const after = collectSessionInfos(host, link, 600);
+    ASSERT_FALSE(after.empty()) << "host never re-broadcast session info";
+    for (SessionInfoData const& info : after) EXPECT_FALSE(info.slice_view_allowed);
+}
+
+TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = clampedTo(Slice{});
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.setSliceViewAllowed(false);
+    link.client().send(encodeHello());
+
+    std::vector<SessionInfoData> const clamped = collectSessionInfos(host, link, 600);
+    ASSERT_GE(clamped.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
+    for (SessionInfoData const& info : clamped) {
+        EXPECT_TRUE(info.constraint.clamped());
+        EXPECT_TRUE(info.slice_view_allowed)
+            << "a clamped session must always allow the slice view";
+    }
+
+    host.setConstraint(freeHeading());
+    std::vector<SessionInfoData> const unclamped = collectSessionInfos(host, link, 600);
+    ASSERT_FALSE(unclamped.empty()) << "host never re-broadcast session info";
+    for (SessionInfoData const& info : unclamped) {
+        EXPECT_FALSE(info.constraint.clamped());
+        EXPECT_FALSE(info.slice_view_allowed) << "unclamping must restore the set value";
+    }
+}
+
+TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    initial.constraint = freeHeading();
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.setSliceViewAllowed(false);
+    link.client().send(encodeHello());
+    ASSERT_FALSE(collectSessionInfos(host, link, 20).empty());
+
+    host.changeMap("testbed", makeFlatMap(), initial);
+    // Only the map-change announcement is looked at: collect for fewer ticks than any cadence
+    // could matter, and require the new map name so the datagram is provably the new one.
+    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 3);
+    bool saw_new_map = false;
+    for (SessionInfoData const& info : infos) {
+        if (info.map_name == "maps/testbed.fpsmap") saw_new_map = true;
+        EXPECT_FALSE(info.slice_view_allowed);
+    }
+    EXPECT_TRUE(saw_new_map) << "no session info for the new map after changeMap";
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-spawn-funnel: k_spawn_request IS the reservation announcement (no
 // separate marker message any more) -- reserve_only re-picks without ever

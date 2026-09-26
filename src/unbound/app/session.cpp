@@ -317,6 +317,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
+    host.setSliceViewAllowed(serve_settings.slice_view_allowed);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
@@ -1389,6 +1390,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
+    host.setSliceViewAllowed(serve_settings.slice_view_allowed);
     // The host's own ego joins bodiless like anyone else: makeWorld's ego is
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.
@@ -1400,9 +1402,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/true);
     host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
-    session_view.setSession(SessionInfo{!session_constraint.clamped(), respawn_delay_s,
-                                        spawn_reservation_distance_m, serve_settings.map_name},
-                            mode_rules.team_count);
+    session_view.setSession(
+        SessionInfo{!session_constraint.clamped(), respawn_delay_s, spawn_reservation_distance_m,
+                    serve_settings.map_name, serve_settings.slice_view_allowed},
+        mode_rules.team_count);
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries, same standing as server info above: the terrain shading is
@@ -1551,7 +1554,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 host.changeMap(*stem, *active_map, std::move(initial));
                 session_view.setSession(
                     SessionInfo{!session_constraint.clamped(), respawn_delay_s,
-                                spawn_reservation_distance_m, mapPathForStem(*stem)},
+                                spawn_reservation_distance_m, mapPathForStem(*stem),
+                                serve_settings.slice_view_allowed},
                     mode_rules.team_count);
                 std::printf("[net] map changed to %s\n", stem->c_str());
             } catch (std::exception const& e) {
@@ -1722,9 +1726,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // depends on seeing `session.map_name` as soon as it is announced. `team_count` is left
         // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
         // updates it, below).
-        session_view.setSession(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
-                                            info.spawn_reservation_distance_m, info.map_name},
-                                session_view.current().team_count);
+        session_view.setSession(
+            SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
+                        info.spawn_reservation_distance_m, info.map_name, info.slice_view_allowed},
+            session_view.current().team_count);
         session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;

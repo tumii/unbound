@@ -151,6 +151,23 @@ TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {
     EXPECT_TRUE(round_warnings.empty());
 }
 
+TEST(GameConfigTest, ServerClampAcceptsNoSliceAndRoundTrips) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("server_clamp = no_slice\n", &warnings).server_clamp, "no_slice");
+    EXPECT_TRUE(warnings.empty());
+
+    GameConfig no_slice;
+    no_slice.server_clamp = "no_slice";
+    std::vector<std::string> round_warnings;
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(no_slice), &round_warnings).server_clamp,
+              "no_slice");
+    EXPECT_TRUE(round_warnings.empty());
+
+    std::vector<std::string> bad_warnings;
+    EXPECT_EQ(parseGameConfig("server_clamp = bogus\n", &bad_warnings).server_clamp, "none");
+    EXPECT_EQ(bad_warnings.size(), 1u);
+}
+
 TEST(GameConfigTest, RenderModeParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Default is the 2D slice view.
