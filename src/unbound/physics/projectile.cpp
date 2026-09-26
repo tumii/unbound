@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <span>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
@@ -602,7 +603,8 @@ std::int32_t projectileImpactDamage(ProjectileState const& projectile,
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out, bool friendly_fire,
-                                 std::vector<AttachEvent>* attach_out) {
+                                 std::vector<AttachEvent>* attach_out,
+                                 std::span<FlagState const> flags) {
     std::size_t const count = projectiles->size();
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
@@ -966,6 +968,36 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 positions[i] = positions[i] + push_normal * (overlap * 0.5);
                 positions[j] = positions[j] - push_normal * (overlap * 0.5);
             }
+        }
+    }
+
+    for (std::size_t i = 0; i < count && !flags.empty(); ++i) {
+        ProjectileState const& round = (*projectiles)[i];
+        if (round.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
+            round.armed_remaining_ns > 0 * ns) {
+            continue;
+        }
+        std::optional<FlagContact> earliest;
+        for (FlagState const& flag : flags) {
+            if (flag.phase != FlagPhase::k_dropped) continue;
+            Vec3<Length> const base = toLengthVec(flag.position);
+            std::optional<FlagContact> const contact = sweptSphereFlagHit(
+                prev_positions[i], positions[i], properties[i].radius, base, base);
+            if (contact.has_value() &&
+                (!earliest.has_value() || contact->hit_t < earliest->hit_t)) {
+                earliest = contact;
+            }
+        }
+        if (!earliest.has_value()) continue;
+        positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * earliest->hit_t;
+        if (triggersOnProjectileContact(round, now)) {
+            should_despawn[i] = true;
+            continue;
+        }
+        Speed const into = dot(earliest->normal, velocities[i]);
+        if (into < 0.0 * (mm / s)) {
+            velocities[i] =
+                velocities[i] - earliest->normal * (into * (1.0 + properties[i].restitution));
         }
     }
 
