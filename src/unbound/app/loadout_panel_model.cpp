@@ -1,5 +1,6 @@
 #include "src/unbound/app/loadout_panel_model.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -18,15 +19,10 @@ std::string formatInt(double value) {
     return std::to_string(static_cast<long long>(std::llround(value)));
 }
 
-std::string formatOneDecimal(double value) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.1f", value);
-    return std::string(buf);
-}
-
-std::string formatTwoDecimals(double value) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.2f", value);
+/// \brief `value` printed with `decimals` decimal places, as `snprintf` "%.Nf" prints it.
+std::string formatFixed(double value, int decimals) {
+    char buf[48];
+    std::snprintf(buf, sizeof buf, "%.*f", decimals, value);
     return std::string(buf);
 }
 
@@ -34,10 +30,162 @@ std::string_view categoryLabel(weapon::WeaponCategoryType category) {
     return weapon::name(category);
 }
 
+/// \brief Which stat a card line shows, so a preview matches lines by stat, not position.
+enum class StatKey : std::uint8_t {
+    k_dps,
+    k_per_hit,
+    k_rate,
+    k_speed,
+    k_splash,
+    k_magazine,
+    k_reload
+};
+
+/// \brief One numeric card line before deltas: its text and its value as displayed.
+struct NumericLine {
+    StatKey key = StatKey::k_dps;
+    std::string text;
+    long long scaled = 0;  ///< The displayed value times 10^decimals.
+    int decimals = 0;
+    bool higher_is_better = true;
+};
+
+/// \brief A numeric line for `value` printed at `decimals` between `prefix` and `suffix`.
+/// \detail `scaled` is read back from the printed number so a delta always agrees with the text.
+NumericLine numericLine(StatKey key, std::string_view prefix, double value, int decimals,
+                        std::string_view suffix, bool higher_is_better) {
+    std::string const number = decimals == 0 ? formatInt(value) : formatFixed(value, decimals);
+    double const shown = std::strtod(number.c_str(), nullptr);
+    return NumericLine{key, std::string(prefix) + number + std::string(suffix),
+                       std::llround(shown * std::pow(10.0, decimals)), decimals, higher_is_better};
+}
+
+/// \brief The card lines of a non-melee weapon, per `loadoutPanelModel`'s own \detail.
+std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
+    std::vector<NumericLine> lines;
+    lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
+    lines.push_back(numericLine(StatKey::k_per_hit, "per hit ", stats.shot_damage, 0, "", true));
+    lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
+    lines.push_back(
+        numericLine(StatKey::k_speed, "speed ", stats.muzzle_speed_kph, 0, " km/h", true));
+    if (stats.splash_radius_m > 0.0) {
+        lines.push_back(
+            numericLine(StatKey::k_splash, "splash ", stats.splash_radius_m, 1, " m", true));
+    }
+    if (stats.magazine > 0) {
+        lines.push_back(numericLine(StatKey::k_magazine, "magazine ",
+                                    static_cast<double>(stats.magazine), 0, "", true));
+        lines.push_back(
+            numericLine(StatKey::k_reload, "reload ", stats.magazine_reload_s, 1, " s", false));
+    }
+    return lines;
+}
+
+/// \brief `diff` (in units of 10^-decimals) printed with an explicit sign at `decimals`.
+std::string formatDelta(long long diff, int decimals) {
+    double const value = static_cast<double>(diff) / std::pow(10.0, decimals);
+    std::string const magnitude = formatFixed(std::fabs(value), decimals);
+    return (diff > 0 ? "+" : "-") + magnitude;
+}
+
+/// \brief `preview`'s lines, each with a delta against the same stat's line in `current`.
+std::vector<StatLineView> diffLines(std::vector<NumericLine> const& preview,
+                                    std::vector<NumericLine> const* current) {
+    std::vector<StatLineView> out;
+    for (NumericLine const& line : preview) {
+        StatLineView view{line.text, std::nullopt, DeltaSense::k_neutral};
+        if (current != nullptr) {
+            for (NumericLine const& old : *current) {
+                if (old.key != line.key) continue;
+                long long const diff = line.scaled - old.scaled;
+                if (diff != 0) {
+                    view.delta = formatDelta(diff, line.decimals);
+                    view.sense = (diff > 0) == line.higher_is_better ? DeltaSense::k_better
+                                                                     : DeltaSense::k_worse;
+                }
+            }
+        }
+        out.push_back(std::move(view));
+    }
+    return out;
+}
+
+std::vector<StatLineView> plainLines(std::vector<NumericLine> const& lines) {
+    return diffLines(lines, nullptr);
+}
+
+std::vector<StatLineView> meleeLines(weapon::WeaponType w) {
+    std::vector<std::string> const text = meleeStatLines(w);
+    std::vector<StatLineView> out;
+    for (std::size_t i = 1; i < text.size(); ++i) out.push_back(StatLineView{text[i]});
+    return out;
+}
+
+std::string title(std::string const& label, weapon::WeaponType w) {
+    return label + ": " + std::string(weapon::describe(w).display_name);
+}
+
+/// \brief Each slot's card label ("Melee", "1".."4" over the positions the suit has, "Arm").
+std::array<std::string, k_inventory_slot_count> slotLabels(suit::SuitType suit) {
+    std::array<std::string, k_inventory_slot_count> labels;
+    labels[static_cast<std::size_t>(InventorySlot::k_melee)] = "Melee";
+    labels[static_cast<std::size_t>(InventorySlot::k_arm)] = "Arm";
+    int number = 0;
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (suitHasSlot(suit, slot))
+            labels[static_cast<std::size_t>(slot)] = std::to_string(++number);
+    }
+    return labels;
+}
+
+std::vector<WeaponCardView> weaponCards(LoadoutScreenRow const& row, LoadoutStats const& stats,
+                                        std::optional<InventorySlot> focused_slot,
+                                        std::optional<SlotPreview> preview) {
+    std::array<std::string, k_inventory_slot_count> const labels = slotLabels(row.loadout.suit);
+    std::vector<WeaponCardView> cards;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        auto const slot = static_cast<InventorySlot>(i);
+        bool const melee = slot == InventorySlot::k_melee;
+        weapon::WeaponType const occupant = row.loadout.weapons[i];
+        std::optional<WeaponStats> const& current = stats.weapons[i];
+        bool const has_card = melee || current.has_value();
+        bool const previewed = preview.has_value() && preview->slot == slot;
+
+        WeaponCardView card;
+        card.slot = slot;
+        card.focused = focused_slot == slot;
+        if (previewed) {
+            if (!melee && preview->weapon == weapon::WeaponType::k_none) continue;
+            card.preview = true;
+            card.title = title(labels[i], preview->weapon) + " (preview)";
+            if (melee) {
+                card.lines = meleeLines(preview->weapon);
+            } else {
+                std::vector<NumericLine> const lines = weaponLines(weaponStats(preview->weapon));
+                if (current.has_value()) {
+                    std::vector<NumericLine> const old = weaponLines(*current);
+                    card.lines = diffLines(lines, &old);
+                } else {
+                    card.lines = plainLines(lines);
+                }
+            }
+        } else if (has_card) {
+            card.title = title(labels[i], occupant);
+            card.lines = melee ? meleeLines(occupant) : plainLines(weaponLines(*current));
+        } else {
+            continue;
+        }
+        cards.push_back(std::move(card));
+    }
+    return cards;
+}
+
 }  // namespace
 
 LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
-                                    std::optional<InventorySlot> focused_slot) {
+                                    std::optional<InventorySlot> focused_slot,
+                                    std::optional<SlotPreview> preview) {
     LoadoutStats const stats = loadoutStats(row.loadout);
     LoadoutPanelModel model;
 
@@ -63,30 +211,7 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
                             cap_row.pips, cap_row.filled});
     }
 
-    if (focused_slot.has_value() && *focused_slot == InventorySlot::k_melee) {
-        model.weapon_lines =
-            meleeStatLines(row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
-    } else if (focused_slot.has_value()) {
-        std::optional<WeaponStats> const& weapon =
-            stats.weapons[static_cast<std::size_t>(*focused_slot)];
-        if (weapon.has_value()) {
-            model.weapon_lines.push_back(std::string(weapon->name));
-            model.weapon_lines.push_back("dps " + formatInt(weapon->dps));
-            model.weapon_lines.push_back("per hit " + formatInt(weapon->shot_damage));
-            model.weapon_lines.push_back("rate " + formatTwoDecimals(weapon->shots_per_second) +
-                                         "/s");
-            model.weapon_lines.push_back("speed " + formatInt(weapon->muzzle_speed_kph) + " km/h");
-            if (weapon->splash_radius_m > 0.0) {
-                model.weapon_lines.push_back("splash " + formatOneDecimal(weapon->splash_radius_m) +
-                                             " m");
-            }
-            if (weapon->magazine > 0) {
-                model.weapon_lines.push_back("magazine " + std::to_string(weapon->magazine) +
-                                             ", reload " +
-                                             formatOneDecimal(weapon->magazine_reload_s) + " s");
-            }
-        }
-    }
+    model.weapon_cards = weaponCards(row, stats, focused_slot, preview);
 
     model.arm_lines = {stats.arm_line};
     if (armItem(row.loadout) == ArmItem::k_grenade) {
