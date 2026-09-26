@@ -623,11 +623,14 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargePus
     ego.body.position =
         Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
+    Vec3Point<ExactLength> const ball_before = projectiles[1].position;
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
     EXPECT_FALSE(projectiles[1].should_despawn);
-    EXPECT_NE(projectiles[1].velocity.x, -500 * mm / s);
+    EXPECT_GT(projectiles[1].velocity.x, -500 * mm / s);           // pushed along the bullet's +x
+    EXPECT_QUANTITY_EQ(ball_before.x, projectiles[1].position.x);  // never set back
+    EXPECT_QUANTITY_EQ(ball_before.z, projectiles[1].position.z);
 }
 
 // PLAN-shuriken-launcher: the shuriken has no explosion
@@ -720,10 +723,13 @@ TEST(ResolveProjectileCollisionsTest, SmallRoundStillPushesALargeBall) {
     PlayerState ego = freshAgent();
     ego.body.position =
         Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    Vec3Point<ExactLength> const ball_before = projectiles[1].position;
     resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
     EXPECT_GT(projectiles[1].velocity.x, -500 * mm / s);
+    EXPECT_QUANTITY_EQ(ball_before.x, projectiles[1].position.x);  // keeps its input position
+    EXPECT_QUANTITY_EQ(ball_before.z, projectiles[1].position.z);
 }
 
 TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
