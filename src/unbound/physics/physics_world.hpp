@@ -42,8 +42,9 @@ namespace unbound {
 ///   starts; `k_arm_release` a throw item's launch (`k_grapple_cast` the grapple's);
 ///   `k_arm_throw` the tick `throw_released` is set. In apply mode `actions` holds the performed
 ///   authored actions themselves (their seqs, ticks, bases and ids unchanged), in the same
-///   evaluation order, and `rejected` every refused one (`k_gate_closed`); `rejected` is empty in
-///   decide mode.
+///   evaluation order (per kind: the late ones in tick order, then the in-time one), and `rejected`
+///   every refused one (`k_gate_closed`); `rejected` is empty in decide mode. `fire_requested` is
+///   true when any fire was performed and `fired_weapon` is the last performed fire's weapon.
 struct AgentStepOutput {
     bool fire_requested = false;
     weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
@@ -72,30 +73,43 @@ struct AgentStep {
 ///   (the previous world tick plus one tick).
 /// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything
 ///   below). `input` holding an action list APPLIES exactly those actions instead, stepped with
-///   its controls and no intents: each kind takes the list's first action of that kind, in
-///   step()'s evaluation order (dash, jump, slot switch, melee swing, reload, fire, grapple cut,
-///   arm commit, arm release or grapple cast, arm throw); a second action of a kind, or a release
-///   of the kind the arm item does not launch (`k_arm_release` for the grapple, `k_grapple_cast`
-///   for any other item), is refused. A spawn-held body refuses every kind but the slot switch; the
-///   arm throw keeps its own crossing rule. An IN-TIME action (`tick == now`) passes exactly
-///   the gate the decide path uses and then acts as the decided one would, taking its values from
-///   the action: the dash/jump direction from `thrust` (move_x and move_f through the same
-///   heading/slice rule as the controls, thrust_z as the vertical), the switched slot, the melee
-///   swing's yaw/pitch from `basis`, a reload or fire only on `action.slot` == the equipped slot,
-///   the arm's throw key as held on a commit tick
-///   (charge 0) and as held until the release/cast tick (charge running). A LATE action (`tick <
-///   now`) skips the situational gate and re-checks only its resource at `now`: energy for a dash
-///   (and a direction) or a melee cost, an occupied slot for a switch, a startable reload, rounds
-///   and railgun ammo for a fire, an attached cord for a cut, an idle arm with a pouch item for a
-///   commit (not overcharged, the item on the throw key), a charge at or past spin-up for a
-///   release, a non-grapple item and no overcharge for a throw; timers are back-dated by `lag =
-///   now - action.tick`: every cooldown/timer it sets is `max(0, full - lag)` (slot fire
-///   cooldown, magazine reload -- a reload that back-dates to 0 completes, refilling the
-///   magazine --, melee swing and cooldown, arm cooldown, jump cooldown, the dash's overcharge,
-///   a cut's arm cooldown floor), a late commit's charge is `one tick + lag` (what the in-time
-///   commit's charge would be at `now`), the stamps (`switched_at`, `last_dash_at`) are
-///   `action.tick`; impulses are applied at `now`. Every refused action lands in
-///   `AgentStepOutput::rejected` with `k_gate_closed` and has no effect.
+///   its controls and no intents. Kinds are handled in step()'s evaluation order (dash, jump, slot
+///   switch, melee swing, reload, fire, grapple cut, arm commit and arm release or grapple cast,
+///   arm throw); per kind, every LATE action of that kind (`tick < now`) comes first, in tick order
+///   (list order among equal ticks), each admitted on its own resource against the running state
+///   and applied on top of the previous ones, then at most one IN-TIME action (`tick == now`,
+///   the list's first of that kind) through the decide path's gate on that running state. A
+///   second in-time action of a kind, or a release of the kind the arm item does not launch
+///   (`k_arm_release` for the grapple, `k_grapple_cast` for any other item), is refused.
+///   Commits and releases/casts of the arm form one late sequence, in tick order. A spawn-held
+///   body refuses every kind but the slot switch and the arm throw (late or in time); the arm
+///   throw keeps its own crossing rule in time. An in-time action passes exactly the gate the
+///   decide path uses and then acts as the decided one would, taking its values from the action:
+///   the dash/jump direction from `thrust` (move_x and move_f through the same heading/slice rule
+///   as the controls, thrust_z as the vertical), the switched slot, the melee swing's yaw/pitch
+///   from `basis`, a reload or fire only on `action.slot` == the equipped slot, the arm's throw
+///   key as held on a commit tick (charge 0) and as held until the release/cast tick (charge
+///   running); the arm's in-time commit and release follow stepArm from the start-of-tick arm, and
+///   the late arm sequence then applies on its result. A late action skips the situational gate
+///   and needs only that the body is not spawn-held (but for the arm throw) and its resource on
+///   the running state: energy for a dash (and a direction) or a melee cost (the start-of-tick
+///   energy less what earlier late dashes and swings of this tick spent), an occupied slot other
+///   than the current one for a switch, a startable magazine in `action.slot` for a reload (a
+///   magazine weapon, no reload running, not full), a round in `action.slot`'s magazine and
+///   railgun ammo for a fire (both on `action.slot`, whatever is equipped), an attached cord for a
+///   cut (one cut per tick), an idle arm with a pouch item for a commit (not overcharged, not
+///   cut, the item on the throw key), a charge at or past spin-up for a release, a non-grapple
+///   item and no overcharge for a throw. Late actions apply cumulatively: every cooldown/timer one
+///   sets becomes `max(current, full - lag)` with `lag = now - action.tick` (slot fire cooldown,
+///   melee swing and cooldown, arm cooldown, jump cooldown, the dash's overcharge, a cut's arm
+///   cooldown floor; a magazine reload is `full - lag` and one that back-dates to 0 completes,
+///   refilling the magazine), rounds, railgun ammo, pouch items and energy are spent per action,
+///   a late commit's charge is `one tick + lag` (what the in-time commit's charge would be at
+///   `now`), the stamps (`switched_at`, `last_dash_at`) are the latest performed tick, the melee
+///   wedge the latest performed swing's, and every dash and jump impulse is applied at `now`, in
+///   performed order. Every refused action lands in `AgentStepOutput::rejected` with
+///   `k_gate_closed` and has no effect. A list of only in-time actions behaves exactly as the
+///   decide path that recorded it.
 ///   Pure function: the same (prev, input, now, map, constraint) always produces the
 ///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
 ///   `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged agent, against tick

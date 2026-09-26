@@ -134,9 +134,12 @@ struct FireGateInputs {
 [[nodiscard]] std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action);
 
 /// \brief step() of an author whose input is the action list `actions` (apply mode, see step()),
-///   with every IN-TIME spawning action (`k_fire`, `k_arm_throw`, `k_grapple_cast` whose tick is
-///   `now`) also judged against the stepped author state, in list order.
-/// \detail The server origin of a spawn is the basis the decide path derives from the stepped
+///   with every performed spawning action (`k_fire`, `k_arm_throw`, `k_grapple_cast`) also judged:
+///   the late ones first, in tick order (performed order among equal ticks), then the in-time
+///   ones in performed order.
+/// \detail An IN-TIME spawn (tick `now`) is judged for plausibility and projectile ids, a LATE
+///   one (tick before `now`, its plausibility judged when it was queued) for projectile ids only.
+///   The server origin of an in-time spawn is the basis the decide path derives from the stepped
 ///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
 ///   `fireLaunchBasis` for a fire, `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw
 ///   `basis.yaw`)/`throwLaunchBasis` for a throw by the arm item it holds, `grappleLaunchBasis`
@@ -144,11 +147,12 @@ struct FireGateInputs {
 ///   `k_action_origin_tolerance_mm` from it; `k_implausible_velocity` when
 ///   `basis.shooter_velocity` differs from the stepped velocity by more than
 ///   `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile spawn's
-///   (`roundsSpawnedBy` > 0) `first_projectile_id` has a high half other than the author's
-///   `agent_id` or a low half below the running spawn count (`prev.projectiles_spawned`, then
-///   `max(running, low half + rounds)` after each performed spawn, late ones included). A refused
-///   spawn is dropped from the list and the step rerun without it, so it has no effect; its
-///   `RejectedAction` joins the result's `output.rejected`. Late actions are not judged here.
+///   (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half other than
+///   the author's `agent_id` or a low half below the running spawn count (the start-of-tick
+///   `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged spawn of this
+///   tick) -- a late spawn whose ids a later spawn already used is refused. A refused spawn is
+///   dropped from the list and the step rerun without it, so it has no effect; its
+///   `RejectedAction` joins the result's `output.rejected`.
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,

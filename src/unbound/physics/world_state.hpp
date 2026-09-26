@@ -191,10 +191,13 @@ struct WorldStepTiming {
 ///   low32(first_projectile_id) + rounds spawned`. `events_out->actions` receives every performed
 ///   action (bases and ids filled), per agent in agent order.
 /// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
-///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions, in time
-///   (tick == the produced tick) gated as the decide path gates them and every in-time spawn
-///   judged for plausibility and projectile id, late (tick < the produced tick) with only its
-///   resource re-checked and its timers back-dated (see step()). Every refused action is in
+///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,
+///   every late one (tick < the produced tick) in tick order, each on its own resource against
+///   the running state with its timers back-dated, then at most one in time (tick == the produced
+///   tick) gated as the decide path gates it (see step()) -- every in-time spawn judged for
+///   plausibility and every spawn, late or in time, for projectile ids against the running spawn
+///   count (see stepAuthored). Every performed fire, arm throw and grapple cast spawns, per agent
+///   in performed order. Every refused action is in
 ///   `events_out->rejected_actions`; the performed ones are in `events_out->actions` with their
 ///   seqs. Spawns use the action's own basis and ids: `spawnFromBasis` for fire and thrown
 ///   rounds, `launchFlag` for a flag, `placedDeployable` at `basis.origin` with yaw `basis.yaw`,
