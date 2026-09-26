@@ -11,6 +11,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
@@ -1091,6 +1092,34 @@ TEST(StepStructureSupportTest, SkiingIntoAWallGrabsOnTheContactTick) {
     // along the face, not flung back off it.
     EXPECT_GT(a.body.velocity.y.numerical_value_in(mm / s), 0.0);
     EXPECT_GT(a.body.velocity.x.numerical_value_in(mm / s), -1000.0);
+}
+
+// PLAN-client-actions: the refusal reaches stepWorld's events as the agent's id, exactly when
+// its step() refuses the grab.
+TEST(StepStructureSupportTest, StepWorldReportsARefusedGrabByAgentId) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+    auto run = [&](double x_mm, double vx, double vy) {
+        PlayerState a = lightAgentAt(x_mm, 0.0);
+        a.agent_id = 5;
+        a.body.position.z = 2000 * mm;
+        a.body.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s),
+                                           static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+        WorldState w;
+        w.constraint = freeHeading();
+        w.agents = {a};
+        PlayerInputState in;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.view_yaw = k_yaw_plus_y;
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(in)};
+        WorldStepEvents events;
+        (void)stepWorld(w, wi, map, nullptr, &events);
+        return events.attach_refused;
+    };
+    EXPECT_EQ(run(1500.0, 13000.0, 100.0), std::vector<std::uint64_t>{5});
+    EXPECT_TRUE(run(1500.0, 3000.0, 100.0).empty());
 }
 
 TEST(StepStructureSupportTest, HeadOnDiveGrabsUnderCapAndRefusesAbove) {
