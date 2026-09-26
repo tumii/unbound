@@ -44,6 +44,7 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
 
     frame.shots.reserve(std::min(source.projectiles.size(), k_overview_shot_cap));
     for (ProjectileState const& shot : source.projectiles) {
+        if (projectileBody(shot) == weapon::ProjectileType::k_flag) continue;
         OverviewShot out;
         out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.position.y));

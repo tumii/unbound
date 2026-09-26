@@ -124,8 +124,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         prev.constraint.clamped() ? clampedTo(slice) : freeHeading();
     // Damage/explosion records are always collected locally, regardless of whether the caller
     // wants a copy back (events_out may be null on the client/replay hot path) -- the flag pass
-    // below (applyFlagHits) reads them to decide whether a hit moves a flag, and that physical
-    // effect on WorldState must not depend on the caller's own logging choice (events.hpp's own
+    // below (applyForcedFlagDrops, unearthPlantedFlags) reads them to decide whether a hit or a
+    // blast frees a flag, and that physical effect on WorldState must not depend on the caller's
+    // own logging choice (events.hpp's own
     // "never affecting the next step" invariant is about events_out's absence never CHANGING
     // stepWorld's result, not about these two vectors never being built at all). Copied into
     // events_out, if present, once nothing later in this tick still needs them.
@@ -433,15 +434,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,
                                 next.friendly_fire,
                                 events_out != nullptr ? &events_out->attaches : nullptr);
-    // A kinetic/shock grenade's direct hit on a flag carrier forces the drop right away (PLAN-
-    // shock-payload-flag-drop) -- before resolveProjectileFlagHits/advanceFlags, so the newly
-    // k_flying flag is stepped by this same tick's advanceFlags rather than a tick late.
-    applyForcedFlagDrops(&next, local_damage, events_out);
-    // A round still live after the agent/terrain pass above (PLAN-flag) can still hit a
-    // k_flying/k_dropped flag this same tick -- consumed exactly like a terrain impact; see
-    // resolveProjectileFlagHits's own doc. next.flags is still this tick's carried-forward
-    // (pre-advanceFlags) positions here, same convention as the agent capsules just resolved.
-    resolveProjectileFlagHits(&next.projectiles, next.flags, damage_out);
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
@@ -595,19 +587,19 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
 
-    // The flag pass (PLAN-flag): carry/flight/grounding/timed-return, then this tick's own
-    // projectile/explosion hits (applyFlagHits), then this tick's grabs/returns/captures -- runs
-    // every tick in every mode (a map with no flag stands leaves next.flags empty and every call a
-    // no-op), before the death-attribution block below so a carrier that died this tick already
-    // has its flag dropped (with its arm restored) by the time that death is attributed and its
-    // body pruned. dropFlagsOfOverchargedCarriers (PLAN-overcharge-state) runs right before
-    // advanceFlags, after applyForcedFlagDrops above: a dash's own overcharge, or a splash-only
-    // shock hit that applyForcedFlagDrops never named (no direct hit), drops the carrier's flag
-    // this same tick too, so advanceFlags immediately steps its flight physics rather than a tick
-    // late.
+    // The flag pass (PLAN-flag, PLAN-flag-as-projectile): the forced drops of this tick's direct
+    // hits (PLAN-shock-payload-flag-drop) and the overcharge drops (PLAN-overcharge-state) launch
+    // their flag projectiles after every blast of the tick, so none of them pushes a flag it has
+    // just freed; advanceFlags then mirrors/plants flying flags, drops the flags of dead carriers
+    // and runs the return timers; unearthPlantedFlags lets this tick's blasts free planted flags;
+    // resolveFlagTouches does the grabs/returns/captures -- every tick in every mode (a map with no
+    // flag stands leaves next.flags empty and every call a no-op), before the death-attribution
+    // block below so a carrier that died this tick already has its flag dropped (with its arm
+    // restored) by the time that death is attributed and its body pruned.
+    applyForcedFlagDrops(&next, local_damage, events_out);
     dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
-    applyFlagHits(&next, local_damage, local_explosions);
+    unearthPlantedFlags(&next, local_explosions);
     resolveFlagTouches(&next, events_out);
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
@@ -620,8 +612,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // self/environment kill). All damage flows through applyDamage's events,
     // so every armor<=0 death this tick has at least one -- with real (> 0)
     // amount: a zero-amount event (a flag-forcing shock hit on an empty-energy
-    // target, PLAN-shock-payload-flag-drop fix round 2, or resolveProjectileFlagHits'
-    // own zero-amount self-hit sentinel for a flag shot) never removed any armor, so it
+    // target, PLAN-shock-payload-flag-drop fix round 2) never removed any armor, so it
     // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {

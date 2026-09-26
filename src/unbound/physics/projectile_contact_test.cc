@@ -12,8 +12,6 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -974,31 +972,6 @@ TEST(ExplosionNonFreeRoundsTest, BlastDoesNotPushALooseRoundWithARunningCountdow
     EXPECT_QUANTITY_EQ(loose.velocity.x, rounds[0].velocity.x);
     EXPECT_QUANTITY_EQ(loose.velocity.y, rounds[0].velocity.y);
     EXPECT_QUANTITY_EQ(loose.velocity.z, rounds[0].velocity.z);
-}
-
-TEST(FlagNonFreeRoundsTest, StuckAndAttachedRoundsAreNeverConsumedByAFlag) {
-    FlagState flag;
-    flag.phase = FlagPhase::k_dropped;
-    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    flag.stand = flag.position;
-    ProjectileState stuck = freeRound(WeaponType::k_grenade_sticky_explosive);
-    stuck.motion = ProjectileMotion::k_stuck;
-    stuck.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 300 * mm};
-    stuck.prev_position = stuck.position;
-    ProjectileState attached = attachedTo(4);
-    attached.position = stuck.position;
-    attached.prev_position = Vec3Point<ExactLength>{-1000 * mm, 0 * mm, 300 * mm};
-    ProjectileState control = freeRound(WeaponType::k_disc_launcher_s);
-    control.position = stuck.position;
-    control.prev_position = attached.prev_position;
-    std::vector<ProjectileState> rounds = {stuck, attached, control};
-    std::vector<DamageEvent> damage;
-    resolveProjectileFlagHits(&rounds, {flag}, &damage);
-
-    EXPECT_TRUE(rounds[2].should_despawn) << "test setup: a free round there is consumed";
-    EXPECT_FALSE(rounds[0].should_despawn);
-    EXPECT_FALSE(rounds[1].should_despawn);
-    EXPECT_EQ(damage.size(), 1u);
 }
 
 }  // namespace unbound

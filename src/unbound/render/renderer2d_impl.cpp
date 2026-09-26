@@ -286,6 +286,7 @@ class Renderer2d final : public Renderer {
         }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
+                if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon});
