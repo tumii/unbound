@@ -7,6 +7,7 @@
 #include <numbers>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -1103,6 +1104,32 @@ TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_TRUE(tick.round.has_value());
+}
+
+// PLAN-flag-as-projectile: a flying flag (a k_landing round) is never a protector target,
+// whatever team its round carries; a hostile disc at the same spot is (control).
+TEST(StepProtectorTest, AFlyingFlagRoundIsNeverATarget) {
+    DeployableState const turret = makeTurret();
+    for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{2}}) {
+        std::vector<ProjectileState> projectiles(1);
+        projectiles[0].id = flagProjectileId(0, 1);
+        projectiles[0].weapon = weapon::WeaponType::k_flag_throw;
+        projectiles[0].owner = 99;
+        projectiles[0].owner_team = team;
+        projectiles[0].motion = ProjectileMotion::k_free;
+        projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+        projectiles[0].velocity = Vec3<ExactSpeed>{-3000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+        ProtectorTick const tick =
+            stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+        EXPECT_FALSE(tick.round.has_value()) << "team " << int{team};
+
+        projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+        projectiles[0].owner_team = 2;
+        EXPECT_TRUE(stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns)
+                        .round.has_value())
+            << "setup: a hostile disc there is a target";
+    }
 }
 
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {

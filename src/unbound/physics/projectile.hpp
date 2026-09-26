@@ -145,7 +145,9 @@ struct ProjectileState {
     /// turned a `k_free` round without a running countdown into `k_stuck` (it stuck on this
     /// tick's surface contact, at the end of its `prev_position` -> `position` segment); false
     /// after every other call (a loose round with a running countdown that sticks included) and by
-    /// default. `resolveProjectileCollisions` still sweeps such a round against the agents.
+    /// default. A landing round (`k_landing`) coming to rest sets it too.
+    /// `resolveProjectileCollisions` still sweeps such a round against the agents, unless its
+    /// behavior is `k_landing`.
     bool stuck_this_tick = false;
 };
 
@@ -384,6 +386,9 @@ struct ContactRule {
     bool hovers = false;                        ///< hover-mine flight: settles by speed/backstop
     MilliMeterF64 proximity_radius = 0.0 * mm;  ///< > 0: an agent this close triggers it
     bool hard_fuse_due = false;  ///< the hard fuse has run out on a free round without a countdown
+    bool lands = false;  ///< a floor-facing contact (outward normal z >= k_walk_support_cos) brings
+                         ///< it to rest (k_stuck, never despawned by countdown); other contacts
+                         ///< bounce it
 };
 
 /// \brief The contact rule of `p` at `now`, from `projectileBehavior(p)` and
@@ -393,7 +398,8 @@ struct ContactRule {
 ///   `k_impact` sets nothing. `k_bouncy` bounces while `f` is absent or `age < f->bounce_window`,
 ///   and from `age >= f->bounce_window` (only with `f`) has `proximity_radius =
 ///   f->proximity_radius`; without `f` it never has a proximity radius. `k_sticky` sticks.
-///   `k_hover` bounces and hovers. `k_placed`/`k_none` set nothing. `hard_fuse_due` holds iff `f`
+///   `k_hover` bounces and hovers. `k_landing` bounces and lands. `k_placed`/`k_none` set nothing.
+///   `hard_fuse_due` holds iff `f`
 ///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free`,
 ///   `p.armed_remaining_ns == 0` (a round that came loose from an agent with its countdown
 ///   running ends by that countdown, not by the hard fuse) and the behavior is not `k_hover`.
@@ -443,7 +449,10 @@ struct ContactRule {
 /// \detail Per motion, with `rule = contactRule(prev, now)` and `tick` one physics tick:
 ///   - `prev.motion == k_stuck`: no motion; velocity zero, position and `prev_position` both the
 ///     held position, `impact_solid` -1; `armed_remaining_ns` counts down by `tick` (floored at 0)
-///     and `should_despawn` is set once it reaches 0.
+///     and `should_despawn` is set once it reaches 0 -- except a round whose behavior is
+///     `k_landing` (a flag at rest), whose `armed_remaining_ns` is kept unchanged and which is
+///     never despawned here (`should_despawn` false; `physics/flag_step.hpp`'s `advanceFlags`
+///     removes it).
 ///   - `prev.motion == k_attached`: as `k_stuck` (no motion of its own, `prev_position` = position,
 ///     `impact_solid` -1, countdown, despawn at 0), except its velocity, `attached_agent` and
 ///     `attach_offset` are kept -- `carryAttachedProjectiles` moves it, never this function.
@@ -460,6 +469,15 @@ struct ContactRule {
 ///     countdown was running (every other result, every non-free motion included, clears it).
 ///     Else if `rule.bounces`, it reflects off
 ///     the surface at its body's restitution and stays live. Else `should_despawn` is set. A
+///     `rule.lands` round (it also bounces) whose contacts this tick include a floor-facing one --
+///     outward normal z `>= k_walk_support_cos`: a terrain/layer ground face, a structure or
+///     deployable top -- or the containment backstop (a round whose settled centre is inside
+///     rock is held at its tick-start position; there is no face normal, and it counts as a floor
+///     contact) comes to rest: `motion = k_stuck`, velocity zero, `armed_remaining_ns` 0,
+///     `should_despawn` false, `stuck_this_tick` set, at the resolved contact position. Its other
+///     contacts (map edges, region boundaries, pinches, ceilings, walls and faces steeper than
+///     that) only bounce it with its body's restitution; at restitution 0 the into-surface
+///     velocity component is removed and it slides on, still `k_free`. A
 ///     `rule.hovers` round that is still flying (after any bounce this tick) becomes `k_hover`
 ///     (velocity zero, no despawn) once its post-drag speed is below `k_mine_settle_speed_mm_s` or
 ///     `now - prev.spawn_timestamp` reaches `k_mine_settle_max_ns`, whichever comes first, mid-air
@@ -508,6 +526,13 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
 ///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
 ///   this function has the agents available, so agent contact has to happen here).
+/// \detail A round whose behavior is `k_landing` (the flag) takes no part in the proximity and
+///   agent passes at all, whatever its motion: it passes through every agent capsule, deals no
+///   damage, emits no `DamageEvent`/`AttachEvent`, is never despawned or attached by an agent and
+///   keeps its position and velocity there. It does take part in the ball-vs-ball pass below as
+///   the large, non-exploding body it is: a `k_free` one exchanges velocity with any other `k_free`
+///   round without a running countdown (a bullet included, at the lesser restitution of the two),
+///   a resting (`k_stuck`) one is left untouched.
 /// \detail Only rounds that were `k_free` at the start of the tick take part in the proximity and
 ///   agent passes: a round that is `k_free` here, or one with `stuck_this_tick` (it stuck at the
 ///   end of this tick's segment; it gets the direct-hit sweep below over that whole segment, but

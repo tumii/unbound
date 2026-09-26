@@ -622,6 +622,7 @@ class SoundDiffer {
               std::vector<Explosion> const& explosions, SoundOrigin origin, std::int64_t play_at_ns,
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
+            if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             if (m_seen_projectiles.insert(p.id).second) {
                 queue->push(SoundEvent{SoundKind::k_fire, origin, p.weapon, toSoundVec3(p.position),
                                        play_at_ns});

@@ -198,20 +198,6 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
     EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
 }
 
-// physics/flag_step.hpp's resolveProjectileFlagHits sentinel (developer finding 2026-09-13,
-// "flag is still not shootable when off-stand"): source_owner == target_agent == the shooter,
-// amount == 0. events.hpp's own DamageEvent doc calls this "deliberately inert to every
-// consumer" -- the local/host hit-confirm ding is one of the named consumers, and it is exactly
-// the self-damage shape FalseForSelfDamage above already excludes, regardless of amount.
-TEST(IsLocalConfirmedHitTest, FalseForAFlagHitSentinelEvent) {
-    DamageEvent sentinel;
-    sentinel.source_owner = 5;
-    sentinel.target_agent = 5;
-    sentinel.amount = 0;
-    EXPECT_FALSE(isLocalConfirmedHit(sentinel, /*local_agent_id=*/5))
-        << "a flag hit must never ring the shooter's own hit-confirm";
-}
-
 // PLAN-shock-payload-flag-drop round 2: a landing shock hit that forces a flag drop on an
 // empty-energy target now emits a real (non-self, non-sentinel) DamageEvent with amount == 0 --
 // isLocalConfirmedHit's own doc requires amount > 0, so this must still confirm no hit even though

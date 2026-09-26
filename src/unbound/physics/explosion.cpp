@@ -151,8 +151,8 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         }
         if (damage_out != nullptr && removed > 0) {
             damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed, agent.position,
-                                              Vec3<ExactSpeed>{}, 0.0 * kg,
-                                              DamageSource::k_explosion, explosion.source_weapon});
+                                              Vec3<ExactSpeed>{}, DamageSource::k_explosion,
+                                              explosion.source_weapon});
         }
     }
 

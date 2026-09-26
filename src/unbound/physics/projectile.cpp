@@ -172,6 +172,10 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
             rule.bounces = true;
             rule.hovers = true;
             break;
+        case weapon::ImpactBehavior::k_landing:
+            rule.bounces = true;
+            rule.lands = true;
+            break;
         default:
             break;
     }
@@ -201,7 +205,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         out.stuck_this_tick = false;
         out.impact_solid = -1;
         out.should_despawn = false;
-        if (prev.motion != ProjectileMotion::k_hover) {
+        bool const rests_landed = prev.motion == ProjectileMotion::k_stuck &&
+                                  projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
+        if (prev.motion != ProjectileMotion::k_hover && !rests_landed) {
             out.armed_remaining_ns = counted_down;
             out.should_despawn = counted_down <= 0 * ns;
         }
@@ -229,6 +235,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
 
     bool const should_bounce = rule.bounces;
+    bool landed = false;
+    auto const note_contact_normal = [&](Vec3<double> const& normal) {
+        if (rule.lands && normal.z >= k_walk_support_cos) landed = true;
+    };
 
     // Map edges are solid walls, same as the ego -- but a ball's
     // *surface*, not its center, is what should touch the wall.
@@ -284,6 +294,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             new_pos.x = std::clamp(new_pos.x, min_x, max_x);
             new_pos.y = std::clamp(new_pos.y, min_y, max_y);
             hit_something = true;
+            note_contact_normal(wall_normal);
             if (should_bounce) {
                 new_v = resolveWallImpact(new_v, wall_normal, physics.restitution);
             }
@@ -318,6 +329,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         for (BoundaryPush const& push : boundaryPushOuts(map, cylinder)) {
             new_pos = new_pos + push.normal * push.penetration;
             hit_something = true;
+            note_contact_normal(push.normal);
             if (should_bounce) new_v = resolveWallImpact(new_v, push.normal, physics.restitution);
         }
     }
@@ -392,6 +404,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         new_pos = crossing.position;
         new_pos.z = crossing.plane.height_mm - radius;
         hit_something = true;
+        note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
@@ -405,6 +418,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         new_pos = crossing.position;
         new_pos.z = crossing.plane.height_mm + radius;
         hit_something = true;
+        note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
@@ -420,6 +434,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     if (insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm)) {
         new_pos = prev_pos;
         hit_something = true;
+        landed = rule.lands;
         if (should_bounce) new_v = Vec3<Speed>{};
     }
 
@@ -436,6 +451,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         // top/edge can still be rolled or blasted off. Non-bouncing kinds carry
         // no velocity response -- their `hit_something` flag despawns them.
         auto const resolve_against_face = [&](Vec3<double> const& n) {
+            note_contact_normal(n);
             if (!should_bounce) return;
             if (std::abs(n.z) < k_structure_wall_max_normal_z) {
                 new_v = resolveWallImpact(new_v, n, physics.restitution);
@@ -494,6 +510,11 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         should_despawn = false;
         motion_out = ProjectileMotion::k_hover;
         new_v = Vec3<Speed>{};
+    } else if (landed) {
+        should_despawn = false;
+        motion_out = ProjectileMotion::k_stuck;
+        new_v = Vec3<Speed>{};
+        armed_remaining_out = 0 * ns;
     }
 
     if (rule.hard_fuse_due && motion_out == ProjectileMotion::k_free) should_despawn = true;
@@ -637,6 +658,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
+        if (projectileBehavior(projectile) == weapon::ImpactBehavior::k_landing) continue;
         bool const fresh_stick =
             projectile.motion == ProjectileMotion::k_stuck && projectile.stuck_this_tick;
         if (projectile.motion != ProjectileMotion::k_free && !fresh_stick) continue;
@@ -781,8 +803,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(
                     DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
-                                toExactSpeedVec(flight_velocity), properties[i].mass,
-                                DamageSource::k_projectile, (*projectiles)[i].weapon, flag_drop});
+                                toExactSpeedVec(flight_velocity), DamageSource::k_projectile,
+                                (*projectiles)[i].weapon, flag_drop});
             }
         }
         if (kind == weapon::ProjectileType::k_ball) {

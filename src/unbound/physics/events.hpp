@@ -24,9 +24,9 @@ namespace unbound {
 ///   names the weapon that fired the round; `k_melee` names the swinging weapon;
 ///   `k_environment`/`k_collision` carry `k_none`. `k_environment`: a surface impact (fall, wall,
 ///   ceiling, structure, map edge); the DamageEvent has `source_owner == target_agent`, `position`
-///   the agent's post-step position, `velocity` its post-impact velocity, `impactor_mass` 0.
+///   the agent's post-step position, `velocity` its post-impact velocity.
 ///   `k_collision`: a crash with another agent; `source_owner` is the other agent, `position` the
-///   damaged agent's position, `velocity` its velocity after the exchange, `impactor_mass` 0.
+///   damaged agent's position, `velocity` its velocity after the exchange.
 enum class DamageSource : std::uint8_t {
     k_projectile,
     k_explosion,
@@ -50,36 +50,24 @@ enum class FlagDropKind : std::uint8_t { k_none, k_conc, k_in_place };
 
 /// \brief One hit landed: `source_owner` (the projectile/explosion owner, i.e. the attacker's
 ///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`, at world
-///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
-///   2026-09-13 for `physics/flag_step.hpp`'s `applyFlagHits`: a nearby dropped/flying flag reads
-///   these fields to decide whether the hit also kicks it).
-/// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast) AND
-///   for a direct hit on a flag (`physics/flag_step.hpp`'s `resolveProjectileFlagHits`, added
-///   alongside the field doc above): no agent is actually hit, `amount` is 0, and naming the
-///   shooter as its own "target" is a deliberate sentinel -- every consumer keyed on
-///   `target_agent` either compares it against `source_owner` (never true here, so it changes no
-///   stat and confirms no hit) or only matters when the named agent is the one dying this tick, in
-///   which case it resolves to that agent's own default self-attribution regardless. `position` is
-///   the projectile's impact point for a direct hit (`resolveProjectileCollisions`,
-///   `resolveProjectileFlagHits`), the target's own position for a splash hit
+///   point `position` with the impactor's own `velocity` at the moment of the hit.
+/// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast).
+///   `position` is the projectile's impact point for a direct hit
+///   (`resolveProjectileCollisions`), the target's own position for a splash hit
 ///   (`applyExplosionForce`, where no single impactor position exists), and the attacker's own
 ///   position offset toward the target for a melee hit (`resolveMeleeHits`, which has no
 ///   projectile at all). `velocity` is the impacting projectile's own velocity for a direct hit
-///   (including on a flag), the zero vector for a splash hit (the outward push is reported by the
-///   matching `ExplosionEvent`, not here), and the swing's knockback vector for a melee hit.
+///   (the direction of a `k_conc` forced flag drop), the zero vector for a splash hit (the outward
+///   push is reported by the matching `ExplosionEvent`, not here), and the swing's knockback vector
+///   for a melee hit.
 struct DamageEvent {
     std::uint64_t source_owner = 0;
     std::uint64_t target_agent = 0;
     std::int32_t amount = 0;
     Vec3Point<ExactLength> position;
     Vec3<ExactSpeed> velocity;
-    /// \brief The impacting projectile's own mass (`weapon::describe(body).mass`)
-    ///   for a direct projectile hit (on an agent or a flag); 0 for a splash hit (the
-    ///   `ExplosionEvent` carries the push) and for a melee hit. Read by
-    ///   `physics/flag_step.hpp`'s `applyFlagHits` for the momentum a hit hands a free flag.
-    KilogramF64 impactor_mass = 0.0 * kg;
-    /// \brief What delivered this hit. Every emitter sets it: resolveProjectileCollisions and
-    ///   resolveProjectileFlagHits set `k_projectile`, applyExplosionForce sets `k_explosion`
+    /// \brief What delivered this hit. Every emitter sets it: resolveProjectileCollisions sets
+    ///   `k_projectile`, applyExplosionForce sets `k_explosion`
     ///   (with `weapon` the explosion's `Explosion::source_weapon`), resolveMeleeHits sets
     ///   `k_melee`, stepWorld's surface-impact damage sets `k_environment` and
     ///   resolveAgentCollisions sets `k_collision`.

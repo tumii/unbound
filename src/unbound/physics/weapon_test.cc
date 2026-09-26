@@ -91,6 +91,7 @@ TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePelle
             spec.type == weapon::WeaponType::k_shock_lance ||
             spec.type == weapon::WeaponType::k_grapple ||
             spec.type == weapon::WeaponType::k_protector ||
+            spec.type == weapon::WeaponType::k_flag_throw ||
             spec.behavior == weapon::ImpactBehavior::k_placed) {
             continue;
         }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -108,6 +109,48 @@ TEST(FlagTouchesTest, IgnoresPhase) {
     EXPECT_TRUE(flagTouches(flag, pointAt(0.0, 0.0, 0.0)));
 }
 
+// --- flagProjectileId ---
+// PLAN-flag-as-projectile: a flag projectile's id is disjoint from every agent-minted and
+// deployable-minted id (bit 62 set, bit 63 clear) and distinct per (flag index, launch).
+
+TEST(FlagProjectileIdTest, HasBit62SetAndBit63Clear) {
+    for (std::size_t index : {std::size_t{0}, std::size_t{1}, (std::size_t{1} << 30) - 1}) {
+        for (std::uint32_t launch : {0u, 1u, 0xFFFF'FFFFu}) {
+            std::uint64_t const id = flagProjectileId(index, launch);
+            EXPECT_NE(id & (std::uint64_t{1} << 62), 0u) << index << "/" << launch;
+            EXPECT_EQ(id & (std::uint64_t{1} << 63), 0u) << index << "/" << launch;
+        }
+    }
+}
+
+TEST(FlagProjectileIdTest, DistinctForDistinctIndexAndLaunch) {
+    std::vector<std::uint64_t> ids;
+    for (std::size_t index :
+         {std::size_t{0}, std::size_t{1}, std::size_t{2}, (std::size_t{1} << 30) - 1}) {
+        for (std::uint32_t launch : {0u, 1u, 2u, 0xFFFF'FFFFu}) {
+            ids.push_back(flagProjectileId(index, launch));
+        }
+    }
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        for (std::size_t j = i + 1; j < ids.size(); ++j) EXPECT_NE(ids[i], ids[j]) << i << "," << j;
+    }
+}
+
+TEST(FlagProjectileIdTest, NeverEqualsAnAgentMintedOrDeployableMintedId) {
+    for (std::uint64_t agent : {std::uint64_t{0}, std::uint64_t{1}, (std::uint64_t{1} << 30) - 1}) {
+        for (std::uint32_t n : {0u, 1u, 0xFFFF'FFFFu}) {
+            std::uint64_t const agent_minted = (agent << 32) | n;
+            std::uint64_t const deployable_minted = deployableProjectileId(agent, n);
+            for (std::size_t index : {std::size_t{0}, std::size_t{1}}) {
+                for (std::uint32_t launch : {0u, 1u, 0xFFFF'FFFFu}) {
+                    EXPECT_NE(flagProjectileId(index, launch), agent_minted);
+                    EXPECT_NE(flagProjectileId(index, launch), deployable_minted);
+                }
+            }
+        }
+    }
+}
+
 // --- flagThrowSpeed ---
 
 // PLAN-flag-physics-2: flagThrowSpeed's own contract is a specific formula over two OTHER
@@ -116,7 +159,8 @@ TEST(FlagTouchesTest, IgnoresPhase) {
 TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectileTables) {
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     Speed const expected =
         arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
@@ -124,7 +168,7 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
     EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
 }
 
-// The flag is 10 kg against the grenade's much lighter 1.2 kg, so holding the arm's launch WORK
+// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
 // constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
 // "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
 // this relation, not a literal number.
@@ -151,8 +195,9 @@ TEST(FlagCarryVelocityCorrectionTest, ThrustOnlyGivesExactlyMinusShareTimesDv) {
     Vec3<Speed> const zero_v{};
     Vec3<Speed> const dv{2.0 * (m / s), -1.0 * (m / s), 0.5 * (m / s)};
     KilogramF64 const suit_mass = MediumSuit::mass();
-    double const share =
-        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    double const share = (weapon::describe(weapon::ProjectileType::k_flag).mass /
+                          (suit_mass + weapon::describe(weapon::ProjectileType::k_flag).mass))
+                             .numerical_value_in(mp_units::one);
     Vec3<Speed> const expected = dv * (-share);
 
     Vec3<Speed> const result = flagCarryVelocityCorrection(suit_mass, zero_v, dv, 10'000'000 * ns);
@@ -214,7 +259,7 @@ TEST(FlagCarryVelocityCorrectionTest, LighterSuitGetsALargerCorrectionThanHeavie
               magnitude(heavy).numerical_value_in(m / s));
 }
 
-// The share is (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) -- monotonically decreasing in
+// The share is (m_flag / (suit_mass + m_flag)) -- monotonically decreasing in
 // suit_mass -- so all three suit masses (not just the light/heavy extremes above) must order the
 // same way: light > medium > heavy.
 TEST(FlagCarryVelocityCorrectionTest, TheThreeSuitsOrderStrictlyByMassAllElseEqual) {

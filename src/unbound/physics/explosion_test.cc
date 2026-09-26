@@ -528,8 +528,7 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillHitsAnEnemy) {
     EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints - 200);
 }
 
-// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
-// physics/flag_step.hpp's applyFlagHits): for a splash hit, position is the target's own
+// events.hpp's DamageEvent::position/velocity: for a splash hit, position is the target's own
 // position (no single impactor position exists for a blast) and velocity is the zero vector --
 // the outward push is reported by the matching ExplosionEvent instead, not here.
 TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZeroVelocity) {
