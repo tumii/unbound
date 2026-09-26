@@ -55,7 +55,7 @@ struct NumericLine {
 /// \detail `scaled` is read back from the printed number so a delta always agrees with the text.
 NumericLine numericLine(StatKey key, std::string_view prefix, double value, int decimals,
                         std::string_view suffix, bool higher_is_better) {
-    std::string const number = decimals == 0 ? formatInt(value) : formatFixed(value, decimals);
+    std::string const number = formatFixed(value, decimals);
     double const shown = std::strtod(number.c_str(), nullptr);
     return NumericLine{key, std::string(prefix) + number + std::string(suffix),
                        std::llround(shown * std::pow(10.0, decimals)), decimals, higher_is_better};
