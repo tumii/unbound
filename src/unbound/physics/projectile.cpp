@@ -896,11 +896,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                  properties[j].mass, normal, combined_restitution);
             if (hit_t > 0.0) {
-                auto const remaining = k_physics_tick * (1.0 - hit_t);
-                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t +
-                               velocities[i] * remaining;
-                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t +
-                               velocities[j] * remaining;
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
             }
             Vec3<Length> const offset = positions[i] - positions[j];
             Length const distance = magnitude(offset);
