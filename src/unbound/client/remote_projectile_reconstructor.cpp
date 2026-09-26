@@ -4,6 +4,8 @@
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 
 namespace unbound {
 
@@ -43,6 +45,20 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 m_tracked.push_back(Tracked{ps, unstepped_at, false, std::nullopt});
                 break;
             }
+            case NetEventKind::k_attach: {
+                auto const it =
+                    std::find_if(m_tracked.begin(), m_tracked.end(),
+                                 [&](Tracked const& t) { return t.state.id == e.projectile_id; });
+                if (it == m_tracked.end() || it->finished_at.has_value()) break;
+                if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) break;
+                weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.weapon);
+                it->state.motion = ProjectileMotion::k_attached;
+                it->state.attached_agent = e.attached_agent;
+                it->state.attach_offset = e.attach_offset;
+                it->state.armed_remaining_ns =
+                    fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
+                break;
+            }
             case NetEventKind::k_despawn:
             case NetEventKind::k_explosion: {
                 auto const it =
@@ -62,7 +78,8 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
 
 void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                                          MovementConstraint const& constraint,
-                                         std::vector<DeployableState> const& deployables) {
+                                         std::vector<DeployableState> const& deployables,
+                                         std::vector<PlayerState> const& agents) {
     // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
     constexpr int k_max_catchup_ticks = 500;
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
@@ -78,6 +95,11 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids);
+            if (t.state.motion == ProjectileMotion::k_attached) {
+                std::vector<ProjectileState> carried{t.state};
+                carryAttachedProjectiles(agents, &carried);
+                t.state = carried.front();
+            }
             t.stepped_to = next;
             ++steps;
             bool const ended = t.state.should_despawn || isProjectileExpired(t.state, t.stepped_to);

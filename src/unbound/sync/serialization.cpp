@@ -180,6 +180,15 @@ weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
     }
     return w;
 }
+/// \brief Reads one `ProjectileState::attach_offset` component (an `i64` in mm) whose magnitude
+///   is at most `k_max_wire_attach_offset_mm`, else throws `std::runtime_error`.
+ExactLength checkedAttachOffset(Reader& r) {
+    std::int64_t const raw = r.i64();
+    if (raw > k_max_wire_attach_offset_mm || raw < -k_max_wire_attach_offset_mm) {
+        throw std::runtime_error("deserialize: attach_offset out of range");
+    }
+    return exactLengthFromMm(raw);
+}
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_projectile_motion_count) {
@@ -563,6 +572,10 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.weapon));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
+    putU64(b, p.attached_agent);
+    putLen(b, p.attach_offset.x);
+    putLen(b, p.attach_offset.y);
+    putLen(b, p.attach_offset.z);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -578,6 +591,10 @@ ProjectileState getProjectile(Reader& r) {
     p.weapon = checkedProjectileWeapon(r);
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
+    p.attached_agent = r.u64();
+    p.attach_offset.x = checkedAttachOffset(r);
+    p.attach_offset.y = checkedAttachOffset(r);
+    p.attach_offset.z = checkedAttachOffset(r);
     return p;
 }
 

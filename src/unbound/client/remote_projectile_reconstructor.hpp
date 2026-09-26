@@ -9,6 +9,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound {
@@ -39,6 +40,18 @@ class RemoteProjectileReconstructor {
     ///   that the round has ended server-side, so the next `step` call finishes catching it up to
     ///   its own end (collision or lifetime) instead of stopping short at whatever tick the event
     ///   itself carries. `constraint` is forwarded to `stepProjectile`.
+    /// \detail A `k_attach` event for a tracked round whose weapon sticks
+    ///   (`weapon::behavior(weapon) == k_sticky`) and that has not finished makes it `k_attached`
+    ///   to the event's `attached_agent` with the event's `attach_offset` and its weapon's
+    ///   `weapon::Fuse::fuse_after_impact` (0 without a `Fuse`) as `armed_remaining_ns`; its
+    ///   position and velocity are left for the next `step` to carry. A `k_attach` never rewinds:
+    ///   the round keeps its `stepped_to` tick and is not re-stepped from `e.tick`, and its
+    ///   countdown is seeded with the full `fuse_after_impact` at ingest time regardless of how
+    ///   far `e.tick` lies behind `stepped_to` (the server's `k_explosion`/`k_despawn` still ends
+    ///   it on time). A `k_fire` and a `k_attach` for the same round in one batch leave it
+    ///   `k_attached` before its first step, so the first catch-up tick of the next `step` carries
+    ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
+    ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
     /// \detail SPAWN-TICK CONVENTION (PLAN-prenet-visual-fixes review round 1): the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
@@ -70,8 +83,14 @@ class RemoteProjectileReconstructor {
     ///   `WorldState::deployables`) -- a reconstructed round collides with whatever the client
     ///   currently knows; a deployable destroyed between two full snapshots may stop a
     ///   reconstructed round for up to one full-snapshot period.
+    /// \detail After every catch-up tick, `carryAttachedProjectiles(agents, ...)` moves an
+    ///   attached round with its agent in `agents` (the client's latest known agents,
+    ///   `GameClient::state()`'s own `WorldState::agents`) or detaches it into free flight when
+    ///   that agent is missing, dead or spawn-held. A step call that takes no catch-up tick moves
+    ///   no attached round.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
-              std::vector<DeployableState> const& deployables);
+              std::vector<DeployableState> const& deployables,
+              std::vector<PlayerState> const& agents);
 
     /// Current reconstructed remote projectiles for rendering.
     [[nodiscard]] std::vector<ProjectileState> const& projectiles() const;

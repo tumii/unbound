@@ -35,6 +35,8 @@ cc_library(
     hdrs = ["remote_projectile_reconstructor.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "//src/unbound/core",
         "//src/unbound/net:reliable_events",
         "//src/unbound/physics:sim",

@@ -85,8 +85,11 @@ namespace unbound {
 ///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
 ///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
 ///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
-///   byte is its whole identity.
-inline constexpr std::uint8_t k_snapshot_format_version = 42;
+///   byte is its whole identity. Bumped to 43 (PLAN-weapon-behavior-everywhere): a projectile
+///   carries `attached_agent` (`u64`) and `attach_offset` (3 x `i64` mm) right after
+///   `armed_remaining_ns`, and `ProjectileMotion` grows `k_attached` (the motion byte's range check
+///   moves from 3 to 4).
+inline constexpr std::uint8_t k_snapshot_format_version = 43;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -158,7 +161,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
-/// projectile: `k_none`, melee, the protector), an `Explosion::source_weapon`
+/// projectile: `k_none`, melee, the protector), a `ProjectileState::attach_offset` component
+/// whose magnitude exceeds `k_max_wire_attach_offset_mm`, an `Explosion::source_weapon`
 /// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.

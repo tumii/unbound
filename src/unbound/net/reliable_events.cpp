@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/projectile.hpp"
 
 namespace unbound {
 
@@ -15,7 +16,8 @@ namespace unbound {
 
 std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
     std::vector<NetGameEvent> out;
-    out.reserve(events.fires.size() + events.explosions.size() + events.despawns.size());
+    out.reserve(events.fires.size() + events.attaches.size() + events.explosions.size() +
+                events.despawns.size());
     for (FireEvent const& f : events.fires) {
         out.push_back(NetGameEvent{
             .kind = NetEventKind::k_fire,
@@ -25,6 +27,19 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .weapon = f.weapon,
             .position = f.position,
             .velocity = f.velocity,
+        });
+    }
+    for (AttachEvent const& a : events.attaches) {
+        out.push_back(NetGameEvent{
+            .kind = NetEventKind::k_attach,
+            .tick = a.tick,
+            .owner = a.owner,
+            .projectile_id = a.projectile_id,
+            .weapon = weapon::WeaponType::k_none,
+            .position = Vec3Point<ExactLength>{},
+            .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+            .attached_agent = a.agent_id,
+            .attach_offset = a.offset,
         });
     }
     for (ExplosionEvent const& e : events.explosions) {
@@ -156,8 +171,9 @@ class Reader {
 
 // Wire layout per event: u64 seq, u8 kind, i64 tick_ns, u64 owner,
 // u64 projectile_id, u8 weapon, 3×i64 position (mm),
-// 3×i64 velocity (mm/s). Total per event: 8+1+8+8+8+1+24+24 = 82 bytes, the
-// same uniform record for every kind. Batch: u16 count, then count × event.
+// 3×i64 velocity (mm/s), u64 attached_agent, 3×i64 attach_offset (mm). Total per event:
+// 8+1+8+8+8+1+24+24+8+24 = 114 bytes, the same uniform record for every kind. Batch: u16 count,
+// then count × event.
 
 std::vector<std::byte> encodeEvents(
     std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch) {
@@ -181,6 +197,10 @@ std::vector<std::byte> encodeEvents(
         putI64(out, ev.velocity.x.numerical_value_in(mm / s));
         putI64(out, ev.velocity.y.numerical_value_in(mm / s));
         putI64(out, ev.velocity.z.numerical_value_in(mm / s));
+        putU64(out, ev.attached_agent);
+        putI64(out, toMillimeters(ev.attach_offset.x));
+        putI64(out, toMillimeters(ev.attach_offset.y));
+        putI64(out, toMillimeters(ev.attach_offset.z));
     }
     return out;
 }
@@ -191,7 +211,7 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
     std::uint16_t const count =
         static_cast<std::uint16_t>(r.u8()) | (static_cast<std::uint16_t>(r.u8()) << 8);
     if (!r.ok()) return {};
-    // Sanity: each event is 82 bytes; reject implausible counts.
+    // Sanity: each event is 114 bytes; reject implausible counts.
     if (count > r.remaining() / 8) return {};
 
     std::vector<std::pair<std::uint64_t, NetGameEvent>> out;
@@ -199,7 +219,7 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
     for (std::uint16_t i = 0; i < count; ++i) {
         std::uint64_t const seq = r.u64();
         auto const kind_raw = r.u8();
-        if (kind_raw > static_cast<std::uint8_t>(NetEventKind::k_despawn)) return {};
+        if (kind_raw > static_cast<std::uint8_t>(NetEventKind::k_attach)) return {};
         auto const tick_ns = r.i64();
         auto const owner = r.u64();
         auto const projectile_id = r.u64();
@@ -211,7 +231,15 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         auto const vx = r.i64();
         auto const vy = r.i64();
         auto const vz = r.i64();
+        auto const attached_agent = r.u64();
+        auto const ox = r.i64();
+        auto const oy = r.i64();
+        auto const oz = r.i64();
         if (!r.ok()) return {};
+        auto const offset_in_range = [](std::int64_t v) {
+            return v <= k_max_wire_attach_offset_mm && v >= -k_max_wire_attach_offset_mm;
+        };
+        if (!offset_in_range(ox) || !offset_in_range(oy) || !offset_in_range(oz)) return {};
 
         NetGameEvent ev;
         ev.kind = static_cast<NetEventKind>(kind_raw);
@@ -222,6 +250,9 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
                                              exactLengthFromMm(pz)};
         ev.velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
+        ev.attached_agent = attached_agent;
+        ev.attach_offset =
+            Vec3<ExactLength>{exactLengthFromMm(ox), exactLengthFromMm(oy), exactLengthFromMm(oz)};
         out.emplace_back(seq, std::move(ev));
     }
     return out;

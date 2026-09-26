@@ -1375,7 +1375,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
             b_reconstructor.ingest(delivered, MovementConstraint{});
             second_link.send(encodeEventAck(b_event_receiver.ackSeq()));
         }
-        b_reconstructor.step(host.state().tick, map, MovementConstraint{}, {});
+        b_reconstructor.step(host.state().tick, map, MovementConstraint{}, {}, {});
         if (!b_reconstructor.projectiles().empty()) b_ever_saw_a_remote_projectile = true;
     }
 
