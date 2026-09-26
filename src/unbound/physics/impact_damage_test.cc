@@ -12,7 +12,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-physical-damage's Test contract for impact_damage.hpp (and suit::describe(suit).armor).
+// PLAN-physical-damage's Test contract for impact_damage.hpp.
 // Relations only: the k_impact_* speeds appear solely through the header's own e_safe/e_lethal
 // definitions, no mid-range hitpoint amount is pinned, and both crash splits are tested explicitly
 // so the suite does not depend on which one k_crash_energy_split selects.
@@ -299,17 +299,6 @@ TEST(CrashEnergiesTest, SwappingBodiesAndNormalSwapsTheOutputs) {
         EXPECT_QUANTITY_NEAR(ab.a, ba.b, relTol(ab.a));
         EXPECT_QUANTITY_NEAR(ab.b, ba.a, relTol(ab.b));
     }
-}
-
-// --- suit::describe(suit).armor ---
-
-TEST(SuitArmorMaxTest, MatchesEachSuitClassesOwnArmorMax) {
-    EXPECT_EQ(suit::describe(suit::SuitType::k_light).armor,
-              suit::describe(suit::SuitType::k_light).armor);
-    EXPECT_EQ(suit::describe(suit::SuitType::k_medium).armor,
-              suit::describe(suit::SuitType::k_medium).armor);
-    EXPECT_EQ(suit::describe(suit::SuitType::k_heavy).armor,
-              suit::describe(suit::SuitType::k_heavy).armor);
 }
 
 }  // namespace

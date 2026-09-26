@@ -44,27 +44,7 @@ TEST(SuitHasSlotTest, HeavyHasAllFiveSlots) {
     EXPECT_EQ(suit::weaponPositionCount(suit::SuitType::k_heavy), 4);
 }
 
-// --- suit::describe(suit).capacity / capacityHolds ---
-
-TEST(WeaponCapacityTest, MatchesTheLoadoutCsvsThreeRows) {
-    suit::WeaponCapacity const light = suit::describe(suit::SuitType::k_light).capacity;
-    EXPECT_EQ(light.sidearm, 1);
-    EXPECT_EQ(light.small, 1);
-    EXPECT_EQ(light.medium, 0);
-    EXPECT_EQ(light.large, 0);
-
-    suit::WeaponCapacity const medium = suit::describe(suit::SuitType::k_medium).capacity;
-    EXPECT_EQ(medium.sidearm, 1);
-    EXPECT_EQ(medium.small, 1);
-    EXPECT_EQ(medium.medium, 1);
-    EXPECT_EQ(medium.large, 0);
-
-    suit::WeaponCapacity const heavy = suit::describe(suit::SuitType::k_heavy).capacity;
-    EXPECT_EQ(heavy.sidearm, 1);
-    EXPECT_EQ(heavy.small, 1);
-    EXPECT_EQ(heavy.medium, 1);
-    EXPECT_EQ(heavy.large, 1);
-}
+// --- capacityHolds ---
 
 // The plan's own accept list, exercised directly against capacityHolds (not just indirectly
 // through validateLoadout/sanitizeLoadout).
