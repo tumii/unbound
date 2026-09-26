@@ -757,6 +757,7 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putLen(b, p.attach_offset.x);
     putLen(b, p.attach_offset.y);
     putLen(b, p.attach_offset.z);
+    putOptTick(b, p.left_map_at);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -781,6 +782,7 @@ ProjectileState getProjectile(Reader& r) {
     p.attach_offset.x = checkedAttachOffset(r);
     p.attach_offset.y = checkedAttachOffset(r);
     p.attach_offset.z = checkedAttachOffset(r);
+    p.left_map_at = getOptTick(r);
     return p;
 }
 

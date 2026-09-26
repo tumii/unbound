@@ -584,6 +584,13 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
     }
 }
 
+double outOfMapFade(ProjectileState const& p, TickPoint now) {
+    if (!p.left_map_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
+    double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
+    return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
+}
+
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
     if (projectile_state.motion != ProjectileMotion::k_free) return false;
     if (projectile_state.armed_remaining_ns > 0 * ns) return false;

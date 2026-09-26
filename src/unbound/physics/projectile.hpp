@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -149,7 +150,19 @@ struct ProjectileState {
     /// `resolveProjectileCollisions` still sweeps such a round against the agents, unless its
     /// behavior is `k_landing`.
     bool stuck_this_tick = false;
+    /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
+    /// empty while it never has. Set once by stepProjectile, never cleared. Rides the wire.
+    std::optional<TickPoint> left_map_at;
 };
+
+/// \brief How long a round keeps flying after its centre left the map rectangle before it
+///   expires silently (developer 2026-09-26, "move on for a short while ... let them fade out").
+inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
+
+/// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
+///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
+/// \pre `now >= *p.left_map_at` when it is set (an earlier `now` yields 1 through the clamp).
+[[nodiscard]] double outOfMapFade(ProjectileState const& p, TickPoint now);
 
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
 ///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
