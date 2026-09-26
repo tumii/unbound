@@ -9,7 +9,10 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 namespace {
@@ -90,6 +93,19 @@ TEST(RemoteExplosionFeed, NonExplosionEventsIgnored) {
     feed.ingest({makeFireEvent(tick, 1)});
 
     EXPECT_TRUE(feed.explosions().empty());
+}
+
+// A k_explosion event whose weapon has no weapon::Explosion (only a malformed peer sends one) is
+// ignored, for every such weapon.
+TEST(RemoteExplosionFeed, ExplosionEventWhoseWeaponHasNoExplosionRowIsIgnored) {
+    TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
+    std::uint64_t id = 1;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (hasExtension<weapon::Explosion>(d.type)) continue;
+        RemoteExplosionFeed feed;
+        feed.ingest({makeExplosionEvent(tick, id++, d.type)});
+        EXPECT_TRUE(feed.explosions().empty()) << d.name;
+    }
 }
 
 // prune() drops an explosion once now_tick moves past the retention window,
