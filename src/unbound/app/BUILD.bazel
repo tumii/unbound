@@ -977,6 +977,7 @@ cc_binary(
         ":cli_args",
         ":loadout_config",
         ":session",
+        ":view_policy",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
