@@ -99,6 +99,19 @@ struct SuitCapacity {
     return {1, 1, 0, 0};
 }
 
+static_assert([] {
+    for (suit::SuitDescription const& d : suit::k_suits) {
+        SuitType const old = static_cast<SuitType>(toUnderlying(d.type));
+        SuitCapacity const c = suitCapacity(old);
+        if (c.sidearm != d.capacity.sidearm || c.small != d.capacity.small ||
+            c.medium != d.capacity.medium || c.large != d.capacity.large ||
+            suitWeaponSlotCount(old) != suit::weaponPositionCount(d.type)) {
+            return false;
+        }
+    }
+    return true;
+}());
+
 /// \brief The capacity rule over `weapons`' four positions (`k_weapon_1..4`; the melee and arm
 ///   entries are ignored, `k_none` is ignored): for each class c from large down to sidearm, the
 ///   number of carried weapons whose own `weapon::describe(w).category` ranks >= c is at most the

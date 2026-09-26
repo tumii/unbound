@@ -8,6 +8,7 @@
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/volume.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -365,5 +366,21 @@ inline constexpr MilliMeterF64 k_first_eye_offset_mm = 150.0 * mm;
 [[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(SuitType suit) {
     return suitHeightMm(suit) - k_first_eye_offset_mm;
 }
+
+template <typename Old>
+constexpr bool matchesSuitTableRow(suit::SuitType t) {
+    suit::SuitDescription const& d = suit::describe(t);
+    return Old::mass() == d.mass && Old::heightMm() == d.height && Old::radiusMm() == d.radius &&
+           Old::armorMax() == d.armor && Old::energyMax() == d.energy &&
+           Old::energyRegenPerSecond() == d.energy_regen_per_second &&
+           Old::dashEnergyCost() == d.dash_energy_cost &&
+           Old::thrusterCount() == d.thruster_count && Old::airDragCoeff() == d.air_drag &&
+           Old::grenadeCount() == d.grenades && Old::name() == d.display_name &&
+           suitDisplayName(Old::suitType()) == d.display_name &&
+           static_cast<int>(Old::suitType()) == static_cast<int>(toUnderlying(t));
+}
+static_assert(matchesSuitTableRow<LightSuit>(suit::SuitType::k_light));
+static_assert(matchesSuitTableRow<MediumSuit>(suit::SuitType::k_medium));
+static_assert(matchesSuitTableRow<HeavySuit>(suit::SuitType::k_heavy));
 
 }  // namespace unbound
