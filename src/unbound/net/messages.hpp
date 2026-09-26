@@ -341,12 +341,18 @@ struct SessionInfoData {
     double respawn_delay_s = 1.0;
     double spawn_reservation_distance_m = 5.0;
     std::string map_name;
+    /// False when the server forbids the 2D slice view (`server_clamp = "no_slice"`): clients
+    /// stay in the mouselook views. Always true for a clamped session.
+    bool slice_view_allowed = true;
 };
 
 /// \brief Sent at join and re-broadcast on cadence, so late joiners and
 ///   reconnects converge; the client feeds the constraint to
 ///   GameClient::setConstraintOverride (a snapshot never carries it) and the
 ///   respawn delay to its own respawn scheduling (app/main.cpp).
+/// \detail Wire order after the type tag: `map_name` (length-prefixed), one byte
+///   `slice_view_allowed` (1 = true, 0 = false), `respawn_delay_s` and
+///   `spawn_reservation_distance_m` (8-byte doubles), then the constraint bytes.
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info);
 /// \brief A cosmetic one-shot: the host tells a joiner one of ITS shots landed
 ///   on another agent this tick, so the joiner can flash its hit marker (a pure
@@ -467,6 +473,9 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 ///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, or
 ///   a `present` byte other than 0/1.
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_session_info datagram encoded by `encodeSessionInfo`.
+/// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including a
+///   missing `slice_view_allowed` byte), or a `slice_view_allowed` byte other than 0 or 1.
 SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
 std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);

@@ -295,7 +295,8 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
     SessionInfoData const session_info{m_server.state().constraint, m_respawn_delay_s,
-                                       m_reservation_mm / 1000.0, m_server_info_base.map_name};
+                                       m_reservation_mm / 1000.0, m_server_info_base.map_name,
+                                       m_slice_view_allowed};
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
     // lossy link cannot lose them for good; the stream delivers in order, after every old-map
     // batch still unacked and before the first new-map one. The client adopts whichever copy
@@ -374,9 +375,10 @@ void GameHost::onHello(PeerId peer) {
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
     // Session info BEFORE the welcome: the joiner needs the map name to load
     // the correct map before building its GameClient from the welcome's world.
-    m_link->sendTo(peer, encodeSessionInfo(SessionInfoData{
-                             m_server.state().constraint, m_respawn_delay_s,
-                             m_reservation_mm / 1000.0, m_server_info_base.map_name}));
+    m_link->sendTo(peer,
+                   encodeSessionInfo(SessionInfoData{
+                       m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
+                       m_server_info_base.map_name, m_slice_view_allowed}));
     // Report its id (or the unspawned sentinel) + world.
     m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
                                        m_server.state(), m_map_generation));
@@ -884,9 +886,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
-        m_link->broadcast(encodeSessionInfo(
-            SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
-                            m_reservation_mm / 1000.0, m_server_info_base.map_name}));
+        m_link->broadcast(encodeSessionInfo(SessionInfoData{
+            m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
+            m_server_info_base.map_name, m_slice_view_allowed}));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         m_link->broadcast(encodeMatchState(matchState()));

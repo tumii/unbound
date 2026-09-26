@@ -82,7 +82,9 @@ int main(int argc, char** argv) {
         config.server_clamp == "y0" ? unbound::clampedTo(unbound::Slice{}) : unbound::freeHeading();
 
     unbound::runDedicatedServer(
-        &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
+        &map,
+        unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+                               config.server_clamp != "no_slice"},
         args.port, session_constraint, mode_rules, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
