@@ -7,7 +7,7 @@
 #include <string_view>
 
 #include "src/unbound/physics/arm_item.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 
 namespace unbound::app {
@@ -90,8 +90,9 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
 
     model.arm_lines = {stats.arm_line};
     if (armItem(row.loadout) == ArmItem::k_grenade) {
-        model.grenade_lines = {grenadeChassisDescription(grenadeSpec(row.loadout).chassis),
-                               grenadePayloadDescription(grenadeSpec(row.loadout).payload)};
+        weapon::WeaponType const throwable = armWeapon(row.loadout);
+        model.grenade_lines = {grenadeChassisDescription(weapon::behavior(throwable)),
+                               grenadePayloadDescription(weapon::payload(throwable))};
     }
     if (!stats.arm_can_handle_flag) model.warning = std::string(k_arm_flag_warning);
 

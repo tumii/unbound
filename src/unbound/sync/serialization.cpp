@@ -1,10 +1,12 @@
 #include "src/unbound/sync/serialization.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -15,8 +17,9 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -132,33 +135,50 @@ std::uint8_t checkedTeam(Reader& r) {
         throw std::runtime_error("deserialize: bad team_id");
     return raw;
 }
-weapon::ProjectileType checkedKind(Reader& r) {
-    std::uint8_t const raw = r.u8();
-    if (raw >= toUnderlying(weapon::ProjectileType::k_count))
-        throw std::runtime_error("deserialize: bad weapon::ProjectileType");
-    return static_cast<weapon::ProjectileType>(raw);
-}
 ArmItem checkedArmItem(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
     return static_cast<ArmItem>(raw);
 }
-weapon::ImpactBehavior checkedGrenadeChassis(Reader& r) {
-    std::uint8_t const raw = r.u8();
-    if (raw >= toUnderlying(weapon::ImpactBehavior::k_count))
-        throw std::runtime_error("deserialize: bad weapon::ImpactBehavior");
-    return static_cast<weapon::ImpactBehavior>(raw);
-}
-weapon::PayloadType checkedGrenadePayload(Reader& r) {
+/// \brief Reads a `weapon::PayloadType` byte.
+/// \pre none; throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
+weapon::PayloadType checkedPayload(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::PayloadType::k_count))
         throw std::runtime_error("deserialize: bad weapon::PayloadType");
     return static_cast<weapon::PayloadType>(raw);
 }
+/// \brief Reads a mine's payload: `checkedPayload`, and one of `armThrowPayloads()` (explosive,
+///   impulse, shock), else throws `std::runtime_error`.
 weapon::PayloadType checkedMinePayload(Reader& r) {
-    weapon::PayloadType const payload = checkedGrenadePayload(r);
-    if (!isGrenadePayload(payload)) throw std::runtime_error("deserialize: bad mine payload");
+    weapon::PayloadType const payload = checkedPayload(r);
+    std::span<weapon::PayloadType const> const payloads = armThrowPayloads();
+    if (std::find(payloads.begin(), payloads.end(), payload) == payloads.end()) {
+        throw std::runtime_error("deserialize: bad mine payload");
+    }
     return payload;
+}
+/// \brief Reads a `ProjectileState::weapon`: `checkedWeapon`, and a weapon whose body is not
+///   `k_none`, else throws `std::runtime_error`.
+/// \detail A projectile's body, behavior and payload are read off its weapon (`projectileBody` et
+///   al., which assert on a body-less weapon).
+weapon::WeaponType checkedProjectileWeapon(Reader& r) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (weapon::projectile(w) == weapon::ProjectileType::k_none) {
+        throw std::runtime_error("deserialize: projectile weapon fires no body");
+    }
+    return w;
+}
+/// \brief Reads a `PlayerState::arm_weapon` for an already decoded `arm_item`: `checkedWeapon`,
+///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
+///   else throws `std::runtime_error`.
+/// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.
+weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (!fitsArmSlot(w) || (arm_item != ArmItem::k_flag && arm_item != armItemForWeapon(w))) {
+        throw std::runtime_error("deserialize: arm_weapon does not match the arm");
+    }
+    return w;
 }
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -445,8 +465,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.arm_charge_ns);
     putNanos(b, p.arm_cooldown_remaining);
     putU8(b, static_cast<std::uint8_t>(p.arm_item));
-    putU8(b, static_cast<std::uint8_t>(p.grenade.chassis));
-    putU8(b, static_cast<std::uint8_t>(p.grenade.payload));
+    putU8(b, static_cast<std::uint8_t>(p.arm_weapon));
     putU8(b, p.grenades_ready);
     putNanos(b, p.grenade_reload_remaining_ns);
     putBool(b, p.throw_requested_this_tick);
@@ -466,7 +485,6 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU16(b, p.view_yaw);
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
-    putU8(b, static_cast<std::uint8_t>(p.stowed_arm_item));
     putNanos(b, p.overcharge_remaining_ns);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
@@ -508,8 +526,7 @@ PlayerState getPlayer(Reader& r) {
     p.arm_charge_ns = getNanos(r);
     p.arm_cooldown_remaining = getNanos(r);
     p.arm_item = checkedArmItem(r);
-    p.grenade.chassis = checkedGrenadeChassis(r);
-    p.grenade.payload = checkedGrenadePayload(r);
+    p.arm_weapon = checkedArmWeapon(r, p.arm_item);
     p.grenades_ready = r.u8();
     p.grenade_reload_remaining_ns = getNanos(r);
     p.throw_requested_this_tick = r.boolean();
@@ -529,7 +546,6 @@ PlayerState getPlayer(Reader& r) {
     p.view_yaw = r.u16();
     p.view_pitch = checkedViewPitch(r, "view_pitch");
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
-    p.stowed_arm_item = checkedArmItem(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
     return p;
 }
@@ -542,12 +558,9 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putPoint(b, p.position);
     putPoint(b, p.prev_position);
     putVel(b, p.velocity);
-    putU8(b, static_cast<std::uint8_t>(p.kind));
     putBool(b, p.should_despawn);
     putU8(b, p.damage_percent);
     putU8(b, static_cast<std::uint8_t>(p.weapon));
-    putU8(b, static_cast<std::uint8_t>(p.chassis));
-    putU8(b, static_cast<std::uint8_t>(p.payload));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
 }
@@ -560,12 +573,9 @@ ProjectileState getProjectile(Reader& r) {
     p.position = getPoint(r);
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
-    p.kind = checkedKind(r);
     p.should_despawn = r.boolean();
     p.damage_percent = r.u8();
-    p.weapon = checkedWeapon(r);
-    p.chassis = checkedGrenadeChassis(r);
-    p.payload = checkedGrenadePayload(r);
+    p.weapon = checkedProjectileWeapon(r);
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
     return p;
@@ -704,22 +714,27 @@ FlagState getFlag(Reader& r) {
 
 void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
-    putF64(b, e.radius_mm.numerical_value_in(mm));
-    putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
+    putU8(b, static_cast<std::uint8_t>(e.source_weapon));
     putTick(b, e.spawn_timestamp);
     putU8(b, e.damage_percent);
-    putU8(b, e.impulse_percent);
-    putU8(b, static_cast<std::uint8_t>(e.payload));
+}
+/// \brief Reads an `Explosion::source_weapon`: `checkedWeapon`, and a weapon with a
+///   `weapon::Explosion`, else throws `std::runtime_error`.
+/// \detail An explosion's radius, push and payload are read off that extension (`explosionRadius`
+///   et al., which assert on its absence).
+weapon::WeaponType checkedExplosionWeapon(Reader& r) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (!yieldPropertiesForWeapon(w).has_explosion) {
+        throw std::runtime_error("deserialize: explosion source weapon does not explode");
+    }
+    return w;
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
     e.position = getPoint(r);
-    e.radius_mm = r.f64() * mm;
-    e.source_projectile_kind = checkedKind(r);
+    e.source_weapon = checkedExplosionWeapon(r);
     e.spawn_timestamp = getTick(r);
     e.damage_percent = r.u8();
-    e.impulse_percent = r.u8();
-    e.payload = checkedGrenadePayload(r);
     return e;
 }
 

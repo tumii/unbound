@@ -6,40 +6,14 @@
 
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
-
-/// \brief The projectile body an arm item becomes when thrown.
-/// \detail `k_protector_turret` never actually reaches this: `armPlaces(k_protector_turret, ...)`
-///   is always true, so `stepWorld` places it instead of calling `spawnThrownProjectile` at all --
-///   the `k_grenade` return here is unread in that case, documented rather than left undefined.
-///   `k_weapon`/`k_grapple` never reach this either -- `stepWorld` branches on `arm_item` before
-///   ever calling this (`k_weapon` fires as an ordinary hand weapon through the fire path, not the
-///   throw path; `k_grapple`'s cast is its own function, `grappleCast`) -- the `k_grenade` return
-///   for them is likewise unread, documented rather than left undefined. `k_flag` never reaches
-///   this either -- `stepWorld`'s throw loop branches on `k_flag` before any projectile spawn
-///   (`launchFlag`, physics/flag_step.hpp) -- unread, documented like `k_weapon`.
-[[nodiscard]] constexpr weapon::ProjectileType projectileKindFor(ArmItem item) {
-    switch (item) {
-        case ArmItem::k_grenade:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_protector_turret:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_weapon:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_grapple:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_flag:
-            return weapon::ProjectileType::k_grenade;
-    }
-    return weapon::ProjectileType::k_grenade;
-}
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
 ///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw
@@ -147,25 +121,26 @@ namespace unbound {
 ///   protector, grapple, flag).
 [[nodiscard]] constexpr bool armUsesThrowKey(ArmItem item) { return item != ArmItem::k_weapon; }
 
-/// \brief True when a launch of `item` with `grenade` PLACES a deployable (protector, or a
-///   grenade with `chassis == k_ground_mine`) instead of throwing a projectile; always false for
-///   `k_flag` (`grenade` is the carrier's own stowed loadout field, unrelated to the flag --
-///   `stepWorld`'s throw loop branches on `k_flag` before this is ever consulted, so this is
-///   belt-and-braces).
-[[nodiscard]] constexpr bool armPlaces(ArmItem item, GrenadeSpec grenade) {
+/// \brief True when launching `item` with `arm_weapon` places a deployable instead of throwing:
+///   `item == k_protector_turret` (whatever `arm_weapon` is), or `item == k_grenade` with an arm
+///   throwable (`weapon::isArmThrowable`) whose behavior is `k_placed` (a ground mine); false for
+///   `k_flag` and every other combination (`stepWorld`'s throw loop branches on `k_flag` before
+///   this is ever consulted, so that case is belt-and-braces).
+[[nodiscard]] constexpr bool armPlaces(ArmItem item, weapon::WeaponType arm_weapon) {
     if (item == ArmItem::k_protector_turret) return true;
-    if (item == ArmItem::k_flag) return false;
-    return grenade.chassis == weapon::ImpactBehavior::k_placed;
+    return item == ArmItem::k_grenade && weapon::isArmThrowable(arm_weapon) &&
+           weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed;
 }
 
-/// \brief True when `item`/`grenade` is a mine loadout: `item == k_grenade` and `grenade.chassis`
-///   is `k_mine` (settles mid-air/on contact) or `k_ground_mine` (placed directly) -- either way
-///   the grenade pouch's items become `DeployableKind::k_mine` deployables that outlive their own
-///   throw (2026-09-07 developer finding), unlike every other chassis. Always false for `k_flag`
-///   (falls out of the `item == k_grenade` guard).
-[[nodiscard]] constexpr bool armCarriesMines(ArmItem item, GrenadeSpec grenade) {
-    return item == ArmItem::k_grenade && (grenade.chassis == weapon::ImpactBehavior::k_hover ||
-                                          grenade.chassis == weapon::ImpactBehavior::k_placed);
+/// \brief True when `item == k_grenade` and `arm_weapon`'s behavior is `k_hover` (a mine that
+///   settles mid-air/on contact) or `k_placed` (a ground mine, placed directly) -- either way the
+///   pouch's items become `DeployableKind::k_mine` deployables that outlive their own throw
+///   (2026-09-07 developer finding), unlike every other throwable. False for every other `item`,
+///   `k_flag` included.
+[[nodiscard]] constexpr bool armCarriesMines(ArmItem item, weapon::WeaponType arm_weapon) {
+    return item == ArmItem::k_grenade &&
+           (weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_hover ||
+            weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed);
 }
 
 /// \brief What `main.cpp`'s fire-input handling and `step()`'s firing/cooldown-reset logic need

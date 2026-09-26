@@ -381,8 +381,8 @@ std::vector<std::byte> encodeOverviewRequest();
 ///   ` | u8 flag_count | flag_count x {i32 x_mm, i32 y_mm, i32 stand_x_mm, i32 stand_y_mm,`
 ///   `   u8 team_id, u8 at_home}` (appended after the blasts).
 ///   `is_viewer` is 0/1; `kind` is the raw `weapon::ProjectileType` byte on both shots and blasts
-///   (a blast's `kind` is `OverviewBlast::kind`, itself copied from the exploding projectile's own
-///   `Explosion::source_projectile_kind` by `buildOverviewFrame`); `at_home` is 0/1 and decode
+///   (a blast's `kind` is `OverviewBlast::kind`, the body of the explosion's
+///   `Explosion::source_weapon`, set by `buildOverviewFrame`); `at_home` is 0/1 and decode
 ///   rejects any other byte (std::runtime_error) like a truncated payload.
 /// \detail Each vector is truncated to its `k_overview_*_cap` (first entries kept) so the
 ///   datagram always fits one send.

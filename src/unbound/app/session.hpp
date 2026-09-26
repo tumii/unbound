@@ -195,14 +195,13 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 /// \brief One explosion the look-ahead sound lead predicts within its window: the
 ///   detonating projectile's stable id and how many ticks past "now" it lands, so the
 ///   caller can stamp the sound at the true future wall-clock time.
-/// \detail Carries the kind + blast position too, so the pre-scheduled sound has the same
+/// \detail Carries the weapon + blast position too, so the pre-scheduled sound has the same
 ///   timbre and placement the authoritative detonation would.
 struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
-    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     weapon::WeaponType weapon =
-        weapon::WeaponType::k_none;  ///< the detonating round's (`firingWeapon`)
+        weapon::WeaponType::k_none;  ///< the blast's (`ExplosionEvent::weapon`)
     Vec3Point<ExactLength> position;
 };
 
@@ -252,12 +251,14 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every
 ///   slot's cooldown starts at zero. PLAN-impaler: `magazine_rounds[i]` is stamped to
 ///   `magazineRounds(loadout.weapons[i])` (0 for a non-magazine weapon) and
-///   `magazine_reload_remaining` starts all-zero. Also copies `grenadeSpec(loadout)` (the arm's
-///   modular grenade), sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch),
-///   and zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the
-///   session threads' world composition, and the host's server-side spawn factory. Delegates to
-///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
-///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited
+///   `magazine_reload_remaining` starts all-zero. Also sets `arm_weapon = armWeapon(loadout)` (the
+///   arm slot, or `weapon::k_default_arm_throw` for an empty one) and `arm_item =
+///   armItemForWeapon(arm_weapon)`; `weapons[k_arm]` stays occupied only while that item is
+///   `k_weapon` (emptied otherwise). Sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)`
+///   (a full pouch), and zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main
+///   thread), the session threads' world composition, and the host's server-side spawn factory.
+///   Delegates to `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage`
+///   and `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited
 ///   from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,

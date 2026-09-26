@@ -116,8 +116,8 @@ struct BoxStyleOverride {
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule `SceneSpawn::k_ground` used before this
 ///   plan) or an exact world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the
 ///   agent's initial `view_yaw`. `flag_team` is `0` for "carries nothing", else the team of a
-///   freshly seeded flag this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`, the
-///   item named here is stashed in `PlayerState::stowed_arm_item` for release) --
+///   freshly seeded flag this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`; a
+///   release restores `armItemForWeapon` of the agent's own `arm_weapon`) --
 ///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
 ///   `PlayerState`/`WorldState`.
 struct SceneAgentSpec {
@@ -126,7 +126,9 @@ struct SceneAgentSpec {
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     ArmItem arm_item = ArmItem::k_grenade;
-    GrenadeSpec grenade;
+    /// The `grenade=<chassis>:<payload>` key read through `armThrowFromNames`: the arm throwable
+    /// this agent's loadout holds while `arm_item == k_grenade`.
+    weapon::WeaponType grenade = weapon::k_default_arm_throw;
     double x_mm = 0.0;
     double y_mm = 0.0;
     std::optional<double> z_mm;
@@ -190,8 +192,8 @@ struct SceneScript {
     /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
     /// per-suit capacity count), then the arm slot (PLAN-arm-alternatives) -- the rest `k_none`,
     /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
-    /// `validateLoadout(Loadout{suit, weapons, GrenadeSpec{}, arm_item})`. `nullopt` = the
-    /// loadout's own weapons.
+    /// `validateLoadout` of that loadout with its arm set by `setArmChoices(arm_item, k_bouncy,
+    /// k_explosive, weapons[k_arm])`. `nullopt` = the loadout's own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|weapon|grapple` (PLAN-arm-alternatives): replaces the
     /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
@@ -200,21 +202,21 @@ struct SceneScript {
     /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
     /// `ArmItem::k_grenade`, the loadout's own default arm.
     ArmItem arm_item = ArmItem::k_grenade;
-    /// `--grenade <chassis>:<payload>` (PLAN-shock-payload-flag-drop): replaces the EGO's
-    /// loadout's own `grenade` (its `--loadout`'s default or saved value) after `--loadout`/
-    /// `--weapons`/`--arm-item` -- the top-level counterpart to `SceneAgentSpec::grenade` (a
-    /// scripted non-ego `--agent`'s own `grenade=` key), added since a kinetic/shock-payload
-    /// smoke scene needs the EGO itself to throw a specific chassis/payload rather than accept
-    /// `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default) leaves the
-    /// loadout's own grenade untouched, exactly as before this flag existed.
-    std::optional<GrenadeSpec> grenade;
+    /// `--grenade <chassis>:<payload>` (PLAN-shock-payload-flag-drop), read through
+    /// `armThrowFromNames`: replaces the EGO's loadout's own arm throwable (its `--loadout`'s
+    /// default or saved value) after `--loadout`/`--weapons`/`--arm-item` -- the top-level
+    /// counterpart to `SceneAgentSpec::grenade` (a scripted non-ego `--agent`'s own `grenade=`
+    /// key), added since a kinetic/shock-payload smoke scene needs the EGO itself to throw a
+    /// specific chassis/payload rather than accept `defaultLoadout`'s always-{bouncy, explosive}.
+    /// `nullopt` (the default) leaves the loadout's own throwable untouched.
+    std::optional<weapon::WeaponType> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
     bool deployables = false;
     /// `--flags` (PLAN-flag): scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the
     /// spawn and makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item =
-    /// k_flag`, `stowed_arm_item = k_grenade`) -- off by default. With `--map
-    /// dangerous_crossing_t2` the map's own flag stands draw in addition.
+    /// k_flag`; a release restores the arm item of its own `arm_weapon`) -- off by default. With
+    /// `--map dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
     /// `--ego-team <1|2>` (PLAN-ctf-hud fix round 2): the team `--flags` forces the agent onto
     /// (default 1, unconditionally -- set regardless of `--flags`, so a bodiless-team-border shot

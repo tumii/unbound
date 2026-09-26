@@ -78,8 +78,15 @@ namespace unbound {
 ///   own countdown, range-checked non-negative like
 ///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
 ///   (PLAN-weapon-common-cleanup) for no new field -- the heavy-bullet `weapon::ProjectileType` is
-///   gone, so every later `ProjectileType` byte shifts down by one.
-inline constexpr std::uint8_t k_snapshot_format_version = 39;
+///   gone, so every later `ProjectileType` byte shifts down by one. Bumped to 40
+///   (PLAN-projectile-weapon-identity step 2): an `Explosion` carries its `source_weapon` byte in
+///   place of its radius, projectile kind, push percent and payload, which are the weapon's.
+///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm_weapon` (one byte,
+///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
+///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
+///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
+///   byte is its whole identity.
+inline constexpr std::uint8_t k_snapshot_format_version = 42;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -147,9 +154,14 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
 /// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`k_grenade_payloads`), or any read past the end of
-/// `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied count,
-/// length, or duration.
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm_weapon`
+/// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
+/// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
+/// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
+/// projectile: `k_none`, melee, the protector), an `Explosion::source_weapon`
+/// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
+/// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
+/// count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.

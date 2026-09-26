@@ -36,7 +36,6 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .weapon = e.weapon,
             .position = e.position,
             .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-            .payload = e.payload,
         });
     }
     for (DespawnEvent const& d : events.despawns) {
@@ -157,9 +156,8 @@ class Reader {
 
 // Wire layout per event: u64 seq, u8 kind, i64 tick_ns, u64 owner,
 // u64 projectile_id, u8 weapon, 3×i64 position (mm),
-// 3×i64 velocity (mm/s), u8 payload. Total per event: 8+1+8+8+8+1+24+24+1 = 83
-// bytes, the same uniform record for every kind (payload is unread on fire/
-// despawn). Batch: u16 count, then count × event.
+// 3×i64 velocity (mm/s). Total per event: 8+1+8+8+8+1+24+24 = 82 bytes, the
+// same uniform record for every kind. Batch: u16 count, then count × event.
 
 std::vector<std::byte> encodeEvents(
     std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch) {
@@ -183,7 +181,6 @@ std::vector<std::byte> encodeEvents(
         putI64(out, ev.velocity.x.numerical_value_in(mm / s));
         putI64(out, ev.velocity.y.numerical_value_in(mm / s));
         putI64(out, ev.velocity.z.numerical_value_in(mm / s));
-        putU8(out, static_cast<std::uint8_t>(ev.payload));
     }
     return out;
 }
@@ -214,8 +211,6 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         auto const vx = r.i64();
         auto const vy = r.i64();
         auto const vz = r.i64();
-        auto const payload_raw = r.u8();
-        if (payload_raw >= toUnderlying(weapon::PayloadType::k_count)) return {};
         if (!r.ok()) return {};
 
         NetGameEvent ev;
@@ -227,7 +222,6 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
                                              exactLengthFromMm(pz)};
         ev.velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
-        ev.payload = static_cast<weapon::PayloadType>(payload_raw);
         out.emplace_back(seq, std::move(ev));
     }
     return out;

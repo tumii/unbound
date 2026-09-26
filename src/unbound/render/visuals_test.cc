@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -77,7 +77,7 @@ TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
 }
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
-    for (weapon::PayloadType const payload : k_grenade_payloads) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
         EXPECT_TRUE(sameColor(mineCoreColor(payload), hueToColor(payloadHue(payload))))
             << "payload " << static_cast<int>(payload);
     }
@@ -400,7 +400,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     ASSERT_EQ(events.fires.size(), 1u);
     ASSERT_EQ(world.projectiles.size(), 1u);
     ProjectileState const& round = world.projectiles.front();
-    ASSERT_EQ(round.kind, weapon::ProjectileType::k_rail_slug);
+    ASSERT_EQ(projectileBody(round), weapon::ProjectileType::k_rail_slug);
 
     Vec3<Length> const start{round.prev_position.x, round.prev_position.y, round.prev_position.z};
     Vec3<Length> const despawn_position{round.position.x, round.position.y, round.position.z};

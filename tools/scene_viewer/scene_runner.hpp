@@ -40,9 +40,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|grapple` clears
 ///   any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
 ///   (PLAN-shock-payload-flag-drop's top-level `--grenade <chassis>:<payload>`), then replaces
-///   the loadout's arm grenade the same way; `nullopt` (the default) leaves the loadout's own
-///   grenade untouched, so a saved config's own custom grenade choice for `--loadout 1..9` is
-///   preserved exactly as before this flag existed. `script.agents[0].grenade` is NOT consulted
+///   the loadout's arm throwable the same way; `nullopt` (the default) keeps the loadout's own
+///   throwable (its arm weapon when that is a throwable, `weapon::k_default_arm_throw`
+///   otherwise), so a saved config's own custom grenade choice for `--loadout 1..9` is
+///   preserved. `script.agents[0].grenade` is NOT consulted
 ///   here (the ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
 ///   scripted non-ego agent's, which always comes from its own `grenade=` key).
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
@@ -91,15 +92,15 @@ struct SceneSetup {
 ///   `script.spawn == SceneSpawn::k_air` (preserved exactly as before this plan added per-agent
 ///   placement), reset to the surface via `spawnOnSurface`. `world.constraint = freeHeading()`.
 ///   Then the legacy seeding exactly as scene_viewer.cpp did before this plan: `--flags` forces
-///   `agents[0].arm_item = k_flag`/`stowed_arm_item = k_grenade`/`grenades_ready = 1` and appends a
+///   `agents[0].arm_item = k_flag`/`grenades_ready = 1` and appends a
 ///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
 ///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
 ///   left, `return_remaining_ns` 42s; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
 ///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
 ///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
-///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag`, `stowed_arm_item` the agent's own
-///   pre-grab `arm_item`, `grenades_ready = 1`, and a `FlagState{k_carried, holder = agent_id,
-///   position = stand = the agent's own spawn position}` is appended to `world.flags`.
+///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
+///   `armItemForWeapon(arm_weapon)`), `grenades_ready = 1`, and a `FlagState{k_carried, holder =
+///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                                          GameConfig const& config);

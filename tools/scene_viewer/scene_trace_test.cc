@@ -13,7 +13,6 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -37,7 +36,6 @@ using unbound::FlagEvent;
 using unbound::FlagEventKind;
 using unbound::flatFloor;
 using unbound::GameConfig;
-using unbound::GrenadeSpec;
 using unbound::k_inventory_slot_count;
 using unbound::k_mine_arm_delay_ns;
 using unbound::k_test_tick_ns;
@@ -289,7 +287,8 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
 SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType payload) {
     SceneScript script;
     script.suit = SuitType::k_light;
-    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_impact, payload};
+    script.grenade =
+        unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_impact, payload);
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;
@@ -383,8 +382,8 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
 TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
     SceneScript script;
     script.suit = SuitType::k_heavy;
-    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_placed,
-                                 unbound::weapon::PayloadType::k_explosive};
+    script.grenade = unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_placed,
+                                                     unbound::weapon::PayloadType::k_explosive);
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;

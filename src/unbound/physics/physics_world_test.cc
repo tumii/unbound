@@ -570,7 +570,8 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -592,7 +593,8 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -629,7 +631,7 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = weapon::ProjectileType::k_disc;
+    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -641,14 +643,16 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
 
     bool found_turret_fire = false;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
+        if (e.owner == turret.owner &&
+            weapon::projectile(e.weapon) == weapon::ProjectileType::k_bullet_light) {
             found_turret_fire = true;
         }
     }
     EXPECT_TRUE(found_turret_fire);
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind == weapon::ProjectileType::k_bullet_light && p.owner == turret.owner) {
+        if (projectileBody(p) == weapon::ProjectileType::k_bullet_light &&
+            p.owner == turret.owner) {
             found_round = true;
         }
     }
@@ -690,7 +694,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = weapon::ProjectileType::k_disc;
+    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -702,7 +706,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     std::optional<Vec3Point<ExactLength>> fire_event_position;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
+        if (e.owner == turret.owner &&
+            weapon::projectile(e.weapon) == weapon::ProjectileType::k_bullet_light) {
             fire_event_position = e.position;
         }
     }
@@ -710,7 +715,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind != weapon::ProjectileType::k_bullet_light || p.owner != turret.owner) continue;
+        if (projectileBody(p) != weapon::ProjectileType::k_bullet_light || p.owner != turret.owner)
+            continue;
         found_round = true;
         // The round's own sweep this tick is real (non-degenerate): prev_position is the muzzle
         // it fired from, exactly matching the fire event's own reported position -- the render's
@@ -730,7 +736,8 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
@@ -760,7 +767,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
         WorldStepEvents events;
         world = stepWorld(world, idle_input, map, nullptr, &events);
         for (DespawnEvent const& e : events.despawns) {
-            if (e.kind == weapon::ProjectileType::k_grenade) despawn_seen = true;
+            if (weapon::behavior(e.weapon) == weapon::ImpactBehavior::k_hover) despawn_seen = true;
         }
     }
     EXPECT_TRUE(despawn_seen);
@@ -2691,7 +2698,6 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
 
     auto make_descending_bolt = [](weapon::WeaponType fired_by) {
         ProjectileState p;
-        p.kind = weapon::ProjectileType::k_bolt;
         p.weapon = fired_by;
         p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
         p.prev_position = p.position;
@@ -2710,7 +2716,8 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     WorldState const ex_next = stepWorld(ex_world, WorldInput{}, map, nullptr, &ex_events);
 
     ASSERT_EQ(ex_events.explosions.size(), 1u);
-    EXPECT_EQ(ex_events.explosions.front().kind, weapon::ProjectileType::k_bolt);
+    EXPECT_EQ(weapon::projectile(ex_events.explosions.front().weapon),
+              weapon::ProjectileType::k_bolt);
     EXPECT_EQ(ex_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
     ASSERT_EQ(ex_next.agents.size(), 1u);
     EXPECT_LT(ex_next.agents[0].shield + ex_next.agents[0].armor, nearby.shield + nearby.armor)
@@ -2729,17 +2736,14 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
         << "a plain bolt has no splash -- a nearby-but-not-hit agent must take no damage";
 }
 
-// PLAN-prenet-identity-and-blast: ExplosionEvent::payload is copied from the Explosion built in
-// the same stepWorld call, for a fired kinetic grenade-kind round AND, separately, reports
-// k_explosive for a non-grenade exploding kind (which ignores payload entirely).
+// PLAN-prenet-identity-and-blast: an ExplosionEvent names the same weapon as the Explosion built in
+// the same stepWorld call, for a fired kinetic grenade-kind round AND for a non-grenade exploding
+// round -- its payload is that weapon's.
 TEST(StepWorldProjectileExplosionTest,
-     ExplosionEventPayloadMatchesTheExplosionOfTheSameTickForAGrenadeAndDefaultsForOthers) {
+     ExplosionEventWeaponMatchesTheExplosionOfTheSameTickForAGrenadeAndOthers) {
     GameMap const map = makeFlatTestMap();
 
     ProjectileState kinetic_round;
-    kinetic_round.kind = weapon::ProjectileType::k_grenade;
-    kinetic_round.chassis = weapon::ImpactBehavior::k_impact;
-    kinetic_round.payload = weapon::PayloadType::k_impulse;
     kinetic_round.weapon = weapon::WeaponType::k_thumper;
     kinetic_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     kinetic_round.prev_position = kinetic_round.position;
@@ -2752,13 +2756,15 @@ TEST(StepWorldProjectileExplosionTest,
         stepWorld(grenade_world, WorldInput{}, map, nullptr, &grenade_events);
 
     ASSERT_EQ(grenade_events.explosions.size(), 1u);
-    EXPECT_EQ(grenade_events.explosions.front().payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(grenade_events.explosions.front().weapon, weapon::WeaponType::k_thumper);
+    EXPECT_EQ(weapon::payload(grenade_events.explosions.front().weapon),
+              weapon::PayloadType::k_impulse);
     ASSERT_EQ(grenade_next.explosions.size(), 1u);
-    EXPECT_EQ(grenade_next.explosions.front().payload, grenade_events.explosions.front().payload)
-        << "the event's payload must match the Explosion built in the very same stepWorld call";
+    EXPECT_EQ(grenade_next.explosions.front().source_weapon,
+              grenade_events.explosions.front().weapon)
+        << "the event's weapon must match the Explosion built in the very same stepWorld call";
 
     ProjectileState bolt_ex;
-    bolt_ex.kind = weapon::ProjectileType::k_bolt;
     bolt_ex.weapon = weapon::WeaponType::k_impaler_ex_s;
     bolt_ex.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     bolt_ex.prev_position = bolt_ex.position;
@@ -2770,8 +2776,9 @@ TEST(StepWorldProjectileExplosionTest,
     WorldState const bolt_next = stepWorld(bolt_world, WorldInput{}, map, nullptr, &bolt_events);
 
     ASSERT_EQ(bolt_events.explosions.size(), 1u);
-    EXPECT_EQ(bolt_events.explosions.front().payload, weapon::PayloadType::k_explosive)
-        << "a non-grenade exploding kind always reports the default payload";
+    EXPECT_EQ(bolt_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
+    ASSERT_EQ(bolt_next.explosions.size(), 1u);
+    EXPECT_EQ(bolt_next.explosions.front().source_weapon, bolt_events.explosions.front().weapon);
 }
 
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
@@ -2859,7 +2866,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     world = stepWorld(world, input_msg, map);
 
     ASSERT_EQ(world.projectiles.size(), 1u);
-    EXPECT_EQ(world.projectiles.front().kind, weapon::ProjectileType::k_disc);
+    EXPECT_EQ(projectileBody(world.projectiles.front()), weapon::ProjectileType::k_disc);
     EXPECT_EQ(world.projectiles.front().damage_percent,
               damagePercent(weapon::WeaponType::k_disc_launcher_l));
 }
@@ -5879,7 +5886,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
         WorldStepEvents events;
         world = stepWorld(world, input_msg, map, nullptr, &events);
         for (FireEvent const& f : events.fires) {
-            if (f.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_fires;
+            if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light)
+                ++chaingun_fires;
         }
     }
     EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
@@ -5920,11 +5928,11 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     std::uint64_t chaingun_id = 0;
     std::uint64_t grenade_id = 0;
     for (FireEvent const& f : swing_end_events.fires) {
-        if (f.kind == weapon::ProjectileType::k_bullet_light) {
+        if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light) {
             saw_chaingun = true;
             chaingun_id = f.projectile_id;
         }
-        if (f.kind == weapon::ProjectileType::k_grenade) {
+        if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_grenade) {
             saw_grenade = true;
             grenade_id = f.projectile_id;
         }
@@ -5942,7 +5950,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
 
     bool grenade_in_world_owned_by_agent = false;
     for (ProjectileState const& p : world.projectiles) {
-        if (p.kind == weapon::ProjectileType::k_grenade &&
+        if (projectileBody(p) == weapon::ProjectileType::k_grenade &&
             p.owner == world.agents.front().agent_id) {
             grenade_in_world_owned_by_agent = true;
         }
@@ -6223,7 +6231,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
 
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = 5000.0 * mm;
+    explosion.source_weapon = weapon::k_default_arm_throw;
 
     // Held.
     std::vector<PlayerState> held_agents{make_target(500'000'000 * ns)};
@@ -7462,7 +7470,8 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7486,7 +7495,8 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAbov
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7505,7 +7515,8 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_bouncy;  // not a mine loadout
+    state.arm_weapon = weapon::armThrowWeapon(
+        weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);  // not a mine loadout
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7529,7 +7540,8 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7649,7 +7661,6 @@ ProjectileState makeChainguRoundInto(DeployableState const& target, std::uint64_
     double const near_face_mm =
         toMillimeters(target.center.x) - toMillimeters(target.half_extents.x);
     ProjectileState round;
-    round.kind = weapon::ProjectileType::k_bullet_light;
     round.weapon = weapon::WeaponType::k_chaingun_s;
     round.owner = owner;
     round.position = Vec3Point<ExactLength>{static_cast<Millimeters>(near_face_mm - 100.0) * mm,
@@ -7843,7 +7854,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
 
     ASSERT_EQ(events.explosions.size(), 1u);
-    EXPECT_EQ(events.explosions.front().kind, weapon::ProjectileType::k_mine);
+    EXPECT_EQ(weapon::projectile(events.explosions.front().weapon), weapon::ProjectileType::k_mine);
     EXPECT_EQ(events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
 
     ASSERT_EQ(next.agents.size(), 1u);
@@ -7924,7 +7935,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     world.agents = {teammate};
 
     ProjectileState blast;
-    blast.kind = weapon::ProjectileType::k_bolt;
     blast.weapon = weapon::WeaponType::k_impaler_ex_s;
     blast.owner = teammate.agent_id;
     blast.owner_team = teammate.team_id;
@@ -8186,7 +8196,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
 // damage and MORE knockback than the identical {sticky, explosive}
-// fixture (Explosion::damage_percent/impulse_percent's own doc comments).
+// fixture (Explosion::damage_percent and explosionPushPercent's own doc comments).
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -8211,11 +8221,8 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     world.agents = {owner, target};
 
     ProjectileState grenade;
-    grenade.kind = weapon::ProjectileType::k_grenade;
-    grenade.chassis = weapon::ImpactBehavior::k_sticky;
-    grenade.payload = payload;
-    // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- the arm
-    // throwable of this chassis and payload, whose own table push the blast reads.
+    // A sticky chassis is thrown-only -- the arm throwable of this chassis and payload, whose own
+    // table push the blast reads.
     grenade.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, payload);
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
@@ -8269,10 +8276,9 @@ namespace {
 // (0, 0, ~0) -- the SAME blast location for every call. A stationary light suit sits at
 // `target_x_mm` the whole time, clear of the round's own vertical fall path (LightSuit's own
 // 300mm radius, well under this test's 1500mm offset), so only the blast's SPLASH push is
-// measured, never a direct hit. `chassis` is k_impact so an exploding kind never bounces away
-// first. Returns the target's own speed once the round has fully despawned.
-double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind,
-                                 weapon::WeaponType weapon, weapon::PayloadType payload,
+// measured, never a direct hit. Every weapon it is called with detonates on its first contact
+// (no bounce away first). Returns the target's own speed once the round has fully despawned.
+double blastSpeedAtFixedDistance(GameMap const& map, weapon::WeaponType weapon,
                                  Millimeters target_x_mm) {
     WorldState world;
     PlayerState target;
@@ -8283,9 +8289,6 @@ double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind
     world.agents = {target};
 
     ProjectileState round;
-    round.kind = kind;
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = payload;
     round.weapon = weapon;
     round.owner = 99;  // not the target, never in world.agents
     round.spawn_timestamp = world.tick;
@@ -8308,12 +8311,10 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
     GameMap const map = makeFlatTestMap();
     constexpr Millimeters k_target_x_mm = 1500;
 
-    double const grenade_speed = blastSpeedAtFixedDistance(
-        map, weapon::ProjectileType::k_grenade, weapon::WeaponType::k_thumper,
-        weapon::PayloadType::k_impulse, k_target_x_mm);
-    double const disc_speed = blastSpeedAtFixedDistance(
-        map, weapon::ProjectileType::k_disc, weapon::WeaponType::k_disc_launcher_s,
-        weapon::PayloadType::k_explosive, k_target_x_mm);
+    double const grenade_speed =
+        blastSpeedAtFixedDistance(map, weapon::WeaponType::k_thumper, k_target_x_mm);
+    double const disc_speed =
+        blastSpeedAtFixedDistance(map, weapon::WeaponType::k_disc_launcher_s, k_target_x_mm);
 
     ASSERT_GT(disc_speed, 0.0) << "test setup: the disc blast must have pushed the target";
     EXPECT_GT(grenade_speed, 0.0) << "test setup: the fired kinetic round must still push some";
@@ -8324,7 +8325,7 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
 
 // ---------------------------------------------------------------------------
 // PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
-// row (Explosion::impulse_percent, "the source weapon's weapon::Explosion::push"), and an
+// row (explosionPushPercent, "the source weapon's weapon::Explosion::push"), and an
 // ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
 // ---------------------------------------------------------------------------
 
@@ -8350,11 +8351,10 @@ BlastOutcome readTarget(WorldState const& world, PlayerState const& before,
     return out;
 }
 
-// Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor, with an impact
-// chassis so it detonates where it lands; a resting light suit waits at x = 1500 mm, clear of the
-// fall line, so only the splash reaches it.
-BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w,
-                                         std::optional<weapon::PayloadType> payload_field = {}) {
+// Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor; every weapon it is
+// called with detonates on its first contact, so it detonates where it lands. A resting light suit
+// waits at x = 1500 mm, clear of the fall line, so only the splash reaches it.
+BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w) {
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
@@ -8364,9 +8364,6 @@ BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType 
     world.agents = {target};
 
     ProjectileState round;
-    round.kind = weapon::projectile(w);
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = payload_field.value_or(weapon::payload(w));
     round.weapon = w;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
@@ -8455,7 +8452,6 @@ TEST(ExplosionEventPayloadTest, EveryExplodingRoundReportsItsWeaponsPayload) {
         BlastOutcome const out = dropRoundNextToRestingAgent(map, w);
         ASSERT_EQ(out.explosions.size(), 1u) << weapon::name(w);
         EXPECT_EQ(out.explosions.front().weapon, w) << weapon::name(w);
-        EXPECT_EQ(out.explosions.front().payload, weapon::payload(w)) << weapon::name(w);
     }
 }
 
@@ -8466,7 +8462,7 @@ TEST(ExplosionEventPayloadTest, EveryMineReportsItsOwnPayload) {
           weapon::PayloadType::k_shock}) {
         BlastOutcome const out = shootMineNextToRestingAgent(map, p);
         ASSERT_EQ(out.explosions.size(), 1u);
-        EXPECT_EQ(out.explosions.front().payload, p);
+        EXPECT_EQ(weapon::payload(out.explosions.front().weapon), p);
         EXPECT_EQ(out.explosions.front().weapon,
                   weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, p));
     }
@@ -8483,29 +8479,8 @@ TEST(ExplosionEventPayloadTest, MineWithAPayloadOutsideTheGrenadeSetBlastsAsTheE
         BlastOutcome const out = shootMineNextToRestingAgent(map, p);
         ASSERT_EQ(out.explosions.size(), 1u) << static_cast<int>(p);
         EXPECT_EQ(out.explosions.front().weapon, explosive_mine);
-        EXPECT_EQ(out.explosions.front().payload, weapon::PayloadType::k_explosive);
-        EXPECT_EQ(out.explosions.front().impulse_percent,
-                  reference.explosions.front().impulse_percent);
         EXPECT_DOUBLE_EQ(out.target_speed_mm_s, reference.target_speed_mm_s);
     }
-}
-
-// The blast reads the weapon's row, not ProjectileState::payload: an explosive impact grenade whose
-// payload field says impulse still blasts exactly like the plain explosive one.
-TEST(BlastPushFromWeaponTest, GrenadeBlastFollowsItsWeaponNotItsPayloadField) {
-    GameMap const map = makeFlatTestMap();
-    weapon::WeaponType const w =
-        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
-    BlastOutcome const matched = dropRoundNextToRestingAgent(map, w);
-    BlastOutcome const mismatched =
-        dropRoundNextToRestingAgent(map, w, weapon::PayloadType::k_impulse);
-
-    ASSERT_EQ(matched.explosions.size(), 1u);
-    ASSERT_EQ(mismatched.explosions.size(), 1u);
-    EXPECT_EQ(mismatched.explosions.front().payload, weapon::PayloadType::k_explosive);
-    EXPECT_EQ(mismatched.explosions.front().impulse_percent,
-              matched.explosions.front().impulse_percent);
-    EXPECT_DOUBLE_EQ(mismatched.target_speed_mm_s, matched.target_speed_mm_s);
 }
 
 // Smoke: an impulse arm grenade thrown at a standing bot through stepWorld pushes it away from the
@@ -8517,8 +8492,7 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     PlayerState thrower;
     thrower.agent_id = 1;
     thrower.suit_type = SuitType::k_heavy;
-    thrower.grenade.chassis = weapon::ImpactBehavior::k_impact;
-    thrower.grenade.payload = payload;
+    thrower.arm_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
     thrower.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
     PlayerState bot;
     bot.agent_id = 2;
@@ -9165,7 +9139,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
     ASSERT_EQ(events.fires.size(), 1u);
     FireEvent const& fire = events.fires.front();
-    EXPECT_EQ(fire.kind, weapon::ProjectileType::k_rail_slug);
+    EXPECT_EQ(weapon::projectile(fire.weapon), weapon::ProjectileType::k_rail_slug);
     EXPECT_EQ(fire.owner, agent.agent_id);
 
     double const speed_mm_s =
@@ -9221,6 +9195,74 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     std::int32_t const amount = events.damage.front().amount;
     EXPECT_GE(amount, 240);
     EXPECT_LE(amount, 265);
+}
+
+// PLAN-projectile-weapon-identity smoke: agent A (arm: sticky shock grenade) throws at the ground
+// next to agent B through stepWorld; the projectile reads as that throwable on every tick of its
+// flight, sticks before it detonates, the detonation's one ExplosionEvent names that throwable,
+// and B is overcharged afterwards.
+TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOverchargesItsTarget) {
+    GameMap const map = makeFlatTestMap();
+    weapon::WeaponType const sticky_shock =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock);
+    ASSERT_NE(sticky_shock, weapon::WeaponType::k_none);
+
+    WorldState world;
+    PlayerState a;
+    a.agent_id = 1;
+    a.suit_type = SuitType::k_light;
+    a.arm_weapon = sticky_shock;
+    a.arm_item = armItemForWeapon(sticky_shock);
+    a.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
+    PlayerState b;
+    b.agent_id = 2;
+    b.suit_type = SuitType::k_light;
+    b.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 0 * mm};
+    world.agents = {a, b};
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held, PlayerInputState{}};
+    for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released, PlayerInputState{}};
+    world = stepWorld(world, released_input, map);
+    for (std::int64_t i = 0; i < deployableArmSwingTicksAfterCommit(); ++i) {
+        world = stepWorld(world, released_input, map);
+    }
+    ASSERT_EQ(world.projectiles.size(), 1u) << "the throw left A's arm";
+
+    bool stuck_seen = false;
+    std::vector<ExplosionEvent> explosions;
+    WorldInput idle_input;
+    idle_input.agent_inputs = {PlayerInputState{}, PlayerInputState{}};
+    for (int tick = 0; tick < 2000 && explosions.empty(); ++tick) {
+        for (ProjectileState const& p : world.projectiles) {
+            EXPECT_EQ(p.weapon, sticky_shock) << "tick " << tick;
+            EXPECT_EQ(projectileBody(p), weapon::projectile(sticky_shock));
+            EXPECT_EQ(projectileBehavior(p), weapon::ImpactBehavior::k_sticky);
+            EXPECT_EQ(projectilePayload(p), weapon::PayloadType::k_shock);
+            if (p.motion == ProjectileMotion::k_stuck) stuck_seen = true;
+        }
+        WorldStepEvents events;
+        world = stepWorld(world, idle_input, map, nullptr, &events);
+        explosions.insert(explosions.end(), events.explosions.begin(), events.explosions.end());
+    }
+
+    EXPECT_TRUE(stuck_seen) << "the sticky grenade reaches k_stuck before it detonates";
+    ASSERT_EQ(explosions.size(), 1u);
+    EXPECT_EQ(explosions[0].weapon, sticky_shock);
+    PlayerState const* b_after = nullptr;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.agent_id == 2) b_after = &agent;
+    }
+    ASSERT_NE(b_after, nullptr);
+    EXPECT_TRUE(isOvercharged(*b_after));
 }
 
 }  // namespace

@@ -193,7 +193,7 @@ TEST(CavePlaytest, ARoundFiredAtTheConvergingRimNeverLeavesTheCavern) {
             for (double const speed : {20'000.0, 120'000.0, 400'000.0, 833'000.0}) {
                 for (double const climb : {-0.3, 0.0, 0.3}) {
                     ProjectileState p;
-                    p.kind = kind;
+                    p.weapon = referenceWeapon(kind);
                     // Just off the cavern floor, well inside the open dome.
                     // Outside the central exit shaft, well inside the rim.
                     double const start_x_mm = std::cos(angle) * 70'000.0;

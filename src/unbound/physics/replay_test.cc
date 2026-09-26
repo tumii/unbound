@@ -45,7 +45,7 @@ ProjectileState makeProjectile(weapon::ProjectileType kind, std::uint64_t id, do
     ProjectileState p;
     p.id = id;
     p.owner = 99;  // no agent has this index, so it collides with everyone
-    p.kind = kind;
+    p.weapon = referenceWeapon(kind);
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
@@ -150,7 +150,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.velocity.x.numerical_value_in(mm / s));
         sig.push_back(p.velocity.y.numerical_value_in(mm / s));
         sig.push_back(p.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(static_cast<std::int64_t>(p.kind));
+        sig.push_back(static_cast<std::int64_t>(projectileBody(p)));
         sig.push_back(p.should_despawn ? 1 : 0);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
@@ -348,14 +348,15 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
         for (FireEvent const& f : events.fires) {
             ++fire_count;
             EXPECT_EQ(toNanos(f.tick), toNanos(world.tick));  // stamped with its tick
-            if (f.owner == 0 && f.kind == weapon::ProjectileType::k_bullet_light)
+            if (f.owner == 0 &&
+                weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light)
                 ++ego_chaingun_fires;
         }
         for (ExplosionEvent const& e : events.explosions) {
             ++explosion_count;
             EXPECT_EQ(toNanos(e.tick), toNanos(world.tick));
             EXPECT_NE(e.projectile_id, 0u);  // the detonating projectile's stable id, populated
-            if (e.kind == weapon::ProjectileType::k_grenade) {
+            if (weapon::projectile(e.weapon) == weapon::ProjectileType::k_grenade) {
                 grenade_exploded = true;
                 EXPECT_EQ(e.projectile_id, 1'000'001u);  // the grenade from makeInitialWorld
             }
@@ -937,15 +938,17 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
                 if (e.projectile_id == d.projectile_id) {
                     has_matching_explosion = true;
                     EXPECT_EQ(e.owner, d.owner);
-                    EXPECT_EQ(e.kind, d.kind);
+                    EXPECT_EQ(e.weapon, d.weapon);
                     EXPECT_EQ(toNanos(e.tick), toNanos(d.tick));
                 }
             }
 
-            if (d.kind == weapon::ProjectileType::k_bullet_light && !has_matching_explosion) {
+            if (weapon::projectile(d.weapon) == weapon::ProjectileType::k_bullet_light &&
+                !has_matching_explosion) {
                 chaingun_despawn_without_explosion = true;
             }
-            if (d.kind == weapon::ProjectileType::k_grenade && has_matching_explosion) {
+            if (weapon::projectile(d.weapon) == weapon::ProjectileType::k_grenade &&
+                has_matching_explosion) {
                 grenade_despawn_with_explosion = true;
             }
         }
@@ -1126,7 +1129,8 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     initial.agents.push_back(protector_placer);
 
     PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, SuitType::k_light);
-    mine_placer.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    mine_placer.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     mine_placer.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     initial.agents.push_back(mine_placer);
 

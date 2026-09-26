@@ -20,7 +20,6 @@
 #include "src/unbound/app/loadout_panel_model.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -180,16 +179,12 @@ bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon) {
 }
 
 bool drawGrenadeChassisCombo(weapon::ImpactBehavior* chassis) {
-    static constexpr std::array<weapon::ImpactBehavior, 5> k_chassis_options = {
-        weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
-        weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
-        weapon::ImpactBehavior::k_placed};
     bool changed = false;
     ImGui::PushID("chassis");
     ImGui::SetNextItemWidth(110.0f);
     std::string const current = capitalizedToken(weapon::name(*chassis));
     if (ImGui::BeginCombo("##chassis", current.c_str())) {
-        for (weapon::ImpactBehavior const option : k_chassis_options) {
+        for (weapon::ImpactBehavior const option : armThrowBehaviors()) {
             bool const selected = option == *chassis;
             std::string const label = capitalizedToken(weapon::name(option));
             if (ImGui::Selectable(label.c_str(), selected)) {
@@ -206,15 +201,12 @@ bool drawGrenadeChassisCombo(weapon::ImpactBehavior* chassis) {
 }
 
 bool drawGrenadePayloadCombo(weapon::PayloadType* payload) {
-    static constexpr std::array<weapon::PayloadType, 3> k_payload_options = {
-        weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
-        weapon::PayloadType::k_shock};
     bool changed = false;
     ImGui::PushID("payload");
     ImGui::SetNextItemWidth(110.0f);
     std::string const current = capitalizedToken(weapon::name(*payload));
     if (ImGui::BeginCombo("##payload", current.c_str())) {
-        for (weapon::PayloadType const option : k_payload_options) {
+        for (weapon::PayloadType const option : armThrowPayloads()) {
             bool const selected = option == *payload;
             std::string const label = capitalizedToken(weapon::name(option));
             if (ImGui::Selectable(label.c_str(), selected)) {
@@ -336,9 +328,13 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     }
 
     // The arm slot holds one weapon per combination; the screen edits it through the separate
-    // choices that name it (item, then the grenade's chassis/payload or the fired weapon).
+    // choices that name it (item, then the throwable's chassis/payload or the fired weapon).
     ArmItem arm_item = armItem(row.loadout);
-    GrenadeSpec grenade = grenadeSpec(row.loadout);
+    weapon::WeaponType const arm = armWeapon(row.loadout);
+    weapon::WeaponType const throwable =
+        weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
+    weapon::ImpactBehavior chassis = weapon::behavior(throwable);
+    weapon::PayloadType payload = weapon::payload(throwable);
     weapon::WeaponType fired =
         arm_item == ArmItem::k_weapon ? armWeapon(row.loadout) : weapon::WeaponType::k_none;
     ImGui::TextUnformatted("Arm:");
@@ -353,12 +349,12 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     if (arm_item == ArmItem::k_grenade) {
         ImGui::TextUnformatted("Grenade:");
         ImGui::SameLine();
-        arm_changed |= drawGrenadeChassisCombo(&grenade.chassis);
+        arm_changed |= drawGrenadeChassisCombo(&chassis);
         ImGui::SameLine();
-        arm_changed |= drawGrenadePayloadCombo(&grenade.payload);
+        arm_changed |= drawGrenadePayloadCombo(&payload);
     }
     if (arm_changed) {
-        setArmChoices(row.loadout, arm_item, grenade, fired);
+        setArmChoices(row.loadout, arm_item, chassis, payload, fired);
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
         screen->focused_slot.reset();

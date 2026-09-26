@@ -18,7 +18,6 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -157,7 +156,8 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
     Loadout loadout{agent.suit_type, agent.weapons};
-    setArmChoices(loadout, agent.arm_item, agent.grenade,
+    setArmChoices(loadout, agent.arm_item, unbound::weapon::behavior(agent.arm_weapon),
+                  unbound::weapon::payload(agent.arm_weapon),
                   agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
     EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
@@ -242,7 +242,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     ProjectileState projectile;
     projectile.id = 42;
     projectile.owner = 7;
-    projectile.kind = unbound::weapon::ProjectileType::k_bullet_light;
+    projectile.weapon = unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
     projectile.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
     projectile.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
     world.projectiles.push_back(projectile);
@@ -274,7 +274,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     FireEvent fire;
     fire.owner = 7;
     fire.projectile_id = 42;
-    fire.kind = unbound::weapon::ProjectileType::k_bullet_light;
+    fire.weapon = unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
     events.fires.push_back(fire);
 
     std::string trace;

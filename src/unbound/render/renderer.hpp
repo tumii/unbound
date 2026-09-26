@@ -245,7 +245,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 
 /// \brief Draws each explosion as an expanding, fading filled circle (colored by its
-///   `source_projectile_kind`) over a short visual lifetime -- purely cosmetic; the one-shot force
+///   `source_weapon`) over a short visual lifetime -- purely cosmetic; the one-shot force
 ///   has already been applied (see explosion.hpp).
 void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     std::vector<Explosion> const& explosions, std::int64_t now_ns);

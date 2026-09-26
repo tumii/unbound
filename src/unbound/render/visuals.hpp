@@ -705,17 +705,17 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
 }
 
 /// \brief One historical ego or projectile position, used to render a fading trail.
-/// \detail `kind` is only meaningful for a projectile's own trail -- the ego's trail never sets or
-///   reads it. Carried per-entry (rather than looked up from the live projectile by id) so a trail
-///   keeps its correct color even after its source projectile has despawned -- trails are
+/// \detail `weapon` is only meaningful for a projectile's own trail -- the ego's trail never sets
+///   or reads it; the trail's body is `weapon::projectile(weapon)`. Carried per-entry (rather than
+///   looked up from the live projectile by id) so a trail keeps its correct color and shape even
+///   after its source projectile has despawned -- trails are
 ///   explicitly allowed to outlive their projectile already. Shared by both render backends (the
 ///   2D path's own trail draw and the 3D path's projectile streak), so it lives
 // here rather than in either backend's own header.
 struct TrailEntry {
     std::int64_t timestamp_ns = 0;
     Vec3i position;
-    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
-    /// The weapon that fired the source projectile (`firingWeapon`), so
+    /// The weapon that fired the source projectile (`ProjectileState::weapon`), so
     /// `colorForProjectile(weapon)` colours the trail the same way its live body/explosion are (a
     /// grenade by its payload, a shuriken white-blue).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;

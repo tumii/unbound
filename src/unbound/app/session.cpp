@@ -421,10 +421,10 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.suit_type = loadout.suit;
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
-    // The arm slot's weapon becomes the arm's item/grenade; the slot itself stays occupied only
+    // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
-    state.arm_item = armItem(loadout);
-    state.grenade = grenadeSpec(loadout);
+    state.arm_weapon = armWeapon(loadout);
+    state.arm_item = armItemForWeapon(state.arm_weapon);
     state.weapons = loadout.weapons;
     if (state.arm_item != ArmItem::k_weapon) {
         state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
@@ -623,8 +623,8 @@ class SoundDiffer {
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, firingWeapon(p.kind, p.weapon),
-                                       toSoundVec3(p.position), play_at_ns});
+                queue->push(SoundEvent{SoundKind::k_fire, origin, p.weapon, toSoundVec3(p.position),
+                                       play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {
@@ -673,8 +673,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(
-                    PredictedExplosion{e.projectile_id, offset, e.kind, e.weapon, e.position});
+                out.push_back(PredictedExplosion{e.projectile_id, offset, e.weapon, e.position});
             }
         }
     }
