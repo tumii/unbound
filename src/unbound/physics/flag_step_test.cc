@@ -2136,7 +2136,8 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
 // --- PLAN-flag-as-projectile: unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
-// evaluated at the centre of mass, from the weapon's Explosion row and the k_flag body mass.
+// evaluated at the centre of mass, from the weapon's Explosion row and the k_flag body mass,
+// scaled by k_flag_impulse_scale.
 Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
     Vec3<Length> const com{pole_base.x, pole_base.y, pole_base.z + k_flag_com_height_mm};
@@ -2146,8 +2147,8 @@ Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEve
     if (d >= ex.radius) return Vec3<Speed>{};
     double const falloff = 1.0 - (d / ex.radius).numerical_value_in(mp_units::one);
     double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
-    Speed const magnitude_speed =
-        ex.peak_impulse * push * falloff / weapon::describe(weapon::ProjectileType::k_flag).mass;
+    Speed const magnitude_speed = ex.peak_impulse * push * falloff * k_flag_impulse_scale /
+                                  weapon::describe(weapon::ProjectileType::k_flag).mass;
     return diff * (magnitude_speed / d);
 }
 
@@ -2233,9 +2234,9 @@ TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
         *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
     Speed const target = k_flag_unearth_min_delta_mm_s * 0.75;
     double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
-    double const falloff =
-        (target * weapon::describe(weapon::ProjectileType::k_flag).mass / (ex.peak_impulse * push))
-            .numerical_value_in(mp_units::one);
+    double const falloff = (target * weapon::describe(weapon::ProjectileType::k_flag).mass /
+                            (ex.peak_impulse * push * k_flag_impulse_scale))
+                               .numerical_value_in(mp_units::one);
     Length const d = ex.radius * (1.0 - falloff);
     Vec3<Length> const at{Length{base.x}, Length{base.y},
                           Length{base.z} + k_flag_com_height_mm - d};
