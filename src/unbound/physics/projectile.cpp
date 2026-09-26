@@ -640,6 +640,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         bool const fresh_stick =
             projectile.motion == ProjectileMotion::k_stuck && projectile.stuck_this_tick;
         if (projectile.motion != ProjectileMotion::k_free && !fresh_stick) continue;
+        Vec3<Speed> const flight_velocity =
+            fresh_stick ? (positions[i] - prev_positions[i]) / k_physics_tick : velocities[i];
         weapon::ProjectileType const kind = projectileBody(projectile);
         NanosecondI64 const age = now - projectile.spawn_timestamp;
 
@@ -733,7 +735,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // unscaled. A round whose weapon's payload is k_shock replaces this figure entirely with
         // an energy-proportional hit (physics/shock.hpp's shockHitpoints at fraction 1.0 -- a
         // direct/centre hit) and overcharges the target instead.
-        Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
+        Vec3<Speed> const impact_velocity = flight_velocity - agent_velocities[best_agent];
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
         std::int32_t const direct_hit_damage =
@@ -750,8 +752,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 // Where the round flew in FROM, not where it struck the capsule -- the opposite
                 // of its own flight direction.
                 recordDamageDirection(
-                    agent, Vec3<double>{-velocities[i].x.numerical_value_in(mm / s),
-                                        -velocities[i].y.numerical_value_in(mm / s), 0.0});
+                    agent, Vec3<double>{-flight_velocity.x.numerical_value_in(mm / s),
+                                        -flight_velocity.y.numerical_value_in(mm / s), 0.0});
             }
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
             // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
@@ -779,7 +781,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(
                     DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
-                                toExactSpeedVec(velocities[i]), properties[i].mass,
+                                toExactSpeedVec(flight_velocity), properties[i].mass,
                                 DamageSource::k_projectile, (*projectiles)[i].weapon, flag_drop});
             }
         }
@@ -860,8 +862,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 should_despawn[j] = true;
                 continue;
             }
-            if ((*projectiles)[i].motion != ProjectileMotion::k_free ||
-                (*projectiles)[j].motion != ProjectileMotion::k_free) {
+            auto const exchanges_momentum = [](ProjectileState const& p) {
+                return p.motion == ProjectileMotion::k_free && p.armed_remaining_ns <= 0 * ns;
+            };
+            if (!exchanges_momentum((*projectiles)[i]) || !exchanges_momentum((*projectiles)[j])) {
                 continue;
             }
             positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
