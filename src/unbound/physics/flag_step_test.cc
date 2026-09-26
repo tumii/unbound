@@ -2360,6 +2360,89 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
     EXPECT_QUANTITY_NEAR(expected.z, got.z, 2.0 * (mm / s));
 }
 
+// grapple_step.hpp applyGrappleTethers (D11): a flag dragged along the ground by a taut rope
+// moves every other tick and is k_dropped every other tick, when a defender standing on it can
+// return it; released, it plants and stays planted.
+WorldState taughtRopeOnAPlantedFlag() {
+    WorldState world;
+    world.flag_return_ns = 60'000'000'000 * ns;
+    FlagState flag = homeFlag(2, 7000.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(4000.0, 0.0, 0.0);
+    flag.return_remaining_ns = world.flag_return_ns;
+    world.flags = {flag};
+    PlayerState grappler = agentAt(1, -2000.0, 0.0, 0.0);
+    grappler.team_id = 1;
+    grappler.suit_type = SuitType::k_heavy;
+    grappler.arm_item = ArmItem::k_grapple;
+    grappler.grapple_target = GrappleTargetKind::k_flag;
+    grappler.grapple_target_id = 0;
+    grappler.grapple_rest_length_mm = 2000;  // 6 m away: taut
+    grappler.grapple_remaining_ns = 60'000'000'000 * ns;
+    world.agents = {grappler};
+    return world;
+}
+
+TEST(StepWorldFlagIntegrationTest, AFlagDraggedByATautRopeAlternatesFlyingAndPlantedThenStays) {
+    GameMap const map = flatFloor();
+    WorldState world = taughtRopeOnAPlantedFlag();
+    std::int64_t const start_x = toMillimeters(world.flags[0].position.x);
+
+    int flying = 0;
+    int planted = 0;
+    FlagPhase last = world.flags[0].phase;
+    int switches = 0;
+    for (int t = 0; t < 30; ++t) {
+        world = stepWorld(world, WorldInput{}, map);
+        FlagPhase const phase = world.flags[0].phase;
+        ASSERT_TRUE(phase == FlagPhase::k_flying || phase == FlagPhase::k_dropped) << "tick " << t;
+        if (phase == FlagPhase::k_flying) ++flying;
+        if (phase == FlagPhase::k_dropped) ++planted;
+        if (phase != last) ++switches;
+        last = phase;
+    }
+    EXPECT_GT(flying, 5) << "the pull must keep relaunching the flag";
+    EXPECT_GT(planted, 5) << "a dragged flag is planted every other tick";
+    EXPECT_GT(switches, 10) << "flying and planted alternate";
+    EXPECT_LT(toMillimeters(world.flags[0].position.x), start_x) << "dragged toward the grappler";
+
+    // Release the grapple: the flag plants and stays planted.
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_target = GrappleTargetKind::k_none;
+    world.agents[0].grapple_target_id = 0;
+    world.agents[0].grapple_rest_length_mm = 0;
+    world.agents[0].grapple_remaining_ns = 0 * ns;
+    for (int t = 0; t < 100; ++t) world = stepWorld(world, WorldInput{}, map);
+    ASSERT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    std::int64_t const rest_x = toMillimeters(world.flags[0].position.x);
+    for (int t = 0; t < 50; ++t) {
+        world = stepWorld(world, WorldInput{}, map);
+        ASSERT_EQ(world.flags[0].phase, FlagPhase::k_dropped) << "tick " << t;
+        EXPECT_EQ(toMillimeters(world.flags[0].position.x), rest_x) << "tick " << t;
+    }
+}
+
+TEST(StepWorldFlagIntegrationTest, ADefenderStandingOnADraggedFlagReturnsItOnAPlantedTick) {
+    GameMap const map = flatFloor();
+    WorldState world = taughtRopeOnAPlantedFlag();
+    PlayerState defender = agentAt(2, 4000.0, 0.0, 0.0);  // on the flag, its own team
+    defender.team_id = 2;
+    defender.arm_item = ArmItem::k_grenade;
+    world.agents.push_back(defender);
+
+    bool returned = false;
+    for (int t = 0; t < 20 && !returned; ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind == FlagEventKind::k_returned && e.agent == 2u) returned = true;
+        }
+    }
+    ASSERT_TRUE(returned) << "the defender never returned the dragged flag";
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(flagProjectileCount(world), 0u);
+}
+
 // --- PLAN-flag-as-projectile smoke: throw at a wall on a ctf map ---
 
 // verticalSideCavern (solid wall at x = +8000 mm, 200 mm half-width, floor z = 0, ceiling
