@@ -271,7 +271,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // for the falloff formula. Tuned deliberately high for the rocket-jump
     // maneuver (a self-inflicted ground shot, landing well short of
     // distance 0 in practice). No test compares this splash with
-    // dashImpulse() (suit.hpp) any more.
+    // dashImpulse(suit, up) (suit.hpp) any more.
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;

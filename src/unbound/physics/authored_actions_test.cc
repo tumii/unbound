@@ -19,6 +19,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -640,6 +641,91 @@ TEST(LateApplyTest, ALateDashImpulsesAtTheProducedTickAndStampsTheActionTick) {
             EXPECT_EQ(author(late).vitals.overcharge_remaining_ns,
                       author(in_time).vitals.overcharge_remaining_ns)
                 << "lag " << lag << " suit " << static_cast<int>(suit);
+        }
+}
+
+// --- PLAN-dash-gravity-loss: an upward dash adds dashImpulse(suit, up) along its direction ---
+
+// The author high above the floor, at rest and airborne with full energy.
+WorldState airborneAuthor(suit::SuitType suit) {
+    WorldState w = loneAuthor(suit);
+    w.agents[0].body.position = pointAt(0, 0, 500'000);
+    w.agents[0].body.prev_position = w.agents[0].body.position;
+    w.agents[0].body.grounded = false;
+    return w;
+}
+
+PlayerInputState jetUp() {
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    return in;
+}
+
+// The one-tick dash tolerance: a hundredth of the suit's level dash (the tick's own drag on a
+// dash-sized speed stays well inside it).
+Speed dashTolerance(suit::SuitType suit) { return dashImpulse(suit, 0.0) * 0.01; }
+
+TEST(DashGravityLossTest, AStraightUpDashAddsTheUpwardImpulseOnTopOfTheJetTickForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = airborneAuthor(suit);
+        PlayerInputState dash = jetUp();
+        dash.intents.dash_pressed = true;
+        Decided const d = decide(w0, dash, map);
+        ASSERT_TRUE(onlyOfKind(d.actions, ActionKind::k_dash).has_value())
+            << "test setup: the dash must fire for " << suit::displayName(suit);
+        WorldState const jet_only = idle(w0, map, 1, jetUp());
+        Speed const gained = author(d.world).body.velocity.z - author(jet_only).body.velocity.z;
+        EXPECT_QUANTITY_NEAR(dashImpulse(suit, 1.0), gained, dashTolerance(suit))
+            << suit::displayName(suit);
+    }
+}
+
+TEST(DashGravityLossTest, AFortyFiveDegreeDashAddsTheImpulseForItsUpComponentAlongItsDirection) {
+    GameMap const map = flatFloor();
+    double const k_sin45 = std::sqrt(0.5);
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = airborneAuthor(suit);
+        PlayerInputState jet = jetUp();
+        jet.controls.move_right = true;
+        PlayerInputState dash = jet;
+        dash.intents.dash_pressed = true;
+        Decided const d = decide(w0, dash, map);
+        ASSERT_TRUE(onlyOfKind(d.actions, ActionKind::k_dash).has_value())
+            << "test setup: the dash must fire for " << suit::displayName(suit);
+        WorldState const jet_only = idle(w0, map, 1, jet);
+        PlayerState const& a = author(d.world);
+        PlayerState const& b = author(jet_only);
+        Speed const along = (Speed(a.body.velocity.x - b.body.velocity.x) +
+                             Speed(a.body.velocity.z - b.body.velocity.z)) *
+                            k_sin45;
+        EXPECT_QUANTITY_NEAR(dashImpulse(suit, k_sin45), along, dashTolerance(suit))
+            << suit::displayName(suit);
+    }
+}
+
+TEST(DashGravityLossTest, ALateUpwardDashGetsTheSameUpwardImpulseAsTheDecidedOne) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            WorldState const w0 = airborneAuthor(suit);
+            AgentAction dash;
+            dash.kind = ActionKind::k_dash;
+            dash.tick = nextTick(w0.tick);
+            dash.seq = 1;
+            dash.thrust = {0, 0, 1};
+            WorldState const before = idle(w0, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(before, {dash}, map, &events);
+            WorldState const without = applyActions(before, {}, map, nullptr);
+            EXPECT_TRUE(events.rejected_actions.empty())
+                << "lag " << lag << " " << suit::displayName(suit);
+            ASSERT_TRUE(author(late).body.last_dash_at.has_value())
+                << "lag " << lag << " " << suit::displayName(suit);
+            Speed const gained = author(late).body.velocity.z - author(without).body.velocity.z;
+            EXPECT_QUANTITY_NEAR(dashImpulse(suit, 1.0), gained, dashTolerance(suit))
+                << "lag " << lag << " " << suit::displayName(suit);
         }
 }
 
