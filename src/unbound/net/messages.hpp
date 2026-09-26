@@ -409,6 +409,9 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);
+/// \brief Decodes a k_spawn_request datagram.
+/// \detail Also throws std::runtime_error on a suit byte >=
+/// `toUnderlying(suit::SuitType::k_count)`.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
