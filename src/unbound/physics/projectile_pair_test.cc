@@ -217,8 +217,13 @@ TEST(ProjectilePairTest, TwoBouncyRoundsExchangeVelocityAtTheLesserRestitution) 
     std::vector<ProjectileState> rounds = before;
     resolve(&rounds);
 
-    expectContinuedInPlace(before[0], rounds[0]);
-    expectContinuedInPlace(before[1], rounds[1]);
+    // They met mid-tick (hit_t > 0): each rebounds from its contact point, so each ends on its own
+    // side, behind its entry position and never past the other.
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_FALSE(rounds[1].should_despawn);
+    EXPECT_LT(xMm(rounds[0]), xMm(rounds[1])) << "never past each other";
+    EXPECT_LT(xMm(rounds[0]), xMm(before[0]));
+    EXPECT_GT(xMm(rounds[1]), xMm(before[1]));
     double const e = std::min(restitutionOf(before[0]), restitutionOf(before[1]));
     double const closing = vx(before[0]) - vx(before[1]);
     EXPECT_NEAR(vx(rounds[0]) - vx(rounds[1]), -e * closing, 3.0);
@@ -374,6 +379,52 @@ TEST(ProjectilePairTest, OverlappingBallsArePushedApartBothMoving) {
     EXPECT_GT(xMm(rounds[1]), xMm(before[1]));
 }
 
+// Reviewer D1: two grenades head-on at 25 m/s each, 200 mm apart at tick start, close far more
+// than one combined diameter per tick. They must rebound on their own sides.
+TEST(ProjectilePairTest, FastBouncyPairReboundsInsteadOfPassingThrough) {
+    WeaponType const grenade = WeaponType::k_grenade_launcher_s;
+    ASSERT_FALSE(triggersOnProjectileContact(round(grenade, 1), at(0)));
+    std::int64_t const step_mm = 25'000 * k_tick / 1'000'000'000;
+    ASSERT_GT(2 * step_mm, 200) << "test setup: the pair must cross within one tick";
+    ProjectileState a = round(grenade, 1);
+    a.prev_position = Vec3Point<ExactLength>{-100 * mm, 0 * mm, k_height_mm * mm};
+    a.position = a.prev_position + Vec3<ExactLength>{step_mm * mm, 0 * mm, 0 * mm};
+    a.velocity = Vec3<ExactSpeed>{25'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState b = round(grenade, 2);
+    b.prev_position = Vec3Point<ExactLength>{100 * mm, 0 * mm, k_height_mm * mm};
+    b.position = b.prev_position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
+    b.velocity = Vec3<ExactSpeed>{-25'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> rounds = {a, b};
+    resolve(&rounds);
+
+    EXPECT_LT(xMm(rounds[0]), xMm(rounds[1])) << "never past each other";
+    EXPECT_LT(xMm(rounds[0]), 0);
+    EXPECT_GT(xMm(rounds[1]), 0);
+    EXPECT_LT(vx(rounds[0]), 0.0) << "separating";
+    EXPECT_GT(vx(rounds[1]), 0.0) << "separating";
+}
+
+// Reviewer T2: two balls flying side by side along +x at equal velocity, overlapping at tick
+// start (hit_t == 0) and not approaching: neither is set back along its path.
+TEST(ProjectilePairTest, SideBySideOverlappingBallsKeepTheirXWhenPushedApart) {
+    WeaponType const ball = WeaponType::k_ball_launcher;
+    auto const half = static_cast<Millimeters>(std::lround(radiusMm(ball) / 2.0));
+    std::int64_t const step_mm = 3000 * k_tick / 1'000'000'000;
+    std::vector<ProjectileState> before;
+    for (int i = 0; i < 2; ++i) {
+        ProjectileState p = round(ball, static_cast<std::uint64_t>(i + 1));
+        p.position = Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, k_height_mm * mm};
+        p.prev_position = p.position + Vec3<ExactLength>{-step_mm * mm, 0 * mm, 0 * mm};
+        p.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+        before.push_back(p);
+    }
+    std::vector<ProjectileState> rounds = before;
+    resolve(&rounds);
+    EXPECT_QUANTITY_EQ(before[0].position.x, rounds[0].position.x);
+    EXPECT_QUANTITY_EQ(before[1].position.x, rounds[1].position.x);
+    EXPECT_LT(rounds[0].position.y, rounds[1].position.y);
+}
+
 // --- stepWorld ---
 
 namespace {
@@ -460,6 +511,21 @@ TEST(ProjectilePairSmokeTest, BallUnderProtectorFireKeepsFlying) {
     ball.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, 6000 * mm / s};
     world.projectiles = {ball};
 
+    // Reference: the same ball without the turrets. A bullet must actually meet the ball.
+    WorldState quiet = world;
+    quiet.deployables.clear();
+    WorldState loud = world;
+    bool diverged = false;
+    for (int t = 0; t < 120 && !diverged; ++t) {
+        quiet = stepWorld(quiet, WorldInput{}, map);
+        loud = stepWorld(loud, WorldInput{}, map);
+        ProjectileState const* q = byId(quiet, 500);
+        ProjectileState const* l = byId(loud, 500);
+        if (q == nullptr || l == nullptr) break;
+        diverged = !samePoint(q->position, l->position);
+    }
+    EXPECT_TRUE(diverged) << "test setup: protector fire must hit the ball";
+
     int const checked = expectAdvancesWhileAirborne(&world, map, 500, 300);
     EXPECT_GT(checked, 20) << "test setup: the ball must fly a while under fire";
     bool fired = false;
@@ -505,6 +571,83 @@ TEST(ProjectilePairSmokeTest, DiscExplodesOnAFlyingFlagThatStaysFree) {
         }
     }
     EXPECT_TRUE(exploded);
+}
+
+namespace {
+
+// Two rounds of `w` launched head-on at the row's launch speed, 1 m apart, 5 m up; steps until one
+// is gone and checks round 1 never gets past round 2 and that they rebound.
+void expectHeadOnPairNeverCrosses(WeaponType w) {
+    GameMap const map = openMap();
+    auto const speed =
+        static_cast<std::int64_t>(weapon::describe(w).launch_speed.numerical_value_in(mm / s));
+    ASSERT_GT(speed, 0);
+    WorldState world;
+    for (int i = 0; i < 2; ++i) {
+        ProjectileState p = round(w, static_cast<std::uint64_t>(i + 1));
+        p.spawn_timestamp = world.tick;
+        p.position = Vec3Point<ExactLength>{(i == 0 ? -500 : 500) * mm, 0 * mm, 5000 * mm};
+        p.prev_position = p.position;
+        p.velocity = Vec3<ExactSpeed>{(i == 0 ? speed : -speed) * mm / s, 0 * mm / s, 0 * mm / s};
+        world.projectiles.push_back(p);
+    }
+    bool rebounded = false;
+    for (int t = 0; t < 60; ++t) {
+        world = stepWorld(world, WorldInput{}, map);
+        ProjectileState const* a = byId(world, 1);
+        ProjectileState const* b = byId(world, 2);
+        if (a == nullptr || b == nullptr) break;
+        EXPECT_LT(xMm(*a), xMm(*b)) << "weapon " << static_cast<int>(w) << " crossed at tick " << t;
+        if (vx(*a) < 0.0 && vx(*b) > 0.0) rebounded = true;
+    }
+    EXPECT_TRUE(rebounded) << "weapon " << static_cast<int>(w);
+}
+
+}  // namespace
+
+TEST(ProjectilePairSmokeTest, BallsHeadOnAtLaunchSpeedReboundWithoutCrossing) {
+    expectHeadOnPairNeverCrosses(WeaponType::k_ball_launcher);
+}
+
+TEST(ProjectilePairSmokeTest, GrenadesHeadOnAtLaunchSpeedReboundWithoutCrossing) {
+    ASSERT_EQ(weapon::behavior(WeaponType::k_grenade_launcher_s), ImpactBehavior::k_bouncy);
+    expectHeadOnPairNeverCrosses(WeaponType::k_grenade_launcher_s);
+}
+
+// Reviewer T2 through stepWorld: side-by-side overlapping balls flying +x each advance in x every
+// airborne tick.
+TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
+    GameMap const map = openMap();
+    WeaponType const ball = WeaponType::k_ball_launcher;
+    auto const half = static_cast<Millimeters>(std::lround(radiusMm(ball) / 2.0));
+    WorldState world;
+    for (int i = 0; i < 2; ++i) {
+        ProjectileState p = round(ball, static_cast<std::uint64_t>(i + 1));
+        p.position = Vec3Point<ExactLength>{0 * mm, (i == 0 ? -half : half) * mm, 4000 * mm};
+        p.prev_position = p.position;
+        p.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+        world.projectiles.push_back(p);
+    }
+    double const clearance = radiusMm(ball) + 5.0;
+    int checked = 0;
+    for (int t = 0; t < 120; ++t) {
+        std::int64_t const x1 = xMm(*byId(world, 1));
+        std::int64_t const x2 = xMm(*byId(world, 2));
+        world = stepWorld(world, WorldInput{}, map);
+        ProjectileState const* a = byId(world, 1);
+        ProjectileState const* b = byId(world, 2);
+        ASSERT_NE(a, nullptr);
+        ASSERT_NE(b, nullptr);
+        if (a->motion != ProjectileMotion::k_free || b->motion != ProjectileMotion::k_free) break;
+        if (static_cast<double>(toMillimeters(a->position.z)) <= clearance ||
+            static_cast<double>(toMillimeters(b->position.z)) <= clearance) {
+            break;
+        }
+        EXPECT_GT(xMm(*a), x1) << "tick " << t;
+        EXPECT_GT(xMm(*b), x2) << "tick " << t;
+        ++checked;
+    }
+    EXPECT_GT(checked, 10);
 }
 
 }  // namespace unbound
