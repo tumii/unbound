@@ -106,7 +106,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
 
 ### physics
-`deployable.hpp` (`:types`, `DeployableState` data leaf incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag.hpp` (`:types`, `FlagState`/`FlagPhase` data leaf + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `armCanHandleFlag`), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`, called by `stepWorld` before the death prune),
+`deployable.hpp` (`:types`, `DeployableState` data leaf incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag.hpp` (`:types`, `FlagState`/`FlagPhase` data leaf + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `armCanHandleFlag`, `flagProjectileId`), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,

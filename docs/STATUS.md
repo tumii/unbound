@@ -1682,6 +1682,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`region_index_offsets`/`region_index_ids`, a conservative AABB-overlap
   superset) are the only place a vertical face lives — every wall, shaft
   lining and divider in the game is one of these, never a per-cell record.
+- **Flag as projectile** (PLAN-flag-as-projectile, merged 2026-09-26 `e1e1de1`; supersedes
+  the flight and hit rules below). A free flag flies as a `k_flag_throw` round through the
+  projectile kernel (`launchFlagProjectile`, id `flagProjectileId(i, FlagState::launches)`,
+  bit 62), one 20 kg body (throw about half as far, carry load about doubled); `k_landing`: it
+  slides down walls and plants on the first floor it touches; `advanceFlags` mirrors, plants
+  and erases the round, a flying flag without its round is held (joined client). A planted flag
+  is unearthed by the tick's summed blasts at its centre of mass (lift threshold); direct hits
+  on the pole do nothing. Forced drops run after the blasts (a carrier killed by a conc hit
+  conc-drops). Flag rounds pass through players, deal no damage to deployables and are never
+  a protector target; the grapple pulls flags through `launchFlagProjectile` (drag every other
+  tick). Snapshot format 44. Departures from the plan: run log 2026-09-25 O5, D10, D11.
 - **Flag physics — the flag as a body** (landed 2026-09-15 `14d23e8`,
   PLAN-flag-physics; design in git history of `docs/plans/PLAN-flag-physics.md`;
   PLAYTEST §BO). `heldFlagPose` is anchored at the throwing arm's hand

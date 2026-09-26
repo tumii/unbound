@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D10, O5
+Next: D12, O6
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -16,6 +16,8 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - D7: weapon-behavior-everywhere: a wire `attach_offset` component above 2^31 mm is rejected (a representational bound, no tuning number); reviewer_high asked who picks it.
 - D8: weapon-behavior-everywhere: a detached round with a running countdown is no longer killed by its hard fuse, so the plan's own AC6 ("explodes when its original countdown ends") holds; the plan's `hard_fuse_due` formula alone contradicted it.
 - D9: weapon-behavior-everywhere round 2: a loose round (free, countdown running) is exempt from the round-round pair pass and from blast push, like stuck and attached rounds; otherwise several bolts coming off a dead target together froze in mid-air and the next blast launched one ~250 m up (breaking the plan's AC6). The plan text says blasts push every `k_free` round; this narrows it.
+- D10: flag-as-projectile: protectors do not target flying flags (the plan gave flag rounds `owner_team` 0, so every protector not owned by the thrower would have shot at them); keeps the pre-plan behaviour. Revisit if turrets should shoot flags.
+- D11: flag-as-projectile round 2: I reverted my own round-1 ask (F4, full-rate grapple drag of a landed flag): it kept a flag on a taut rope untouchable and could stall it in the air until its return timer. The drag is back at every other tick with the flag touchable every other tick, closest to main where it was touchable every tick.
 
 ## Open points (O)
 
@@ -23,6 +25,7 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 - O2: weapon-common-cleanup deleted `k_fired_kinetic_push_cap_vs_disc`: your PLAN-night1 rule "fired kinetic knockback at most 66.6 % of a light disc" is now written nowhere (no header sentence, no static_assert); the test only says "below a disc". Keep it as a documented relation on the table, or drop it? **Answered 2026-09-26: out of scope for this run; balancing rules may move to a test-only state.**
 - O3: my write-back commit `2d3f866` staged `docs/` wholesale and so also committed your four untracked backlog drafts `docs/backlog/NEXT--1..4` (content unchanged). Untracking them again (`git rm --cached docs/backlog/NEXT--*.md` + commit) was refused by the auto-mode classifier; your call. I stage explicit paths from now on.
 - O4: weapon-behavior-everywhere, art critic should-fix items outside the plan's scope (filed in ISSUES, not fixed): (a) an attached bolt turns with its carrier's walking direction and draws a flight trail, because its pose and trail follow velocity; (b) a sticky grenade on a player is mostly buried in the capsule, red on a red-team suit, with no countdown cue. Pictures: `/tmp/unbound_sv/wbe/`, `/tmp/unbound_sv/wbe_critic/` (`a_top/2800.png`, `c_yaw90/front/3000.png`). The critic calls (a) a blocker if you do not accept a spinning, trailing bolt on a moving player.
+- O5: flag-as-projectile departed from the plan in four places, all judged justified by reviewer_high (three required for the plan's own ACs): unearth measured at the flag's centre of mass (the plan's point made floor blasts unable to unearth); forced drops run after the blasts, so a carrier killed by a conc hit now conc-drops the flag with its post-blast velocity; a flying flag without its projectile (joined client's lean snapshot) is held, not planted; the grapple can pull flags again. Overrule any of them after the run if you disagree.
 
 ## Plans
 
@@ -81,6 +84,20 @@ MERGED `1552ca3`, 199/199 tests. Two fix rounds, both counted; reviewer_high "me
 - plan file: deleted.
 - worktree and branch: worktree `agent-a3ef35e998f6b28f5` left (locked by its agent), branch kept until removal works.
 - journals: unchanged: none written.
+
+### PLAN-flag-as-projectile (high pair)
+
+A free flag now flies through the projectile kernel as one 20 kg `k_flag_throw` round that lands and plants, is unearthed by summed blasts and pulled by the grapple. Review accepted all four of coder_high's departures (O5); round 1 stopped flags from destroying mines and drawing protector fire (D10), round 2 reverted my own round-1 grapple ask (D11).
+
+MERGED `e1e1de1`, 199/199 tests. Two fix rounds, both counted; reviewer_high "mergeable as is"; art critic "mergeable as is" after an extra batch (landing, wall slide), one should-fix filed.
+- STATUS: touched: new "Flag as projectile" bullet before "Flag physics — the flag as a body".
+- ISSUES: touched: new "Flag-as-projectile leftovers"; closes "Flag-physics-2 leftovers" (a).
+- PLAYTEST: touched: §DQ 631-638.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics `flag_step.hpp`, `flag.hpp` entries; name-status diff shows no added or deleted header.
+- plan file: deleted. Its "no caps without asking" rule goes into GUIDELINES only on your word; not written (see points of attention).
+- worktree and branch: worktree `agent-a747fe21674613db4` left (locked), branch kept.
+- journals: unchanged: coder_high's `.handover/PLAN-flag-as-projectile.md` lives in its worktree; folded here.
 
 ## Dependency audit
 
