@@ -1,12 +1,14 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-
@@ -83,5 +85,13 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   `k_grenade`. Pure.
 /// \pre for `k_grenade`, `arm_weapon` is a valid `weapon::WeaponType`.
 [[nodiscard]] Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon);
+
+/// \brief Where the energy bar marks "enough for k dashes": `k * dash_energy_cost / energy` of
+///   `suit::describe(t)` for k = 1 .. floor(energy / dash_energy_cost), ascending.
+/// \pre `t` is a valid suit (`< suit::SuitType::k_count`).
+/// \detail Never empty (the suit table guarantees `0 < dash_energy_cost <= energy`); every value
+///   in (0, 1]; the last is 1 exactly when `energy` is a multiple of the cost. Each value is
+///   computed as `float(k * dash_energy_cost) / float(energy)`. Pure.
+[[nodiscard]] std::vector<float> dashMarkerFractions(suit::SuitType t);
 
 }  // namespace unbound::render
