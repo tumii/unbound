@@ -1460,16 +1460,10 @@ TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPl
 // shock direct hit's DamageEvent (and its flag_drop == k_in_place) even at removed == 0 -- through
 // the full stepWorld pipeline, a shock hit on a zero-energy carrier must still force the flag out
 // of the carrier's hand this same tick (applyForcedFlagDrops's own k_dropped FlagEvent fires),
-// not merely deal (no) damage. PLAN-flag-physics-2 changes what happens to the flag immediately
-// AFTER that: a k_in_place drop leaves it exactly where the carrier stands with zero velocity,
-// and (this plan) a planted flag no longer picks up momentum from a direct hit -- including this
-// very shock round's own contact, whose position also happens to pass flagTouches -- so the flag
-// settles at k_dropped without ever moving, and the SAME carrier, still standing on it with its
-// arm already restored to a grab-capable item, re-grabs it before the tick ends
-// (resolveFlagTouches's ordinary grab rule, unrelated to this plan). The forced-drop contract is
-// therefore checked through its own FlagEvent rather than the flag's final resting phase/holder,
-// which this specific stand-still setup now legitimately ends back at k_carried (a
-// drop-and-immediately-regrab quirk worth an ISSUES entry, not a defect of this plan's own rule).
+// not merely deal (no) damage. The forced-drop contract is checked through its own FlagEvent; what
+// the flag does afterwards (a flag projectile at the carrier's feet, see
+// ForcedInPlaceDropOnAStandingStillCarrierIsNotReGrabbedWhileOvercharged) is not this test's
+// concern.
 TEST(StepWorldFlagIntegrationTest,
      ShockHitOnAZeroEnergyCarrierStillForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();

@@ -402,7 +402,7 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   impactHitpoints(suitArmorMax(X.suit_type), e_X), now)` (a before b); when that removed > 0
 ///   hitpoints, X's hurt direction is recorded toward O's capsule centre (`recordDamageDirection`)
 ///   and `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after the
-///   exchange), 0 kg, DamageSource::k_collision}` is appended to `*damage_out`. The physical
+///   exchange), DamageSource::k_collision}` is appended to `*damage_out`. The physical
 ///   exchange happens whether or not damage lands (friendly fire off between teammates: they
 ///   bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). Closing speed at or below `k_impact_safe_speed` damages neither

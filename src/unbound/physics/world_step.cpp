@@ -184,7 +184,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                           static_cast<double>(lost.y.numerical_value_in(mm / s)),
                                           static_cast<double>(lost.z.numerical_value_in(mm / s))});
                 damage_out->push_back(DamageEvent{stepped.agent_id, stepped.agent_id, removed,
-                                                  stepped.position, stepped.velocity, 0.0 * kg,
+                                                  stepped.position, stepped.velocity,
                                                   DamageSource::k_environment});
             }
         }
@@ -384,8 +384,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // structures in the shared solids span) deals the same direct-hit damage an agent hit
         // would, using the round's PRE-step velocity -- stepProjectile's own bounce/wall
         // resolution has already redirected/dulled the post-step velocity by the time we get
-        // here, which would understate the true impact.
-        if (projectile.impact_solid >= 0 &&
+        // here, which would understate the true impact. A landing (flag) round deals none.
+        if (projectileBehavior(projectile) != weapon::ImpactBehavior::k_landing &&
+            projectile.impact_solid >= 0 &&
             static_cast<std::size_t>(projectile.impact_solid) >= map.structures.size()) {
             std::size_t const deployable_index =
                 static_cast<std::size_t>(projectile.impact_solid) - map.structures.size();

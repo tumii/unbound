@@ -142,8 +142,9 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
 ///   still drops the flag this way). An event naming an agent that is missing, does not have
 ///   `arm_item == k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a second event
 ///   on the same carrier this same tick, after the first has already dropped it) does nothing.
-/// \pre `next->flags.size() < 2^30`. `events_out` may be null. Pure over its inputs.
-/// \detail Called by stepWorld after the explosion passes and before
+/// \pre `next->flags.size() < 2^30`.
+/// \detail `events_out` may be null. Pure over its inputs. Called by stepWorld after the explosion
+///   passes and before
 ///   `dropFlagsOfOverchargedCarriers`, so no blast of the tick -- the forcing grenade's own
 ///   included -- pushes the dropped flag: a `k_in_place` drop stays where it is, a `k_conc` one
 ///   leaves with the conc speed plus the carrier's velocity after this tick's blasts. The flag
@@ -167,8 +168,9 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
 ///   flag (inconsistent state) only has its arm released -- no event. An overcharged agent NOT
 ///   holding `arm_item == k_flag` is untouched. A dead (`armor <= 0`) agent is left to
 ///   `advanceFlags`' own drop-on-death path.
-/// \pre `next->flags.size() < 2^30`. `events_out` may be null. Pure over its inputs. Called by
-///   stepWorld immediately before `advanceFlags`, after `applyForcedFlagDrops` -- so a shock hit's
+/// \pre `next->flags.size() < 2^30`.
+/// \detail `events_out` may be null. Pure over its inputs. Called by stepWorld immediately before
+///   `advanceFlags`, after `applyForcedFlagDrops` -- so a shock hit's
 ///   own forced drop (a direct hit, `k_in_place`) and this overcharge drop can never both fire for
 ///   the same carrier on the same tick (the direct hit already took the flag and cleared
 ///   `arm_item` before this runs), and a splash-only overcharge (no direct hit,

@@ -24,9 +24,9 @@ namespace unbound {
 ///   names the weapon that fired the round; `k_melee` names the swinging weapon;
 ///   `k_environment`/`k_collision` carry `k_none`. `k_environment`: a surface impact (fall, wall,
 ///   ceiling, structure, map edge); the DamageEvent has `source_owner == target_agent`, `position`
-///   the agent's post-step position, `velocity` its post-impact velocity, `impactor_mass` 0.
+///   the agent's post-step position, `velocity` its post-impact velocity.
 ///   `k_collision`: a crash with another agent; `source_owner` is the other agent, `position` the
-///   damaged agent's position, `velocity` its velocity after the exchange, `impactor_mass` 0.
+///   damaged agent's position, `velocity` its velocity after the exchange.
 enum class DamageSource : std::uint8_t {
     k_projectile,
     k_explosion,
@@ -66,10 +66,6 @@ struct DamageEvent {
     std::int32_t amount = 0;
     Vec3Point<ExactLength> position;
     Vec3<ExactSpeed> velocity;
-    /// \brief The impacting projectile's own mass (`weapon::describe(body).mass`)
-    ///   for a direct projectile hit; 0 for a splash hit (the `ExplosionEvent` carries the push)
-    ///   and for a melee hit.
-    KilogramF64 impactor_mass = 0.0 * kg;
     /// \brief What delivered this hit. Every emitter sets it: resolveProjectileCollisions sets
     ///   `k_projectile`, applyExplosionForce sets `k_explosion`
     ///   (with `weapon` the explosion's `Explosion::source_weapon`), resolveMeleeHits sets
