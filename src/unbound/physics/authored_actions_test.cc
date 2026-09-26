@@ -961,5 +961,46 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
         << "an aim point on the origin still launches along the fallback direction";
 }
 
+// --- stepWorld's debug_out ---
+
+TEST(StepWorldDebugOutTest, CollectingDebugSamplesNeverChangesTheWorld) {
+    GameMap const map = flatFloor();
+    WorldState with = loneAuthor();
+    with.agents.push_back(agentAt(k_bystander, suit::SuitType::k_heavy, 3000));
+    WorldState without = with;
+    std::vector<AgentDebugSample> samples{AgentDebugSample{999, {}}};  // replaced, not appended
+    for (int t = 0; t < 120; ++t) {
+        PlayerInputState in = busyInput(t, author(with), {k_w1, k_w2}, std::nullopt, false);
+        in.controls.tick = nextTick(with.tick);
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(in), AgentInput(PlayerInputState{})};
+        with = stepWorld(with, wi, map, nullptr, nullptr, &samples);
+        without = stepWorld(without, wi, map, nullptr, nullptr, nullptr);
+        ASSERT_EQ(serializeWorldState(with, k_everything),
+                  serializeWorldState(without, k_everything))
+            << "tick " << t;
+        ASSERT_EQ(samples.size(), with.agents.size()) << "tick " << t;
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            EXPECT_EQ(samples[i].agent_id, with.agents[i].agent_id) << "tick " << t;
+        }
+    }
+}
+
+TEST(StepWorldDebugOutTest, ADeadAgentHasNoSample) {
+    GameMap const map = flatFloor();
+    WorldState w = loneAuthor();
+    PlayerState doomed = agentAt(k_bystander, suit::SuitType::k_light, 3000);
+    doomed.vitals.armor = 0;
+    doomed.vitals.shield = 0;
+    w.agents.push_back(doomed);
+    std::vector<AgentDebugSample> samples;
+    WorldState const next = stepWorld(w, WorldInput{}, map, nullptr, nullptr, &samples);
+    ASSERT_LT(next.agents.size(), w.agents.size()) << "test setup: the agent at 0 armor died";
+    ASSERT_EQ(samples.size(), next.agents.size());
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        EXPECT_EQ(samples[i].agent_id, next.agents[i].agent_id);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
