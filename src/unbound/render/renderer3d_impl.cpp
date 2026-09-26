@@ -1281,7 +1281,7 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawProjectiles(s);
+            drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }
         // Map-select's own live-pick preview is screen-space now (drawn earlier
@@ -1346,10 +1346,18 @@ class Renderer3d final : public Renderer {
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
     ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
-    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map).
+    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
+    ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
+    ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle).
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
-                    SDL_FColor const& color, float fade) {
+                    SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian) {
+        auto const floored = [&](Vec3 const& at, double r) {
+            double const floor_mm = (k_projectile_trail_min_px / 2.0) *
+                                    render3d::length(at - camera_pos_mm) / viewport_px_per_radian;
+            return std::max(r, floor_mm);
+        };
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
@@ -1362,8 +1370,9 @@ class Renderer3d final : public Renderer {
                 start_color.a = cone.start_alpha * fade;
                 SDL_FColor end_color = color;
                 end_color.a = cone.end_alpha * fade;
-                m_entity->addTranslucentOrientedCone(cone.start, cone.end, cone.start_radius_mm,
-                                                     cone.end_radius_mm, start_color, end_color);
+                m_entity->addTranslucentOrientedCone(
+                    cone.start, cone.end, floored(cone.start, cone.start_radius_mm),
+                    floored(cone.end, cone.end_radius_mm), start_color, end_color);
             }
             return;
         }
@@ -1371,11 +1380,16 @@ class Renderer3d final : public Renderer {
              ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
             SDL_FColor streak_color = color;
             streak_color.a = sample.alpha * fade;
-            m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
+            m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
+                                           streak_color);
         }
     }
 
-    void drawProjectiles(FrameScene const& s) {
+    /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
+    ///   and every beam trail. A sphere head (not a disc, bolt or hover mine) is drawn at
+    ///   `projectileTrailRadiusMm(kind, distance to camera_pos_mm, viewport_px_per_radian)`.
+    void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
+                         double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
         double const frac = s.snapshot_arrival_ns < 0
@@ -1417,7 +1431,8 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade);
+            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade, camera_pos_mm,
+                       viewport_px_per_radian);
             color.a *= fade;
             auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
                                           double half_length, SDL_FColor const& c) {
@@ -1452,10 +1467,17 @@ class Renderer3d final : public Renderer {
                              mine_half_thickness_mm * 0.5, mine_color);
                 add_cylinder(head, toVec3(axes.vertical), mine_radius_mm,
                              mine_half_thickness_mm * 0.5, mine_color);
-            } else if (faded) {
-                m_entity->addTranslucentSphere(head, radius_mm, color);
             } else {
-                m_entity->addSphere(head, radius_mm, color);
+                double const head_radius_mm =
+                    projectileTrailRadiusMm(projectileBody(p),
+                                            render3d::length(head - camera_pos_mm),
+                                            viewport_px_per_radian)
+                        .numerical_value_in(mm);
+                if (faded) {
+                    m_entity->addTranslucentSphere(head, head_radius_mm, color);
+                } else {
+                    m_entity->addSphere(head, head_radius_mm, color);
+                }
             }
         }
 
@@ -1481,7 +1503,8 @@ class Renderer3d final : public Renderer {
                     {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
             }
 
-            drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade);
+            drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade,
+                       camera_pos_mm, viewport_px_per_radian);
         }
 
         // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-

@@ -1484,9 +1484,11 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
                          std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
-        [](TrailEntry const& e) {
-            return projectileHeadRenderRadiusMm(weapon::projectile(e.weapon))
-                .numerical_value_in(mm);
+        [&camera](TrailEntry const& e) {
+            weapon::ProjectileType const kind = weapon::projectile(e.weapon);
+            double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
+            if (isBeamTrailProjectile(kind)) return radius_mm;
+            return sliceProjectileDrawRadiusMm(radius_mm, camera.pixels_per_mm);
         },
         [](TrailEntry const& e) { return colorForProjectile(e.weapon); },
         [](TrailEntry const& e) {
