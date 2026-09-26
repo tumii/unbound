@@ -246,6 +246,22 @@ TEST(ActionVerdictsCodecTest, DecodeRejectsAnOutOfRangeKindOrReasonByte) {
     EXPECT_THROW((void)decodeActionVerdicts(bad_reason), std::runtime_error);
 }
 
+// --- k_welcome's map generation ---
+
+TEST(WelcomeCodecTest, TheMapGenerationAndAgentIdRoundTrip) {
+    WorldState world;
+    world.tick = tickFromNanos(30'000'000);
+    for (std::uint32_t const generation : {0U, 3U, 0xFFFF'FFFFU}) {
+        std::vector<std::byte> const dg = encodeWelcome(42, world, generation);
+        EXPECT_EQ(decodeWelcomeMapGeneration(dg), generation);
+        EXPECT_EQ(decodeWelcomeAgentId(dg), 42U);
+        EXPECT_EQ(decodeWelcomeWorld(dg).tick, world.tick);
+    }
+    std::vector<std::byte> cut = encodeWelcome(42, world, 3);
+    cut.resize(1 + 8 + 2);
+    EXPECT_THROW((void)decodeWelcomeMapGeneration(cut), std::runtime_error);
+}
+
 // --- k_agent_loadouts ---
 
 std::vector<AgentLoadoutEntryData> loadoutRows(std::size_t n) {
