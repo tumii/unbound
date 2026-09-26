@@ -544,7 +544,9 @@ int main(int argc, char** argv) {
     // side. Runs until the process is terminated.
     if (net.mode == NetMode::k_serve) {
         unbound::runDedicatedServer(
-            &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
+            &map,
+            unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+                                   config.server_clamp != "no_slice"},
             net.port, server_constraint, mode_rules, config.respawn_delay_s,
             config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
         return 0;  // unreachable
@@ -761,7 +763,8 @@ int main(int argc, char** argv) {
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
-                unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
+                unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
+                                       config.server_clamp != "no_slice"},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
                 config.spawn_reservation_distance_m, config.bots, config.bot_team,
                 config.upnp != 0);

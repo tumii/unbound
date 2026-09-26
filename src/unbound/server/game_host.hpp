@@ -113,6 +113,11 @@ class GameHost {
     ///   k_session_info.
     void setSpawnReservationDistance(double metres) { m_reservation_mm = metres * 1000.0; }
 
+    /// \brief Whether the session info this host sends (at join and on its re-broadcast
+    ///   cadence) allows the 2D slice view; true until set. Takes effect from the next session
+    ///   info sent.
+    void setSliceViewAllowed(bool allowed) { m_slice_view_allowed = allowed; }
+
     /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated
     ///   by the same GameServer rule (false = rejected).
     [[nodiscard]] bool requestLocalTeam(std::uint8_t team_id) {
@@ -423,6 +428,8 @@ class GameHost {
     double m_respawn_delay_s = 1.0;
     // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
     double m_reservation_mm = 5000.0;
+    // See setSliceViewAllowed.
+    bool m_slice_view_allowed = true;
     // See setMapCatalog.
     std::vector<std::string> m_map_names;
     // The map stem a /map command asked to switch to, owed to the session thread -- see
