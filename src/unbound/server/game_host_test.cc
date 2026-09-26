@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/game_client.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -31,6 +32,15 @@
 
 namespace unbound {
 namespace {
+
+/// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
+///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
+///   (k_actions).
+void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
+    PredictedTick const predicted = client.predict(input);
+    channel.send(encodeInputs({predicted.controls}));
+    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+}
 
 // Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
 // across the netcode suites.
@@ -185,8 +195,20 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         s.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         return s;
     };
-    // A lone click at k=1, surrounded by held-false -- and delivered as a batch.
-    link.client().send(encodeInputs({input_at(0, false), input_at(1, true), input_at(2, false)}));
+    // A lone click at k=1, surrounded by held-false: the joiner's own prediction of the three
+    // ticks, its controls delivered as one batch and each acting tick's actions as its own
+    // k_actions message.
+    GameClient client(map, my_id, host.state(), 64);
+    std::vector<PlayerControls> batch;
+    std::vector<std::vector<AgentAction>> acted;
+    for (int k = 0; k < 3; ++k) {
+        PredictedTick const predicted = client.predict(input_at(k, k == 1));
+        batch.push_back(predicted.controls);
+        if (!predicted.actions.empty()) acted.push_back(predicted.actions);
+    }
+    link.client().send(encodeInputs(batch));
+    for (std::vector<AgentAction> const& actions : acted)
+        link.client().send(encodeActions(actions));
 
     int max_owned_projectiles = 0;
     for (int t = 0; t < 30; ++t) {
@@ -1610,7 +1632,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         PlayerInputState ego_in = egoInput(t);
         ego_in.controls.tick =
             tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_test_tick_ns);
-        link.client().send(encodeInputs({ego_in}));
+        link.client().send(encodeInputs({ego_in.controls}));
 
         host.poll();
         host.setLocalInput(egoInput(t));
@@ -2416,8 +2438,8 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
     // mid-wait and the test would fail for a reason that has nothing to do
     // with the ladder.
     for (int t = 0; t < 1200; ++t) {
-        link.client().send(encodeInputs({PlayerInputState{}}));
-        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.client().send(encodeInputs({PlayerControls{}}));
+        second_link.send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -2452,8 +2474,8 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
 
     for (int t = 0; t < 1200;
          ++t) {  // same warmup margin as BothDuelJoinersGetBodiesAndTheRoundGoesLive
-        link.client().send(encodeInputs({PlayerInputState{}}));
-        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.client().send(encodeInputs({PlayerControls{}}));
+        second_link.send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
@@ -2510,8 +2532,8 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     // B keeps re-requesting the same far-away spot every tick it has no body
     // -- exactly a client mashing the picker -- and stops once it lands.
     for (int t = 0; t < 1200; ++t) {
-        link.client().send(encodeInputs({PlayerInputState{}}));
-        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.client().send(encodeInputs({PlayerControls{}}));
+        second_link.send(encodeInputs({PlayerControls{}}));
         if (find_agent(id_b) == nullptr) {
             second_link.send(encodeSpawnRequest(
                 SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
@@ -2614,6 +2636,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
     std::int64_t const base_ns = toNanos(host.state().tick);
+    GameClient shooter_client(map, my_id, host.state(), 256);
     ReliableEventReceiver receiver;
     bool grenade_fire_delivered = false;
     bool grenade_in_world = false;
@@ -2639,7 +2662,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * 10'000'000);
         in.intents.throw_held = t <= k_hold_ticks;
         in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        link.client().send(encodeInputs({in}));
+        sendPredicted(shooter_client, in, link.client());
 
         host.poll();
         host.tick();
@@ -2712,7 +2735,7 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         PlayerInputState input;
         input.controls.tick = tickFromNanos(base + static_cast<std::int64_t>(t + 1) * 10'000'000);
         input.controls.move_right = true;
-        link.client().send(encodeInputs({input}));
+        link.client().send(encodeInputs({input.controls}));
         link.advance();
         host.poll();
         host.tick();
@@ -2863,8 +2886,8 @@ TEST(GameHostTest,
         for (int t = 0; t < max_ticks && (!position_of(client_a.agent_id).has_value() ||
                                           !position_of(client_b.agent_id).has_value());
              ++t) {
-            link.client().send(encodeInputs({PlayerInputState{}}));
-            second_link.send(encodeInputs({PlayerInputState{}}));
+            link.client().send(encodeInputs({PlayerControls{}}));
+            second_link.send(encodeInputs({PlayerControls{}}));
             link.advance();
             host.poll();
             host.tick();

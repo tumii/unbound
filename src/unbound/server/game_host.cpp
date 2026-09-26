@@ -280,6 +280,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // itself takes.
     m_server_info_base.map_name = "maps/" + map_name + ".fpsmap";
     for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.last_acked_ns.reset();
@@ -438,6 +439,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
+                    m_server.setAuthored(*joiner->agent_id);
                     m_server.setAgentName(*joiner->agent_id, joiner->identity
                                                                  ? joiner->identity->name
                                                                  : std::string());
@@ -460,13 +462,18 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         }
         case MessageType::k_inputs:
             if (joiner->agent_id) {
-                // Tick-tagged redundant batch: the server applies each at
+                // Tick-tagged redundant controls batch: the server applies each at
                 // exactly its tagged tick; duplicate tags from the redundancy
-                // collapse inside queueInput.
-                for (PlayerInputState const& in : decodeInputs(datagram)) {
-                    m_server.queueInput(*joiner->agent_id, in);
+                // collapse inside queueControls.
+                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                    m_server.queueControls(*joiner->agent_id, controls);
                 }
             }
+            break;
+        case MessageType::k_actions:
+            // One predicted tick's authored actions (sent through the client's reliable stream):
+            // applied at their tick, late, or refused with a verdict routed back in tick().
+            if (joiner->agent_id) m_server.queueActions(*joiner->agent_id, decodeActions(datagram));
             break;
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
@@ -580,7 +587,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview_terrain:
         case MessageType::k_agent_loadouts:
         case MessageType::k_action_verdicts:
-        case MessageType::k_actions:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
@@ -699,6 +705,25 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
     }
 }
 
+void GameHost::routeActionVerdicts() {
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        m_server.takeActionVerdicts();
+    if (verdicts.empty()) return;
+    for (Joiner& joiner : m_joiners) {
+        if (!joiner.agent_id) continue;
+        std::vector<ActionVerdict> mine;
+        for (auto const& [agent_id, verdict] : verdicts) {
+            if (agent_id == *joiner.agent_id) mine.push_back(verdict);
+        }
+        for (std::size_t first = 0; first < mine.size(); first += 255) {
+            std::size_t const last = std::min(first + 255, mine.size());
+            joiner.reliable.send(encodeActionVerdicts(
+                std::vector<ActionVerdict>(mine.begin() + static_cast<std::ptrdiff_t>(first),
+                                           mine.begin() + static_cast<std::ptrdiff_t>(last))));
+        }
+    }
+}
+
 void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* debug_out) {
     // Client-liveness, per joiner: a healthy client sends input batches every
     // tick, so a long silence means it's gone -- remove its body and free its
@@ -740,6 +765,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
         for (Joiner& joiner : m_joiners) joiner.reliable.send(message);
     }
+    routeActionVerdicts();
     // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
     // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.
     for (Joiner& joiner : m_joiners) {

@@ -153,7 +153,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
     applyMatchOverride();
     // Reconcile by the snapshot's own tick: replay exactly the logged inputs
     // tagged after it (s+1 .. now), which advances the world back to `now`.
-    // The server applies each input at its tagged tick (queueInput), so a
+    // The server applies each input at its tagged tick (queueControls), so a
     // snapshot at tick s has consumed exactly the inputs tagged <= s -- this
     // replay re-applies the not-yet-consumed ones at the very ticks the
     // server will use, and a correct prediction reconciles as a

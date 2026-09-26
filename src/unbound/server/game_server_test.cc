@@ -94,8 +94,10 @@ TEST(GameServerTest, AssignsStableIdsFromOneAndRoutesInputByAgent) {
 // timestamp names -- not on arrival, not in arrival order -- and a tag
 // at/before the current tick is dropped as late, never misapplied.
 TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
-    GameServer server(makeFlatMap(), Slice{}, 128);
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 128);
     std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 3000.0));
+    server.setAuthored(shooter);
 
     auto tagged = [](int t, bool fire) {
         PlayerInputState in;
@@ -105,12 +107,25 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
     };
-    // The whole burst is queued up-front (the client leads the server), with a
-    // lone fire click tagged for tick 3.
-    server.queueInput(shooter, tagged(1, false));
-    server.queueInput(shooter, tagged(2, false));
-    server.queueInput(shooter, tagged(3, true));
-    server.queueInput(shooter, tagged(4, false));
+    // The whole burst is queued up-front (the client leads the server), with a lone fire click
+    // tagged for tick 3: each tick's controls, and the actions a client deciding from these
+    // intents performs (the switch at tick 1, the shot at tick 3), each list tagged by its tick.
+    WorldState predicted = server.state();
+    std::uint64_t seq = 1;
+    for (int t = 1; t <= 4; ++t) {
+        PlayerInputState const in = tagged(t, t == 3);
+        WorldInput world_input;
+        world_input.agent_inputs.push_back(in);
+        WorldStepEvents events;
+        predicted = stepWorld(predicted, world_input, map, nullptr, &events);
+        std::vector<AgentAction> actions;
+        for (AgentActionRecord const& record : events.actions) {
+            actions.push_back(record.action);
+            actions.back().seq = seq++;
+        }
+        server.queueControls(shooter, in.controls);
+        if (!actions.empty()) server.queueActions(shooter, actions);
+    }
 
     server.tick();  // -> tick 1 (weapon switch requested)
     EXPECT_TRUE(server.state().projectiles.empty());
@@ -121,7 +136,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_EQ(server.lateControlsDropped(), 0);
 
     // A tag for an already-produced tick is late: dropped and counted.
-    server.queueInput(shooter, tagged(2, true));
+    server.queueControls(shooter, tagged(2, true).controls);
     EXPECT_EQ(server.lateControlsDropped(), 1);
     server.tick();  // -> tick 4: the held-false tag applies; no second shot
     EXPECT_EQ(server.state().projectiles.size(), 1u);
@@ -136,7 +151,7 @@ PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
 }
 
 // tick()'s "no input on record" fallback: a fresh agent's very first tick, with no setInput/
-// queueInput ever made for it, steps on a default input whose select_slot is empty -- it must
+// queueControls ever made for it, steps on a default input whose select_slot is empty -- it must
 // never read as an unwanted switch to melee.
 TEST(GameServerTest, FreshAgentWithNoBufferedInputKeepsItsSpawnedSlotOnItsFirstTick) {
     GameServer server(makeFlatMap(), Slice{}, 16);

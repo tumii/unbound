@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -63,6 +64,7 @@ struct TestHarness {
 
     StressClientConfig clientConfig(suit::SuitType suit, int index = 0) {
         StressClientConfig cfg;
+        cfg.map = std::make_shared<GameMap const>(makeFlatMap());
         cfg.host_address = "127.0.0.1";
         cfg.port = port;
         cfg.team_id = 1;
@@ -151,7 +153,7 @@ TEST(StressClient, FireProducesProjectiles) {
 // / 1000)`), not the literal energy cap. This client has no local prediction:
 // it mirrors its energy from periodic snapshots and gates jet_held on that
 // lagged mirror, sent as a tick-tagged, redundantly-resent batch (see
-// GameServer::queueInput/tick()'s coast-on-the-last-matched-tick behavior,
+// GameServer::queueControls/tick()'s coast-on-the-last-matched-tick behavior,
 // which is deliberate dead-reckoning for every OTHER held button). Once
 // energy re-crosses the initiate threshold while a stale, already-queued
 // jet_held=true from just before the ski transition is still coasting
@@ -319,6 +321,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     clients.reserve(k_num_clients);
     for (int i = 0; i < k_num_clients; ++i) {
         StressClientConfig cfg;
+        cfg.map = std::make_shared<GameMap const>(makeFlatMap());
         cfg.host_address = "127.0.0.1";
         cfg.port = port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);

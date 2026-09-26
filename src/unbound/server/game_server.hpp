@@ -185,22 +185,16 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    /// \brief Buffers an agent's latest input, consumed on the next tick().
-    /// \detail Latest-wins (like the render-side SnapshotBuffer); an agent with no buffered input
-    ///   is stepped with a default (no-keys) input. This is the zero-latency staging path (the
-    ///   listen-server host's own ego, scripted bots, tests).
+    /// \brief Buffers a non-authored agent's latest input, consumed on the next tick().
+    /// \detail Latest-wins (like the render-side SnapshotBuffer); the agent DECIDES its actions
+    ///   from the input's intents (`AgentInput{input.controls, input.intents}`) and coasts on it
+    ///   until the next one; an agent with no buffered input is stepped with a default (no-keys)
+    ///   input. This is the zero-latency staging path (the listen-server host's own ego, scripted
+    ///   bots, the tutorial boss, tests). Ignored for an agent marked setAuthored.
     void setInput(std::uint64_t agent_id, PlayerInputState input);
 
-    /// \brief The remote-client path: buffers an input to be applied at EXACTLY the tick its
-    ///   timestamp names (GameClient::predict stamps each input with the tick it produces).
-    /// \detail Applying inputs at their tagged tick -- the same tick the client predicted with
-    ///   them -- is what makes reconciliation replay converge. A tag at/before the current tick is
-    ///   dropped as late (counted below); re-sends of an already-queued tag overwrite it, so
-    ///   redundant input batches collapse naturally.
-    void queueInput(std::uint64_t agent_id, PlayerInputState input);
-
     /// \brief Marks `agent_id` as client-driven: from the next tick() its input is its queued
-    ///   controls plus its authored actions, never intents.
+    ///   controls plus its authored actions, never intents (its setInput input is ignored).
     /// \detail resetAgent keeps the mark; removeAgent and resetWorld clear it. Its controls coast
     ///   like an input: the controls tagged for the produced tick, else the last applied ones
     ///   (default controls before the first).
@@ -210,15 +204,17 @@ class GameServer {
     ///   applied controls coast otherwise).
     /// \detail Controls for an already-produced tick are dropped and counted in
     ///   lateControlsDropped(); a re-send of an already-queued tag overwrites it; at most
-    ///   `k_max_queued_inputs_per_agent` tags are kept per agent (the oldest dropped).
+    ///   64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
     /// \brief Takes one tick's authored actions of `agent_id`.
-    /// \pre `agent_id` was marked setAuthored; `actions` is non-empty and one tick's list (all
-    ///   share one tick T), in author order, as one k_actions message carries it.
-    /// \detail An author absent from the world gets `k_rejected`/`k_no_body` for every action.
+    /// \pre `agent_id` was marked setAuthored; `actions` is non-empty.
+    /// \detail `actions` is meant as one tick's list (all share one tick T), in author order, as
+    ///   one k_actions message carries it; a list whose actions do not all share the first one's
+    ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
+    ///   `k_rejected`/`k_no_body` for every action.
     ///   A future T (after the current world tick) waits for its tick, appended in arrival order
-    ///   (at most `k_max_queued_inputs_per_agent` ticks are kept per agent, the oldest dropped
+    ///   (at most 64 ticks are kept per agent, the oldest dropped
     ///   without a verdict). An already-produced T is late, with lateness `L = state().tick - T`
     ///   in ticks: every action is rejected `k_too_late` when `L >= k_action_late_window_ticks`
     ///   or the history lacks the entries at `T - 1 tick` or `T`, and `k_no_body` when the author
@@ -237,9 +233,10 @@ class GameServer {
     ///   queued action whose tick passed while its author had no body.
     [[nodiscard]] std::vector<std::pair<std::uint64_t, ActionVerdict>> takeActionVerdicts();
 
-    /// \brief Tick-tagged inputs and controls that arrived too late to be applied (queueInput,
-    ///   queueControls) -- a rising count means the client's lead over the server is too small (or
-    ///   the link stalled). Diagnostic; also steers the future adaptive-lead work.
+    /// \brief Tick-tagged controls that arrived too late to be applied (queueControls, and a
+    ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
+    ///   over the server is too small (or the link stalled). Diagnostic; also steers the future
+    ///   adaptive-lead work.
     std::int64_t lateControlsDropped() const { return m_late_controls_dropped; }
     /// \brief How many late actions queueActions scheduled with a `k_applied_late` verdict.
     std::int64_t lateActionsApplied() const { return m_late_actions_applied; }
@@ -466,12 +463,9 @@ class GameServer {
     GameMap m_map;
     WorldState m_world;
     StateHistory m_history;
-    // Latest applied/staged input per agent -- what a tick falls back to when
-    // no tick-tagged input is queued for it (coasting on the last known input).
+    // Latest staged input per non-authored agent (setInput) -- what every tick applies until
+    // the next one arrives (coasting on the last known input).
     std::unordered_map<std::uint64_t, PlayerInputState> m_inputs;
-    // Tick-tagged future inputs per agent (tag ns -> input, ascending), fed by
-    // queueInput and consumed by tick() at exactly their tagged tick.
-    std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
     // Client-driven agents (setAuthored), their last applied controls, their tick-tagged future
     // controls and actions (tag ns -> value, ascending) and their late actions accepted for the
     // next tick.

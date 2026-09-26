@@ -14,6 +14,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/app/session_view.hpp"
+#include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/core/types.hpp"
@@ -45,6 +46,15 @@
 // glue.
 namespace unbound {
 namespace {
+
+/// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
+///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
+///   (k_actions).
+void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
+    PredictedTick const predicted = client.predict(input);
+    channel.send(encodeInputs({predicted.controls}));
+    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+}
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
 // -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
@@ -1345,6 +1355,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
     bool b_ever_saw_a_remote_projectile = false;
 
     std::int64_t const base_ns = toNanos(host.state().tick);
+    GameClient shooter_client(map, a_id, host.state(), 256);
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     for (int t = 1; t <= 150; ++t) {
         link.advance();
@@ -1360,7 +1371,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
                                            // harmless and keeps this input shape uniform with the
                                            // semi-auto fixtures below.
         a_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        link.client().send(encodeInputs({a_in}));
+        sendPredicted(shooter_client, a_in, link.client());
 
         host.poll();
         host.tick();
@@ -1439,6 +1450,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
     ReliableEventReceiver spectator_receiver;
     bool spectator_saw_a_fire_event = false;
     std::int64_t const base_ns = toNanos(host.state().tick);
+    GameClient shooter_client(map, shooter_id, host.state(), 256);
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     for (int t = 1; t <= 100 && !spectator_saw_a_fire_event; ++t) {
         link.advance();
@@ -1451,7 +1463,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
         shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        link.client().send(encodeInputs({shooter_in}));
+        sendPredicted(shooter_client, shooter_in, link.client());
 
         host.poll();
         host.tick();
@@ -1534,6 +1546,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
 
     ReliableEventReceiver kept_receiver;  // never reset -- the fix under test
     std::int64_t const base_ns = toNanos(host.state().tick);
+    GameClient shooter_client(map, shooter_id, host.state(), 256);
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     int t = 1;  // matches AJoinersFireReachesAnotherJoinersRemoteReconstructor's convention:
                 // base_ns is the tick BEFORE this loop starts, so the first tagged input must
@@ -1550,7 +1563,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
         shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        link.client().send(encodeInputs({shooter_in}));
+        sendPredicted(shooter_client, shooter_in, link.client());
         host.poll();
         host.tick();
         ++t;
@@ -1659,6 +1672,7 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
     ReliableEventReceiver receiver;
     std::size_t largest_batch = 0;
     std::int64_t const base_ns = toNanos(host.state().tick);
+    GameClient shooter_client(map, shooter_id, host.state(), 256);
     constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     for (int t = 1; t <= 1200; ++t) {
         link.advance();
@@ -1671,7 +1685,7 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
         shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        link.client().send(encodeInputs({shooter_in}));
+        sendPredicted(shooter_client, shooter_in, link.client());
 
         host.poll();
         host.tick();

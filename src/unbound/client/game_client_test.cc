@@ -148,6 +148,7 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
 TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     GameServer server(makeFlatMap(), Slice{}, 512);
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
     GameClient client(makeFlatMap(), ego, server.state(), 512);
 
     server.setConstraint(freeHeading());
@@ -155,8 +156,9 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
 
     for (int t = 1; t <= 20; ++t) {
-        PlayerInputState const stamped = predictStamped(client, egoInput(t));
-        server.queueInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
+        PredictedTick const predicted = client.predict(egoInput(t));
+        server.queueControls(ego, predicted.controls);
+        if (!predicted.actions.empty()) server.queueActions(ego, predicted.actions);
         server.tick();
     }
     // Without the override, this reconcile would re-clamp (documented

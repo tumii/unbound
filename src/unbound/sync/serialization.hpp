@@ -10,7 +10,7 @@ namespace unbound {
 
 /// \brief The format-version byte every buffer this module writes carries, immediately after its
 ///   4-byte magic (byte offset 4: `u32 magic, u8 version, ...`) -- the same offset and value for
-///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerInputs`/
+///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerControls`/
 ///   `serializeMovementConstraint` alike, each with its own distinct magic.
 /// \detail Every `deserialize*` function reads this byte right after its own magic check and
 ///   throws `std::runtime_error` on anything other than this exact value -- there is no
@@ -143,12 +143,6 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 /// server maps the connection to an agent id, so no id rides the wire).
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
-/// Encodes a client's recent input history (ordered, oldest first). Sending
-/// the last N each packet lets the server reconstruct every input despite
-/// packet loss, so a single-tick edge (e.g. a disc click's fire edge) isn't
-/// dropped the way a latest-wins single input would be.
-std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs);
-
 /// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
 ///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach levels, thrust_z,
 ///   view_yaw, view_pitch) in the layout `serializeWorldInput` uses for an agent's controls.
@@ -196,9 +190,6 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
-/// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, or any read past the end of `bytes`.
-std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes);
 /// \brief Decodes `serializePlayerControls`.
 /// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
 ///   a `thrust_z` outside {-1, 0, 1}, or a `view_pitch` outside [-k_pitch_quarter_turn_units,

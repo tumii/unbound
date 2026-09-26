@@ -28,13 +28,6 @@
 namespace unbound {
 namespace {
 
-/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
-///   on the input wire.
-PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
-    input.controls.tick = client.predict(input).controls.tick;
-    return input;
-}
-
 TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
     std::optional<WebSocketChannel> host_link;
     std::optional<WebSocketChannel> client_link;
@@ -110,8 +103,9 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
         PlayerInputState in;
         in.controls.move_left = (t / 10) % 2 == 0;
         in.controls.jet_held = (t % 2) == 0;
-        PlayerInputState const stamped = predictStamped(*client, in);
-        client_link->send(encodeInputs({stamped}));
+        PredictedTick const predicted = client->predict(in);
+        client_link->send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
 
         host.setLocalInput(PlayerInputState{});  // host stands still
         host.poll();
