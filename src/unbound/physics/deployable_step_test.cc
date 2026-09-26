@@ -397,7 +397,8 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     // same as a placed ground mine.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
     EXPECT_FALSE(d.mine_armed);
-    // PLAN-night6-hover-mine-model: "mine_hovers = chassisProperties(projectile.chassis).hovers" --
+    // PLAN-night6-hover-mine-model: "mine_hovers =
+    // chassisProperties(projectileBehavior(projectile)).hovers" --
     // derived from the chassis table rather than hardcoded, so this tracks the table instead of
     // pinning today's k_mine row value directly.
     EXPECT_EQ(d.mine_hovers, chassisProperties(weapon::ImpactBehavior::k_hover).hovers);

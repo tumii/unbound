@@ -247,8 +247,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
     // projectiles_spawned counter) and each its own FireEvent -- see
     // PlayerState::throw_requested_this_tick. armPlaces (weapon.hpp) decides whether this is a
-    // PLACEMENT (the protector, or a grenade with chassis == k_ground_mine) instead of today's
-    // throw: a protector placement first destroys the placer's own previous protector, if any
+    // PLACEMENT (the protector, or a ground mine: an arm throwable with behavior k_placed) instead
+    // of a throw: a protector placement first destroys the placer's own previous protector, if any
     // (cap replacement, "placing a new one destroys the owner's previous one") -- its own
     // DeployableDestroyedEvent is pushed here, before any later pass this tick, since it is
     // skipped by every one of them once hitpoints <= 0.

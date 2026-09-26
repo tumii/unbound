@@ -140,13 +140,16 @@ ArmItem checkedArmItem(Reader& r) {
     if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
     return static_cast<ArmItem>(raw);
 }
+/// \brief Reads a `weapon::PayloadType` byte.
+/// \pre none; throws `std::runtime_error` for a byte at/past `weapon::PayloadType::k_count`.
 weapon::PayloadType checkedPayload(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::PayloadType::k_count))
         throw std::runtime_error("deserialize: bad weapon::PayloadType");
     return static_cast<weapon::PayloadType>(raw);
 }
-// A mine carries the payload of an arm throwable (armThrowPayloads: explosive, impulse, shock).
+/// \brief Reads a mine's payload: `checkedPayload`, and one of `armThrowPayloads()` (explosive,
+///   impulse, shock), else throws `std::runtime_error`.
 weapon::PayloadType checkedMinePayload(Reader& r) {
     weapon::PayloadType const payload = checkedPayload(r);
     std::span<weapon::PayloadType const> const payloads = armThrowPayloads();
@@ -155,8 +158,10 @@ weapon::PayloadType checkedMinePayload(Reader& r) {
     }
     return payload;
 }
-// A projectile's body, behavior and payload are read off its weapon (projectileBody et al.), so a
-// weapon that fires no body is rejected like any bad enum byte.
+/// \brief Reads a `ProjectileState::weapon`: `checkedWeapon`, and a weapon whose body is not
+///   `k_none`, else throws `std::runtime_error`.
+/// \detail A projectile's body, behavior and payload are read off its weapon (`projectileBody` et
+///   al., which assert on a body-less weapon).
 weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     weapon::WeaponType const w = checkedWeapon(r);
     if (weapon::projectile(w) == weapon::ProjectileType::k_none) {
@@ -164,8 +169,10 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
-// PlayerState::arm_weapon's legal set (state.hpp): it fits the arm slot, and the arm item is the
-// flag or the arm weapon's own item -- a throwing arm then always holds a body-bearing throwable.
+/// \brief Reads a `PlayerState::arm_weapon` for an already decoded `arm_item`: `checkedWeapon`,
+///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
+///   else throws `std::runtime_error`.
+/// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.
 weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
     weapon::WeaponType const w = checkedWeapon(r);
     if (!fitsArmSlot(w) || (arm_item != ArmItem::k_flag && arm_item != armItemForWeapon(w))) {
@@ -711,8 +718,10 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putTick(b, e.spawn_timestamp);
     putU8(b, e.damage_percent);
 }
-// An explosion's radius, push and payload are read off its source weapon's weapon::Explosion
-// (explosionRadius et al.), so a source weapon without one is rejected like any bad enum byte.
+/// \brief Reads an `Explosion::source_weapon`: `checkedWeapon`, and a weapon with a
+///   `weapon::Explosion`, else throws `std::runtime_error`.
+/// \detail An explosion's radius, push and payload are read off that extension (`explosionRadius`
+///   et al., which assert on its absence).
 weapon::WeaponType checkedExplosionWeapon(Reader& r) {
     weapon::WeaponType const w = checkedWeapon(r);
     if (!yieldPropertiesForWeapon(w).has_explosion) {

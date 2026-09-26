@@ -610,6 +610,8 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

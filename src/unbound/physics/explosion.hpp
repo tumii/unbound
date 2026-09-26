@@ -50,8 +50,8 @@ struct Explosion {
     return static_cast<std::uint8_t>(blast->push.numerical_value_in(percent));
 }
 
-/// \brief The payload of `e`: `weapon::payload(e.source_weapon)` (`k_none` for a `k_none`
-///   source weapon).
+/// \brief The payload of `e`: `weapon::payload(e.source_weapon)`.
+/// \detail `k_none` for a `k_none` source weapon; no precondition, unlike `explosionRadius`.
 [[nodiscard]] inline weapon::PayloadType explosionPayload(Explosion const& e) {
     return weapon::payload(e.source_weapon);
 }

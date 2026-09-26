@@ -753,7 +753,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // should_despawn triggers an explosion. Floored at 1 so any real contact registers. See
         // projectileImpactDamage/k_damage_per_joule for the calibration. Scaled by the firing
         // weapon's own damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is
-        // unscaled. A k_grenade round with a k_shock payload replaces this figure entirely with
+        // unscaled. A round whose weapon's payload is k_shock replaces this figure entirely with
         // an energy-proportional hit (physics/shock.hpp's shockHitpoints at fraction 1.0 -- a
         // direct/centre hit) and overcharges the target instead.
         Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
