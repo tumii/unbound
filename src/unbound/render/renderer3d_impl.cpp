@@ -585,7 +585,9 @@ class Renderer3d final : public Renderer {
                 }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon});
+                trail.push_back(
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
+                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -1318,10 +1320,11 @@ class Renderer3d final : public Renderer {
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
-    ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer.
+    ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
+    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map).
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
-                    SDL_FColor const& color) {
+                    SDL_FColor const& color, float fade) {
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
@@ -1331,9 +1334,9 @@ class Renderer3d final : public Renderer {
             for (ui::TracerCone const& cone :
                  ui::buildTracerCones(path_head_first, params, window_ns, sim_now_ns)) {
                 SDL_FColor start_color = color;
-                start_color.a = cone.start_alpha;
+                start_color.a = cone.start_alpha * fade;
                 SDL_FColor end_color = color;
-                end_color.a = cone.end_alpha;
+                end_color.a = cone.end_alpha * fade;
                 m_entity->addTranslucentOrientedCone(cone.start, cone.end, cone.start_radius_mm,
                                                      cone.end_radius_mm, start_color, end_color);
             }
@@ -1342,7 +1345,7 @@ class Renderer3d final : public Renderer {
         for (ui::TracerSample const& sample :
              ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
             SDL_FColor streak_color = color;
-            streak_color.a = sample.alpha;
+            streak_color.a = sample.alpha * fade;
             m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
         }
     }
@@ -1373,7 +1376,9 @@ class Renderer3d final : public Renderer {
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectile(p.weapon);
+            float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)));
+            bool const faded = fade < 1.0f;
+            SDL_FColor color = colorForProjectile(p.weapon);
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
 
@@ -1387,17 +1392,24 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color);
+            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade);
+            color.a *= fade;
+            auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
+                                          double half_length, SDL_FColor const& c) {
+                if (faded) {
+                    m_entity->addTranslucentOrientedCylinder(center, axis, radius, half_length, c);
+                } else {
+                    m_entity->addOrientedCylinder(center, axis, radius, half_length, c);
+                }
+            };
             if (is_disc) {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
-                m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
-                                              color);
+                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, color);
             } else if (render::isBoltProjectile(projectileBody(p))) {
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
-                m_entity->addOrientedCylinder(head, axis, bolt.radius_mm, bolt.half_length_mm,
-                                              color);
+                add_cylinder(head, axis, bolt.radius_mm, bolt.half_length_mm, color);
             } else if (is_hover_mine) {
                 // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
                 // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
@@ -1409,12 +1421,14 @@ class Renderer3d final : public Renderer {
                 HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
                 double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                 double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);
-                m_entity->addOrientedCylinder(head, toVec3(axes.horizontal), mine_radius_mm,
-                                              mine_half_thickness_mm * 0.5,
-                                              mineCoreColor(projectilePayload(p)));
-                m_entity->addOrientedCylinder(head, toVec3(axes.vertical), mine_radius_mm,
-                                              mine_half_thickness_mm * 0.5,
-                                              mineCoreColor(projectilePayload(p)));
+                SDL_FColor mine_color = mineCoreColor(projectilePayload(p));
+                mine_color.a *= fade;
+                add_cylinder(head, toVec3(axes.horizontal), mine_radius_mm,
+                             mine_half_thickness_mm * 0.5, mine_color);
+                add_cylinder(head, toVec3(axes.vertical), mine_radius_mm,
+                             mine_half_thickness_mm * 0.5, mine_color);
+            } else if (faded) {
+                m_entity->addTranslucentSphere(head, radius_mm, color);
             } else {
                 m_entity->addSphere(head, radius_mm, color);
             }
@@ -1442,7 +1456,7 @@ class Renderer3d final : public Renderer {
                     {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
             }
 
-            drawTracer(path, kind, radius_mm, sim_now_ns, color);
+            drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade);
         }
 
         // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-

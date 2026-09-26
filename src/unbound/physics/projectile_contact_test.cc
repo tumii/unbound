@@ -744,12 +744,20 @@ TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseA
 }
 
 // M1 (stepProjectile's stuck_this_tick + resolveProjectileCollisions): a free round whose one
-// step crosses an agent's capsule and ends on the map-edge wall behind it hits and attaches to the
+// step crosses an agent's capsule and ends on a structure wall behind it hits and attaches to the
 // agent, through stepWorld.
 namespace {
 
 void expectCrossingRoundAttaches(WeaponType w) {
-    GameMap const map = flatFloor();  // edge wall at x = +8000 mm
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 7900.0;
+    wall.half_x_mm = 100.0;
+    wall.half_y_mm = 2000.0;
+    wall.center_z_mm = 2000.0;
+    wall.half_z_mm = 2000.0;
+    map.structures.push_back(wall);
     Millimeters const mid = static_cast<Millimeters>(
         toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
     WorldState world;

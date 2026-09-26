@@ -240,12 +240,27 @@ TEST(StepProjectileTest, GroundBounceMatchesRestitutionForHeadOnImpact) {
     FAIL() << "ball never bounced off the ground";
 }
 
+namespace {
+StructurePrimitive wallBox(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+}  // namespace
+
 TEST(StepProjectileTest, WallBounceMatchesRestitution) {
-    GameMap const map = makeFlatGroundMap();  // 200m wide: wall at x=+-100000mm
+    GameMap map = makeFlatGroundMap();
+    map.structures.push_back(wallBox(60'500, 0, 1000, 500, 2000, 2000));  // face at x=60000mm
     TestBall const ball;
     ProjectileState state;
     state.position = Vec3Point<ExactLength>{
-        99000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
+        59000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
     state.velocity =
         Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading toward the +x wall
 
@@ -282,9 +297,10 @@ TEST(StepProjectileTest, PlayBoundsNeverClampsAProjectileInFlight) {
     EXPECT_GT(next.velocity.x, 0 * mm / s);  // no bounce -- the inset bound is invisible to it
 }
 
-TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStopIt) {
-    GameMap map = makeFlatGroundMap();  // the true wall is at x=+-100000mm
+TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStampIt) {
+    GameMap map = makeFlatGroundMap();
     map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};  // far inside the extent
+    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
     TestBall const ball;
     ProjectileState state;
     state.position = Vec3Point<ExactLength>{
@@ -293,13 +309,15 @@ TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStopIt) {
 
     for (int i = 0; i < 50; ++i) {
         ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
-        if (state.velocity.x > 0 * mm / s && next.velocity.x < 0 * mm / s) {
-            SUCCEED();
+        if (next.left_map_at.has_value()) {
+            EXPECT_GE(Length{next.position.x}, half_width);
+            EXPECT_FALSE(next.should_despawn);
             return;
         }
+        EXPECT_LE(Length{next.position.x}, half_width);
         state = next;
     }
-    FAIL() << "ball never bounced off the true map extent, even with play_bounds set";
+    FAIL() << "ball never left the true map extent";
 }
 
 // --- stepProjectile: non-bouncing weapons despawn on impact instead ---
@@ -1761,20 +1779,6 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
 
 // --- stepProjectile vs. structures ---
 
-namespace {
-StructurePrimitive wallBox(double cx, double cy, double cz, double hx, double hy, double hz) {
-    StructurePrimitive s;
-    s.kind = StructureKind::k_box;
-    s.center_x_mm = cx;
-    s.center_y_mm = cy;
-    s.center_z_mm = cz;
-    s.half_x_mm = hx;
-    s.half_y_mm = hy;
-    s.half_z_mm = hz;
-    return s;
-}
-}  // namespace
-
 TEST(StepProjectileTest, BouncesOffAStructureWallWithRestitution) {
     GameMap map = makeFlatGroundMap();
     // A vertical wall box whose -x face is at x=2500.
@@ -2968,13 +2972,13 @@ TEST(StepProjectileChassisTest, MineSettlesAtTheBackstopEvenWhenStillFasterThanT
 }
 
 TEST(StepProjectileChassisTest, MineBouncesOffAWallWhileStillFlyingInsteadOfDespawning) {
-    GameMap const map = makeFlatGroundMap();
+    GameMap map = makeFlatGroundMap();
+    map.structures.push_back(wallBox(60'500, 0, 50'000, 500, 2000, 2000));
     ProjectileState state;
     state.weapon = weapon::WeaponType::k_mine_explosive;
     state.spawn_timestamp = tickFromNanos(0);
-    // Flying straight at the map's own +x edge (100m half-width, minus the grenade's own 70mm
-    // radius): one tick crosses it.
-    state.position = Vec3Point<ExactLength>{99'700 * mm, 0 * mm, 50'000 * mm};
+    // Flying straight at a wall face at x=60000mm: one tick crosses it.
+    state.position = Vec3Point<ExactLength>{59'700 * mm, 0 * mm, 50'000 * mm};
     state.velocity = Vec3<ExactSpeed>{41'700 * mm / s, 0 * mm / s, 0 * mm / s};
 
     ProjectileState const next = stepProjectile(state, map, tickFromNanos(k_physics_tick_ns));

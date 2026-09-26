@@ -13,6 +13,7 @@
 
 #include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/grapple_pose.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -1450,7 +1451,7 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
         float const alpha =
             isBeamTrailProjectile(weapon::projectile(from_entry.weapon))
                 ? beamTrailAlpha(weapon::projectile(from_entry.weapon), age_ns)
-                : head_alpha_of(from_entry) *
+                : head_alpha_of(from_entry) * trail.back().out_of_map_fade *
                       (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
                                               static_cast<double>(from_entry.position.y));
@@ -1594,15 +1595,19 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                           ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                           : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm),
                       camera.pixels_per_mm);
-        SDL_FColor const body_color = colorForProjectile(p.weapon);
+        float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(now_ns)));
+        SDL_FColor body_color = colorForProjectile(p.weapon);
+        body_color.a *= fade;
         double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
                          position_z_mm, radius_mm, body_color);
         if (is_hover_mine) {
             render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.id);
+            SDL_FColor spin_color = mineCoreColor(projectilePayload(p));
+            spin_color.a *= fade;
             drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm, radius_mm,
-                                  pose.vertical_yaw_rad, mineCoreColor(projectilePayload(p)));
+                                  pose.vertical_yaw_rad, spin_color);
         }
     }
 }
