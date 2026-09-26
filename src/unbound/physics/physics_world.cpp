@@ -24,6 +24,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 

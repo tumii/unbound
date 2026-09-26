@@ -15,6 +15,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Moved out of net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
 // should not depend on render/, and reaching render:melee_trail from net/ also meant the test
@@ -33,7 +34,7 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -83,8 +84,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 // the app actually uses to draw a remote agent.
 TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
-    state.weapons = defaultLoadout(SuitType::k_heavy).weapons;
+    state.suit_type = suit::SuitType::k_heavy;
+    state.weapons = defaultLoadout(suit::SuitType::k_heavy).weapons;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_chaingun_l;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);

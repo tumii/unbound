@@ -55,6 +55,7 @@ cc_library(
         "//src/unbound/world:map_catalog",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:score_rules",
+        "//unbound/common:suit",
     ],
 )
 
@@ -79,6 +80,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -107,6 +109,7 @@ cc_test(
         ":session",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -181,6 +184,7 @@ cc_library(
         "//src/unbound/server:game_server",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
+        "//unbound/common:suit",
     ],
 )
 
@@ -198,6 +202,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -270,6 +275,7 @@ cc_test(
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -436,6 +442,7 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -452,6 +459,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -473,6 +481,7 @@ cc_library(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//unbound/common:suit",
     ],
 )
 
@@ -488,6 +497,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -514,6 +524,7 @@ cc_library(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
         "@imgui",
     ],
 )
@@ -581,6 +592,7 @@ cc_test(
         ":loadout_panel_model",
         ":loadout_screen_row",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -600,6 +612,7 @@ cc_library(
         ":loadout_screen_row",
         "//src/unbound/config",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@imgui",
     ],
@@ -615,6 +628,7 @@ cc_test(
         ":loadout_screen",
         "//src/unbound/config",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -666,6 +680,7 @@ cc_test(
         "//src/unbound/input:keymap",
         "//src/unbound/physics:types",
         "//third_party/sdl3",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -821,6 +836,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -915,6 +931,7 @@ cc_binary(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
+        "//unbound/common:suit",
         "@imgui",
         "@imgui//:imgui_sdl3",
     ] + select({

@@ -6,8 +6,8 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
 

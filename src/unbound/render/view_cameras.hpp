@@ -4,10 +4,10 @@
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The 3D path's per-frame camera placement: the gameplay chase camera, the
 // third/first-person mouselook cameras, and the static top-down map-select
@@ -54,7 +54,7 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 ///   (cylinder + both hemispherical caps) less `k_first_eye_offset_mm`, so the eye rides just
 ///   below the head top.
 /// \detail Dimensions come from the suit table.
-[[nodiscard]] double firstPersonEyeHeightMm(unbound::SuitType suit_type);
+[[nodiscard]] double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type);
 
 /// \brief The ortho half-height (world mm) that guarantees a `map_width_m` x `map_depth_m` map
 ///   fits inside `usable_width_px` x `window_height_px`.

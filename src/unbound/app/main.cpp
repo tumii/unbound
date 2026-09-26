@@ -98,6 +98,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -631,9 +632,9 @@ int main(int argc, char** argv) {
     unbound::Slice active_slice;  // origin (0,0), direction +x: the original default
     // Placeholder body: every session joins bodiless (below), so this is never actually played --
     // 0 hold is irrelevant, never used as a real spawn.
-    unbound::PlayerState const initial_state =
-        unbound::makeSpawnState(map, 0.0, 0.0, unbound::defaultLoadout(unbound::SuitType::k_light),
-                                unbound::spawnHoldFromDelay(0.0));
+    unbound::PlayerState const initial_state = unbound::makeSpawnState(
+        map, 0.0, 0.0, unbound::defaultLoadout(unbound::suit::SuitType::k_light),
+        unbound::spawnHoldFromDelay(0.0));
 
     unbound::LatchedInputBuffer input_buffer;
     // Everything the session threads publish about the game this tick, as one atomic value
@@ -670,7 +671,7 @@ int main(int argc, char** argv) {
     // scoreboard falls back to it before "agent <id>". Never erased, so a
     // bot keeps its bot_<suit> name for the rest of the session, the same
     // way a human keeps theirs via the roster.
-    std::unordered_map<std::uint64_t, unbound::SuitType> bot_suit_memory;
+    std::unordered_map<std::uint64_t, unbound::suit::SuitType> bot_suit_memory;
     // Sounds are "rendered" on their own thread (like visuals): the session
     // threads push SoundEvents, this thread plays them. Started here, stopped
     // with the physics thread below.
@@ -846,7 +847,7 @@ int main(int argc, char** argv) {
     // bird's-eye flow is entered. choose_loadout sets it to whichever
     // physics/loadout.hpp Loadout the caller resolved (a saved config entry
     // via loadoutFromConfig, or the loadout screen's own working copy).
-    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
+    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::suit::SuitType::k_light);
     // The saved loadout row (1..9) `pending_loadout` last came from, if any -- unset for a
     // loadout chosen through the in-game editor (app/loadout_screen.hpp), which has no row of its
     // own. Drives the funnel panel's highlight (app/shell_panels.hpp's drawFunnelPanel), so two

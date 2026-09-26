@@ -11,6 +11,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // PLAN-flag: physics/flag_pose.hpp's pure geometry -- flagPoseAt (standing/settled) and
 // heldFlagPose (carried). See the plan's Test contract.
@@ -65,7 +66,7 @@ TEST(FlagPoseAtTest, PatchNormalIsUnitAndPerpendicularToTbarAxisAndUp) {
 TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
     PlayerState holder;
     holder.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
-    holder.suit_type = SuitType::k_medium;
+    holder.suit_type = suit::SuitType::k_medium;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level, world +x
 
     FlagPose const pose = heldFlagPose(holder, aim_dir);
@@ -216,7 +217,7 @@ TEST(ProjectedPatchFractionTest, PatchEntirelyBehindTheCameraYieldsZero) {
 TEST(ProjectedPatchFractionTest,
      MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
     PlayerState holder;
-    holder.suit_type = SuitType::k_medium;
+    holder.suit_type = suit::SuitType::k_medium;
     holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
@@ -235,7 +236,7 @@ TEST(ProjectedPatchFractionTest,
 // less looking down.
 TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
     PlayerState holder;
-    holder.suit_type = SuitType::k_medium;
+    holder.suit_type = suit::SuitType::k_medium;
     holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
@@ -257,7 +258,7 @@ TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitching
 // frame as the medium's own pinned figure, on the two other suits.
 TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPitch) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    for (SuitType suit : {SuitType::k_light, SuitType::k_heavy}) {
+    for (suit::SuitType suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
         PlayerState holder;
         holder.suit_type = suit;
         holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.

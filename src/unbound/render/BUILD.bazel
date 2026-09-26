@@ -32,6 +32,7 @@ cc_library(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:overview_terrain",
+        "//unbound/common:suit",
     ],
 )
 
@@ -100,7 +101,7 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/overview",
-        "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -113,6 +114,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -152,6 +154,7 @@ cc_library(
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -190,6 +193,7 @@ cc_test(
         ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -289,6 +293,7 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -452,6 +457,7 @@ cc_test(
         ":melee_trail",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -470,6 +476,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/sync:serialization",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -566,6 +573,7 @@ cc_library(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -578,7 +586,7 @@ cc_test(
         ":entity_renderer",
         ":suit_render",
         ":visuals",
-        "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -609,7 +617,7 @@ cc_test(
         ":overcharge_visual",
         ":visuals",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -854,6 +862,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         ":api",
         ":compass_layout",
@@ -886,6 +895,7 @@ cc_test(
     deps = [
         ":hud",
         "//src/unbound/physics:types",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -934,6 +944,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
+        "//unbound/common:suit",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlrenderer3",
@@ -951,6 +962,7 @@ cc_test(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//third_party/sdl3",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1015,6 +1027,7 @@ cc_library(
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
         "//third_party/sdl3",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
@@ -1320,6 +1333,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:suit",
     ],
 )
 
@@ -1375,6 +1389,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/ui:attach_support",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@imgui",
     ],
 )

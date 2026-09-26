@@ -21,8 +21,8 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 namespace unbound::app {
@@ -117,9 +117,9 @@ std::string weaponOptionLabel(weapon::WeaponType t) {
     return std::string(weapon::describe(t).display_name);
 }
 
-bool drawSuitRadio(SuitType* suit) {
-    static constexpr std::array<SuitType, 3> k_suits = {SuitType::k_light, SuitType::k_medium,
-                                                        SuitType::k_heavy};
+bool drawSuitRadio(suit::SuitType* suit) {
+    static constexpr std::array<suit::SuitType, 3> k_suits = {
+        suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     bool changed = false;
     for (std::size_t i = 0; i < k_suits.size(); ++i) {
         if (i != 0) ImGui::SameLine();
@@ -234,7 +234,7 @@ std::string armItemDisplayLabel(ArmItem item) {
 // heavy-only, at least Protector::min_grenade_slots grenade slots -- selectable on a suit that
 // qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and "Grapple"
 // (PLAN-arm-alternatives: always selectable, no suit restriction).
-bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
+bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
     static constexpr std::array<ArmItem, 4> k_arm_item_options = {
         ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple};
     bool const protector_available =

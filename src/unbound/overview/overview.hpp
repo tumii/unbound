@@ -10,9 +10,9 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 // The renderer-free, wire-friendly top-down read of a world: what a HUD
@@ -40,7 +40,7 @@ struct OverviewAgent {
     std::int16_t heading_milli_x = 0;
     std::int16_t heading_milli_y = 0;
     std::uint8_t team_id = 0;
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     /// True for exactly the agent whose id equals the source's `viewer_agent_id` (at most one).
     bool is_viewer = false;
     friend bool operator==(OverviewAgent const&, OverviewAgent const&) = default;

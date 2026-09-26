@@ -12,6 +12,7 @@
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
@@ -24,70 +25,70 @@ namespace {
 
 TEST(HudBarFractionTest, HealthAtSuitsArmorMaxIsOne) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
-    state.armor = suit::describe(SuitType::k_light).armor;
+    state.suit_type = suit::SuitType::k_light;
+    state.armor = suit::describe(suit::SuitType::k_light).armor;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, HealthAtZeroIsZero) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     state.armor = 0;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, HealthAtHalfSuitsArmorMaxIsOneHalf) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
-    state.armor = suit::describe(SuitType::k_heavy).armor / 2;
+    state.suit_type = suit::SuitType::k_heavy;
+    state.armor = suit::describe(suit::SuitType::k_heavy).armor / 2;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_health, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, HealthAboveSuitsArmorMaxClampsToOne) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
-    state.armor = suit::describe(SuitType::k_light).armor * 2;
+    state.suit_type = suit::SuitType::k_light;
+    state.armor = suit::describe(suit::SuitType::k_light).armor * 2;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, NegativeHealthClampsToZero) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.armor = -100;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtSuitsEnergyMaxIsOne) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
-    state.energy = suit::describe(SuitType::k_medium).energy;
+    state.suit_type = suit::SuitType::k_medium;
+    state.energy = suit::describe(suit::SuitType::k_medium).energy;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtZeroIsZero) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     state.energy = 0;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtHalfSuitsEnergyMaxIsOneHalf) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
-    state.energy = suit::describe(SuitType::k_heavy).energy / 2;
+    state.suit_type = suit::SuitType::k_heavy;
+    state.energy = suit::describe(suit::SuitType::k_heavy).energy / 2;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_energy, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, EnergyAboveSuitsEnergyMaxClampsToOne) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
-    state.energy = suit::describe(SuitType::k_light).energy * 2;
+    state.suit_type = suit::SuitType::k_light;
+    state.energy = suit::describe(suit::SuitType::k_light).energy * 2;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, NegativeEnergyClampsToZero) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.energy = -50;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 0.0f);
 }
@@ -236,10 +237,10 @@ TEST(HudBarStatNameTest, EachStatNameIsItsOwnCaptionWord) {
 
 TEST(HudBarValueTextTest, HealthReadsArmorOverSuitsArmorMax) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     state.armor = 250;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh),
-              "250/" + std::to_string(suit::describe(SuitType::k_medium).armor));
+              "250/" + std::to_string(suit::describe(suit::SuitType::k_medium).armor));
 }
 
 TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
@@ -251,10 +252,10 @@ TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
 
 TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
+    state.suit_type = suit::SuitType::k_heavy;
     state.energy = 500;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(suit::describe(SuitType::k_heavy).energy));
+              "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
 
 // PLAN-overcharge-visuals: overcharge no longer adds an " OC" text suffix (the yellow
@@ -262,20 +263,20 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
 // overcharged or not.
 TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
+    state.suit_type = suit::SuitType::k_heavy;
     state.energy = 500;
     state.overcharge_remaining_ns = 1'000'000 * ns;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(suit::describe(SuitType::k_heavy).energy));
+              "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
 
 TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
     PlayerState state;
-    state.suit_type = SuitType::k_heavy;
+    state.suit_type = suit::SuitType::k_heavy;
     state.energy = 500;
     ASSERT_EQ(state.overcharge_remaining_ns, 0 * ns);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(suit::describe(SuitType::k_heavy).energy));
+              "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
 
 // None of hudBarValueText's per-stat formulas (health/shield/speed/arm) name overcharge as an
@@ -283,7 +284,7 @@ TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
 // Setting overcharge_remaining_ns must leave every other stat's text exactly as it was.
 TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
-    state.suit_type = SuitType::k_medium;
+    state.suit_type = suit::SuitType::k_medium;
     state.armor = 250;
     state.shield = 300;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -345,10 +346,10 @@ TEST(HudBarUnitCaptionTest, EveryOtherStatIsEmptyRegardlessOfUnit) {
 
 TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.armor = 250;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state, SpeedUnit::k_kmh),
-              "Health 250/" + std::to_string(suit::describe(SuitType::k_light).armor));
+              "Health 250/" + std::to_string(suit::describe(suit::SuitType::k_light).armor));
 }
 
 TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
@@ -360,10 +361,10 @@ TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
 
 TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.energy = 500;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "Energy 500/" + std::to_string(suit::describe(SuitType::k_light).energy));
+              "Energy 500/" + std::to_string(suit::describe(suit::SuitType::k_light).energy));
 }
 
 // 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption -- matches the fraction
@@ -390,7 +391,7 @@ TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
 // is empty), so their composition collapses to "name value" exactly as before.
 TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
     PlayerState state;
-    state.suit_type = SuitType::k_light;
+    state.suit_type = suit::SuitType::k_light;
     state.armor = 111;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 

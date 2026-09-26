@@ -9,6 +9,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // PLAN-jetpack-blast Phase A's step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
@@ -83,7 +84,8 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     PlayerState const next = step(state, input, map);
 
     EXPECT_EQ(next.debug.jet_clearance_mm, 0.0);
-    double const pre_plan_mag = thrustAccel(SuitType::k_light).numerical_value_in(mm / (s * s));
+    double const pre_plan_mag =
+        thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     EXPECT_NEAR(magnitude(next.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
@@ -103,7 +105,8 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     PlayerState const next = step(state, input, map, freeHeading());
 
     EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // horizontal cast, nothing solid ahead
-    double const pre_plan_mag = thrustAccel(SuitType::k_light).numerical_value_in(mm / (s * s));
+    double const pre_plan_mag =
+        thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
     double const hover_mag = magnitude(next.debug.gravity_accel);
     EXPECT_GT(pre_plan_mag, hover_mag);  // the suit's thrust clearly exceeds a mere gravity-cancel
@@ -145,7 +148,8 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
 
     PlayerState const next = step(state, input, map);
 
-    double const pre_plan_mag = thrustAccel(SuitType::k_light).numerical_value_in(mm / (s * s));
+    double const pre_plan_mag =
+        thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const actual_gain = magnitude(next.debug.thrust_accel) / pre_plan_mag;
     EXPECT_NEAR(actual_gain, 1.25, 0.0125);
 }
@@ -161,7 +165,8 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     PlayerState const next = step(state, input, map);
 
     EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // nothing solid within the cast's range
-    double const pre_plan_mag = thrustAccel(SuitType::k_light).numerical_value_in(mm / (s * s));
+    double const pre_plan_mag =
+        thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
 }
 

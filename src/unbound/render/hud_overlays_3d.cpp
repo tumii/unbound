@@ -16,6 +16,7 @@
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/attach_support.hpp"  // isFaceGripLoaded
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
 

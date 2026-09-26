@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
 // ordered path -- team, then loadout, then spawn point -- before anything may
@@ -143,7 +143,7 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 ///   may field.
 /// \detail Declared, not built -- loadout data is still a placeholder, so every
 ///   suit is allowed for every team and no per-team table exists to consult.
-[[nodiscard]] constexpr bool suitAllowedForTeam(SuitType /*suit*/, std::uint8_t /*team_id*/) {
+[[nodiscard]] constexpr bool suitAllowedForTeam(suit::SuitType /*suit*/, std::uint8_t /*team_id*/) {
     return true;
 }
 

@@ -22,9 +22,9 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
@@ -110,11 +110,11 @@ std::uint32_t checkedCount(Reader& r) {
 
 // Enum bytes off the wire index arrays (weapon cooldowns, suit/projectile
 // tables), so an out-of-range value is UB downstream -- reject it here.
-SuitType checkedSuit(Reader& r) {
+suit::SuitType checkedSuit(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(suit::SuitType::k_count))
         throw std::runtime_error("deserialize: bad SuitType");
-    return static_cast<SuitType>(raw);
+    return static_cast<suit::SuitType>(raw);
 }
 weapon::WeaponType checkedWeapon(Reader& r) {
     std::uint8_t const raw = r.u8();

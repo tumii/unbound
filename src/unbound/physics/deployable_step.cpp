@@ -11,6 +11,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {

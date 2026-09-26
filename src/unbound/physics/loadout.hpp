@@ -11,7 +11,6 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
@@ -69,7 +68,7 @@ static_assert(
 /// \detail The melee slot and the arm slot are always present, on every suit. `k_weapon_n` (n in
 ///   1..4) is present iff `n <= suit::weaponPositionCount(suit)` -- the numbered positions are
 ///   always the lowest ones a suit exposes.
-[[nodiscard]] constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
+[[nodiscard]] constexpr bool suitHasSlot(suit::SuitType suit, InventorySlot s) {
     if (s == InventorySlot::k_melee || s == InventorySlot::k_arm) return true;
     return static_cast<std::uint8_t>(s) <= suit::weaponPositionCount(suit);
 }
@@ -87,7 +86,7 @@ static_assert(
 ///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUES "a medium may carry
 ///   three pistols", kept by developer decision).
 [[nodiscard]] constexpr bool capacityHolds(
-    SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
+    suit::SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
     std::uint8_t n_sidearm = 0;
     std::uint8_t n_small = 0;
@@ -139,7 +138,7 @@ static_assert(
 ///   `armItemForWeapon`), the wire carries it in `SpawnRequestData`, and the loadout screen is
 ///   the only place a player edits one.
 struct Loadout {
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 };
 
@@ -519,27 +518,27 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   disc_launcher_m, mortar, none} -- the arm slot (sixth entry) is always `k_none` (the default
 ///   grenade). Every one of the three always satisfies
 ///   `validateLoadout` (and, in particular, `capacityHolds`). `k_count` gets the light loadout.
-[[nodiscard]] constexpr Loadout defaultLoadout(SuitType suit) {
+[[nodiscard]] constexpr Loadout defaultLoadout(suit::SuitType suit) {
     switch (suit) {
-        case SuitType::k_light:
-            return Loadout{SuitType::k_light,
+        case suit::SuitType::k_light:
+            return Loadout{suit::SuitType::k_light,
                            {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
                             weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_none,
                             weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
-        case SuitType::k_medium:
-            return Loadout{SuitType::k_medium,
+        case suit::SuitType::k_medium:
+            return Loadout{suit::SuitType::k_medium,
                            {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
                             weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
                             weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
-        case SuitType::k_heavy:
-            return Loadout{SuitType::k_heavy,
+        case suit::SuitType::k_heavy:
+            return Loadout{suit::SuitType::k_heavy,
                            {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
                             weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
                             weapon::WeaponType::k_mortar, weapon::WeaponType::k_none}};
-        case SuitType::k_count:
+        case suit::SuitType::k_count:
             break;
     }
-    return Loadout{SuitType::k_light,
+    return Loadout{suit::SuitType::k_light,
                    {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
                     weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_none,
                     weapon::WeaponType::k_none, weapon::WeaponType::k_none}};

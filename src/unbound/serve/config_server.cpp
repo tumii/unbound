@@ -31,6 +31,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
@@ -2035,7 +2036,8 @@ std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
     bool first_suit = true;
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         if (!first_suit) out << ",";
         first_suit = false;
         LoadoutStats const stats = loadoutStats(defaultLoadout(suit));

@@ -8,8 +8,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -46,7 +46,7 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 ///   slot), `suit::describe(suit).grenades` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
 ///   carry "3/4/5" shots, the same pouch-sized ladder as grenades), 1 for `k_flag` (a carrier holds
 ///   exactly one flag).
-[[nodiscard]] constexpr std::uint8_t armCapacity(SuitType suit, ArmItem item) {
+[[nodiscard]] constexpr std::uint8_t armCapacity(suit::SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return suit::describe(suit).grenades;

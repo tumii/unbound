@@ -19,6 +19,7 @@
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Every weapon box's world pose: held in the hand or on the shoulder when equipped, standing at
 // the capsule's side or stacked on its back otherwise, plus the muzzle/throw origin a projectile
@@ -150,9 +151,9 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 /// suit::describe(k_light).radius`
 ///   (1 for Light, 5/3 Medium, 7/3 Heavy). Every hand/shoulder/throw offset is multiplied by it
 ///   so a muzzle sits at the same screen position on every suit.
-[[nodiscard]] constexpr double suitOffsetScale(SuitType suit) {
+[[nodiscard]] constexpr double suitOffsetScale(suit::SuitType suit) {
     return suit::describe(suit).radius.numerical_value_in(mm) /
-           suit::describe(SuitType::k_light).radius.numerical_value_in(mm);
+           suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm);
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.

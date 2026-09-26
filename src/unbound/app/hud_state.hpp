@@ -11,6 +11,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
 // main.cpp's render loop next to app/frame_scene.hpp so tools/scene_viewer builds the same
@@ -57,7 +58,7 @@ struct HudStateInput {
     /// The agent a spectator follows this frame, or null (free-flying or not spectating).
     PlayerState const* followed = nullptr;
     AppMode app_mode = AppMode::k_playing;
-    SuitType pending_suit_type = SuitType::k_light;
+    suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
     double max_fps = 240.0;
     PhysicsTickTiming timing;
@@ -135,7 +136,7 @@ struct HudStateInput {
 ///   view field, so both stay shell-supplied rather than computed inside `hudStateInputFrom`.
 struct ShellHudInputs {
     AppMode app_mode = AppMode::k_playing;
-    SuitType pending_suit_type = SuitType::k_light;
+    suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
     double max_fps = 240.0;
     render::HudLayout const* layout = nullptr;

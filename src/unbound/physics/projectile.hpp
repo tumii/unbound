@@ -14,7 +14,6 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"

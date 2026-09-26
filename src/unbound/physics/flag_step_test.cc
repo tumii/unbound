@@ -29,6 +29,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
@@ -1484,7 +1485,7 @@ TEST(StepWorldFlagIntegrationTest,
 
     // A shock grenade round overlapping the carrier's own capsule (the light suit's own default
     // geometry, matching the direct-hit-sweep contact margin used throughout projectile_test.cc).
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     ProjectileState round;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
@@ -1551,7 +1552,7 @@ TEST(StepWorldFlagIntegrationTest,
     // geometry as ApplyForcedFlagDropsTest's own stepWorld cases above (aimed at half the suit's
     // own height above the carrier's ACTUAL settled feet position, clear of the ground so
     // stepProjectile's own terrain check never consumes it before the agent-sweep does).
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     double const contact_offset_mm =
         toMillimetersF64(suit::describe(suit).radius + grenade.collisionVolume().radius_mm) - 10.0;
@@ -1598,7 +1599,7 @@ TEST(StepWorldFlagIntegrationTest,
 TEST(StepWorldFlagIntegrationTest,
      KineticOrShockHitOnASpawnHeldCarrierDropsNothingThroughStepWorld) {
     GameMap const map = flatFloor();
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
 
     for (weapon::PayloadType const payload :
@@ -1655,7 +1656,7 @@ TEST(StepWorldFlagIntegrationTest,
 TEST(StepWorldFlagIntegrationTest,
      FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
 
     WorldState prev;
@@ -2313,7 +2314,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagDroppedOntoAMineOrAProtectorLeavesItUnhu
 // grenade's own blast push on the flag.
 TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDocumentedVelocity) {
     GameMap const map = flatFloor();
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     WorldState prev;
     prev.flag_return_ns = 20'000'000'000 * ns;
@@ -2374,7 +2375,7 @@ WorldState taughtRopeOnAPlantedFlag() {
     world.flags = {flag};
     PlayerState grappler = agentAt(1, -2000.0, 0.0, 0.0);
     grappler.team_id = 1;
-    grappler.suit_type = SuitType::k_heavy;
+    grappler.suit_type = suit::SuitType::k_heavy;
     grappler.arm_item = ArmItem::k_grapple;
     grappler.grapple_target = GrappleTargetKind::k_flag;
     grappler.grapple_target_id = 0;

@@ -9,6 +9,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::tools {
 
@@ -237,7 +238,7 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
         std::string_view const key = pair.substr(0, eq);
         std::string_view const val = pair.substr(eq + 1);
         if (key == "suit") {
-            std::optional<SuitType> const parsed = suit::suitFromName(val);
+            std::optional<suit::SuitType> const parsed = suit::suitFromName(val);
             if (!parsed) return "--agent: unknown suit '" + std::string(val) + "'";
             spec.suit = *parsed;
         } else if (key == "loadout") {
@@ -369,7 +370,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         } else if (flag == "--map") {
             script.map_name = value == "flat" ? std::string() : std::string(value);
         } else if (flag == "--suit") {
-            std::optional<SuitType> const parsed = suit::suitFromName(value);
+            std::optional<suit::SuitType> const parsed = suit::suitFromName(value);
             if (!parsed) return "unknown --suit '" + std::string(value) + "'";
             script.suit = *parsed;
         } else if (flag == "--ego-team") {

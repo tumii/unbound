@@ -17,6 +17,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
@@ -365,7 +366,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     map.layers.push_back(layer);
 
     PlayerState agent;
-    agent.suit_type = SuitType::k_light;
+    agent.suit_type = suit::SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);

@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -273,7 +274,7 @@ TEST(CapsuleSurfacePointFromCenterTest, ShallowDiagonalExitsThroughCylinderWall)
 // straight up/down through the caps) to confirm the result stays clear of
 // the capsule once rounded, for all of them.
 TEST(CapsuleSurfacePointFromCenterTest, SpawnClearanceSurvivesIntegerRoundingForAnyDirection) {
-    suit::SuitType const suit = SuitType::k_light;
+    suit::SuitType const suit = suit::SuitType::k_light;
     TestBall const ball;
     constexpr double k_spawn_clearance_mm = 20.0;
 

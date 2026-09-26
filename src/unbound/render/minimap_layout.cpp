@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "unbound/common/suit/suits.hpp"
+
 namespace unbound::render {
 
 OverviewView fitOverviewView(HudRect const& rect, double map_width_mm, double map_depth_mm,
@@ -41,7 +43,7 @@ float overviewSymbolScale(OverviewView const& view) {
                       k_overview_symbol_scale_max);
 }
 
-float overviewAgentRadiusPx(SuitType suit, OverviewView const& view, float font_size_px) {
+float overviewAgentRadiusPx(suit::SuitType suit, OverviewView const& view, float font_size_px) {
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
     float const true_scale_px =
         static_cast<float>(toMillimetersF64(suit::describe(suit).radius) * view.pixels_per_mm);
@@ -76,10 +78,10 @@ std::array<MinimapFovRay, 2> minimapFovRays(double heading_x, double heading_y,
     return {edge(half_rad), edge(-half_rad)};
 }
 
-OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
+OverviewSuitGlyph overviewSuitGlyph(suit::SuitType suit, float radius_px, float scale) {
     OverviewSuitGlyph glyph;
     switch (suit) {
-        case SuitType::k_light: {
+        case suit::SuitType::k_light: {
             float const min_dot_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
             float const dot_r = std::max(radius_px, min_dot_r);
             glyph.has_dot = true;
@@ -88,7 +90,7 @@ OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale)
             glyph.disc_radius_px = dot_r;
             break;
         }
-        case SuitType::k_medium: {
+        case suit::SuitType::k_medium: {
             float const r = std::max(radius_px, k_overview_glyph_min_px);
             float const e = k_overview_glyph_extent * r;
             float const thickness =
@@ -102,7 +104,7 @@ OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale)
             glyph.disc_radius_px = r;
             break;
         }
-        case SuitType::k_heavy: {
+        case suit::SuitType::k_heavy: {
             float const r = std::max(radius_px, k_overview_glyph_min_px);
             float const e = k_overview_glyph_extent * r;
             float const thickness =
@@ -123,7 +125,7 @@ OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale)
             glyph.disc_radius_px = std::max(r, o + thickness * 0.5f);
             break;
         }
-        case SuitType::k_count:
+        case suit::SuitType::k_count:
             break;
     }
     glyph.disc_grown = glyph.disc_radius_px > radius_px;

@@ -7,6 +7,7 @@
 
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -20,29 +21,30 @@ int sumFlames(std::span<ThrusterSpec const> layout) {
 // -- thrusterLayout ---------------------------------------------------------
 
 TEST(ThrusterLayoutTest, CountsMatchTheDocumentedTable) {
-    EXPECT_EQ(thrusterLayout(SuitType::k_light).size(), 3u);
-    EXPECT_EQ(thrusterLayout(SuitType::k_medium).size(), 5u);
-    EXPECT_EQ(thrusterLayout(SuitType::k_heavy).size(), 5u);
+    EXPECT_EQ(thrusterLayout(suit::SuitType::k_light).size(), 3u);
+    EXPECT_EQ(thrusterLayout(suit::SuitType::k_medium).size(), 5u);
+    EXPECT_EQ(thrusterLayout(suit::SuitType::k_heavy).size(), 5u);
 }
 
 // thrusterLayout's tables are constexpr over inline constexpr std::array data -- a compile-time
 // check that the move to physics/ (header-only, PLAN-visual-fidelity-weapons-arm) kept the table
 // usable in a constant expression, not just at runtime.
-static_assert(thrusterLayout(SuitType::k_heavy).size() == 5, "TablesAreConstexpr");
+static_assert(thrusterLayout(suit::SuitType::k_heavy).size() == 5, "TablesAreConstexpr");
 
 // "The sum of flames over the returned span is 2 * thrusterCount() of that
 // suit's own CSV thruster count."
 TEST(ThrusterLayoutTest, FlameSumIsTwiceEachSuitsOwnThrusterCount) {
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_light)),
-              2 * suit::describe(SuitType::k_light).thruster_count);
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_medium)),
-              2 * suit::describe(SuitType::k_medium).thruster_count);
-    EXPECT_EQ(sumFlames(thrusterLayout(SuitType::k_heavy)),
-              2 * suit::describe(SuitType::k_heavy).thruster_count);
+    EXPECT_EQ(sumFlames(thrusterLayout(suit::SuitType::k_light)),
+              2 * suit::describe(suit::SuitType::k_light).thruster_count);
+    EXPECT_EQ(sumFlames(thrusterLayout(suit::SuitType::k_medium)),
+              2 * suit::describe(suit::SuitType::k_medium).thruster_count);
+    EXPECT_EQ(sumFlames(thrusterLayout(suit::SuitType::k_heavy)),
+              2 * suit::describe(suit::SuitType::k_heavy).thruster_count);
 }
 
 TEST(ThrusterLayoutTest, FirstEntryIsAlwaysTheBackThruster) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::span<ThrusterSpec const> const layout = thrusterLayout(suit);
         ASSERT_FALSE(layout.empty());
         EXPECT_EQ(layout.front().side, ThrusterSide::k_none);

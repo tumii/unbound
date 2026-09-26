@@ -22,6 +22,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
@@ -71,7 +72,7 @@ void expectSamePosition(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> 
 PlayerState standingAgent(std::uint64_t id) {
     PlayerState a;
     a.agent_id = id;
-    a.suit_type = SuitType::k_light;
+    a.suit_type = suit::SuitType::k_light;
     a.shield = 0;
     a.armor = 1'000'000;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -81,8 +82,8 @@ PlayerState standingAgent(std::uint64_t id) {
 
 // A round swept this tick from 3 m in front of the agent at the origin into its capsule's middle.
 ProjectileState roundSweepingIntoAgent(WeaponType w) {
-    Millimeters const mid =
-        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
     ProjectileState p = freeRound(w);
     p.owner = 7;
     p.id = 99;
@@ -748,8 +749,8 @@ namespace {
 
 void expectCrossingRoundAttaches(WeaponType w) {
     GameMap const map = flatFloor();  // edge wall at x = +8000 mm
-    Millimeters const mid =
-        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
     WorldState world;
     PlayerState shooter = standingAgent(k_shooter);
     shooter.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
@@ -807,8 +808,8 @@ TEST(ImpalerExSmokeTest, StackedRoundsAllFallStickAndExplodeWhenTheirCarrierDies
     GameMap const map = smokeMap();
     WeaponType const w = WeaponType::k_impaler_ex_s;
     std::int64_t const fuse_ticks = nanos(fuseOf(w).fuse_after_impact) / k_tick;
-    Millimeters const mid =
-        static_cast<Millimeters>(toMillimetersF64(suit::describe(SuitType::k_light).height) / 2);
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
 
     WorldState world;
     world.tick = at(100 * k_tick);

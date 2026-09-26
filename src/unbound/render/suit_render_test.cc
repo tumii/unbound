@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Pure geometry derivation for the spawn ghost shell (ISSUES.md "Spawn sphere
 // must ENCLOSE the capsule, not sit next to it"): the radius/center must come
@@ -24,8 +25,9 @@ double expectedCapsuleCenterUpMm(unbound::render3d::EntityRenderer::CapsuleDims 
 }
 
 TEST(SuitRenderTest, CapsuleCenterUpMatchesEachSuitsOwnTable) {
-    for (unbound::SuitType const suit :
-         {unbound::SuitType::k_light, unbound::SuitType::k_medium, unbound::SuitType::k_heavy}) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
         unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(suit);
         EXPECT_DOUBLE_EQ(capsuleCenterUpMm(suit), expectedCapsuleCenterUpMm(dims));
     }
@@ -35,14 +37,15 @@ TEST(SuitRenderTest, CapsuleCenterUpMatchesEachSuitsOwnTable) {
 // silent table change should be visible here, not just in a wrong-looking
 // bubble in the field.
 TEST(SuitRenderTest, CapsuleCenterUpKnownValues) {
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::SuitType::k_light), 900.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::SuitType::k_medium), 1000.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::SuitType::k_heavy), 1100.0);
+    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_light), 900.0);
+    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_medium), 1000.0);
+    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_heavy), 1100.0);
 }
 
 TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
-    for (unbound::SuitType const suit :
-         {unbound::SuitType::k_light, unbound::SuitType::k_medium, unbound::SuitType::k_heavy}) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
         double const margin = 1.35;
         EXPECT_DOUBLE_EQ(spawnGhostShellRadiusMm(suit, margin), capsuleCenterUpMm(suit) * margin);
     }
@@ -52,8 +55,9 @@ TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
 // point on the capsule (whose farthest point from the capsule's own center is
 // exactly capsuleCenterUpMm -- the pole tip), not just touch it.
 TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAboveOne) {
-    for (unbound::SuitType const suit :
-         {unbound::SuitType::k_light, unbound::SuitType::k_medium, unbound::SuitType::k_heavy}) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
         double const tight_bound = capsuleCenterUpMm(suit);
         EXPECT_GT(spawnGhostShellRadiusMm(suit, 1.35), tight_bound);
     }
@@ -62,17 +66,17 @@ TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAbove
 // A margin of exactly 1 must degenerate to the tight bound -- no silent
 // extra/missing slack baked into the formula itself.
 TEST(SuitRenderTest, GhostShellRadiusAtUnitMarginEqualsTheTightBound) {
-    EXPECT_DOUBLE_EQ(spawnGhostShellRadiusMm(unbound::SuitType::k_medium, 1.0),
-                     capsuleCenterUpMm(unbound::SuitType::k_medium));
+    EXPECT_DOUBLE_EQ(spawnGhostShellRadiusMm(unbound::suit::SuitType::k_medium, 1.0),
+                     capsuleCenterUpMm(unbound::suit::SuitType::k_medium));
 }
 
 // A heavier suit's wider/taller capsule must never get the SAME shell a
 // lighter suit would -- otherwise the "one source of truth" derivation has
 // silently collapsed back to a shared constant.
 TEST(SuitRenderTest, LargerSuitsGetLargerShells) {
-    double const light = spawnGhostShellRadiusMm(unbound::SuitType::k_light, 1.35);
-    double const medium = spawnGhostShellRadiusMm(unbound::SuitType::k_medium, 1.35);
-    double const heavy = spawnGhostShellRadiusMm(unbound::SuitType::k_heavy, 1.35);
+    double const light = spawnGhostShellRadiusMm(unbound::suit::SuitType::k_light, 1.35);
+    double const medium = spawnGhostShellRadiusMm(unbound::suit::SuitType::k_medium, 1.35);
+    double const heavy = spawnGhostShellRadiusMm(unbound::suit::SuitType::k_heavy, 1.35);
     EXPECT_LT(light, medium);
     EXPECT_LT(medium, heavy);
 }

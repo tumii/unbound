@@ -106,6 +106,7 @@ cc_library(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:overview_terrain",
+        "//unbound/common:suit",
     ],
 )
 
@@ -113,6 +114,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         ":messages",
         "//src/unbound/overview",
@@ -223,6 +225,7 @@ cc_test(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:score_rules",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -259,6 +262,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -280,6 +284,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

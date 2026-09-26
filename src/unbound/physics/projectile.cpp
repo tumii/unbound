@@ -16,6 +16,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 

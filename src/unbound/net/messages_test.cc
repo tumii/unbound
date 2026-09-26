@@ -13,6 +13,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
@@ -84,11 +85,11 @@ TEST(MessagesTest, SnapshotRoundTrips) {
 }
 
 TEST(MessagesTest, SpawnRequestRoundTrips) {
-    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 3000, -1500});
     EXPECT_EQ(messageType(dg), MessageType::k_spawn_request);
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(got.loadout.suit, SuitType::k_heavy);
+    EXPECT_EQ(got.loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
     EXPECT_EQ(got.x_mm, 3000);
     EXPECT_EQ(got.y_mm, -1500);
@@ -100,7 +101,7 @@ TEST(MessagesTest, SpawnRequestRoundTrips) {
 // PLAN-spawn-funnel: the drag heading and the M-while-alive reserve-only flag
 // ride the same request.
 TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
-    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
     SpawnRequestData request{loadout, -2000, 4500};
     request.dir_x_milli = -707;
     request.dir_y_milli = 707;
@@ -117,7 +118,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
 // PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
-    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
                                                weapon::PayloadType::k_impulse));
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
@@ -129,7 +130,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
 // PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
     Loadout loadout =
-        defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
+        defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
     setArmItem(loadout, ArmItem::k_protector_turret);
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
@@ -139,7 +140,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
 // PLAN-arm-alternatives: the sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
 // payload as the other five -- a railgun in InventorySlot::k_arm with arm_item == k_weapon.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     ASSERT_TRUE(validateLoadout(loadout));
@@ -631,11 +632,11 @@ TEST(MessagesTest, ReliableAckCarriesTheCumulativeSeq) {
 }
 
 TEST(MessagesTest, SpawnMarkersRoundTrip) {
-    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, SuitType::k_heavy};
+    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, suit::SuitType::k_heavy};
     std::vector<SpawnMarkerEntryData> const entries = {
         SpawnMarkerEntryData{0, /*team_id=*/1, marker},
         SpawnMarkerEntryData{42, /*team_id=*/2,
-                             SpawnMarkerData{10, -20, 0, -1000, SuitType::k_medium}}};
+                             SpawnMarkerData{10, -20, 0, -1000, suit::SuitType::k_medium}}};
     std::vector<std::byte> const list = encodeSpawnMarkers(entries);
     EXPECT_EQ(messageType(list), MessageType::k_spawn_markers);
     std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(list);
@@ -648,7 +649,7 @@ TEST(MessagesTest, SpawnMarkersRoundTrip) {
     EXPECT_EQ(decoded[1].agent_id, 42u);
     EXPECT_EQ(decoded[1].team_id, 2u);
     EXPECT_EQ(decoded[1].marker.dir_y_milli, -1000);
-    EXPECT_EQ(decoded[1].marker.suit, SuitType::k_medium);
+    EXPECT_EQ(decoded[1].marker.suit, suit::SuitType::k_medium);
 
     // Cross-type decode is rejected, and a truncated body throws rather than
     // reading past the datagram.
@@ -855,7 +856,7 @@ OverviewAgent makeOverviewAgent(std::uint64_t id, bool is_viewer) {
     a.heading_milli_x = 600;
     a.heading_milli_y = 800;
     a.team_id = 2;
-    a.suit = SuitType::k_medium;
+    a.suit = suit::SuitType::k_medium;
     a.is_viewer = is_viewer;
     return a;
 }

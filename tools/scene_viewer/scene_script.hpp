@@ -10,7 +10,7 @@
 
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // A scripted scene for tools/scene_viewer: what to render (map, suit,
 // loadout, camera, window size) and what to do to one agent, and when
@@ -121,7 +121,7 @@ struct BoxStyleOverride {
 ///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
 ///   `PlayerState`/`WorldState`.
 struct SceneAgentSpec {
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
@@ -152,7 +152,7 @@ struct SceneScript {
     /// resolved the same way the game resolves `config.map_path` (`maps/<name>.fpsmap` via
     /// `resolveRuntimePath`).
     std::string map_name;
-    SuitType suit = SuitType::k_light;
+    suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout
     /// (`app::loadoutFromConfig`).
     int loadout_index = 0;

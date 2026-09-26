@@ -7,10 +7,10 @@
 #include <vector>
 
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // PLAN-session-view: the session/render seam's own pure derivations -- the scoreboard join, the
 // chat overlay's per-line colour/alpha, and the announce/eventlog feed composition -- moved out of
@@ -66,7 +66,7 @@ struct ChatOverlayLine {
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory);
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory);
 
 /// \brief Chat overlay lines, oldest first (draw order), for every `chat` line whose age is not
 ///   yet fully faded: with `chat_input_open` true every line holds at alpha 1 regardless of age
@@ -102,7 +102,7 @@ struct ChatOverlayLine {
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory,
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
     render::SpeedUnit speed_unit, std::int64_t now_ns);
 
@@ -114,7 +114,7 @@ struct ChatOverlayLine {
 [[nodiscard]] std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory, std::uint8_t viewer_team,
-    std::int64_t now_ns);
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
+    std::uint8_t viewer_team, std::int64_t now_ns);
 
 }  // namespace unbound::ui

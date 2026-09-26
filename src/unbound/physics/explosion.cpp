@@ -9,8 +9,8 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/shock.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 
