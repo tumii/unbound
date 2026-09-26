@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -149,7 +151,26 @@ struct ProjectileState {
     /// `resolveProjectileCollisions` still sweeps such a round against the agents, unless its
     /// behavior is `k_landing`.
     bool stuck_this_tick = false;
+    /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
+    /// empty while it never has. Set once by stepProjectile and never cleared by it; cleared only
+    /// by resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
+    /// there). Rides the wire.
+    std::optional<TickPoint> left_map_at;
 };
+
+/// \brief How long a round keeps flying after its centre left the map rectangle before it
+///   expires silently (developer 2026-09-26, "move on for a short while ... let them fade out").
+inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
+
+/// \brief Opacity factor for drawing `p` at `now`: 1 while `p.left_map_at` is empty, else
+///   `1 - (now - *p.left_map_at) / k_out_of_map_fade` clamped to [0, 1]. Pure.
+/// \detail An earlier `now` than `*p.left_map_at` yields 1 through the clamp.
+[[nodiscard]] inline double outOfMapFade(ProjectileState const& p, TickPoint now) {
+    if (!p.left_map_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>((now - *p.left_map_at).numerical_value_in(ns));
+    double const fade = static_cast<double>(k_out_of_map_fade.numerical_value_in(ns));
+    return std::clamp(1.0 - elapsed / fade, 0.0, 1.0);
+}
 
 /// \brief The largest magnitude (mm) a decoded `attach_offset` component may have on the wire
 ///   (`ProjectileState::attach_offset` in a snapshot, `NetGameEvent::attach_offset` in the event
@@ -467,14 +488,14 @@ struct ContactRule {
 ///   - `prev.motion == k_free`: flies under its body's gravity and drag. A running countdown
 ///     (`prev.armed_remaining_ns > 0`, a sticky round that came loose) keeps counting down by
 ///     `tick` and sets `should_despawn` when it reaches 0. A surface contact this tick (terrain,
-///     ceiling, map edge, region boundary, pinch, rock, structure or deployable): if `rule.sticks`,
-///     the round becomes `k_stuck` at the contact point with velocity zero, and
-///     `armed_remaining_ns` is set to the weapon's `weapon::Fuse::fuse_after_impact` (0 without a
-///     `Fuse`) unless a countdown was already running, which then continues unchanged;
-///     `should_despawn` iff the resulting countdown is 0; `stuck_this_tick` is set iff no
-///     countdown was running (every other result, every non-free motion included, clears it).
-///     Else if `rule.bounces`, it reflects off
-///     the surface at its body's restitution and stays live. Else `should_despawn` is set. A
+///     ceiling, map edge (a `k_landing` round only, see the map-edge paragraph below), region
+///     boundary, pinch, rock, structure or deployable): if `rule.sticks`, the round becomes
+///     `k_stuck` at the contact point with velocity zero, and `armed_remaining_ns` is set to the
+///     weapon's `weapon::Fuse::fuse_after_impact` (0 without a `Fuse`) unless a countdown was
+///     already running, which then continues unchanged; `should_despawn` iff the resulting
+///     countdown is 0; `stuck_this_tick` is set iff no countdown was running (every other result,
+///     every non-free motion included, clears it). Else if `rule.bounces`, it reflects off the
+///     surface at its body's restitution and stays live. Else `should_despawn` is set. A
 ///     `rule.lands` round (it also bounces) whose contacts this tick include a floor-facing one --
 ///     outward normal z `>= k_walk_support_cos`: a terrain/layer ground face, a structure or
 ///     deployable top -- or the containment backstop (a round whose settled centre is inside
@@ -491,6 +512,34 @@ struct ContactRule {
 ///     `should_despawn` regardless of contact.
 ///   Only the ball's own agent bounce (in `resolveProjectileCollisions`) depends on the body; every
 ///   rule here depends on the weapon's behavior and `Fuse` only.
+/// \detail Map edge (every behavior but `k_landing`): the edge is not a surface. A `k_free` round
+///   without `left_map_at` whose unconstrained end-of-tick centre is outside the map rectangle
+///   (centre `|x| <= width/2`, `|y| <= depth/2`, edges inside) is resolved against every other
+///   contact (region boundaries, pinches, ground and ceiling, rock, structures, deployables) on
+///   the part of its segment up to the segment's first crossing of that rectangle's boundary (the
+///   start, for a round already outside). A contact there holds the round back only when, after
+///   resolving it, the round's horizontal position lies more than `k_ground_epsilon_mm` from the
+///   crossing point, or its resolved horizontal velocity no longer points along the segment's
+///   horizontal direction (dot product `<= 0`): then the result is the ordinary one for that
+///   contact and no stamp is set. A contact that leaves the round at the crossing and still moving
+///   outward (a round resting, rolling or sliding on ground or on a structure top at the edge, a
+///   grazing hit at the crossing itself) does not: it crosses like a round without contact.
+///   Without a holding contact the round (its stored position rounded to whole mm, so on the
+///   crossing tick a slow round's centre can sit exactly on the edge) takes its full unconstrained
+///   motion (position and velocity under gravity and drag, unclamped), `left_map_at = now`,
+///   `should_despawn` false, motion `k_free`, `armed_remaining_ns` unchanged (a running countdown
+///   does not count down that tick), `impact_solid` -1, `stuck_this_tick` false, no hard fuse and
+///   no hover settle. A round inside the rectangle whose surface pokes over the edge touches
+///   nothing there. A `k_free` round with `left_map_at` set flies under its body's gravity and
+///   drag only (`velocity = prev.velocity + (gravity + drag) * tick`, `position = prev.position +
+///   velocity * tick`): no contact of any kind, no bounce, stick, land or settle,
+///   `armed_remaining_ns` unchanged, no hard fuse, `should_despawn` false, `impact_solid` -1,
+///   `stuck_this_tick` false, motion `k_free`, `left_map_at` kept. In both cases a clamped
+///   `constraint` still projects position and velocity onto its slice and a velocity below
+///   `k_zero_velocity_threshold` is zeroed, as for every free round. `k_landing` rounds keep the
+///   map edge as a wall, their surface (centre inset by the radius) touching it: the segment is
+///   scaled back to its first crossing, and the contact bounces or lands them as above; they are
+///   never stamped.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
@@ -524,6 +573,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   and while
 ///   `projectile_state.armed_remaining_ns > 0` (a sticky round's countdown, not its lifetime, ends
 ///   it); else `now - projectile_state.spawn_timestamp >= weapon::describe(weapon).lifetime`.
+///   Also true when `left_map_at` is set and `now - *left_map_at >= k_out_of_map_fade`, regardless
+///   of lifetime, motion and countdown. `stepWorld` drops an expired round silently (no
+///   explosion, no event).
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now);
 
 /// \brief Resolves this tick's ball-vs-ball and ball-vs-agent overlaps: checks every pair of
@@ -672,6 +724,15 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   reflected round leaves the flag instead of freezing beside it. `flags` is never modified;
 ///   `k_home`, `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its
 ///   round's, in the pair pass). An empty `flags` skips the pass.
+/// \detail A round with `left_map_at` set takes part in no pass (agent, proximity, pair, planted
+///   flag) and no other round meets it: its position, velocity and `should_despawn` are left as
+///   `stepProjectile` produced them, and it causes no `DamageEvent` or `AttachEvent`. One
+///   exception: a round whose `left_map_at == now` (it left the map on this very tick) still takes
+///   the direct-hit agent sweep over its whole `prev_position` -> `position` segment (no proximity
+///   check), since an agent inside the map lies before the edge; on a hit it is resolved exactly
+///   as any free round hitting that agent (damage, bounce, attach or despawn at the hit point)
+///   and its `left_map_at` is cleared, after which it also takes part in the pair and
+///   planted-flag passes. Without a hit it keeps its stamp and skips every other pass.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
