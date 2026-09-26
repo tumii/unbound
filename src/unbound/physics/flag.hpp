@@ -85,22 +85,11 @@ inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 ///   be raised to 60s".
 inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 
-/// \brief The flag's mass -- draft ctf-stuff "weight (e.g. 10kg)"; replaces the grapple's own
-///   20 kg placeholder (PLAN-grapple-physics, developer decision 2026-09-13). Read by the grapple
-///   tether (`grapple_step.cpp`) and by `applyFlagHits`' momentum exchange -- the one source.
-inline constexpr KilogramF64 k_flag_mass_kg = 10.0 * kg;
-
 /// \brief Height of the flag's centre of mass above the pole base -- draft ctf-stuff "center of
 ///   mass top heavy": explosions push along blast-centre -> this point, so a blast on the ground
 ///   under the flag lifts it. Engineering value (the patch and T-bar sit in the top metre of the
 ///   3 m pole).
 inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
-/// \brief Quadratic air-drag coefficient of a flying flag (`a = -c * |v| * v`) -- draft ctf-stuff
-///   "drag (has a 'large' surface)", raised for "work high wind resistance (should not fly as far
-///   as a grenade)" (PLAN-flag-physics-2, developer decision 2026-09-19): 10x the grenade's own
-///   (`projectile_properties.hpp`), terminal speed ~31 m/s (was ~57 m/s at the old 3x value).
-///   Engineering value.
-inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 1e-5 / mm;
 /// \brief Cap on the velocity change a single hit or blast may add to a flag -- engineering value,
 ///   so a mortar shell cannot launch the flag across the map.
 inline constexpr Speed k_flag_hit_max_delta_mm_s = 20000.0 * mm / s;
@@ -132,27 +121,28 @@ inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
 ///   back".
 inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 
-/// \brief Launch speed of a thrown flag: the throwing arm does the same WORK on the flag it always
-///   does on a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy" --
-///   holding kinetic energy `1/2 m v^2` constant across the two masses), so the flag's own launch
-///   speed is `launchSpeedMmPerSecond(an arm throwable) * sqrt(grenade mass / flag
-///   mass)` -- roughly 14.4 m/s (well below the grenade's own ~41.7 m/s), a standing 45-degree
-///   throw landing ~16 m out. Computed from the weapon table and the projectile-physics table,
-///   never a literal, so it tracks either table if either is retuned.
+/// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
+///   a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy": kinetic
+///   energy `1/2 m v^2` held constant across the two masses), so
+///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
+///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
+///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
 /// \detail Pure.
 [[nodiscard]] inline Speed flagThrowSpeed() {
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 
 /// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
-///   moves as one body of `suit_mass + k_flag_mass_kg`, the flag contributing inertia against the
-///   suit's own non-gravity velocity change and its own quadratic air drag:
-///   `-(k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) * (dv_non_gravity + k_flag_air_drag_coeff *
-///   |velocity| * velocity * dt)` (PLAN-flag-carrier-load).
+///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own
+///   non-gravity velocity change and its own quadratic air drag:
+///   `-(m / (suit_mass + m)) * (dv_non_gravity + c * |velocity| * velocity * dt)`, with `m` and `c`
+///   the `k_flag` body's mass and air drag (`weapon::describe(ProjectileType::k_flag)`,
+///   PLAN-flag-carrier-load, one mass everywhere since PLAN-flag-as-projectile).
 /// \pre `suit_mass > 0`; `dt > 0`.
 /// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
 ///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the
@@ -166,11 +156,11 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
                                                              Vec3<Speed> const& velocity,
                                                              Vec3<Speed> const& dv_non_gravity,
                                                              NanosecondI64 dt) {
+    weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
     Speed const speed = magnitude(velocity);
-    Vec3<Acceleration> const drag_accel = velocity * (k_flag_air_drag_coeff * speed);
+    Vec3<Acceleration> const drag_accel = velocity * (body.air_drag * speed);
     Vec3<Speed> const drag_dv = drag_accel * dt;
-    double const share =
-        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    double const share = (body.mass / (suit_mass + body.mass)).numerical_value_in(mp_units::one);
     return (dv_non_gravity + drag_dv) * (-share);
 }
 

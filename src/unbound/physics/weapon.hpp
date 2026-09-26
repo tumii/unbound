@@ -97,7 +97,8 @@ namespace unbound {
 
 /// \brief The arm's own reload after launching `item`: `weapon::describe(an arm
 /// throwable).cooldown`
-///   for a grenade, the protector, or the flag, `k_grapple_fire_cooldown_ns` (1.5s, draft "as
+///   for a grenade or the protector, `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown`
+///   for the flag, `k_grapple_fire_cooldown_ns` (1.5s, draft "as
 ///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
@@ -105,8 +106,9 @@ namespace unbound {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
-        case ArmItem::k_flag:
             return weapon::describe(weapon::k_default_arm_throw).cooldown;
+        case ArmItem::k_flag:
+            return weapon::describe(weapon::WeaponType::k_flag_throw).cooldown;
         case ArmItem::k_grapple:
             return k_grapple_fire_cooldown_ns;
         case ArmItem::k_weapon:

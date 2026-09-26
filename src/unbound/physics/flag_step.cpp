@@ -62,7 +62,7 @@ void releaseFlagArm(PlayerState& agent) {
     agent.grenade_reload_remaining_ns = 0 * ns;
 }
 
-// Falls the flag under gravity plus quadratic air drag (a = -g*z_hat - k_flag_air_drag_coeff *
+// Falls the flag under gravity plus quadratic air drag (a = -g*z_hat - c *
 // |v| * v, semi-implicit Euler: velocity first, then position) for one tick, clamps x/y into the
 // play bounds (zeroing a clamped axis's velocity), and settles it to k_dropped the first tick its
 // pole base is at or below the ground found by a downward clearanceAlong probe from above it --
@@ -73,7 +73,8 @@ void stepFlyingFlag(FlagState* flag, GameMap const& map, double dt_seconds) {
     double const vz0 = flag->velocity.z.numerical_value_in(mm / s);
     double const speed0 = std::sqrt(vx0 * vx0 + vy0 * vy0 + vz0 * vz0);
     double const drag_coeff =
-        (k_flag_air_drag_coeff * (1.0 * mm)).numerical_value_in(mp_units::one);
+        (weapon::describe(weapon::ProjectileType::k_flag).air_drag * (1.0 * mm))
+            .numerical_value_in(mp_units::one);
     double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
 
     double vx = vx0 - drag_coeff * speed0 * vx0 * dt_seconds;
@@ -436,7 +437,8 @@ bool explosionForcedThisFlagDropInPlace(FlagState const& flag, ExplosionEvent co
 
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events) {
-    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const unearth_threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
     double const unearth_lift_mm_s = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
     for (FlagState& flag : next->flags) {

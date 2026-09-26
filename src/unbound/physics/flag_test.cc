@@ -116,7 +116,8 @@ TEST(FlagTouchesTest, IgnoresPhase) {
 TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectileTables) {
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const flag_mass_kg =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     Speed const expected =
         arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
@@ -124,7 +125,7 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
     EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
 }
 
-// The flag is 10 kg against the grenade's much lighter 1.2 kg, so holding the arm's launch WORK
+// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
 // constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
 // "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
 // this relation, not a literal number.
@@ -151,8 +152,9 @@ TEST(FlagCarryVelocityCorrectionTest, ThrustOnlyGivesExactlyMinusShareTimesDv) {
     Vec3<Speed> const zero_v{};
     Vec3<Speed> const dv{2.0 * (m / s), -1.0 * (m / s), 0.5 * (m / s)};
     KilogramF64 const suit_mass = MediumSuit::mass();
-    double const share =
-        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    double const share = (weapon::describe(weapon::ProjectileType::k_flag).mass /
+                          (suit_mass + weapon::describe(weapon::ProjectileType::k_flag).mass))
+                             .numerical_value_in(mp_units::one);
     Vec3<Speed> const expected = dv * (-share);
 
     Vec3<Speed> const result = flagCarryVelocityCorrection(suit_mass, zero_v, dv, 10'000'000 * ns);
@@ -214,7 +216,7 @@ TEST(FlagCarryVelocityCorrectionTest, LighterSuitGetsALargerCorrectionThanHeavie
               magnitude(heavy).numerical_value_in(m / s));
 }
 
-// The share is (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) -- monotonically decreasing in
+// The share is (m_flag / (suit_mass + m_flag)) -- monotonically decreasing in
 // suit_mass -- so all three suit masses (not just the light/heavy extremes above) must order the
 // same way: light > medium > heavy.
 TEST(FlagCarryVelocityCorrectionTest, TheThreeSuitsOrderStrictlyByMassAllElseEqual) {

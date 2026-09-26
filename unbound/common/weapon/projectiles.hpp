@@ -106,15 +106,16 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .color = Color{255, 51, 204, 255},
          .radius = 50.0 * mm},
         {//
-         // src physics/flag.hpp: k_flag_pole_radius_mm, k_flag_mass_kg, k_flag_air_drag_coeff.
-         // No color: the team decides.
+         // radius: src physics/flag.hpp k_flag_pole_radius_mm. 20 kg, double drag and no bounce:
+         // developer 2026-09-25 / PLAN-flag-physics-2. No color: the team decides.
          .type = ProjectileType::k_flag,
          .name = "flag",
          .display_name = "Flag",
          .color = std::nullopt,
          .radius = 40.0 * mm,
-         .mass = 10.0 * kg,
-         .air_drag = 1e-5 / mm},
+         .mass = 20.0 * kg,
+         .restitution = 0.0,
+         .air_drag = 2e-5 / mm},
     });
 
 static_assert(k_projectiles.size() == toUnderlying(ProjectileType::k_count),
