@@ -21,7 +21,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/melee_table.hpp"

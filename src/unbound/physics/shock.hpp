@@ -7,7 +7,7 @@
 // The shock grenade payload's own numbers (PLAN-shock-payload-flag-drop): an energy-proportional
 // hit that also suspends the target's energy regeneration for a short window ("overcharge"),
 // replacing the ordinary blast-damage figure for a `weapon::PayloadType::k_shock` grenade -- see
-// physics/grenade.hpp's weapon::PayloadType and physics/explosion.hpp's Explosion::payload. A data
+// weapon::PayloadType and physics/explosion.hpp's explosionPayload. A data
 // leaf depending on core only, so both a neutral data consumer and the deep physics kernel
 // (projectile.cpp/explosion.cpp) can read these numbers without an extra dependency edge.
 

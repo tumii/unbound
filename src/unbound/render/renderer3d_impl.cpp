@@ -568,14 +568,13 @@ class Renderer3d final : public Renderer {
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
-                if (isBeamTrailProjectile(p.kind)) {
+                if (isBeamTrailProjectile(projectileBody(p))) {
                     updateBeamTrail(s, p);
                     continue;
                 }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind,
-                                           firingWeapon(p.kind, p.weapon)});
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -639,7 +638,7 @@ class Renderer3d final : public Renderer {
             std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
             cache.muzzle = beamMuzzleFromFlight(toPhysicsVec3(p.prev_position), p.velocity, age_ns);
             cache.spawn_ns = toNanos(p.spawn_timestamp);
-            cache.kind = p.kind;
+            cache.kind = projectileBody(p);
         }
         BeamSegment const segment =
             beamSegment(cache.muzzle, toPhysicsVec3(p.position), p.velocity);
@@ -665,7 +664,7 @@ class Renderer3d final : public Renderer {
     ///   snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
-        std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);
+        std::int64_t const window_ns = trailWindowNsForProjectile(projectileBody(p));
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
 
@@ -683,10 +682,9 @@ class Renderer3d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.kind, firingWeapon(p.kind, p.weapon)});
+                           p.weapon});
         }
-        trail.push_back(
-            TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, firingWeapon(p.kind, p.weapon)});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -797,7 +795,7 @@ class Renderer3d final : public Renderer {
     // to the HUD minimap and the 2D bird's-eye -- just placed by perspective-projecting each
     // symbol's world point (at terrain height, groundLift) through the map-select camera instead
     // of the flat affine math those two use, since this camera is a real 3D view. A blast's ring
-    // stays at the fixed floor radius rather than growing with Explosion::radius_mm the way the
+    // stays at the fixed floor radius rather than growing with explosionRadius the way the
     // flat views do: this camera has no single mm -> px ratio to convert through, and at the scale
     // a whole map is viewed from, a real blast radius is well under that floor almost always
     // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
@@ -1342,19 +1340,18 @@ class Renderer3d final : public Renderer {
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
             live_ids.insert(p.id);
-            if (isBeamTrailProjectile(p.kind)) {
+            if (isBeamTrailProjectile(projectileBody(p))) {
                 if (auto const it = m_beam_trails.find(p.id); it != m_beam_trails.end()) {
                     drawBeamTrail(it->second, sim_now_ns);
                 }
                 continue;
             }
-            bool const is_disc = isDiscLikeProjectile(p.kind);
-            bool const is_hover_mine =
-                p.kind == weapon::ProjectileType::k_grenade && chassisProperties(p.chassis).hovers;
+            bool const is_disc = isDiscLikeProjectile(projectileBody(p));
+            bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
-                        : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectile(firingWeapon(p.kind, p.weapon));
+                        : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
+            SDL_FColor const color = colorForProjectile(p.weapon);
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
 
@@ -1368,13 +1365,13 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawTracer(path, p.kind, radius_mm, sim_now_ns, color);
+            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color);
             if (is_disc) {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
                 m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
                                               color);
-            } else if (render::isBoltProjectile(p.kind)) {
+            } else if (render::isBoltProjectile(projectileBody(p))) {
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 m_entity->addOrientedCylinder(head, axis, bolt.radius_mm, bolt.half_length_mm,
@@ -1392,10 +1389,10 @@ class Renderer3d final : public Renderer {
                 double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);
                 m_entity->addOrientedCylinder(head, toVec3(axes.horizontal), mine_radius_mm,
                                               mine_half_thickness_mm * 0.5,
-                                              mineCoreColor(p.payload));
+                                              mineCoreColor(projectilePayload(p)));
                 m_entity->addOrientedCylinder(head, toVec3(axes.vertical), mine_radius_mm,
                                               mine_half_thickness_mm * 0.5,
-                                              mineCoreColor(p.payload));
+                                              mineCoreColor(projectilePayload(p)));
             } else {
                 m_entity->addSphere(head, radius_mm, color);
             }
@@ -1411,7 +1408,7 @@ class Renderer3d final : public Renderer {
         // anchor one, only the frozen last-known trail.
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
-            weapon::ProjectileType const kind = entries.back().kind;
+            weapon::ProjectileType const kind = weapon::projectile(entries.back().weapon);
             weapon::WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
             SDL_FColor const color = colorForProjectile(fired_by);
@@ -1443,10 +1440,10 @@ class Renderer3d final : public Renderer {
                 static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
             SDL_FColor color = colorForProjectile(explosion.source_weapon);
             color.a = 1.0f - age_fraction;
-            m_entity->addTranslucentSphere(
-                toRenderVec3(explosion.position),
-                explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction),
-                color);
+            m_entity->addTranslucentSphere(toRenderVec3(explosion.position),
+                                           explosionRadius(explosion).numerical_value_in(mm) *
+                                               static_cast<double>(age_fraction),
+                                           color);
         }
     }
 

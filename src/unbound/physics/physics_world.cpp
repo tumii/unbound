@@ -379,8 +379,7 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other,
                                                toward_other.y.numerical_value_in(mm),
                                                toward_other.z.numerical_value_in(mm)});
     damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
-                                      target.velocity, 0.0 * kg, DamageSource::k_collision,
-                                      weapon::ProjectileType::k_ball});
+                                      target.velocity, 0.0 * kg, DamageSource::k_collision});
 }
 
 }  // namespace
@@ -543,8 +542,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.position,
                                 toExactSpeedVec(swing_forward * spec.knockback), 0.0 * kg,
-                                DamageSource::k_melee, weapon::ProjectileType::k_none,
-                                meleeWeapon(melee_weapon)});
+                                DamageSource::k_melee, meleeWeapon(melee_weapon)});
             }
         }
     }
@@ -1665,7 +1663,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(Suit::suitType(), prev.arm_item);
     std::uint8_t const refill_capacity =
-        armCarriesMines(prev.arm_item, prev.grenade)
+        armCarriesMines(prev.arm_item, prev.arm_weapon)
             ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
                                             ? full_capacity - live_owned_mines_count
                                             : 0)
@@ -1806,8 +1804,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         grapple_cut ? std::max<NanosecondI64>(arm_tick.cooldown, k_grapple_fire_cooldown_ns)
                     : arm_tick.cooldown;
     out.arm_item = prev.arm_item;
-    out.stowed_arm_item = prev.stowed_arm_item;
-    out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
+    out.arm_weapon = prev.arm_weapon;
     NanosecondI64 const decayed_overcharge =
         std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.overcharge_remaining_ns =

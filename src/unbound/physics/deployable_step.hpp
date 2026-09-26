@@ -61,15 +61,15 @@ namespace unbound {
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
 ///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
 ///   your own base). `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
-///   shield, payload = placer.grenade.payload, damage_percent = weapon::describe(an arm throwable).
-///   damage_percent halved for k_impulse, `mine_arm_remaining_ns = k_mine_arm_delay_ns`,
-///   `mine_armed = false` (PLAN-mine-behaviour: a placed mine is inert for
-///   `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
-///   ground mine, PLAN-night6-hover-mine-model); protector: k_protector_hitpoints /
-///   k_protector_shield. Neither kind carries a lifetime any more (2026-09-07 developer finding:
-///   a mine "should stay alive until destroyed") -- a mine is pruned only by damage, a
-///   chain-reaction blast, leaving the map's play bounds, or `GameServer::resetAgent`'s own
-///   detonate-on-switch. Pure.
+///   shield, payload = `weapon::payload(placer.arm_weapon)`, damage_percent =
+///   `damagePercent(placer.arm_weapon)` (the table's, already halved for k_impulse),
+///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
+///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
+///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
+///   k_protector_hitpoints / k_protector_shield. Neither kind carries a lifetime any more
+///   (2026-09-07 developer finding: a mine "should stay alive until destroyed") -- a mine is pruned
+///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
+///   `GameServer::resetAgent`'s own detonate-on-switch. Pure.
 [[nodiscard]] DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                                                PlayerInputState const& input,
                                                Vec3Point<ExactLength> center, std::uint64_t id);
@@ -79,11 +79,12 @@ namespace unbound {
 ///   projectile's own `owner_team` (team-less, PLAN-night5-mines-neutral, same rule as
 ///   `placedDeployable`'s `k_mine` case), yaw 0, mine numbers as placedDeployable (no lifetime,
 ///   see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded the same inert-for-
-///   `k_mine_arm_delay_ns` way), `mine_hovers = chassisProperties(projectile.chassis).hovers`
-///   (PLAN-night6-hover-mine-model) -- always `true` under this function's own `\pre` (only the
-///   `k_mine` chassis ever settles into a deployable), derived rather than hardcoded so a future
-///   hovering chassis inherits the two-disc render without a second call site to update.
-/// \pre `projectile.kind == k_grenade && projectile.chassis == k_mine`; `id != 0`.
+///   `k_mine_arm_delay_ns` way), payload = `projectilePayload(projectile)`, `mine_hovers =
+///   chassisProperties(projectileBehavior(projectile)).hovers` (PLAN-night6-hover-mine-model) --
+///   always `true` under this function's own `\pre` (only the hover chassis ever settles into a
+///   deployable), derived rather than hardcoded so a future hovering chassis inherits the two-disc
+///   render without a second call site to update.
+/// \pre `projectileBehavior(projectile) == k_hover` (a thrown mine); `id != 0`.
 [[nodiscard]] DeployableState mineFromProjectile(ProjectileState const& projectile,
                                                  std::uint64_t id);
 

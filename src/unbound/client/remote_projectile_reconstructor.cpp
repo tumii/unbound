@@ -16,10 +16,10 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
         switch (e.kind) {
             case NetEventKind::k_fire: {
                 if (e.owner == m_local_agent_id) break;
+                if (weapon::projectile(e.weapon) == weapon::ProjectileType::k_none) break;
                 ProjectileState ps;
                 ps.id = e.projectile_id;
                 ps.owner = e.owner;
-                ps.kind = weapon::projectile(e.weapon);
                 ps.weapon = e.weapon;
                 ps.position = e.position;
                 ps.prev_position = e.position;
@@ -49,9 +49,9 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                     std::find_if(m_tracked.begin(), m_tracked.end(),
                                  [&](Tracked const& t) { return t.state.id == e.projectile_id; });
                 if (it == m_tracked.end()) break;
-                if (isBeamProjectile(it->state.kind) && !it->finished_at.has_value()) {
+                if (isBeamProjectile(projectileBody(it->state)) && !it->finished_at.has_value()) {
                     it->despawn_requested = true;
-                } else if (!isBeamProjectile(it->state.kind)) {
+                } else if (!isBeamProjectile(projectileBody(it->state))) {
                     m_tracked.erase(it);
                 }
                 break;
@@ -72,7 +72,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             return now_tick - *t.finished_at >= k_remote_beam_linger;
         }
 
-        bool const beam = isBeamProjectile(t.state.kind);
+        bool const beam = isBeamProjectile(projectileBody(t.state));
         int steps = 0;
         while (steps < k_max_catchup_ticks &&
                (t.stepped_to < now_tick || (beam && t.despawn_requested))) {

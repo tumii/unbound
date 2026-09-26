@@ -150,11 +150,11 @@ class GameServer {
     ///   picks a team. Likewise a no-op while that id is eliminated from the current round (see
     ///   isEliminated) -- that is how LifeKind::k_round_based keeps a downed player down until the
     ///   next round starts. When `state`'s own loadout is not a mine loadout
-    ///   (`!armCarriesMines(state.arm_item, state.grenade)`, weapon.hpp), every one of `agent_id`'s
-    ///   own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`) here -- the next
-    ///   tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it exactly like any
-    ///   other zeroed mine, so switching away from a mine loadout on respawn always clears the
-    ///   field of it (2026-09-07 developer finding, "to stop abuse").
+    ///   (`!armCarriesMines(state.arm_item, state.arm_weapon)`, weapon.hpp), every one of
+    ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
+    ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
+    ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
+    ///   always clears the field of it (2026-09-07 developer finding, "to stop abuse").
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every

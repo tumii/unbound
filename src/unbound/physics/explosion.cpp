@@ -64,7 +64,7 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
                              Vec3d const& target_position, KilogramF64 target_mass) {
     // Blast falloff is worked in the raw mm-double space toVec3d already uses
     // for positions/impulse; unwrap the typed radius once at this boundary.
-    double const radius_mm = explosion.radius_mm.numerical_value_in(mm);
+    double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
     if (radius_mm <= 0.0) return Vec3d{};
     Vec3d const center = toVec3d(explosion.position);
     Vec3d const offset = target_position - center;
@@ -86,7 +86,7 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
 // (explosive/kinetic) peak_damage scaling and applyExplosionForce's k_shock branch, which instead
 // feeds this same fraction into shockHitpoints.
 double explosionDamageFalloffFraction(Explosion const& explosion, Vec3d const& target_position) {
-    double const radius_mm = explosion.radius_mm.numerical_value_in(mm);
+    double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
     if (radius_mm <= 0.0) return 0.0;
     Vec3d const center = toVec3d(explosion.position);
     Vec3d const offset = target_position - center;
@@ -114,10 +114,10 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out) {
-    // impulse_percent (100 = unscaled; see Explosion::impulse_percent's own comment for the
-    // kinetic-payload rule) scales the impulse BEFORE the falloff -- damage_percent (below) is a
-    // separate, independent scale on peak_damage only.
-    MomentumF64 const scaled_peak_impulse = peak_impulse * (explosion.impulse_percent / 100.0);
+    // The source weapon's push (100 = unscaled) scales the impulse BEFORE the falloff --
+    // damage_percent (below) is a separate, independent scale on peak_damage only.
+    MomentumF64 const scaled_peak_impulse =
+        peak_impulse * (explosionPushPercent(explosion) / 100.0);
     // Every agent (ego + bots) catches the falloff impulse + damage, scaled
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
     // it, not just the player.
@@ -130,7 +130,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
         double damage = 0.0;
-        if (explosion.payload == weapon::PayloadType::k_shock) {
+        if (explosionPayload(explosion) == weapon::PayloadType::k_shock) {
             double const fraction =
                 explosionDamageFalloffFraction(explosion, toVec3d(agent.position));
             if (fraction > 0.0) {
@@ -150,15 +150,14 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             recordDamageDirection(agent, Vec3<double>{toward_blast.x, toward_blast.y, 0.0});
         }
         if (damage_out != nullptr && removed > 0) {
-            damage_out->push_back(
-                DamageEvent{source_owner, agent.agent_id, removed, agent.position,
-                            Vec3<ExactSpeed>{}, 0.0 * kg, DamageSource::k_explosion,
-                            explosion.source_projectile_kind, explosion.source_weapon});
+            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed, agent.position,
+                                              Vec3<ExactSpeed>{}, 0.0 * kg,
+                                              DamageSource::k_explosion, explosion.source_weapon});
         }
     }
 
     for (ProjectileState& p : *projectiles) {
-        weapon::ProjectileDescription const properties = weapon::describe(p.kind);
+        weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
         Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
                                                    toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;
@@ -175,8 +174,8 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         // explosion in this same pass already zeroed) takes no further damage and emits no event.
         if (deployable.hitpoints <= 0) continue;
         std::array<StructurePrimitive, 1> const solid{deployableSolid(deployable)};
-        NearestSurface const nearest =
-            nearestStructureSurface(solid, toLengthVec(explosion.position), explosion.radius_mm);
+        NearestSurface const nearest = nearestStructureSurface(
+            solid, toLengthVec(explosion.position), explosionRadius(explosion));
         if (!nearest.found) continue;
         if (!damageLands(source_team, deployable.team_id, friendly_fire)) continue;
         double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);

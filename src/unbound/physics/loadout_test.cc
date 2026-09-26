@@ -412,8 +412,8 @@ TEST(ValidateLoadoutTest, ALargeCategoryWeaponOnAMediumSuitRejectsWhicheverPosit
 TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         Loadout const loadout = defaultLoadout(suit);
-        EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
-        EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
+        EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_bouncy);
+        EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
     }
 }
 
@@ -517,15 +517,17 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
 // merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
 TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
+                                               weapon::PayloadType::k_shock));
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
 TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
+                                               weapon::PayloadType::k_shock));
     Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(grenadeSpec(sanitized).payload, weapon::PayloadType::k_shock);
+    EXPECT_EQ(weapon::payload(armWeapon(sanitized)), weapon::PayloadType::k_shock);
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
@@ -560,8 +562,8 @@ TEST(SanitizeLoadoutTest, HeavyWithTwoMortarsInTheFirstTwoPositionsClearsTheSeco
 bool sameLoadout(Loadout const& a, Loadout const& b) {
     if (a.suit != b.suit) return false;
     if (armItem(a) != armItem(b)) return false;
-    if (grenadeSpec(a).chassis != grenadeSpec(b).chassis) return false;
-    if (grenadeSpec(a).payload != grenadeSpec(b).payload) return false;
+    if (weapon::behavior(armWeapon(a)) != weapon::behavior(armWeapon(b))) return false;
+    if (weapon::payload(armWeapon(a)) != weapon::payload(armWeapon(b))) return false;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (a.weapons[i] != b.weapons[i]) return false;
     }
@@ -855,13 +857,13 @@ TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGr
 }
 
 TEST(ArmChoicesTest, EveryGrenadeCombinationRoundTripsThroughItsArmWeapon) {
-    for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
-        for (weapon::PayloadType const payload : k_grenade_payloads) {
+    for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
+        for (weapon::PayloadType const payload : armThrowPayloads()) {
             Loadout loadout = defaultLoadout(SuitType::k_medium);
-            setGrenade(loadout, GrenadeSpec{behavior, payload});
+            setGrenade(loadout, weapon::armThrowWeapon(behavior, payload));
             EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
-            EXPECT_EQ(grenadeSpec(loadout).chassis, behavior);
-            EXPECT_EQ(grenadeSpec(loadout).payload, payload);
+            EXPECT_EQ(weapon::behavior(armWeapon(loadout)), behavior);
+            EXPECT_EQ(weapon::payload(armWeapon(loadout)), payload);
             EXPECT_TRUE(validateLoadout(loadout));
         }
     }
@@ -885,6 +887,55 @@ TEST(DefaultSpawnSlotTest, NeverReturnsTheArmSlotEvenWhenItIsTheOnlyOccupiedNonM
         weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_railgun};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_melee));
+}
+
+// --- armThrowFromNames: the config/scene-viewer name grammar, moved from grenade_test.cc (the
+// former grenadeBehaviorFromName/grenadePayloadFromName cases). ---
+
+TEST(ArmThrowFromNamesTest, EveryChassisRoundTripsThroughItsToken) {
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
+        EXPECT_EQ(weapon::behavior(armThrowFromNames(weapon::name(chassis), "explosive")), chassis)
+            << weapon::name(chassis);
+    }
+}
+
+// The tokens are what config/loadouts.cfg stores on disk -- the literal spelling is part of the
+// config contract.
+TEST(ArmThrowFromNamesTest, ChassisTokensAreTheDocumentedLowercaseSpellings) {
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_impact), "impact");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_bouncy), "bouncy");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_sticky), "sticky");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_hover), "mine");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_placed), "ground_mine");
+}
+
+TEST(ArmThrowFromNamesTest, UnrecognizedChassisTokenReadsAsTheDefaultBouncy) {
+    EXPECT_EQ(weapon::behavior(armThrowFromNames("frobnicator", "explosive")),
+              weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(weapon::behavior(armThrowFromNames("", "explosive")),
+              weapon::ImpactBehavior::k_bouncy);
+}
+
+TEST(ArmThrowFromNamesTest, EveryPayloadRoundTripsThroughItsToken) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
+        EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", weapon::name(payload))), payload)
+            << weapon::name(payload);
+    }
+}
+
+TEST(ArmThrowFromNamesTest, PayloadTokensAreTheDocumentedLowercaseSpellings) {
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_explosive), "explosive");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_impulse), "impulse");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_shock), "shock");
+}
+
+TEST(ArmThrowFromNamesTest, UnrecognizedPayloadTokenReadsAsTheDefaultExplosive) {
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "frobnicator")),
+              weapon::PayloadType::k_explosive);
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "")), weapon::PayloadType::k_explosive);
+    // a real payload that no throwable carries reads as the default too
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "kinetic")),
+              weapon::PayloadType::k_explosive);
 }
 
 }  // namespace

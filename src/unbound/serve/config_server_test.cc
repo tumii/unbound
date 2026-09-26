@@ -17,7 +17,6 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -703,14 +702,14 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
         // listed as a choosable arm item.
         EXPECT_EQ(response->find("\"flag\""), std::string::npos) << *response;
 
-        for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
+        for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
             std::string const token = "\"" + std::string(weapon::name(behavior)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing chassis token: " << token;
         }
-        for (std::size_t i = 0; i < k_grenade_payloads.size(); ++i) {
+        for (std::size_t i = 0; i < armThrowPayloads().size(); ++i) {
             std::string const token =
-                "\"" + std::string(weapon::name(k_grenade_payloads[i])) + "\"";
+                "\"" + std::string(weapon::name(armThrowPayloads()[i])) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing payload token: " << token;
         }
@@ -860,7 +859,7 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
         std::string const chassis = jsonArray(*response, "chassis");
         ASSERT_FALSE(chassis.empty()) << *response;
         std::size_t pos = 0;
-        for (weapon::ImpactBehavior const c : k_grenade_behaviors) {
+        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
             std::string const object =
                 "{\"token\":" + jsonString(std::string(weapon::name(c))) +
                 ",\"description\":" + jsonString(grenadeChassisDescription(c)) + "}";
@@ -872,7 +871,7 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
         std::string const payloads = jsonArray(*response, "payloads");
         ASSERT_FALSE(payloads.empty()) << *response;
         pos = 0;
-        for (weapon::PayloadType const p : k_grenade_payloads) {
+        for (weapon::PayloadType const p : armThrowPayloads()) {
             std::string const object =
                 "{\"token\":" + jsonString(std::string(weapon::name(p))) +
                 ",\"description\":" + jsonString(grenadePayloadDescription(p)) + "}";

@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <optional>
 
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound {

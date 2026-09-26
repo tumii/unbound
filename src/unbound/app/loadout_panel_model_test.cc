@@ -201,8 +201,8 @@ TEST(LoadoutPanelModelTest, HeavyWithTwoMediumsLabelsMediumAndLargeRowsByPositio
 TEST(LoadoutPanelModelTest, GrenadeLinesAreTheChassisThenPayloadDescriptionForTheGrenadeArm) {
     Loadout loadout = defaultLoadout(SuitType::k_medium);
     setArmItem(loadout, ArmItem::k_grenade);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
+                                               weapon::PayloadType::k_shock));
     LoadoutPanelModel const model = loadoutPanelModel({"Medium", loadout}, std::nullopt);
     ASSERT_EQ(model.grenade_lines.size(), 2u);
     EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(weapon::ImpactBehavior::k_sticky));
@@ -212,8 +212,8 @@ TEST(LoadoutPanelModelTest, GrenadeLinesAreTheChassisThenPayloadDescriptionForTh
 TEST(LoadoutPanelModelTest, GrenadeLinesFollowTheRowsOwnGrenade) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
     setArmItem(loadout, ArmItem::k_grenade);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact,
+                                               weapon::PayloadType::k_impulse));
     LoadoutPanelModel const model = loadoutPanelModel({"Light", loadout}, std::nullopt);
     ASSERT_EQ(model.grenade_lines.size(), 2u);
     EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(weapon::ImpactBehavior::k_impact));

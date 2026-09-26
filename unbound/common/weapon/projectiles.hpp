@@ -68,7 +68,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-6 / mm},
         {//
          // a grenade body flying without gravity and with the mine's heavy drag (src:
-         // k_mine_air_drag_coeff) until it settles
+         // PLAN-mine-behaviour) until it settles
          .type = ProjectileType::k_mine,
          .name = "mine",
          .display_name = "Mine",

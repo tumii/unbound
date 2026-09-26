@@ -154,8 +154,8 @@ TEST(LoadoutFromConfigTest, ReadsTheGrenadeChassisAndPayloadTokens) {
     config.loadout_2_grenade_chassis = "sticky";
     config.loadout_2_grenade_payload = "impulse";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_sticky);
-    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_impulse);
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
@@ -163,8 +163,8 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     config.loadout_2_grenade_chassis = "not_a_chassis";
     config.loadout_2_grenade_payload = "not_a_payload";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
-    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
+    EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
 }
 
 // PLAN-deployables: loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
@@ -293,14 +293,14 @@ TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
 TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_heavy);
-    setGrenade(original,
-               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
+    setGrenade(original, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                                weapon::PayloadType::k_impulse));
     loadoutToConfig(config, 4, "Round Trip", original);
     EXPECT_EQ(config.loadout_4_grenade_chassis, "mine");
     EXPECT_EQ(config.loadout_4_grenade_payload, "impulse");
     Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(grenadeSpec(round).chassis, weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(grenadeSpec(round).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(round)), weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(weapon::payload(armWeapon(round)), weapon::PayloadType::k_impulse);
 }
 
 // PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
@@ -479,6 +479,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     PlayerState railgunner = makeAgent(0.0, 5000.0);
     railgunner.suit_type = SuitType::k_light;
     railgunner.arm_item = ArmItem::k_weapon;
+    railgunner.arm_weapon = weapon::WeaponType::k_railgun;
     railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
     railgunner.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
@@ -487,6 +488,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     PlayerState grappler = makeAgent(-3000.0, 5000.0);
     grappler.suit_type = SuitType::k_light;
     grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm_weapon = weapon::WeaponType::k_grapple;
     grappler.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
     std::uint64_t const joiner_grapple = server.addAgent(grappler);
 
@@ -520,7 +522,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
             }
         }
         for (ProjectileState const& p : railgun_client.state().projectiles) {
-            if (p.kind == weapon::ProjectileType::k_rail_slug) client_saw_rail_slug = true;
+            if (projectileBody(p) == weapon::ProjectileType::k_rail_slug)
+                client_saw_rail_slug = true;
         }
 
         PlayerInputState railgun_in;
@@ -555,7 +558,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
         server.tick();
         for (ProjectileState const& p : server.state().projectiles) {
-            if (p.kind == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
+            if (projectileBody(p) == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
         }
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {

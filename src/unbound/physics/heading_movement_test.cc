@@ -396,7 +396,7 @@ TEST(HeadingMovementTest, UnclampedProjectileIsNotProjectedOntoAPlane) {
     // Start well off that plane, flying further away from it, high above
     // ground so nothing collides.
     ProjectileState start;
-    start.kind = weapon::ProjectileType::k_ball;
+    start.weapon = referenceWeapon(weapon::ProjectileType::k_ball);
     start.position = Vec3Point<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(5'000),
                                             exactLengthFromMm(50'000)};
     start.prev_position = start.position;

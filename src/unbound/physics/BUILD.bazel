@@ -51,7 +51,6 @@ cc_library(
         "flag_pose.hpp",
         "grapple_pose.hpp",
         "grapple_state.hpp",
-        "grenade.hpp",
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
@@ -62,6 +61,7 @@ cc_library(
         "movement_constraint.hpp",
         "physics_world.hpp",
         "projectile.hpp",
+        "projectile_motion.hpp",
         "projectile_properties.hpp",
         "shock.hpp",
         "sim_constants.hpp",
@@ -85,6 +85,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/world",
         "//src/unbound/world:projectile_palette",
+        "//unbound/common:extension",
         "//unbound/common:weapon",
     ],
 )
@@ -395,16 +396,6 @@ cc_test(
     ],
 )
 
-cc_test(
-    name = "grenade_test",
-    srcs = ["grenade_test.cc"],
-    deps = [
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # PLAN-physical-damage's Test contract for impact_damage.hpp and suitArmorMax. :sim for
 # resolveImpactVelocity (surfaceImpactEnergy is specified against it).
 cc_test(
@@ -491,6 +482,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/common:extension",
         "//unbound/common:weapon",
         ":sim",
         "//src/unbound/sync:serialization",
@@ -605,6 +597,21 @@ cc_test(
         ":sim",
         ":tutorial_course",
         "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-projectile-weapon-identity: the weapon is the projectile's, the blast's and the arm's
+# identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
+cc_test(
+    name = "projectile_identity_test",
+    srcs = ["projectile_identity_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -8,11 +8,12 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 
 namespace unbound {
 
@@ -53,10 +54,10 @@ PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t ag
     return nullptr;
 }
 
-// Arm release (grab's inverse): restores the item the arm held before the grab and clears the
+// Arm release (grab's inverse): restores the arm item of the agent's own arm weapon and clears the
 // borrowed single-item pouch -- shared by a capture, a throw, and a holder's death/disappearance.
 void releaseFlagArm(PlayerState& agent) {
-    agent.arm_item = agent.stowed_arm_item;
+    agent.arm_item = armItemForWeapon(agent.arm_weapon);
     agent.grenades_ready = 0;
     agent.grenade_reload_remaining_ns = 0 * ns;
 }
@@ -246,7 +247,6 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                     continue;
                 }
                 if (!flagTouches(flag, agent.position)) continue;
-                agent.stowed_arm_item = agent.arm_item;
                 agent.arm_item = ArmItem::k_flag;
                 agent.grenades_ready = 1;
                 agent.grenade_reload_remaining_ns = 0 * ns;
@@ -339,10 +339,10 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
         projectile.position = toExactLengthPoint(hit_point);
         projectile.should_despawn = true;
         if (damage_out != nullptr) {
-            damage_out->push_back(DamageEvent{
-                projectile.owner, projectile.owner, 0, projectile.position, projectile.velocity,
-                weapon::describe(projectile.kind).mass, DamageSource::k_projectile, projectile.kind,
-                firingWeapon(projectile.kind, projectile.weapon)});
+            damage_out->push_back(DamageEvent{projectile.owner, projectile.owner, 0,
+                                              projectile.position, projectile.velocity,
+                                              weapon::describe(projectileBody(projectile)).mass,
+                                              DamageSource::k_projectile, projectile.weapon});
         }
     }
 }
@@ -476,9 +476,9 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                              toMillimetersF64(k_flag_com_height_mm);
         for (ExplosionEvent const& event : explosion_events) {
             if (explosionForcedThisFlagDropInPlace(flag, event, damage_events)) continue;
-            double const radius_mm =
-                toMillimetersF64(yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
-                                     .explosion_radius_mm);
+            weapon::Explosion const* const blast = extension<weapon::Explosion>(event.weapon);
+            if (blast == nullptr) continue;
+            double const radius_mm = toMillimetersF64(blast->radius);
             if (radius_mm <= 0.0) continue;
             double const dx = com_x - static_cast<double>(toMillimeters(event.position.x));
             double const dy = com_y - static_cast<double>(toMillimeters(event.position.y));
@@ -496,10 +496,9 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                 dir_z = dz / distance_mm;
             }
             double const push_speed_mm_s =
-                yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
-                    .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
+                blast->peak_impulse.numerical_value_in(kg * mm / s) *
                 k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
-                (event.impulse_percent / 100.0);
+                (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0);
             // A sub-threshold blast leaves a planted flag exactly as it was; each blast is
             // evaluated alone against was_dropped, never against an accumulated total.
             if (was_dropped && push_speed_mm_s < unearth_threshold_mm_s) continue;

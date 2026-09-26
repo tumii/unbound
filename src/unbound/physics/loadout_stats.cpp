@@ -10,7 +10,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"
@@ -213,8 +212,8 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         arm_body = std::to_string(stats.arm_capacity) + " x Grapple";
     } else {
         arm_body = std::to_string(stats.arm_capacity) + " x " +
-                   capitalized(weapon::name(grenadeSpec(loadout).chassis)) + " " +
-                   capitalized(weapon::name(grenadeSpec(loadout).payload));
+                   capitalized(weapon::name(weapon::behavior(arm_weapon))) + " " +
+                   capitalized(weapon::name(weapon::payload(arm_weapon)));
     }
     stats.arm_line = "Arm: " + arm_body;
     return stats;

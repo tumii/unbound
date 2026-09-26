@@ -47,7 +47,7 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         OverviewShot out;
         out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.position.y));
-        out.kind = shot.kind;
+        out.kind = projectileBody(shot);
         frame.shots.push_back(out);
         if (frame.shots.size() >= k_overview_shot_cap) break;
     }
@@ -57,9 +57,10 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         OverviewBlast out;
         out.x_mm = static_cast<std::int32_t>(toMillimeters(blast.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(blast.position.y));
-        out.radius_mm = static_cast<std::int32_t>(std::lround(toMillimetersF64(blast.radius_mm)));
+        out.radius_mm =
+            static_cast<std::int32_t>(std::lround(toMillimetersF64(explosionRadius(blast))));
         out.age_ns = toNanos(source.now - blast.spawn_timestamp);
-        out.kind = blast.source_projectile_kind;
+        out.kind = weapon::projectile(blast.source_weapon);
         frame.blasts.push_back(out);
         if (frame.blasts.size() >= k_overview_blast_cap) break;
     }
