@@ -377,3 +377,10 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 674. Chaingun a flying flag: it drifts slightly, no big shove.
 675. Carry the flag in each suit: the carry drag is lighter than today (half the added mass).
 676. Throw a grenade and fire the ball launcher at a planted flag's cloth. Correct: both bounce off and fly away. Wrong: a round hangs beside the flag.
+
+## DY. Loadout weapon cards (PLAN-loadout-weapon-cards, merged 2026-09-27 `f23b625`; card model, lines vs weaponStats for every offered weapon, preview and deltas tested; static cards photographed in `/tmp/unbound_sv/loadout*/`; hover, preview and deltas never photographed: the scene viewer gives menus no input)
+
+677. N, heavy loadout with four weapons plus a railgun arm: the right column lists Melee, 1-4 and Arm cards; at 720p it scrolls. Magazine and reload are separate lines.
+678. Open position 2's list and hover a larger disc: the card title turns amber with " (preview)", dps shows "+x" in green and reload "+y" in red. Hover the current weapon: no deltas. Hover "none": that card disappears while hovered.
+679. Hover a closed combo: its card gets a full-width highlight and scrolls into view if it was below the fold. Wrong: a highlight on a card you cannot see.
+680. Colour-blind check: can you tell a better delta from a worse one without the red/green? (The sign alone carries it.)

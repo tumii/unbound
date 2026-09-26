@@ -1486,6 +1486,11 @@ history of `docs/plans/PLAN-keymapping.md`)
   and loose rounds (free with a running countdown) skip the agent, pair, blast-push and flag
   passes; a round that sticks this tick still gets the direct hit on its segment. Joined
   clients get `k_attach` events (`NetGameEvent` 114 bytes). Snapshot format 43.
+- **Loadout weapon cards** (PLAN-loadout-weapon-cards, merged 2026-09-27 `f23b625`). The N
+  screen's right column shows one card per occupied slot (Melee, 1-4, Arm) with the slot's
+  stat lines; hovering an option in an open list previews it in amber with signed deltas
+  (green better, red worse, reload inverted); hovering a closed combo highlights and scrolls to
+  its card. Model: `app/loadout_panel_model.hpp` (`WeaponCardView`, `SlotPreview`).
 - **Inventory: slots, weapon variants, loadouts as data** (landed 2026-09-03,
   unplaytested; design in git history of `docs/plans/PLAN-inventory-system.md`).
   `physics/weapon_table.hpp` is the one `constexpr` catalogue (`WeaponType`
