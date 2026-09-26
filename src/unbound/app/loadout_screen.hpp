@@ -19,13 +19,17 @@ namespace unbound::app {
 ///   copy of the nine loadouts (edited in place by `drawLoadoutScreen` -- Save commits it into a
 ///   `GameConfig` and its file, Revert discards it back to what `config` currently holds), which
 ///   row (1..9) the left column currently shows combos for (PLAN-loadout-screen-v2's two-column
-///   layout), and which slot's weapon the right column currently reads stats for, if any.
+///   layout), and which slot's weapon card the right column highlights, if any (set by the
+///   last weapon-slot combo edit or closed-combo hover; every card is drawn regardless).
 struct LoadoutScreen {
     bool open = false;
     std::array<LoadoutScreenRow, 9> rows;
     bool dirty = false;
     int selected_row = 1;
     std::optional<InventorySlot> focused_slot;
+    /// The `focused_slot` the right column last scrolled into view; `drawLoadoutScreen` scrolls
+    /// again whenever `focused_slot` differs from it.
+    std::optional<InventorySlot> scrolled_to_slot;
 };
 
 /// \brief Called when a row is selected (the row's own Select button, or -- driven by main.cpp's
@@ -83,11 +87,20 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
 ///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
-///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Right:
-///   `loadoutPanelModel(screen->rows[selected_row - 1], screen->focused_slot)`'s four blocks
-///   (suit, capacity pip rows, the focused weapon or the melee slot's own stat lines, the arm
-///   line, then the chassis/payload description lines under the grenade arm), the warning line in
-///   red when present. No-op while `screen->open` is false.
+///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
+///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open,
+///   the option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a
+///   closed one of those combos sets `focused_slot` to its slot. Right, in a child window that
+///   scrolls vertically and fills the remaining height: `loadoutPanelModel(screen->rows[
+///   selected_row - 1], screen->focused_slot, hover)`, built after the left column in the same
+///   frame -- suit lines, capacity pip rows, one weapon card per entry of `weapon_cards` (title,
+///   lines, each delta after its line in green for `k_better` and red for `k_worse`, a preview
+///   card's title in amber; the focused card gets a faint tint and a frame spanning the full column
+///   width with half an item spacing of margin above and below, and on the first frame
+///   `focused_slot` differs from `scrolled_to_slot` the column scrolls to centre that card and
+///   records it there), the arm line, the chassis/payload
+///   description lines under the grenade arm, the warning line in red when present. No-op while
+///   `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 
