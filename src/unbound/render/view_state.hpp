@@ -168,6 +168,9 @@ struct HudState {
     PlayerState snapshot;
     /// `snapshot`'s force breakdown of the current tick (the `debug_vectors` element reads it).
     PlayerDebugInfo snapshot_debug;
+    /// The published world tick: the clock the HUD's sim-timed cues (shield regen pulse,
+    /// overcharge blink, hurt ring) read.
+    TickPoint now = tickFromNanos(0);
     bool has_player_state = true;
     AppMode app_mode = AppMode::k_playing;
     suit::SuitType pending_suit_type = suit::SuitType::k_light;

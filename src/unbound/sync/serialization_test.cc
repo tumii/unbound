@@ -52,7 +52,6 @@ void appendVec3d(std::vector<std::int64_t>& sig, Vec3d const& v) {
 }
 
 void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
-    sig.push_back(toNanos(p.timestamp));
     sig.push_back(static_cast<std::int64_t>(p.agent_id));
     sig.push_back(static_cast<std::int64_t>(p.projectiles_spawned));
     sig.push_back(toMillimeters(p.position.x));
@@ -116,7 +115,6 @@ std::vector<std::int64_t> signature(WorldState const& w) {
 
 PlayerState makeAgentAlpha() {
     PlayerState p;
-    p.timestamp = tickFromNanos(1'230'000'000);
     p.agent_id = 7;
     p.projectiles_spawned = 42;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
@@ -148,7 +146,6 @@ PlayerState makeAgentAlpha() {
 
 PlayerState makeAgentBeta() {
     PlayerState p;
-    p.timestamp = tickFromNanos(1'230'000'000);
     p.agent_id = 9;
     p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
     p.prev_position = p.position;

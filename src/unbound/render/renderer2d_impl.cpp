@@ -218,7 +218,7 @@ class Renderer2d final : public Renderer {
             // the same source the 3D backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, agent.state,
-                           aimDirFromViewAngles(agent.state),
+                           aimDirFromViewAngles(agent.state), tickFromNanos(s.snapshot_ns),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
@@ -230,7 +230,8 @@ class Renderer2d final : public Renderer {
                 Vec3d const ego_aim_world = screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y);
                 drawPlayer(m_renderer, m_camera, s.slice, snapshot,
                            weaponAimDirFromWorldPoint(snapshot, s.slice, ego_aim_world),
-                           player_color, s.ego_name.c_str(), player_effect_color);
+                           tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
+                           player_effect_color);
             }
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);

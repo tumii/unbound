@@ -18,48 +18,53 @@ namespace {
 constexpr std::int64_t k_delay_ns = toNanos(k_shield_regen_delay);
 
 TEST(ShieldRegeneratingTest, NoDamageYetWithShieldBelowMaxRegens) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.last_damage = std::nullopt;
     state.shield = k_shield_max_hitpoints - 1;
-    EXPECT_TRUE(shieldRegenerating(state));
+    EXPECT_TRUE(shieldRegenerating(state, now));
 }
 
 TEST(ShieldRegeneratingTest, DamageWithinTheRegenDelayBlocksRegen) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.timestamp = tickFromNanos(k_delay_ns * 2);
-    state.last_damage = tickFromNanos(toNanos(state.timestamp) - (k_delay_ns - 1));
+    now = tickFromNanos(k_delay_ns * 2);
+    state.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns - 1));
     state.shield = k_shield_max_hitpoints - 1;
-    EXPECT_FALSE(shieldRegenerating(state));
+    EXPECT_FALSE(shieldRegenerating(state, now));
 }
 
 TEST(ShieldRegeneratingTest, DamagePastTheDelayWithShieldBelowMaxRegens) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.timestamp = tickFromNanos(k_delay_ns * 2);
-    state.last_damage = tickFromNanos(toNanos(state.timestamp) - (k_delay_ns + 1));
+    now = tickFromNanos(k_delay_ns * 2);
+    state.last_damage = tickFromNanos(toNanos(now) - (k_delay_ns + 1));
     state.shield = k_shield_max_hitpoints - 1;
-    EXPECT_TRUE(shieldRegenerating(state));
+    EXPECT_TRUE(shieldRegenerating(state, now));
 }
 
 TEST(ShieldRegeneratingTest, ShieldAtMaxDoesNotRegenerateEvenWithTheGateFullyOpen) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.last_damage = std::nullopt;
     state.shield = k_shield_max_hitpoints;
-    EXPECT_FALSE(shieldRegenerating(state));
+    EXPECT_FALSE(shieldRegenerating(state, now));
 }
 
 // The header's "at least k_shield_regen_delay ... has elapsed" makes the boundary inclusive: an
 // elapsed time exactly equal to the delay already counts as elapsed.
 TEST(ShieldRegeneratingTest, ElapsedExactlyEqualToTheDelayRegens) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.timestamp = tickFromNanos(k_delay_ns * 2);
-    state.last_damage = tickFromNanos(toNanos(state.timestamp) - k_delay_ns);
+    now = tickFromNanos(k_delay_ns * 2);
+    state.last_damage = tickFromNanos(toNanos(now) - k_delay_ns);
     state.shield = k_shield_max_hitpoints - 1;
-    EXPECT_TRUE(shieldRegenerating(state));
+    EXPECT_TRUE(shieldRegenerating(state, now));
 }
 
 // The primitive overload (shield, shield_max, last_damage, now): the
 // PlayerState overload above forwards to it with
-// (state.shield, k_shield_max_hitpoints, state.last_damage, state.timestamp)
+// (state.shield, k_shield_max_hitpoints, state.last_damage, now)
 // -- shared by a deployable's own shield indicator too. Mirrors every case
 // above at the primitive level, plus the shield_max <= 0 (no shield at all)
 // case a deployable can reach that a player never does.

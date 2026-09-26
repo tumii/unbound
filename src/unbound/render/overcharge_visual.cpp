@@ -4,9 +4,9 @@
 
 namespace unbound::render {
 
-bool overchargeBlinkOn(unbound::PlayerState const& state) {
+bool overchargeBlinkOn(unbound::PlayerState const& state, unbound::TickPoint now) {
     if (!unbound::isOvercharged(state)) return false;
-    return (unbound::toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 1;
+    return (unbound::toNanos(now) / k_shield_blink_half_period_ns) % 2 == 1;
 }
 
 }  // namespace unbound::render

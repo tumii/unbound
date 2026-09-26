@@ -116,8 +116,8 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_NEAR(original_box.forward.y, 1.0, 1e-9);
     EXPECT_NEAR(original_box.forward.z, 0.0, 1e-9);
 
-    double const original_spin = chaingunSpinAngle(state, current_slot);
-    double const decoded_spin = chaingunSpinAngle(decoded, current_slot);
+    double const original_spin = chaingunSpinAngle(state, current_slot, world.tick);
+    double const decoded_spin = chaingunSpinAngle(decoded, current_slot, world.tick);
     EXPECT_DOUBLE_EQ(original_spin, decoded_spin);
 
     WeaponPartPoses const original_parts =

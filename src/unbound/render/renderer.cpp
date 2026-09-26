@@ -1165,14 +1165,15 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
 // ever hold), where it reads cyan instead of the fallback red `weaponColor` would otherwise give a
 // row whose own `kind` is the neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     PlayerState const& state, Vec3<double> const& aim_dir) {
+                     PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         weapon::WeaponType const weapon = state.weapons[i];
         auto const slot = static_cast<InventorySlot>(i);
-        double const spin_rad = chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot);
+        double const spin_rad =
+            chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
         WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
@@ -1347,8 +1348,8 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
-                char const* name, SDL_FColor const& effect_color) {
+                PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1380,7 +1381,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // fades over 600 ms (render::shieldFlashAlpha, PLAN-night9-shield-flash) -- nothing drawn
     // while merely holding or regenerating a shield. Drawn as a slightly larger capsule behind
     // the body so it reads as an outline ring.
-    float const shield_flash_alpha = render::shieldFlashAlpha(state);
+    float const shield_flash_alpha = render::shieldFlashAlpha(state, now);
     if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor border_color = k_shield_border_color;
@@ -1394,7 +1395,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // border above -- the shield border is now gated purely on shieldFlashAlpha (PLAN-night9-
     // shield-flash), unrelated to overchargeBlinkOn's own blink clock, so the two can draw on the
     // same tick or not entirely independently of one another.
-    if (render::overchargeBlinkOn(state)) {
+    if (render::overchargeBlinkOn(state, now)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color{
             static_cast<float>(render::k_overcharge_color[0]) / 255.0f,
@@ -1410,7 +1411,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
-    drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
+    drawWeaponBoxes(renderer, camera, slice, state, aim_dir, now);
     drawArmWeaponBox(renderer, camera, slice, state, aim_dir);
     drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, aim_dir);

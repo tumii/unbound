@@ -24,6 +24,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct spawn call below stamps as the round's spawn_timestamp.
+constexpr TickPoint k_spawn_tick = tickFromNanos(0);
+
 std::vector<weapon::WeaponType> armThrowables() {
     std::vector<weapon::WeaponType> out;
     for (weapon::WeaponDescription const& d : weapon::k_weapons) {
@@ -83,7 +86,8 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
         PlayerInputState input;
         input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
-        ProjectileState const thrown = spawnThrownProjectile(state, input, MovementConstraint{});
+        ProjectileState const thrown =
+            spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});
         EXPECT_EQ(thrown.weapon, state.arm_weapon) << weapon::name(w);
     }
 }

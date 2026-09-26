@@ -153,8 +153,9 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 ///   `render::k_shield_flash_duration_ns`, at the shell's ordinary alpha the instant it does,
 ///   fading in between. `std::nullopt` (never `alpha == 0`'s SDL_FColor) so a caller's `if` skips
 ///   the draw call outright rather than submitting an invisible one.
-[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state) {
-    float const flash_alpha = render::shieldFlashAlpha(state);
+[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state,
+                                                              unbound::TickPoint now) {
+    float const flash_alpha = render::shieldFlashAlpha(state, now);
     if (flash_alpha <= 0.0f) return std::nullopt;
     SDL_FColor color = render::k_shield_shell_color;
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
@@ -916,6 +917,8 @@ class Renderer3d final : public Renderer {
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
                    Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
+        // The published world tick: the clock every sim-timed agent cue below reads.
+        unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.snapshot_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
         // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine,
         // PLAN-grapple-physics review round 1) needs pixels-per-radian to convert its target
@@ -1154,13 +1157,13 @@ class Renderer3d final : public Renderer {
                 m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
                                      toRenderVec3(agent.state.position), color);
                 if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(agent.state)) {
+                        agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                     toRenderVec3(agent.state.position),
                                                     render::k_shield_shell_inflate_scale,
                                                     *shell_color);
                 }
-                if (render::overchargeBlinkOn(agent.state)) {
+                if (render::overchargeBlinkOn(agent.state, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                 toRenderVec3(agent.state.position),
                                                 render::k_shield_shell_inflate_scale,
@@ -1173,7 +1176,7 @@ class Renderer3d final : public Renderer {
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), remote_yaw,
                                      color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
@@ -1190,12 +1193,13 @@ class Renderer3d final : public Renderer {
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
-                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(s.ego)) {
+                if (std::optional<SDL_FColor> const shell_color =
+                        agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                     render::k_shield_shell_inflate_scale,
                                                     *shell_color);
                 }
-                if (render::overchargeBlinkOn(s.ego)) {
+                if (render::overchargeBlinkOn(s.ego, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
@@ -1230,7 +1234,7 @@ class Renderer3d final : public Renderer {
                     s.view_mode == ViewMode::k_side
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,

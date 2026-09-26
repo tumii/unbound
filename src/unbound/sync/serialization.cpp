@@ -441,7 +441,6 @@ PlayerInputState getInput(Reader& r) {
 }
 
 void putPlayer(Bytes& b, PlayerState const& p) {
-    putTick(b, p.timestamp);
     putU64(b, p.agent_id);
     putU64(b, p.projectiles_spawned);
     putPoint(b, p.position);
@@ -498,7 +497,6 @@ void putPlayer(Bytes& b, PlayerState const& p) {
 }
 PlayerState getPlayer(Reader& r) {
     PlayerState p;
-    p.timestamp = getTick(r);
     p.agent_id = r.u64();
     p.projectiles_spawned = r.u64();
     p.position = getPoint(r);

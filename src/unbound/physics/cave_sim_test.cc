@@ -23,6 +23,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
+
 GameMap const& cave() {
     static GameMap const k_map = loadMap("maps/cave.fpsmap");
     return k_map;
@@ -70,7 +73,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step(s, input, map, freeHeading()).state;
+    return step(s, input, k_step_now, map, freeHeading()).state;
 }
 
 // The furthest a tick may legitimately move a body vertically: the motion it

@@ -131,13 +131,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint8_t const live_owned_mines_count =
             liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
         AgentStep step_result =
-            step(prev.agents[i], in, map, constraint, solids, live_owned_mines_count);
+            step(prev.agents[i], in, next.tick, map, constraint, solids, live_owned_mines_count);
         PlayerState stepped = std::move(step_result.state);
         AgentStepOutput const& output = step_result.output;
-        // Agent clocks are slaved to the world clock: a freshly (re)spawned
-        // agent whose stamp disagrees is snapped into lockstep on its first
-        // step, so per-agent time can never drift from the world tick again.
-        stepped.timestamp = next.tick;
         if (output.impact_hitpoints > 0) {
             std::int32_t const removed =
                 applyArmorDamage(stepped, output.impact_hitpoints, next.tick);
@@ -198,7 +194,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // per-agent counter) and its own FireEvent.
         std::uint8_t const pellets = weapon::describe(currentWeapon(agent)).firing.pellets;
         for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-            ProjectileState fired = spawnFiredProjectile(agent, in, constraint, pellet);
+            ProjectileState fired = spawnFiredProjectile(agent, in, next.tick, constraint, pellet);
             // Deterministic, owner-scoped id: high half is the firer's stable
             // agent id, low half its own spawn counter -- unique across owners and
             // reproducible from the input stream.
@@ -257,7 +253,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             ++next.next_deployable_id;
             continue;
         }
-        ProjectileState thrown = spawnThrownProjectile(agent, in, constraint);
+        ProjectileState thrown = spawnThrownProjectile(agent, in, next.tick, constraint);
         thrown.owner = agent.agent_id;
         thrown.owner_team = agent.team_id;
         thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;

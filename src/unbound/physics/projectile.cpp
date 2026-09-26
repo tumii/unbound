@@ -906,6 +906,7 @@ namespace {
 // weapon::describe(weapon).firing.flat_hit_damage off it, and its body, behavior and payload are
 // that weapon's.
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
+                                          TickPoint spawn_tick,
                                           MovementConstraint const& constraint,
                                           WeaponFiringProperties const& firing,
                                           ShotgunPelletMix const& pellet_mix,
@@ -988,7 +989,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
 
     ProjectileState out;
-    out.spawn_timestamp = state.timestamp;
+    out.spawn_timestamp = spawn_tick;
     out.position = toExactLengthPoint(spawn_position);
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);
@@ -1000,20 +1001,20 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 }  // namespace
 
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     MovementConstraint const& constraint,
+                                     TickPoint spawn_tick, MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
     weapon::WeaponType const weapon_type = currentWeapon(state);
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(state, input, constraint,
+    return spawnProjectileFromWeapon(state, input, spawn_tick, constraint,
                                      firingPropertiesForWeapon(weapon_type), mix,
                                      damagePercent(spec.type), weapon_type);
 }
 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      MovementConstraint const& constraint) {
+                                      TickPoint spawn_tick, MovementConstraint const& constraint) {
     weapon::WeaponType const arm_weapon = state.arm_weapon;
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
@@ -1021,8 +1022,9 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
     // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
     // read the halved value.
     std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(state, input, constraint, firing, ShotgunPelletMix{},
-                                     damage_percent, arm_weapon, /*is_thrown=*/true);
+    return spawnProjectileFromWeapon(state, input, spawn_tick, constraint, firing,
+                                     ShotgunPelletMix{}, damage_percent, arm_weapon,
+                                     /*is_thrown=*/true);
 }
 
 }  // namespace unbound

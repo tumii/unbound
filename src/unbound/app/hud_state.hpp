@@ -56,6 +56,8 @@ struct HudStateInput {
     PlayerState snapshot;
     /// Every agent's force breakdown of the current tick (`SessionView::agent_debug`).
     std::vector<AgentDebugSample> agent_debug;
+    /// The published world tick (`LocalPlayerView::world_tick`), copied to `HudState::now`.
+    TickPoint world_tick = tickFromNanos(0);
     /// True while the local player is a spectator (no body of its own, by choice or funnel).
     bool spectating = false;
     /// The agent a spectator follows this frame, or null (free-flying or not spectating).

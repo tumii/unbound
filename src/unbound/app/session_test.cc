@@ -639,23 +639,18 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
 
     // And a live ego has a body, whatever kind was passed. world.tick is
-    // pushed nonzero here (was 0 above) and the spawned agent's timestamp is
-    // stamped to match, mirroring what a real stepWorld tick does
-    // (world_step.cpp: stepped.timestamp = next.tick) without calling it --
-    // so the no-op check below isn't 0 == 0 by accident.
+    // pushed nonzero here (was 0 above), so the clock check below isn't
+    // 0 == 0 by accident.
     world.tick = tickFromNanos(5'000'000'000);
-    PlayerState live =
+    PlayerState const live =
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    live.timestamp = world.tick;
     world.agents.push_back(live);
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
                      k_spectator_team);
     LocalPlayerView const alive = builder.current().local;
     EXPECT_TRUE(alive.has_body);
-    // The embodied no-op guarantee: main.cpp switches scene.snapshot_ns from
-    // state.timestamp to world_tick, so the two must agree whenever a body
-    // is present.
-    EXPECT_EQ(toNanos(alive.world_tick), toNanos(alive.state.timestamp));
+    // The world tick is the one clock a published view carries.
+    EXPECT_EQ(toNanos(alive.world_tick), toNanos(world.tick));
 }
 
 // Before world_tick existed, a spectator's render clock was sourced from

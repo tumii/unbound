@@ -238,7 +238,6 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
                      NanosecondI64 spawn_hold) {
     WorldState world;
     world.slice = slice;
-    world.tick = ego.timestamp;
     world.agents.push_back(ego);  // ego keeps its default agent_id == k_ego_agent_id (0)
     std::array<SpawnPoint, 1> const ego_occupied = {
         SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),

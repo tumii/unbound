@@ -635,6 +635,7 @@ int main(int argc, char** argv) {
         session_view_builder.setWorld(world, scripted_local_agent_id, unbound::Vec3i{},
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
+        session_view_builder.setAgentDebug(agent_debug);
         unbound::SessionView const& session_view = session_view_builder.current();
 
         unbound::app::ShellHudInputs shell_hud_inputs;

@@ -65,6 +65,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.has_player_state = !input.spectating || input.followed != nullptr;
     hud_state.snapshot = input.followed != nullptr ? *input.followed : input.snapshot;
     hud_state.snapshot_debug = agentDebugOf(input.agent_debug, hud_state.snapshot.agent_id);
+    hud_state.now = input.world_tick;
     hud_state.app_mode = input.app_mode;
     hud_state.pending_suit_type = input.pending_suit_type;
     hud_state.fps = input.fps;
@@ -104,6 +105,7 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     HudStateInput input;
     input.snapshot = view.local.state;
     input.agent_debug = *view.agent_debug;
+    input.world_tick = view.local.world_tick;
     input.spectating = shell.spectating;
     input.followed = shell.followed;
     input.app_mode = shell.app_mode;

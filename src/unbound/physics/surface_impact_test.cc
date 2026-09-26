@@ -24,6 +24,9 @@
 namespace unbound {
 namespace {
 
+// The tick a direct step() call below produces; these calls do not depend on the world clock.
+constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
+
 using namespace mp_units::si::unit_symbols;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
@@ -117,7 +120,9 @@ ImpactRun runTicks(WorldState world, GameMap const& map, int ticks, InputFn inpu
                     MovementConstraint const constraint =
                         before.constraint.clamped() ? clampedTo(before.slice) : freeHeading();
                     run.demand_on_first_event_tick =
-                        step(*a, input_for(t), map, constraint).output.impact_hitpoints;
+                        step(*a, input_for(t), before.tick + k_physics_tick_ns * ns, map,
+                             constraint)
+                            .output.impact_hitpoints;
                 }
             }
             run.damage.push_back(e);
@@ -352,8 +357,9 @@ TEST(SurfaceImpactTest, SpawnHeldBodyTakesNoImpactDamage) {
         PlayerState const* a = findAgent(run.world, k_id);
         ASSERT_NE(a, nullptr);
         EXPECT_EQ(a->armor, body.armor);
-        EXPECT_EQ(step(body, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
-        EXPECT_EQ(step(*a, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
+        EXPECT_EQ(step(body, PlayerInputState{}, k_step_now, flatFloor()).output.impact_hitpoints,
+                  0);
+        EXPECT_EQ(step(*a, PlayerInputState{}, k_step_now, flatFloor()).output.impact_hitpoints, 0);
         EXPECT_TRUE(run.damage.empty());
         EXPECT_TRUE(run.deaths.empty());
     }
@@ -364,7 +370,8 @@ TEST(SurfaceImpactTest, SpawnHeldBodyTakesNoImpactDamage) {
 TEST(SurfaceImpactTest, NoImpactDemandOnATickInMidAir) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const body = bodyAt(suit, 0, 0, 3000, velocityMs(20.0, 0, 0));
-        EXPECT_EQ(step(body, PlayerInputState{}, flatFloor()).output.impact_hitpoints, 0);
+        EXPECT_EQ(step(body, PlayerInputState{}, k_step_now, flatFloor()).output.impact_hitpoints,
+                  0);
     }
 }
 

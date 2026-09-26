@@ -324,11 +324,12 @@ struct WeaponPartPoses {
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
 ///   AND `state.slot_cooldown_remaining[slot] > 0` (the slot is cycling); then
-///   `2*pi * ((toNanos(state.timestamp) mod period) / period)` with `period =
+///   `2*pi * ((toNanos(now) mod period) / period)` with `period =
 ///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
 ///   Pure; in [0, 2*pi).
 /// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot) {
+[[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
+                                              TickPoint now) {
     weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
@@ -336,7 +337,7 @@ struct WeaponPartPoses {
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
-    std::int64_t const t_ns = toNanos(state.timestamp);
+    std::int64_t const t_ns = toNanos(now);
     std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
     double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
     return 2.0 * std::numbers::pi_v<double> * fraction;

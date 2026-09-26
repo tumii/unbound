@@ -216,8 +216,6 @@ TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
     server.resetAgent(k_ego_agent_id, makeAgent(1000.0, 5000.0, k_ego_agent_id));
     ASSERT_EQ(server.state().agents.size(), 1u);
     EXPECT_EQ(server.state().agents.front().agent_id, k_ego_agent_id);
-    // Respawned on the server clock (see the netcode clock discipline).
-    EXPECT_EQ(toNanos(server.state().agents.front().timestamp), toNanos(server.state().tick));
 }
 
 TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {

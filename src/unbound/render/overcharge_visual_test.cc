@@ -22,39 +22,42 @@ TEST(OverchargeColorTest, DerivedFromTheSharedShockHueRatherThanASecondLiteral) 
 }
 
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 0 * ns;
     for (std::int64_t const ns_value :
          {std::int64_t{0}, k_shield_blink_half_period_ns, 2 * k_shield_blink_half_period_ns,
           k_shield_blink_half_period_ns / 2, 7 * k_shield_blink_half_period_ns + 1}) {
-        state.timestamp = tickFromNanos(ns_value);
-        EXPECT_FALSE(overchargeBlinkOn(state)) << "ns=" << ns_value;
+        now = tickFromNanos(ns_value);
+        EXPECT_FALSE(overchargeBlinkOn(state, now)) << "ns=" << ns_value;
     }
 }
 
 TEST(OverchargeVisualTest, OverchargedAtTimestampZeroIsOffTheEvenHalfPeriod) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 1'000'000 * ns;
-    state.timestamp = tickFromNanos(0);
-    EXPECT_FALSE(overchargeBlinkOn(state));
+    now = tickFromNanos(0);
+    EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
 
 TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 1'000'000 * ns;
 
-    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd
-    EXPECT_TRUE(overchargeBlinkOn(state));
+    now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd
+    EXPECT_TRUE(overchargeBlinkOn(state, now));
 
-    state.timestamp = tickFromNanos(2 * k_shield_blink_half_period_ns);  // n=2, even
-    EXPECT_FALSE(overchargeBlinkOn(state));
+    now = tickFromNanos(2 * k_shield_blink_half_period_ns);  // n=2, even
+    EXPECT_FALSE(overchargeBlinkOn(state, now));
 
-    state.timestamp = tickFromNanos(3 * k_shield_blink_half_period_ns);  // n=3, odd
-    EXPECT_TRUE(overchargeBlinkOn(state));
+    now = tickFromNanos(3 * k_shield_blink_half_period_ns);  // n=3, odd
+    EXPECT_TRUE(overchargeBlinkOn(state, now));
 
-    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns +
-                                    k_shield_blink_half_period_ns / 2);  // mid-odd-window
-    EXPECT_TRUE(overchargeBlinkOn(state));
+    now = tickFromNanos(k_shield_blink_half_period_ns +
+                        k_shield_blink_half_period_ns / 2);  // mid-odd-window
+    EXPECT_TRUE(overchargeBlinkOn(state, now));
 }
 
 // The whole point of the opposite-half-period design: an agent that is regenerating shield AND
@@ -62,15 +65,15 @@ TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
 // blink-on for the same tick, across a full second of 10ms ticks (100 ticks, PlayerState's own
 // tick cadence).
 TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100ConsecutiveTicks) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 1'000'000'000 * ns;
     state.shield = 1;
     state.last_damage = std::nullopt;
     for (int tick = 0; tick < 100; ++tick) {
-        state.timestamp = tickFromNanos(tick * k_physics_tick_ns);
-        bool const shield_phase_on =
-            (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
-        EXPECT_FALSE(overchargeBlinkOn(state) && shield_phase_on) << "tick=" << tick;
+        now = tickFromNanos(tick * k_physics_tick_ns);
+        bool const shield_phase_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
+        EXPECT_FALSE(overchargeBlinkOn(state, now) && shield_phase_on) << "tick=" << tick;
     }
 }
 
@@ -78,58 +81,62 @@ TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100Consecu
 // briefly) still blinks on an odd half-period; the very next tick, once it has decayed to exactly
 // 0 (isOvercharged now false), the indicator turns off immediately -- no one-tick lag either way.
 TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpiryDoesNot) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
+    now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
 
     state.overcharge_remaining_ns = 1 * ns;  // still overcharged, however briefly
-    EXPECT_TRUE(overchargeBlinkOn(state));
+    EXPECT_TRUE(overchargeBlinkOn(state, now));
 
     state.overcharge_remaining_ns = 0 * ns;  // decayed to exactly 0: isOvercharged now false
-    EXPECT_FALSE(overchargeBlinkOn(state));
+    EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
 
 // One nanosecond before an odd-half-period boundary is still inside the preceding EVEN
 // half-period -- the indicator must not fire one tick early.
 TEST(OverchargeVisualTest, OneNanosecondBeforeAnOddBoundaryIsStillOff) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 1'000'000 * ns;
-    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns - 1);  // n=0, even
-    EXPECT_FALSE(overchargeBlinkOn(state));
+    now = tickFromNanos(k_shield_blink_half_period_ns - 1);  // n=0, even
+    EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
 
 // Far into simulated time (billions of half-periods, still well inside int64 nanoseconds' range,
 // ~9.2e18): the odd/even parity rule keeps holding exactly, with no overflow-induced drift.
 TEST(OverchargeVisualTest, ParityHoldsAtALargeTimestampWithNoOverflowOrDrift) {
+    TickPoint now = tickFromNanos(0);
     PlayerState state;
     state.overcharge_remaining_ns = 1'000'000 * ns;
     // Odd; the resulting timestamp is ~4.5e17 ns (~14 years of sim time), far below int64's range.
     constexpr std::int64_t k_large_odd_multiplier = 3'000'000'001;
 
-    state.timestamp = tickFromNanos(k_large_odd_multiplier * k_shield_blink_half_period_ns);
-    EXPECT_TRUE(overchargeBlinkOn(state));
+    now = tickFromNanos(k_large_odd_multiplier * k_shield_blink_half_period_ns);
+    EXPECT_TRUE(overchargeBlinkOn(state, now));
 
-    state.timestamp = tickFromNanos((k_large_odd_multiplier + 1) * k_shield_blink_half_period_ns);
-    EXPECT_FALSE(overchargeBlinkOn(state));
+    now = tickFromNanos((k_large_odd_multiplier + 1) * k_shield_blink_half_period_ns);
+    EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
 
-// overchargeBlinkOn's own \detail states an "iff" over isOvercharged(state) and state.timestamp
+// overchargeBlinkOn's own \detail states an "iff" over isOvercharged(state) and now
 // alone -- every other field of PlayerState (shield, armor, energy, suit, last_damage, grapple,
 // ...) must be irrelevant to the result, including the shield fields the shield-regen blink itself
 // reads.
 TEST(OverchargeVisualTest, ResultDependsOnlyOnOverchargeAndTimestampNotOnAnyOtherField) {
+    TickPoint now = tickFromNanos(0);
     PlayerState baseline;
     baseline.overcharge_remaining_ns = 1'000'000 * ns;
-    baseline.timestamp = tickFromNanos(k_shield_blink_half_period_ns);  // odd -> on
-    ASSERT_TRUE(overchargeBlinkOn(baseline));
+    now = tickFromNanos(k_shield_blink_half_period_ns);  // odd -> on
+    ASSERT_TRUE(overchargeBlinkOn(baseline, now));
 
     PlayerState varied = baseline;
     varied.shield = 0;
     varied.armor = 0;
     varied.energy = -500;
-    varied.last_damage = baseline.timestamp;
+    varied.last_damage = now;
     varied.suit_type = suit::SuitType::k_heavy;
     varied.grapple_target = GrappleTargetKind::k_agent;
-    EXPECT_TRUE(overchargeBlinkOn(varied));
+    EXPECT_TRUE(overchargeBlinkOn(varied, now));
 }
 
 }  // namespace
