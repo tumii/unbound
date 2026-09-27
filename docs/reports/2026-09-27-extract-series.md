@@ -71,4 +71,18 @@ MERGED `981c558`, 217/217 tests; hash unchanged; structural check green; depgrap
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
+### PLAN-extract-4-flag-deployable-rules-to-game
+
+The flag's and deployables' definitions and rule constants split off into `//unbound/game:flag` / `:deployable` (physics keeps `FlagState`, `DeployableState` and their functions), and `loadout_stats` moved to game, leaving `physics:types` header-only; `serve:serve`, `serve:config_server_test` and `app:loadout_panel_model` no longer depend on physics. The two constants the guard cannot see (`k_mine_arm_delay_ns`, `k_flag_return_default_ns`) were checked byte-identical by the reviewer. Round 1 moved a test left behind, added a missing direct include and pruned stale `physics:types` deps; the tester added `//unbound/game:deployable_test`, which the plan's contract named but main never had.
+
+MERGED `eb81b93`, 219/219 tests; hash unchanged; structural check green; depgraph 11. One fix round, counted; reviewer "mergeable as is".
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: "Extraction-series comment sweep" extended.
+- PLAYTEST: unchanged: nothing to confirm.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics `flag.hpp`/`deployable.hpp`/`loadout_stats` lines, `unbound/game` entry, game in-edges (name-status: `loadout_stats.{hpp,cpp}` moved; `flag.hpp`, `deployable.hpp` added in `unbound/game`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
 ## Points of attention
