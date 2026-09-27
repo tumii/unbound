@@ -159,7 +159,7 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), (`arm_chain`, `arm_pose`, `grapple_pose` and `heldFlagPose` moved to `//src/unbound/pose` in PLAN-extract-5) `arm_chain.hpp` (formerly `:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
+`weapon_shape.hpp` (held mounts, silhouettes, the weapon parts tables (the sim's muzzle reads the chaingun ring), stow and slot-switch constants, arm-throw timing, eye-frame offsets; data leaf), `weapon_pose.hpp` (the sim-read held pose: `weaponPose`, `heldWeaponPose`, `muzzlePoint`, `throwOrigin`, `meleeSwingDirection`/`meleeSwingNormal`, `slotSwitchProgress`; header-only; the drawn motion and drawn-only sizes moved to `//src/unbound/pose:weapon` in PLAN-extract-6), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), (`arm_chain`, `arm_pose`, `grapple_pose` and `heldFlagPose` moved to `//src/unbound/pose` in PLAN-extract-5) `arm_chain.hpp` (formerly `:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
 `suit.hpp` (the derived suit physics over `suit::describe`: `suitCapsule`, `thrustAccel`,
 `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `eyeHeightMm`, and the typed shared
 movement constants),
@@ -236,9 +236,13 @@ that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 simulation never reads. `:arm_chain` (`ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK,
 `advancePosture`, `posturePath`), `:pose` (`arm_pose.hpp`: the utility arm's pose and
 `armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
-constants; `grapple_pose.hpp`: `grappleRopeGeometry`). Depends on `physics:types`, `core`,
+constants; `grapple_pose.hpp`: `grappleRopeGeometry`), `:weapon` (PLAN-extract-6: `weapon_motion.hpp`,
+the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeaponPose`,
+`blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose`, `weaponBoxPoses`; `weapon_parts.hpp`,
+drawn-only sizes — idle mounts, disc render radius, crossbow limb count, arm segment sizes).
+Depends on `physics:types`, `core`,
 `//unbound/common`, `//unbound/game`; `render:backend_2d`, `render:backend_3d` and
-`render:entity_effects` depend on it (tools and `app:main` only through render). Physics must
+`render:entity_effects`, `render:melee_trail` and `render:disc_pose` depend on it (tools and `app:main` only through render). Physics must
 never depend on pose.
 
 ### render
