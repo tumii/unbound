@@ -831,7 +831,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // capsule's own (vertical) axis, for every phase and progress. Verified over the four horizontal
 // cardinal aims, a spread of phase progress values, for every suit -- a relation off the header's
 // own constants, never a pinned distance.
-TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
+TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryThrowItemPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
@@ -874,20 +874,25 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
                 states.push_back(return_state);
             }
 
-            for (PlayerState const& state : states) {
-                ArmPose const pose = armPose(state, aim, k_now);
-                ArmMotion const motion = armMotion(state);
-                std::array<std::pair<Vec3<Length>, Vec3<Length>>, 3> const segments = {
-                    {{pose.root, pose.joint_1},
-                     {pose.joint_1, pose.joint_2},
-                     {pose.joint_2, pose.hand}}};
-                for (auto const& [start, end] : segments) {
-                    for (int i = 0; i <= 10; ++i) {
-                        double const t = static_cast<double>(i) / 10.0;
-                        Vec3<Length> const on_segment = start + (end - start) * t;
-                        EXPECT_GE(axis_distance(on_segment), clearance)
-                            << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
-                            << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+            for (ArmItem const item :
+                 {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_flag}) {
+                for (PlayerState state : states) {
+                    state.arm.item = item;
+                    ArmPose const pose = armPose(state, aim, k_now);
+                    ArmMotion const motion = armMotion(state);
+                    std::array<std::pair<Vec3<Length>, Vec3<Length>>, 3> const segments = {
+                        {{pose.root, pose.joint_1},
+                         {pose.joint_1, pose.joint_2},
+                         {pose.joint_2, pose.hand}}};
+                    for (auto const& [start, end] : segments) {
+                        for (int i = 0; i <= 10; ++i) {
+                            double const t = static_cast<double>(i) / 10.0;
+                            Vec3<Length> const on_segment = start + (end - start) * t;
+                            EXPECT_GE(axis_distance(on_segment), clearance)
+                                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                                << ") phase=" << static_cast<int>(motion.phase) << " t=" << t
+                                << " item=" << static_cast<int>(item);
+                        }
                     }
                 }
             }
