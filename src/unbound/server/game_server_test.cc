@@ -26,6 +26,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two

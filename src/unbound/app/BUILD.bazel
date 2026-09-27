@@ -930,6 +930,7 @@ cc_test(
     name = "frame_scene_test",
     srcs = ["frame_scene_test.cc"],
     deps = [
+        "//unbound/game:flag",
         ":frame_scene",
         ":session",
         "//src/unbound/core",

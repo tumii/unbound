@@ -11,9 +11,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
-#include "unbound/common/weapon/weapon_table.hpp"
-#include "unbound/common/weapon/weapons.hpp"
-#include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
 
 // The flag: the map-side ObjectiveKind::k_flag_stand's runtime state -- data plus the pure
 // predicates every consumer (the sim, the server, both renderers) shares. Depends only on core +
@@ -21,15 +19,6 @@
 // steps a flag through a tick lives in flag_step.hpp/.cpp (:sim) instead.
 
 namespace unbound {
-
-/// \brief Where a flag is: `k_home` (at its own stand), `k_carried` (an agent holds it),
-///   `k_flying` (thrown, dropped, or unearthed: a flag projectile in flight), `k_dropped` (planted
-///   on the ground where it landed, not yet returned or unearthed).
-enum class FlagPhase : std::uint8_t { k_home, k_carried, k_flying, k_dropped };
-
-/// \brief Number of `FlagPhase` values -- the wire-decode range check (sync/serialization) rejects
-///   any raw byte at/past this.
-inline constexpr std::size_t k_flag_phase_count = 4;
 
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`
 ///   objective of the map, in objective order (`initialFlags`).
@@ -55,94 +44,10 @@ struct FlagState {
     std::uint32_t launches = 0;
 };
 
-/// \brief High bit of a flag projectile's id (`flagProjectileId`): bit 62 set, bit 63 clear.
-/// \detail Disjoint from `k_deployable_projectile_id_flag` ids (bit 63 set) and from agent-minted
-///   `(agent_id << 32) | n` ids with `agent_id < 2^30` (bit 62 clear); an agent id at or above
-///   2^30 would reach this bit.
-inline constexpr std::uint64_t k_flag_projectile_id_flag = std::uint64_t{1} << 62;
-
-/// \brief The id of the `launch`-th projectile of flag `flag_index`:
-///   `k_flag_projectile_id_flag | (flag_index << 32) | launch`.
-/// \pre `flag_index < 2^30`.
-/// \detail Distinct for distinct `(flag_index, launch)` within the precondition; bit 62 set, bit
-///   63 clear. Pure.
-[[nodiscard]] constexpr std::uint64_t flagProjectileId(std::size_t flag_index,
-                                                       std::uint32_t launch) {
-    return k_flag_projectile_id_flag | (static_cast<std::uint64_t>(flag_index) << 32) | launch;
-}
-
-/// \brief 3m tall pole -- draft "3m tall pole, 1m broad T-bar, 1m x 1m colored patch".
-inline constexpr MilliMeterF64 k_flag_pole_height_mm = 3000.0 * mm;
-/// \brief The T-bar's width -- see `k_flag_pole_height_mm`.
-inline constexpr MilliMeterF64 k_flag_tbar_width_mm = 1000.0 * mm;
-/// \brief The team-coloured patch's side -- see `k_flag_pole_height_mm`.
-inline constexpr MilliMeterF64 k_flag_patch_mm = 1000.0 * mm;
-/// \brief The pole's radius (engineering): the drawn pole and the flag projectile body's radius.
-inline constexpr MilliMeterF64 k_flag_pole_radius_mm = 40.0 * mm;
-static_assert(k_flag_pole_radius_mm == weapon::describe(weapon::ProjectileType::k_flag).radius,
-              "the flag projectile body is the pole");
-/// \brief Half the patch's thickness (engineering, visual only).
-inline constexpr MilliMeterF64 k_flag_patch_half_thickness_mm = 20.0 * mm;
-
-/// \brief The stand's disc radius -- draft "3m diameter circular plain".
-inline constexpr MilliMeterF64 k_flag_stand_radius_mm = 1500.0 * mm;
-/// \brief The stand disc's thickness (engineering, visual only -- the stand is NOT a solid).
-inline constexpr MilliMeterF64 k_flag_stand_thickness_mm = 50.0 * mm;
-/// \brief The socket's radius -- draft "0.3m high cylinder" (the socket's own radius is an
-///   engineering choice, visual only).
-inline constexpr MilliMeterF64 k_flag_socket_radius_mm = 150.0 * mm;
-/// \brief The socket's height -- draft "0.3m high cylinder".
-inline constexpr MilliMeterF64 k_flag_socket_height_mm = 300.0 * mm;
-
-/// \brief Horizontal touch radius: an agent whose capsule centre is within this many mm of the
-///   pole base (horizontally) touches the flag -- engineering choice, generous enough for a light
-///   suit skiing past at 100 km/h to touch it in one 10 ms tick.
-inline constexpr MilliMeterF64 k_flag_grab_radius_mm = 1500.0 * mm;
-/// \brief Vertical touch half-height, the pole's own height -- see `k_flag_grab_radius_mm`.
-inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
-
-/// \brief The default unheld-return timer, 60 seconds -- draft ctf-stuff "flag respawn time shall
-///   be raised to 60s".
-inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
-
-/// \brief Height of a planted flag's centre of mass above its pole base -- draft ctf-stuff "center
-///   of mass top heavy": the point a blast's push on a planted flag is evaluated at
-///   (`physics/flag_step.hpp`'s `unearthPlantedFlags`), so a blast on the ground beside the flag
-///   lifts it. Engineering value (the patch and T-bar sit in the top metre of the 3 m pole).
-inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
-/// \brief Minimum magnitude the summed blast push of one tick must reach to unearth a planted
-///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`) -- PLAN-flag-physics-2,
-///   developer decision 2026-09-19, kept by PLAN-flag-as-projectile. Engineering value.
-inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
-/// \brief Minimum upward component the summed blast push of one tick must have to unearth a
-///   planted flag (`unearthPlantedFlags`), so an unearthed flag leaves the ground instead of
-///   landing again at once. Engineering value, PLAN-flag-physics-2 developer decision 2026-09-19.
-inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
-/// \brief Fraction of the velocity change a projectile or a blast would give a free body of the
-///   flag's mass that the flag actually receives (developer 2026-09-26, "the 10% rule"; the
-///   pre-refactor scales of PLAN-flag-physics-2). Read by `applyExplosionForce` (flying flag),
-///   `unearthPlantedFlags` (planted flag) and `resolveProjectileCollisions` (pair pass).
-inline constexpr double k_flag_impulse_scale = 0.1;
 /// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
 ///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
 ///   back".
 inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
-
-/// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
-///   a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy": kinetic
-///   energy `1/2 m v^2` held constant across the two masses), so
-///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
-///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
-///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
-/// \detail Pure.
-[[nodiscard]] inline Speed flagThrowSpeed() {
-    double const grenade_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
-    double const flag_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
-    return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
-}
 
 /// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
 ///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own
@@ -170,12 +75,6 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     double const share = (body.mass / (suit_mass + body.mass)).numerical_value_in(mp_units::one);
     return (dv_non_gravity + drag_dv) * (-share);
 }
-
-/// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
-///   the carrier's own velocity) -- PLAN-shock-payload-flag-drop, engineering value: 8 m/s, so a
-///   conced flag lands a few metres away, "flies away" without being launched across the map. See
-///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
-inline constexpr std::int64_t k_flag_conc_speed_mm_s = 8000;
 
 /// \brief The held pole's own lean direction from `pole_bottom` (unnormalized weights along the
 ///   YAW-ONLY frame's `forward`/`right`/`up` -- `physics/flag_pose.hpp`'s `heldFlagPose`,
@@ -223,13 +122,6 @@ inline constexpr double k_flag_held_lean_up_weight = 0.5;
         flags.push_back(flag);
     }
     return flags;
-}
-
-/// \brief Whether an arm holding `item` may grab, return or capture a flag: true for `k_grenade`
-///   and `k_protector_turret` (the normal arm, CSV "flag grabbing/retrieval is done with arm"),
-///   false for `k_weapon`, `k_grapple` and `k_flag` itself.
-[[nodiscard]] constexpr bool armCanHandleFlag(ArmItem item) {
-    return item == ArmItem::k_grenade || item == ArmItem::k_protector_turret;
 }
 
 /// \brief Whether an agent whose capsule centre is at `agent_position` touches `flag`: the

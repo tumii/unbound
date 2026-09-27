@@ -54,16 +54,6 @@ TEST(InitialFlagsTest, TwoFlagStandObjectivesYieldTwoHomeFlagsInOrder) {
     EXPECT_EQ(flags[1].return_remaining_ns, 0 * ns);
 }
 
-// --- armCanHandleFlag ---
-
-TEST(ArmCanHandleFlagTest, TrueForTheNormalArmItemsOnly) {
-    EXPECT_TRUE(armCanHandleFlag(ArmItem::k_grenade));
-    EXPECT_TRUE(armCanHandleFlag(ArmItem::k_protector_turret));
-    EXPECT_FALSE(armCanHandleFlag(ArmItem::k_weapon));
-    EXPECT_FALSE(armCanHandleFlag(ArmItem::k_grapple));
-    EXPECT_FALSE(armCanHandleFlag(ArmItem::k_flag));
-}
-
 // --- flagTouches ---
 
 FlagState flagAt(double x_mm, double y_mm, double z_mm) {
