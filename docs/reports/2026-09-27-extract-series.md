@@ -1,6 +1,6 @@
 # 2026-09-27 architecture extraction series (PLAN-extract-0 .. 6), attended
 
-Next: D6, O1
+Next: D7, O1
 
 Order (serial, from the plans' own sequencing): extract-0 game package + kernel-identity hash -> 1 weapon tables to common -> 2 arm/shock/shield to game -> 3 loadout to game -> 4 flag/deployable rules to game -> 5 pose package -> 6 weapon pose split. Pure moves: no art critic; the kernel-identity hash from extract-0 guards the simulation, and for the pose moves (5, 6) I diff scene-viewer pictures of main against the branch.
 
@@ -11,6 +11,7 @@ Order (serial, from the plans' own sequencing): extract-0 game package + kernel-
 - D3: extract-0 round 2 (reviewer said mergeable as is): one more hash re-take adding a team-2 flag stand so a capture runs, because capture reads the flag rules extract-4 moves and the scenario can only change before extract-1; plus assertion-only coverage (flag flying/dropped/return, shock landed, mine triggered).
 - D4: extract-3 kept the moved `loadout.hpp`'s `namespace detail` as `unbound::detail` (outside `inline namespace game`, against move rule 2 as written, because a nested `game::detail` made `detail::` ambiguous in core headers), and moved `toNanos(NanosecondI64)` verbatim from core to `unbound/common/units.hpp` (not in the plan; the plan's current state missed that `weapon_rating.hpp` used it). Both accepted by the reviewer; extract-4..6 are briefed with the `detail` rule.
 - D5: extract-5 kept `FlagPose`/`flagPoseAt` in physics as a new `physics/flag_standing_pose.hpp` (the plan moved `flag_pose.hpp` whole, but the sim's `flag_hit_volume.cpp` reads `flagPoseAt`, and physics may not depend on pose); the tester moved the four `flagPoseAt` tests next to it. Accepted by the reviewer.
+- D6: extract-6 kept `slotSwitchProgress`, `k_slot_switch_ticks` and `meleeSwingDirection` in physics because physics sim tests call them (the plan's rule counted only non-test sim sources; moving would have meant a physics -> pose test edge or moving sim-behaviour tests), and `k_arm_throw_return_ns` next to `k_arm_throw_swing_ns` (shared Doxygen and `static_assert`). The weapon parts tables also stayed, by the rule itself: the sim's `muzzlePoint` reads the chaingun ring radius from them (the plan's expected list and its step-1 premise were wrong). Accepted by the reviewer.
 
 ## Open points (O)
 
@@ -100,4 +101,29 @@ MERGED `fd525b8`, 220/220 tests; hash unchanged; structural check green; depgrap
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
+### PLAN-extract-6-weapon-pose-split
+
+The drawn weapon motion and the drawn-only sizes moved to `//src/unbound/pose:weapon` (`weapon_motion.hpp`, `weapon_parts.hpp`) with their tests; physics keeps everything the simulation reads, including the parts tables behind the chaingun muzzle (D6). The same 44 scene-viewer pictures are byte-identical to main; the sim test binary stayed cached through both steps.
+
+MERGED `cf8effd`, 222/222 tests; hash unchanged; structural check green; depgraph 11. No fix round; reviewer "mergeable as is"; pixel diff clean.
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: comment sweep extended; new "`isDiscLikeProjectile` compares `k_disc` twice".
+- PLAYTEST: unchanged: nothing to confirm (pictures identical).
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics `weapon_shape`/`weapon_pose` lines, pose `:weapon` (name-status: `pose/weapon_motion.hpp`, `pose/weapon_parts.hpp` added; physics headers split).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+## Series result
+
+All seven merged, main `cf8effd`, 222/222. `//unbound/game` now holds the game rules (match phase, bot names, arm items and arm rules, shock, shield, damage, weapon rating, loadout and its readout, flag and deployable definitions) and reaches nothing in `//src`; `//unbound/common:weapon` holds the weapon, melee and projectile tables; `//src/unbound/pose` holds every presentation pose and nothing below render depends on it. The kernel-identity hash `0x13d2a44498e66d6b` held unchanged from extract-1 to extract-6, `check_structural_deps.sh` is green for the first time since 2026-09-08, and the depgraph shows only the 11 long-known render edges. Fix rounds: extract-0 two (widening the guard), extract-2 and extract-4 one each; no third round, no tie-breaker.
+
 ## Points of attention
+- The guard came first and was widened twice before any move depended on it (D2, D3). Every later plan's reviewer could check "hash unchanged" instead of re-deriving behaviour; the reviews then spent their time on include hygiene, which is where every real finding of extract-1..6 was.
+- Include lines added from a name grep pull in headers mentioned only in comments (extract-2 round 1). The brief "check with comments stripped" from extract-3 onward prevented a repeat.
+- Every plan's "current state" missed at least one consumer (`toNanos` in weapon_rating, the sim's `flagPoseAt`, the parts tables behind `muzzlePoint`, physics tests calling `slotSwitchProgress`). The coders' allocation-by-compiler handled each without a fix round; a planner check "grep every moved name in sim sources before listing it as moving" would have made the expected lists right.
+- For pose moves, a byte-level pixel diff of 17 checked-in scenes (44 pictures, `/tmp/unbound_sv/pose/shoot.sh`, deterministic on repeat) replaced the art critic; it is cheap and should be the default for any render-neutral refactor.
+- The comment sweep ISSUES entry now lists every stale path mention from the series; it is one small plan, not per-plan work.
+- The coder's report did not arrive once (extract-4 round 1); the branch reflog plus a suite run of my own was enough to continue.
+
