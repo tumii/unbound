@@ -16,7 +16,6 @@
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/movement.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume.hpp"
@@ -29,6 +28,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/shock.hpp"
 
 namespace unbound {
 

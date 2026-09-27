@@ -16,6 +16,7 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
+        ":shock",
     ],
 )
 
@@ -68,6 +69,22 @@ cc_test(
     deps = [
         ":bot_name",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "shock",
+    hdrs = ["shock.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_test(
+    name = "shock_test",
+    srcs = ["shock_test.cc"],
+    deps = [
+        ":shock",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
