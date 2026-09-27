@@ -16,6 +16,7 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
+        ":shield",
         ":shock",
     ],
 )
@@ -88,4 +89,10 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "shield",
+    hdrs = ["shield.hpp"],
+    deps = ["//unbound/common:units"],
 )

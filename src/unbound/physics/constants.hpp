@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include "src/unbound/core/units.hpp"
-// The fundamental, interface-facing quantities (tick, gravity, shield pool) live
+// The fundamental, interface-facing quantities (tick, gravity) live
 // in this leaf and are re-exported here, so a .cpp that includes only this
 // movement-tuning header still sees them. Data/interface headers include
 // sim_constants.hpp directly instead, so retuning the knobs below never rebuilds

@@ -26,6 +26,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {

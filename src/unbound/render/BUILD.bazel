@@ -166,6 +166,7 @@ cc_library(
     hdrs = ["hud_bar_values.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":hud_layout",
@@ -207,6 +208,7 @@ cc_test(
     name = "hud_bar_values_test",
     srcs = ["hud_bar_values_test.cc"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:arm",
         ":hud_bar_values",
         ":hud_layout",
@@ -295,6 +297,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         ":ended_round",
         "//unbound/common:weapon",
         "//src/unbound/physics:types",
@@ -520,6 +523,7 @@ cc_library(
     srcs = ["shield_regen.cpp"],
     hdrs = ["shield_regen.hpp"],
     deps = [
+        "//unbound/game:shield",
         "//src/unbound/physics:types",
     ],
 )
@@ -528,6 +532,7 @@ cc_test(
     name = "shield_regen_test",
     srcs = ["shield_regen_test.cc"],
     deps = [
+        "//unbound/game:shield",
         ":shield_regen",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -595,6 +600,7 @@ cc_library(
     srcs = ["suit_render.cpp"],
     hdrs = ["suit_render.hpp"],
     deps = [
+        "//unbound/game:shield",
         ":camera3d",
         ":entity_renderer",
         ":shield_regen",
@@ -958,6 +964,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",

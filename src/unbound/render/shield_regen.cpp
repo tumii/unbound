@@ -1,6 +1,6 @@
 #include "src/unbound/render/shield_regen.hpp"
 
-#include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound::render {
 

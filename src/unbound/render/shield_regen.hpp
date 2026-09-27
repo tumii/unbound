@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound::render {
 

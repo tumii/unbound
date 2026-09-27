@@ -76,6 +76,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
@@ -123,6 +124,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
         ":types",
@@ -165,6 +167,7 @@ cc_test(
     name = "deployable_step_test",
     srcs = ["deployable_step_test.cc"],
     deps = [
+        "//unbound/game:shield",
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
@@ -189,6 +192,7 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
         ":sim",
@@ -260,6 +264,7 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
         ":sim",
@@ -409,6 +414,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
@@ -529,6 +535,7 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:shock",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
