@@ -135,7 +135,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
 
 ### physics
-`deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
+`deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
@@ -154,12 +154,12 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `projectileBehavior`, `projectilePayload`, `contactRule`, `carryAttachedProjectiles`), `projectile_motion.hpp`
 (`ProjectileMotion` incl. `k_attached`, data leaf; was `grenade.hpp`),
 `explosion.hpp` (`Explosion` = position, `source_weapon`, time, damage; `explosionRadius`,
-`explosionPushPercent`, `explosionPayload` read the table), `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `unbound/common/suit/suit_type.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
+`explosionPushPercent`, `explosionPayload` read the table), `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `unbound/common/suit/suit_type.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
+`weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), (`arm_chain`, `arm_pose`, `grapple_pose` and `heldFlagPose` moved to `//src/unbound/pose` in PLAN-extract-5) `arm_chain.hpp` (formerly `:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
 `suit.hpp` (the derived suit physics over `suit::describe`: `suitCapsule`, `thrustAccel`,
 `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `eyeHeightMm`, and the typed shared
 movement constants),
@@ -230,6 +230,16 @@ compiled on the Linux box). `windows_command_line.hpp` is a pure leaf built and
 tested everywhere (the `CreateProcessW` argument quoter). `socket_types.hpp`
 also carries the three call-site adapters `sendBuffer`/`recvBuffer`/`bufferLen`
 that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
+
+### pose
+`//src/unbound/pose` (PLAN-extract-5, 2026-09-27): presentation poses that renderers draw and the
+simulation never reads. `:arm_chain` (`ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK,
+`advancePosture`, `posturePath`), `:pose` (`arm_pose.hpp`: the utility arm's pose and
+`armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
+constants; `grapple_pose.hpp`: `grappleRopeGeometry`). Depends on `physics:types`, `core`,
+`//unbound/common`, `//unbound/game`; `render:backend_2d`, `render:backend_3d` and
+`render:entity_effects` depend on it (tools and `app:main` only through render). Physics must
+never depend on pose.
 
 ### render
 One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no

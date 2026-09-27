@@ -1,6 +1,6 @@
 # 2026-09-27 architecture extraction series (PLAN-extract-0 .. 6), attended
 
-Next: D5, O1
+Next: D6, O1
 
 Order (serial, from the plans' own sequencing): extract-0 game package + kernel-identity hash -> 1 weapon tables to common -> 2 arm/shock/shield to game -> 3 loadout to game -> 4 flag/deployable rules to game -> 5 pose package -> 6 weapon pose split. Pure moves: no art critic; the kernel-identity hash from extract-0 guards the simulation, and for the pose moves (5, 6) I diff scene-viewer pictures of main against the branch.
 
@@ -10,6 +10,7 @@ Order (serial, from the plans' own sequencing): extract-0 game package + kernel-
 - D2: extract-0's kernel-identity scenario is widened before merge (flags on the map, a mine, melee, asserted agent-on-agent hits; scripts keyed by agent identity), because the plan's scenario ran on a flagless map and never placed a mine, so extract-2 and extract-4 would have been unguarded, and after merge no extraction plan may edit the hash.
 - D3: extract-0 round 2 (reviewer said mergeable as is): one more hash re-take adding a team-2 flag stand so a capture runs, because capture reads the flag rules extract-4 moves and the scenario can only change before extract-1; plus assertion-only coverage (flag flying/dropped/return, shock landed, mine triggered).
 - D4: extract-3 kept the moved `loadout.hpp`'s `namespace detail` as `unbound::detail` (outside `inline namespace game`, against move rule 2 as written, because a nested `game::detail` made `detail::` ambiguous in core headers), and moved `toNanos(NanosecondI64)` verbatim from core to `unbound/common/units.hpp` (not in the plan; the plan's current state missed that `weapon_rating.hpp` used it). Both accepted by the reviewer; extract-4..6 are briefed with the `detail` rule.
+- D5: extract-5 kept `FlagPose`/`flagPoseAt` in physics as a new `physics/flag_standing_pose.hpp` (the plan moved `flag_pose.hpp` whole, but the sim's `flag_hit_volume.cpp` reads `flagPoseAt`, and physics may not depend on pose); the tester moved the four `flagPoseAt` tests next to it. Accepted by the reviewer.
 
 ## Open points (O)
 
@@ -81,6 +82,20 @@ MERGED `eb81b93`, 219/219 tests; hash unchanged; structural check green; depgrap
 - PLAYTEST: unchanged: nothing to confirm.
 - KEYS: unchanged: no bindings.
 - MAP: touched: physics `flag.hpp`/`deployable.hpp`/`loadout_stats` lines, `unbound/game` entry, game in-edges (name-status: `loadout_stats.{hpp,cpp}` moved; `flag.hpp`, `deployable.hpp` added in `unbound/game`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-extract-5-pose-package
+
+`//src/unbound/pose` exists: the arm IK chain, the arm, held-flag and grapple-rope poses moved there from physics, with their tests; only render depends on it. The standing flag pose stayed in physics as `flag_standing_pose.hpp` (D5). 44 scene-viewer pictures from 17 pose, flag and weapon scenes are byte-identical to main (`/tmp/unbound_sv/pose/`, harness `shoot.sh`).
+
+MERGED `fd525b8`, 220/220 tests; hash unchanged; structural check green; depgraph 11. No fix round; reviewer "mergeable as is"; pixel diff clean instead of an art critic.
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: "Extraction-series comment sweep" extended.
+- PLAYTEST: unchanged: nothing to confirm (pictures identical).
+- KEYS: unchanged: no bindings.
+- MAP: touched: new `pose` package, physics lines for the moved poses (name-status: `arm_chain.{hpp,cpp}`, `arm_pose.hpp`, `flag_pose.hpp`, `grapple_pose.hpp` moved to `src/unbound/pose`; `flag_standing_pose.hpp` added in physics; new BUILD package `src/unbound/pose`).
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
