@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/loadout.hpp"

@@ -1,0 +1,723 @@
+#include "src/unbound/pose/weapon_motion.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numbers>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/loadout.hpp"
+
+namespace unbound {
+namespace {
+
+// The tick every pose below is evaluated at.
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
+// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+    return k_now -
+           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+}
+
+using namespace mp_units::si::unit_symbols;
+
+// A tolerance for comparisons that should be exact modulo double rounding
+// across a unit conversion (mm literal vs. Length's own metre representation).
+inline constexpr MilliMeterF64 k_tol = 1e-6 * mm;
+
+PlayerState makeState(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    Loadout const loadout = defaultLoadout(suit);
+    state.loadout.weapons = loadout.weapons;
+    return state;
+}
+
+// --- blendWeaponPose ---
+
+WeaponBoxPose makeAxisAlignedPose(Vec3<Length> center, Vec3<double> forward, Vec3<double> right,
+                                  Vec3<Length> half_extents) {
+    return WeaponBoxPose{center, forward, right, cross(right, forward), half_extents};
+}
+
+TEST(BlendWeaponPoseTest, TAtOrBelowZeroReturnsFromsCenterAndAboveOneReturnsTos) {
+    WeaponBoxPose const from = makeAxisAlignedPose(
+        Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0}, Vec3<Length>{10.0 * mm, 10.0 * mm, 10.0 * mm});
+    WeaponBoxPose const to = makeAxisAlignedPose(
+        Vec3<Length>{100.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{1.0, 0.0, 0.0}, Vec3<Length>{20.0 * mm, 20.0 * mm, 20.0 * mm});
+
+    WeaponBoxPose const at_zero = blendWeaponPose(from, to, -0.5);
+    EXPECT_QUANTITY_NEAR(from.center.x, at_zero.center.x, k_tol);
+
+    WeaponBoxPose const at_one = blendWeaponPose(from, to, 1.5);
+    EXPECT_QUANTITY_NEAR(to.center.x, at_one.center.x, k_tol);
+    EXPECT_QUANTITY_EQ(to.half_extents.x, at_one.half_extents.x);
+
+    WeaponBoxPose const at_half = blendWeaponPose(from, to, 0.5);
+    EXPECT_QUANTITY_NEAR(50.0 * mm, at_half.center.x, k_tol);
+    EXPECT_NEAR(magnitude(at_half.forward), 1.0, 1e-9);
+    EXPECT_NEAR(magnitude(at_half.right), 1.0, 1e-9);
+    EXPECT_NEAR(dot(at_half.forward, at_half.right), 0.0, 1e-9);
+}
+
+TEST(BlendWeaponPoseTest, AntiParallelForwardFallsBackToTosBasis) {
+    WeaponBoxPose const from = makeAxisAlignedPose(
+        Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0}, Vec3<Length>{10.0 * mm, 10.0 * mm, 10.0 * mm});
+    WeaponBoxPose const to = makeAxisAlignedPose(
+        Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{-1.0, 0.0, 0.0},
+        Vec3<double>{0.0, 1.0, 0.0}, Vec3<Length>{10.0 * mm, 10.0 * mm, 10.0 * mm});
+
+    WeaponBoxPose const blended = blendWeaponPose(from, to, 0.5);
+    EXPECT_DOUBLE_EQ(blended.forward.x, to.forward.x);
+    EXPECT_DOUBLE_EQ(blended.forward.y, to.forward.y);
+    EXPECT_DOUBLE_EQ(blended.right.x, to.right.x);
+    EXPECT_DOUBLE_EQ(blended.right.y, to.right.y);
+}
+
+// --- meleeSwingProgress / meleeBladePose ---
+
+TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughTheFade) {
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+
+    PlayerState state;
+    state.melee.cooldown_remaining = 0 * ns;
+    EXPECT_FALSE(meleeSwingProgress(state).has_value());
+
+    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
+    ASSERT_TRUE(meleeSwingProgress(state).has_value());
+    EXPECT_NEAR(*meleeSwingProgress(state), 0.0, 1e-9);
+
+    state.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
+    ASSERT_TRUE(meleeSwingProgress(state).has_value());
+    EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
+
+    state.melee.cooldown_remaining = 1 * ns;
+    ASSERT_TRUE(meleeSwingProgress(state).has_value());
+    EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
+}
+
+TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) {
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_light;
+    state.melee.swing_yaw = 0;
+
+    WeaponBoxPose const at_start = meleeBladePose(state, 0.0);
+    EXPECT_NEAR(at_start.forward.x, std::cos(half_angle), 1e-9);
+    EXPECT_NEAR(at_start.forward.y, std::sin(half_angle), 1e-9);
+
+    WeaponBoxPose const at_end = meleeBladePose(state, 1.0);
+    EXPECT_NEAR(at_end.forward.x, std::cos(-half_angle), 1e-9);
+    EXPECT_NEAR(at_end.forward.y, std::sin(-half_angle), 1e-9);
+
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, at_start.half_extents.z, k_tol);
+    Vec3<Length> const pivot =
+        eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, magnitude(at_start.center - pivot), k_tol);
+    EXPECT_QUANTITY_NEAR(eyeHeightMm(suit::SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
+                         k_tol);
+}
+
+// meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
+// weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.loadout.weapons[k_melee],
+// not a hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to
+// share the blade's own numbers today (weapon_shape_test.cc/melee_table_test.cc pin that relation
+// directly), so this test names the equipped weapon explicitly rather than a literal, to stay a
+// real regression pin regardless.
+TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_light;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_shock_lance;
+    state.melee.swing_yaw = 0;
+
+    weapon::WeaponType const equipped =
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& spec = meleeOf(equipped);
+    Vec3<Length> const silhouette = weaponBoxHalfExtents(equipped);
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, pose.half_extents.z, k_tol);
+    EXPECT_QUANTITY_EQ(silhouette.x, pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(silhouette.y, pose.half_extents.y);
+}
+
+// meleeBladePose's own \detail: "at swing_pitch == 0 this reduces exactly to the old horizontal
+// fan (up world up, right = (sin yaw, -cos yaw, 0))" -- pinned here as its own regression, on top
+// of the pre-existing forward-sweep test above (which already runs at the default melee.swing_yaw
+// == 0 and never sets melee.swing_pitch, i.e. also pitch 0).
+TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_light;
+    state.melee.swing_yaw = yawToQuantum(0.6);
+    // melee.swing_pitch left at its default (0).
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
+
+    EXPECT_NEAR(pose.up.x, 0.0, 1e-9);
+    EXPECT_NEAR(pose.up.y, 0.0, 1e-9);
+    EXPECT_NEAR(pose.up.z, 1.0, 1e-9);
+
+    double const yaw = yawFromQuantum(state.melee.swing_yaw);
+    EXPECT_NEAR(pose.right.x, std::sin(yaw), 1e-9);
+    EXPECT_NEAR(pose.right.y, -std::cos(yaw), 1e-9);
+    EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
+}
+
+// meleeBladePose's own \detail: "up = meleeSwingNormal(swing_yaw, swing_pitch)" and "forward =
+// meleeSwingDirection(...)" -- checked directly against those two functions for a genuinely
+// tilted (nonzero-pitch) latched swing, not vacuously equal to the pitch-0 case above.
+TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchAndUpMatchesMeleeSwingNormal) {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_light;
+    state.melee.swing_yaw = yawToQuantum(0.2);
+    state.melee.swing_pitch = pitchToQuantum(1.0);  // ~57 degrees up
+
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
+
+    Vec3<double> const expected_up = meleeSwingNormal(swing_yaw, swing_pitch);
+    EXPECT_NEAR(pose.up.x, expected_up.x, 1e-9);
+    EXPECT_NEAR(pose.up.y, expected_up.y, 1e-9);
+    EXPECT_NEAR(pose.up.z, expected_up.z, 1e-9);
+    // Not vacuous: the tilt actually moved `up` off world-up.
+    EXPECT_GT(std::abs(pose.up.z - 1.0), 1e-3);
+
+    Vec3<double> const expected_forward = meleeSwingDirection(swing_yaw, swing_pitch, 0.0);
+    EXPECT_NEAR(pose.forward.x, expected_forward.x, 1e-9);
+    EXPECT_NEAR(pose.forward.y, expected_forward.y, 1e-9);
+    EXPECT_NEAR(pose.forward.z, expected_forward.z, 1e-9);
+}
+
+// --- weaponBoxPoses ---
+
+TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
+    PlayerState state = makeState(suit::SuitType::k_medium);
+    ASSERT_EQ(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+              weapon::WeaponType::k_none);
+
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.slots.switched_at = switchStampWithTicksLeft(k_slot_switch_ticks);
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir, k_now);
+    EXPECT_FALSE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_4)].has_value());
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)].has_value());
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)].has_value());
+
+    // On the switch tick, the new slot (small) is at its idle pose and the old one (sidearm) is
+    // at its held pose.
+    WeaponBoxPose const expected_small_idle =
+        idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
+    WeaponBoxPose const expected_sidearm_held =
+        weaponPose(state, aim_dir, InventorySlot::k_weapon_1,
+                   heldMount(weapon::describe(weapon::WeaponType::k_pistol).category));
+    EXPECT_QUANTITY_NEAR(expected_small_idle.center.x,
+                         poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(expected_sidearm_held.center.x,
+                         poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)]->center.x,
+                         k_tol);
+
+    state.slots.switched_at = switchStampWithTicksLeft(0);
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const settled =
+        weaponBoxPoses(state, aim_dir, k_now);
+    WeaponBoxPose const expected_small_held =
+        weaponPose(state, aim_dir, InventorySlot::k_weapon_2,
+                   heldMount(weapon::describe(weapon::WeaponType::k_chaingun_s).category));
+    WeaponBoxPose const expected_sidearm_idle =
+        idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
+    EXPECT_QUANTITY_NEAR(expected_small_held.center.x,
+                         settled[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(expected_sidearm_idle.center.x,
+                         settled[static_cast<std::size_t>(InventorySlot::k_weapon_1)]->center.x,
+                         k_tol);
+}
+
+// weaponBoxPoses's own \detail: "every other slot -> its idle pose" -- an occupied slot that is
+// neither the current slot, the previous slot (mid-swap), nor melee must sit exactly at its own
+// idleWeaponPose while a DIFFERENT swap is in flight, not merely at the two tested endpoints.
+TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
+    PlayerState state = makeState(suit::SuitType::k_medium);
+    ASSERT_NE(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
+              weapon::WeaponType::k_none);
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.slots.switched_at =
+        switchStampWithTicksLeft(k_slot_switch_ticks / 2);  // mid-swap, not an endpoint
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir, k_now);
+
+    WeaponBoxPose const melee_idle = idleWeaponPose(state, aim_dir, InventorySlot::k_melee);
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
+    WeaponBoxPose const& melee_actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];
+    EXPECT_QUANTITY_NEAR(melee_idle.center.x, melee_actual.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(melee_idle.center.y, melee_actual.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(melee_idle.center.z, melee_actual.center.z, k_tol);
+
+    WeaponBoxPose const medium_idle = idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_3);
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_3)].has_value());
+    WeaponBoxPose const& medium_actual =
+        *poses[static_cast<std::size_t>(InventorySlot::k_weapon_3)];
+    EXPECT_QUANTITY_NEAR(medium_idle.center.x, medium_actual.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(medium_idle.center.y, medium_actual.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(medium_idle.center.z, medium_actual.center.z, k_tol);
+}
+
+TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
+    PlayerState state = makeState(suit::SuitType::k_light);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    state.melee.cooldown_remaining =
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir, k_now);
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
+    WeaponBoxPose const expected = meleeBladePose(state, 0.5);
+    WeaponBoxPose const actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];
+    EXPECT_QUANTITY_NEAR(expected.center.x, actual.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.center.y, actual.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.center.z, actual.center.z, k_tol);
+}
+
+// --- weaponPartPoses ---
+
+// An envelope whose right/up/forward are exactly the world axes, at the origin -- so a part's
+// `offset` maps directly onto world (x, y, z), the simplest frame to check placement against.
+WeaponBoxPose identityEnvelope(weapon::WeaponType type) {
+    return WeaponBoxPose{Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
+                         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+                         weaponBoxHalfExtents(type)};
+}
+
+std::vector<Vec3<Length>> barrelCenters(WeaponBoxPose const& envelope, weapon::WeaponType type,
+                                        double spin_rad) {
+    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad);
+    std::span<WeaponPart const> const parts = weaponParts(type);
+    std::vector<Vec3<Length>> centers;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        if (parts[i].spins) centers.push_back(poses.parts[i].pose.center);
+    }
+    return centers;
+}
+
+// Order-independent comparison: every centre in `a` has a match in `b` within `tol`, and vice
+// versa (equal sizes, so one direction plus a size check is enough).
+bool centersMatchAsSet(std::vector<Vec3<Length>> const& a, std::vector<Vec3<Length>> const& b,
+                       Length tol) {
+    if (a.size() != b.size()) return false;
+    std::vector<bool> used(b.size(), false);
+    for (Vec3<Length> const& pa : a) {
+        bool found = false;
+        for (std::size_t j = 0; j < b.size(); ++j) {
+            if (used[j]) continue;
+            if (magnitude(pa - b[j]) <= tol) {
+                used[j] = true;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsExactlyOneBoxEqualToTheEnvelope) {
+    WeaponBoxPose const envelope = makeAxisAlignedPose(
+        Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
+        Vec3<double>{1.0, 0.0, 0.0}, weaponBoxHalfExtents(weapon::WeaponType::k_pistol));
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0);
+
+    ASSERT_EQ(result.count, 1u);
+    EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
+    EXPECT_QUANTITY_EQ(envelope.center.x, result.parts[0].pose.center.x);
+    EXPECT_QUANTITY_EQ(envelope.center.y, result.parts[0].pose.center.y);
+    EXPECT_QUANTITY_EQ(envelope.center.z, result.parts[0].pose.center.z);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.x, result.parts[0].pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.y, result.parts[0].pose.half_extents.y);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.z, result.parts[0].pose.half_extents.z);
+}
+
+// A stretched melee blade pose's half extents (range_mm/2 in z) differ from the melee slot's own
+// idle-mount box -- weaponPartPoses must echo the GIVEN envelope's half extents, not the
+// catalogue's, for a weapon with no parts table.
+TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_light;
+    WeaponBoxPose const blade = meleeBladePose(state, 0.5);
+
+    WeaponPartPoses const result = weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0);
+
+    ASSERT_EQ(result.count, 1u);
+    EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
+    EXPECT_QUANTITY_EQ(blade.half_extents.z, result.parts[0].pose.half_extents.z);
+    EXPECT_NE(blade.half_extents.z.numerical_value_in(mm),
+              weaponBoxHalfExtents(weapon::WeaponType::k_melee).z.numerical_value_in(mm));
+}
+
+TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlusMinus32mm) {
+    WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_shotgun);
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0);
+
+    ASSERT_EQ(result.count, 2u);
+    std::array<double, 2> xs = {result.parts[0].pose.center.x.numerical_value_in(mm),
+                                result.parts[1].pose.center.x.numerical_value_in(mm)};
+    std::sort(xs.begin(), xs.end());
+    EXPECT_NEAR(xs[0], -32.0, 1e-6);
+    EXPECT_NEAR(xs[1], 32.0, 1e-6);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        EXPECT_EQ(result.parts[i].shape, WeaponPartShape::k_box);
+        EXPECT_NEAR(result.parts[i].pose.center.y.numerical_value_in(mm), 0.0, 1e-9);
+        EXPECT_NEAR(result.parts[i].pose.center.z.numerical_value_in(mm), 0.0, 1e-9);
+    }
+}
+
+// The ring radius (how far "up" this barrel sits) is a tunable silhouette value
+// (weapon_shape.hpp's k_chaingun_s_parts, grown by PLAN-protector-arm-mines-findings' chaingun
+// barrel-size fix) -- pin the relation the design needs (a barrel directly above center, at the
+// cluster's own forward offset, standing proud of the envelope's own center) rather than that
+// exact figure.
+TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForward80) {
+    WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_s);
+
+    std::vector<Vec3<Length>> const centers =
+        barrelCenters(envelope, weapon::WeaponType::k_chaingun_s, 0.0);
+
+    bool found = false;
+    for (Vec3<Length> const& c : centers) {
+        if (std::abs(c.x.numerical_value_in(mm)) < 1e-6 && c.y.numerical_value_in(mm) > 0.0 &&
+            std::abs(c.z.numerical_value_in(mm) - 80.0) < 1e-6) {
+            found = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(WeaponPartPosesTest, ChaingunSBarrelsMapOntoTheSameSetAtAThirdTurn) {
+    WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_s);
+    std::vector<Vec3<Length>> const at_zero =
+        barrelCenters(envelope, weapon::WeaponType::k_chaingun_s, 0.0);
+    std::vector<Vec3<Length>> const at_third = barrelCenters(
+        envelope, weapon::WeaponType::k_chaingun_s, 2.0 * std::numbers::pi_v<double> / 3.0);
+    EXPECT_TRUE(centersMatchAsSet(at_zero, at_third, 1e-3 * mm));
+}
+
+TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheBlockStaysPut) {
+    WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_l);
+    std::vector<Vec3<Length>> const at_zero =
+        barrelCenters(envelope, weapon::WeaponType::k_chaingun_l, 0.0);
+    std::vector<Vec3<Length>> const at_quarter =
+        barrelCenters(envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0);
+    EXPECT_TRUE(centersMatchAsSet(at_zero, at_quarter, 1e-3 * mm));
+
+    WeaponPartPoses const zero_poses =
+        weaponPartPoses(envelope, weapon::WeaponType::k_chaingun_l, 0.0);
+    WeaponPartPoses const quarter_poses = weaponPartPoses(
+        envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.x, quarter_poses.parts[0].pose.center.x,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.y, quarter_poses.parts[0].pose.center.y,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.z, quarter_poses.parts[0].pose.center.z,
+                         k_tol);
+}
+
+TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
+    // forward = +y instead of +z; weaponPartPoses is a pure linear placement, so any orthonormal
+    // basis (either handedness) works.
+    WeaponBoxPose const envelope{Vec3<Length>{500.0 * mm, 0.0 * mm, 0.0 * mm},
+                                 Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{1.0, 0.0, 0.0},
+                                 Vec3<double>{0.0, 0.0, -1.0},
+                                 weaponBoxHalfExtents(weapon::WeaponType::k_shotgun)};
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0);
+
+    ASSERT_EQ(result.count, 2u);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        Length const along_right =
+            dot(result.parts[i].pose.center - envelope.center, envelope.right);
+        Length const along_forward =
+            dot(result.parts[i].pose.center - envelope.center, envelope.forward);
+        Length const along_up = dot(result.parts[i].pose.center - envelope.center, envelope.up);
+        EXPECT_NEAR(std::abs(along_right.numerical_value_in(mm)), 32.0, 1e-6);
+        EXPECT_NEAR(along_forward.numerical_value_in(mm), 0.0, 1e-6);
+        EXPECT_NEAR(along_up.numerical_value_in(mm), 0.0, 1e-6);
+    }
+}
+
+// --- weaponPartPoses: crossbow limbs (PLAN-impaler) ---
+
+// Every limb's footprint (its box corners, projected through its own rolled basis) must stay
+// inside the envelope's width/height at every additional spin angle -- checked directly off the
+// posed corners, never a re-derived formula that could drift from the actual placement.
+void expectLimbCornersInsideEnvelope(weapon::WeaponType type, double spin_rad) {
+    Vec3<Length> const envelope_extents = weaponBoxHalfExtents(type);
+    WeaponBoxPose const envelope = identityEnvelope(type);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad);
+    ASSERT_EQ(posed.count, weaponParts(type).size());
+    std::span<WeaponPart const> const parts = weaponParts(type);
+    for (std::size_t i = 0; i < posed.count; ++i) {
+        if (!parts[i].spins) continue;  // the stock (index 0): centred, trivially inside.
+        WeaponBoxPose const& pose = posed.parts[i].pose;
+        double const hx = pose.half_extents.x.numerical_value_in(mm);
+        double const hy = pose.half_extents.y.numerical_value_in(mm);
+        double const cx = pose.center.x.numerical_value_in(mm);
+        double const cy = pose.center.y.numerical_value_in(mm);
+        for (double const sx : {-1.0, 1.0}) {
+            for (double const sy : {-1.0, 1.0}) {
+                double const corner_x = cx + sx * hx * pose.right.x + sy * hy * pose.up.x;
+                double const corner_y = cy + sx * hx * pose.right.y + sy * hy * pose.up.y;
+                EXPECT_LE(std::abs(corner_x), envelope_extents.x.numerical_value_in(mm) + 1e-6)
+                    << "part " << i << " spin " << spin_rad;
+                EXPECT_LE(std::abs(corner_y), envelope_extents.y.numerical_value_in(mm) + 1e-6)
+                    << "part " << i << " spin " << spin_rad;
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
+          weapon::WeaponType::k_impaler_l}) {
+        for (double const spin :
+             {0.0, std::numbers::pi_v<double> / 3.0, std::numbers::pi_v<double> / 2.0}) {
+            expectLimbCornersInsideEnvelope(type, spin);
+        }
+    }
+}
+
+// weaponPartPoses' own \detail: a roll additionally rotates the part's own right/up basis -- a
+// limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up` (and
+// `up` equal the envelope's own `-right`), the quarter-turn rotation formula applied directly.
+TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
+    WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_impaler_m);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0);
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_impaler_m);
+
+    // Find the limb whose own roll_rad is pi/2 (the M family's second limb, per the design table).
+    bool found = false;
+    for (std::size_t i = 0; i < posed.count; ++i) {
+        if (!parts[i].spins) continue;
+        if (std::abs(parts[i].roll_rad - std::numbers::pi_v<double> / 2.0) > 1e-9) continue;
+        found = true;
+        WeaponBoxPose const& pose = posed.parts[i].pose;
+        EXPECT_NEAR(pose.right.x, envelope.up.x, 1e-9);
+        EXPECT_NEAR(pose.right.y, envelope.up.y, 1e-9);
+        EXPECT_NEAR(pose.right.z, envelope.up.z, 1e-9);
+        EXPECT_NEAR(pose.up.x, -envelope.right.x, 1e-9);
+        EXPECT_NEAR(pose.up.y, -envelope.right.y, 1e-9);
+        EXPECT_NEAR(pose.up.z, -envelope.right.z, 1e-9);
+    }
+    ASSERT_TRUE(found) << "test setup: impaler M must have a limb rolled by pi/2";
+}
+
+// A cylinder's shape is unaffected by the basis roll (its half_extents.x == .y) -- a chaingun
+// barrel's own pose is unchanged from before PLAN-impaler for the same reason weaponPartPoses'
+// own \detail gives: every barrel's roll_rad is 0.
+TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRollRad) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            EXPECT_EQ(part.roll_rad, 0.0) << static_cast<int>(type);
+        }
+    }
+}
+
+// --- chaingunSpinAngle ---
+
+TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_pistol;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        10'000'000 * ns;
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_1, tickFromNanos(0)), 0.0);
+}
+
+TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
+}
+
+TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        10'000'000 * ns;
+    double const angle =
+        chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
+    EXPECT_GE(angle, 0.0);
+    EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
+}
+
+TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrelsForEverySize) {
+    std::array<std::pair<weapon::WeaponType, InventorySlot>, 3> const cases = {{
+        {weapon::WeaponType::k_chaingun_s, InventorySlot::k_weapon_2},
+        {weapon::WeaponType::k_chaingun_m, InventorySlot::k_weapon_3},
+        {weapon::WeaponType::k_chaingun_l, InventorySlot::k_weapon_4},
+    }};
+    for (auto const& [type, slot] : cases) {
+        PlayerState state;
+        state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
+        state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] = 10'000'000 * ns;
+        TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
+
+        double const angle_before = chaingunSpinAngle(state, slot, before);
+        double const angle_after =
+            chaingunSpinAngle(state, slot, before + weapon::describe(type).cooldown);
+
+        double const two_pi = 2.0 * std::numbers::pi_v<double>;
+        double const step = two_pi / chaingunBarrelCount(type);
+        double const diff = std::fmod(angle_after - angle_before + two_pi, two_pi);
+        EXPECT_NEAR(diff, step, 1e-6) << static_cast<int>(type);
+    }
+}
+
+TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        5'000'000 * ns;
+    std::int64_t const period_ns =
+        chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
+        toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
+    EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
+                0.0, 1e-9);
+}
+
+// --- crossbowSpinAngle (PLAN-impaler) ---
+
+TEST(CrossbowSpinAngleTest, NonMagazineWeaponIsZero) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_pistol;
+    EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
+}
+
+TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_impaler_m;
+    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(weapon::WeaponType::k_impaler_m);
+    EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0);
+}
+
+// One round fired, mid-cooldown (the burst interval not yet elapsed): the angle has advanced past
+// the first step's start but not reached its end.
+TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneStep) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_impaler_m;
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
+    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(spec.type) - 1;
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        spec.cooldown / 2;
+
+    double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
+    double const step =
+        2.0 * std::numbers::pi_v<double> / crossbowLimbCount(weapon::WeaponType::k_impaler_m);
+    EXPECT_GT(angle, 0.0);
+    EXPECT_LT(angle, step);
+}
+
+// While reloading, the angle is frozen at step * fired -- for M with all 4 rounds fired, that is
+// step * 4 == 4 * (2pi/4) == 2pi, which wraps to exactly 0.
+TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_impaler_m;
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
+    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = 0;
+    state.slots.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineReload(spec.type);
+
+    EXPECT_NEAR(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0, 1e-9);
+}
+
+// Monotone over a burst: sampling the angle at increasing (fired, progress) pairs -- fired
+// counting 1..magazine-1 rounds spent, progress sweeping 0->1 within each -- never decreases,
+// since the formula `step * (fired - 1 + progress)` is non-decreasing in both its own inputs.
+// Stops short of the magazine emptying (fired == magazine), where the angle wraps to 0 -- that
+// case is its own test (ReloadingWithEveryRoundFiredWrapsToZero).
+TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_impaler_m;
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_m);
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
+
+    double previous_angle = -1.0;
+    for (std::uint8_t fired = 1; fired < magazineRounds(spec.type); ++fired) {
+        state.slots.magazine_rounds[slot] =
+            static_cast<std::uint8_t>(magazineRounds(spec.type) - fired);
+        for (int step10 = 0; step10 <= 10; ++step10) {
+            std::int64_t const elapsed_ns = toNanos(spec.cooldown) * step10 / 10;
+            state.slots.cooldown_remaining[slot] = spec.cooldown - NanosecondI64{elapsed_ns * ns};
+            double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
+            EXPECT_GE(angle + 1e-9, previous_angle)
+                << "fired " << static_cast<int>(fired) << " step10 " << step10;
+            previous_angle = angle;
+        }
+    }
+}
+
+// Positive is counter-clockwise about `forward` (CSV "ccw"): a small positive advance past a
+// fresh step boundary reads as a small positive angle, not wrapped negative.
+TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_impaler_s;
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_impaler_s);
+    state.slots.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        magazineRounds(spec.type) - 1;
+    // Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
+    // 0 -- the very start of the first step.
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        spec.cooldown - NanosecondI64{1'000'000 * ns};
+
+    EXPECT_GT(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
+}
+
+}  // namespace
+}  // namespace unbound
