@@ -9,6 +9,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
 // Data leaf: every weapon's own box silhouette and parts, the mount a held weapon hangs on, and
@@ -554,16 +555,5 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
     }
     return max_up;
 }
-
-/// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
-///   launch; their sum must stay below `weapon::describe(an arm throwable).cooldown` (the arm's own
-///   reload) so the arm is idle again before the next commit can start -- pinned by the
-///   static_assert below rather than derived from any one hardcoded reload figure, since that
-///   reload is itself tuned independently.
-inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
-inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
-static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
-                  weapon::describe(weapon::k_default_arm_throw).cooldown,
-              "the throw+return cycle must finish inside one arm reload");
 
 }  // namespace unbound
