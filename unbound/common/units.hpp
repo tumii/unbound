@@ -3,6 +3,8 @@
 #include <mp-units/framework.h>   // for quantity
 #include <mp-units/systems/si.h>  // for si units, si::unit_symbols
 
+#include <cstdint>
+
 #include "unbound/common/fundamental_types.hpp"  // for I32, F64
 
 namespace unbound {
@@ -26,6 +28,9 @@ using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, F64>;
 
 /// @brief A duration, not an absolute timestamp;
 using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, I64>;
+
+/// Extracts the raw nanosecond count from a NanosecondI64 duration.
+constexpr std::int64_t toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
 
 /// @brief Floating millimetres, for fixed dimension data (radii, blast radii, reach)
 using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, F64>;
