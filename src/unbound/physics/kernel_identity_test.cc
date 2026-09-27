@@ -1,8 +1,7 @@
 // Kernel identity: a fixed 1,000-tick, six-agent, two-team scenario on a flat floor with a
 // structure, two flag stands, a seeded box and a seeded mine, whose every tick's full serialized
-// state
-// (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64 hash and compared with
-// k_kernel_identity_hash. It turns "the kernel did not change" into a checked fact.
+// state (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64 hash and compared
+// with k_kernel_identity_hash. It turns "the kernel did not change" into a checked fact.
 //
 // Only two kinds of plan may edit k_kernel_identity_hash, and each names the change in its commit
 // message: a plan that intends to change simulation behaviour, and a plan that changes the
