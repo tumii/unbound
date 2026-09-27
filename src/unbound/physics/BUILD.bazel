@@ -641,3 +641,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "flag_standing_pose_test",
+    srcs = ["flag_standing_pose_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/core",
+        "//unbound/game:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
