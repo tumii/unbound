@@ -18,7 +18,6 @@
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -1754,7 +1753,9 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndStampsTheSwitchTickWhichLaterTic
     EXPECT_EQ(*state.slots.switched_at, switch_tick);
 
     TickPoint now = switch_tick;
-    for (int i = 0; i < k_slot_switch_ticks; ++i) {
+    std::int64_t const switch_ticks =
+        toNanos(suit::describe(state.suit_type).slot_switch_duration) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < switch_ticks; ++i) {
         now = now + k_physics_tick_ns * ns;
         state = step(state, input, now, map).state;
     }
@@ -1796,7 +1797,8 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     TickPoint const back_tick = one_tick_in + k_physics_tick_ns * ns;
     state = step(state, to_small, first_switch, map).state;
     state = step(state, to_small, one_tick_in, map).state;  // one tick into the swap
-    ASSERT_LT(slotSwitchProgress(state, one_tick_in), 1.0);
+    ASSERT_LT(one_tick_in - *state.slots.switched_at,
+              suit::describe(state.suit_type).slot_switch_duration);
 
     PlayerInputState back_to_sidearm;
     back_to_sidearm.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);

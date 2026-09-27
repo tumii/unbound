@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 
 namespace unbound::render {

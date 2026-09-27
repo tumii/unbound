@@ -13,21 +13,23 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 // How a weapon is drawn, never read by the simulation: the posed parts of a weapon box, barrel
-// and crossbow spin, the idle and switch-blended box of every slot and the melee blade's swept
-// pose. Built on physics/weapon_pose.hpp's envelope poses (weaponPose, heldWeaponPose), which stay
-// in physics because the muzzle and throw origin read them. Pure, a function of state (plus a
-// caller-supplied aim direction and time) alone.
+// and crossbow spin, the idle (//unbound/modelling:suit idle positions) and switch-blended box of
+// every slot, the swap progress and the melee blade's swept pose. Built on
+// physics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose, heldWeaponPose), which
+// stays in physics because the muzzle reads the same firing point. Pure, a function of state (plus
+// a caller-supplied aim direction and time) alone.
 namespace unbound {
 /// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
 ///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
@@ -171,12 +173,64 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief `weaponPose` of `slot` at its `idleMountForSlot`.
-/// \pre As `weaponPose`.
+/// \brief The resting box of the weapon in `slot`: `half_extents` from `weaponBoxHalfExtents`;
+///   `right = detail::headingBasis(aim_dir).right`;
+///   `forward = world_up * cos(tilt) - heading.horizontal * sin(tilt)`;
+///   `up = cross(forward, right)`; `center = rear_face_world + forward * half_extents.z`, where
+///   `rear_face_world = bodyPoint(state, heading, p.rear_face)`, `tilt = p.back_tilt`, and `p` is
+///   the idle position (`suitGeometry(state.suit_type).idle`, //unbound/modelling:suit) of
+///   `idleMount(category of the weapon)`. For `k_back`, `p` is `idle.back[slot index - 1]`
+///   (`k_weapon_1` -> 0 .. `k_weapon_4` -> 3).
+/// \pre `aim_dir` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
+///   rests in the utility arm, `armWeaponBoxPose`).
+/// \detail Depends on `aim_dir` only through its horizontal heading (pitch-invariant). A melee or
+///   sidearm box stands upright at the hip, a small or medium one in the back stack, a large one
+///   tilted behind the left shoulder.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir, InventorySlot slot) {
-    WeaponMount const mount = idleMountForSlot(slot, state.loadout.weapons);
-    return weaponPose(state, aim_dir, slot, mount);
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    IdlePositions const& idle = suitGeometry(state.suit_type).idle;
+    IdlePosition position = idle.left_side;
+    switch (idleMount(weapon::describe(weapon).category)) {
+        case IdleMount::k_left_side:
+            position = idle.left_side;
+            break;
+        case IdleMount::k_right_side:
+            position = idle.right_side;
+            break;
+        case IdleMount::k_back:
+            position = idle.back[static_cast<std::size_t>(slot) - 1];
+            break;
+        case IdleMount::k_left_shoulder_stowed:
+            position = idle.left_shoulder_stowed;
+            break;
+    }
+
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const tilt_rad = static_cast<double>(position.back_tilt.numerical_value_in(deg)) *
+                            std::numbers::pi_v<double> / 180.0;
+    Vec3<double> const forward =
+        world_up * std::cos(tilt_rad) - heading.horizontal * std::sin(tilt_rad);
+    Vec3<double> const right = heading.right;
+    Vec3<double> const up = cross(forward, right);
+    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
+    Vec3<Length> const center =
+        detail::bodyPoint(state, heading, position.rear_face) + forward * half_extents.z;
+    return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+/// \brief Fraction of the swap elapsed at `now`: 1 when `state.slots.switched_at` is empty;
+///   otherwise `clamp((now - switched_at) / suit::describe(state.suit_type).slot_switch_duration,
+///   0, 1)`. It reaches 1 on the first tick the switch gate admits a fire of the new slot, so the
+///   weapon arrives at its firing position exactly when it is ready.
+/// \pre `now >= *state.slots.switched_at` when set.
+[[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
+    if (!state.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
+    double const duration_ns =
+        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
+    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
 /// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
@@ -260,10 +314,11 @@ namespace detail {
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress`
-///   is below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
-///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
-///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(held-as-if-current,
-///   idle, slotSwitchProgress(state, now))`;
+///   is below 1, else its idle pose (`idleWeaponPose`); the current slot ->
+///   `blendWeaponPose(idle, heldWeaponPose(state, aim_dir), slotSwitchProgress(state, now))`;
+///   `slots.previous` (when it differs from `slots.current`, is occupied and
+///   `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim_dir,
+///   previous), idle, slotSwitchProgress(state, now))`;
 ///   every other slot -> its idle pose. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
@@ -295,8 +350,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint 
 
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
             progress < 1.0) {
-            WeaponMount const held_mount = heldMountForSlot(slot, state.loadout.weapons);
-            WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
+            WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim_dir, slot);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);
             continue;

@@ -9,7 +9,6 @@
 
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/pose/thruster_firing.hpp"

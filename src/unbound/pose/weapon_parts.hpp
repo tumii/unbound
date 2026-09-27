@@ -6,43 +6,18 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
-#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the idle
-// mount of a slot, the arm's joint sizes, the grip inset, the melee blade's pivot height and
+// Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the arm's
+// joint sizes, the grip inset, the melee blade's pivot height and
 // the drawn disc size. Constexpr only, no algorithm. Every weapon's envelope, parts, part-count
-// bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon.
+// bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon;
+// idle positions in //unbound/modelling:suit.
 namespace unbound {
-
-/// \brief The `WeaponMount` of the weapon in `slot` while it is NOT the equipped slot:
-///   `idleMount(weapon::describe(weapons[slot]).category)` (//unbound/modelling:suit) as a mount
-///   (`k_left_side`, `k_right_side`, `k_back`, `k_left_shoulder_stowed`), except `slot ==
-///   InventorySlot::k_arm` -> `k_right_shoulder` (the arm-slot weapon is never in the back stack --
-///   its idle presentation is `arm_pose.hpp`'s `armWeaponBoxPose`; this fallback only keeps the
-///   function total for a direct caller). Keys on the WEAPON's own catalogue category, same as
-///   `heldMountForSlot`.
-/// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] constexpr WeaponMount idleMountForSlot(
-    InventorySlot slot, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
-    if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    switch (idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category)) {
-        case IdleMount::k_left_side:
-            return WeaponMount::k_left_side;
-        case IdleMount::k_right_side:
-            return WeaponMount::k_right_side;
-        case IdleMount::k_left_shoulder_stowed:
-            return WeaponMount::k_left_shoulder_stowed;
-        case IdleMount::k_back:
-            break;
-    }
-    return WeaponMount::k_back;
-}
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
