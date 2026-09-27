@@ -16,7 +16,6 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 
 // The config <-> physics/loadout.hpp bridge: installLoadoutChoices fills the loadouts domain's
 // enum choices from the game's own tables, and loadoutFromConfig/loadoutToConfig/loadoutName

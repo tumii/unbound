@@ -18,6 +18,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
 // on the chain"). The arm's real reload (weapon::describe(an arm throwable).cooldown) and the

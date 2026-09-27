@@ -9,6 +9,7 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-

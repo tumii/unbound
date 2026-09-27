@@ -15,7 +15,6 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -25,6 +24,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/match_phase.hpp"
 

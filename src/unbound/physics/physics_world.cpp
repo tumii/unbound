@@ -28,6 +28,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/arm.hpp"
 
 namespace unbound {
 

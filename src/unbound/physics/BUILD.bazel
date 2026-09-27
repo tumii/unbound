@@ -77,6 +77,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":arm_chain",
         "//src/unbound/core",
@@ -122,6 +123,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm",
         ":types",
         "//src/unbound/world:jet_clearance",
         "//unbound/common:extension",
@@ -186,6 +188,7 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -255,6 +258,7 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
@@ -334,6 +338,7 @@ cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -401,6 +406,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/game:arm_item",
         "//unbound/common:weapon",
         ":types",
@@ -497,6 +503,7 @@ cc_test(
     name = "flag_pose_test",
     srcs = ["flag_pose_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -512,6 +519,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -592,6 +600,7 @@ cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:net_test_util",
@@ -611,6 +620,7 @@ cc_test(
     srcs = ["kernel_identity_test.cc"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":sim",
         ":types",
@@ -632,6 +642,7 @@ cc_test(
     name = "authored_actions_test",
     srcs = ["authored_actions_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
@@ -695,6 +706,7 @@ cc_test(
     name = "projectile_identity_test",
     srcs = ["projectile_identity_test.cc"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":sim",
         "//src/unbound/testing:quantity_matchers",

@@ -115,6 +115,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/game:arm_item",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         ":messages",
@@ -181,6 +182,7 @@ cc_test(
     name = "client_actions_smoke_test",
     srcs = ["client_actions_smoke_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":messages",
         ":net",
         ":reliable_stream",
@@ -247,6 +249,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/game:arm",
         ":messages",
         ":net",
         ":game_events",

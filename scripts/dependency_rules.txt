@@ -363,6 +363,7 @@ audio -> common
 net -> common
 overview -> common
 render:hud -> common
+render:hud -> game
 render:visuals -> common
 tools/scene_viewer -> common
 # PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
@@ -377,8 +378,10 @@ sync -> game
 # PLAN-suit-common-table: the targets that name suit::SuitType (or read the suit table) depend on
 # //unbound/common:suit directly instead of through physics:types' old suit.hpp
 input -> common
+input -> game
 render:api -> common
 render:backend_2d -> common
+render:backend_2d -> game
 render:hud_bar_values -> common
 render:hud_bar_values -> game
 render:hud_overlays_3d -> common
@@ -393,6 +396,7 @@ ui -> common
 testing -> core
 testing -> physics
 testing -> world
+testing -> game
 
 # tools/scene_viewer (PLAN-weapon-models.md's Phase A): the agent-facing dev
 # tool that boots the 3D renderer on a scripted scene. testonly (depends on

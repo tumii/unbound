@@ -231,15 +231,6 @@ inline constexpr Speed k_stiction_speed = 3000.0 * mm / s;  // 3 m/s
 /// \brief The extra deceleration magnitude at v=0 for the stiction described at k_stiction_speed.
 inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  // extra decel at v=0
 
-/// \brief Time the suit's arm (weapon.hpp's ArmThrow) needs to spin up before a throw can
-///   launch -- see physics_world.hpp's stepArm. Backlog: "needs spinup of .5s".
-inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
-
-/// \brief Time to refill one missing grenade in the pouch, sequential -- see step()'s own
-///   per-tick refill rule (physics_world.cpp): n missing grenades take n * this. Draft
-///   (PLAN-weapons-balance).
-inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
-
 /// \brief The arm's maximum placement reach (draft): a placed deployable's centre is never
 ///   farther than this from the placer's capsule centre.
 inline constexpr MilliMeterF64 k_deploy_reach_max_mm = 2000.0 * mm;  // 2m
@@ -258,9 +249,5 @@ inline constexpr MilliMeterF64 k_deploy_probe_range_mm = 4000.0 * mm;  // 4m
 
 /// \brief Marching step of the ground-clearance cast for `deployPlacement` (engineering choice).
 inline constexpr MilliMeterF64 k_deploy_probe_step_mm = 50.0 * mm;
-
-/// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`) -- draft "a shot takes 30s
-///   to regenerate".
-inline constexpr NanosecondI64 k_railgun_reload_ns = 30'000'000'000 * ns;  // 30s
 
 }  // namespace unbound

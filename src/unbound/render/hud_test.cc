@@ -5,8 +5,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
 
 // grenadePipFills only -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers exercised by
 // playtest instead (see the plan's Test contract).

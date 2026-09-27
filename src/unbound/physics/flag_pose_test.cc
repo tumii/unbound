@@ -12,6 +12,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/arm.hpp"
 
 // PLAN-flag: physics/flag_pose.hpp's pure geometry -- flagPoseAt (standing/settled) and
 // heldFlagPose (carried). See the plan's Test contract.

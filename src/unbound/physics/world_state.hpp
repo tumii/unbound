@@ -15,6 +15,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/match_phase.hpp"
 
 namespace unbound {
