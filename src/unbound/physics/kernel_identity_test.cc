@@ -1,5 +1,6 @@
-// Kernel identity: a fixed 1,000-tick, five-agent, two-team scenario on a flat floor with a
-// structure, a flag stand and a seeded box, whose every tick's full serialized state
+// Kernel identity: a fixed 1,000-tick, six-agent, two-team scenario on a flat floor with a
+// structure, two flag stands, a seeded box and a seeded mine, whose every tick's full serialized
+// state
 // (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64 hash and compared with
 // k_kernel_identity_hash. It turns "the kernel did not change" into a checked fact.
 //
@@ -22,6 +23,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -40,7 +43,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xf387a1c9c5d41adaULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x13d2a44498e66d6bULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -141,17 +144,43 @@ struct AgentSetup {
     std::int64_t x_mm;
 };
 
-constexpr std::array<AgentSetup, 5> k_setups = {
+constexpr std::array<AgentSetup, 6> k_setups = {
     AgentSetup{suit::SuitType::k_light, 1, ArmChoice::k_grapple, -6000},
     AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_shock_grenade, -3000},
     AgentSetup{suit::SuitType::k_heavy, 1, ArmChoice::k_protector, 3000},
-    AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_ground_mine, 6000},
-    AgentSetup{suit::SuitType::k_light, 2, ArmChoice::k_default_grenade, 0},
+    AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_ground_mine, 0},
+    AgentSetup{suit::SuitType::k_light, 2, ArmChoice::k_default_grenade, 5500},
+    AgentSetup{suit::SuitType::k_light, 1, ArmChoice::k_default_grenade, 7000},
 };
 
+/// \brief The two flag stands' x (y = 0, z = 0): team 2's under agent 5's spawn (a team-1 agent
+///   that lands on it and grabs it), team 1's just beside it, so the carrier can capture.
+constexpr std::int64_t k_team_2_stand_x_mm = 7000;
+constexpr std::int64_t k_team_1_stand_x_mm = 7800;
+
+/// \brief Where a ground mine of the mine agent is seeded at tick 0 (y = 0, on the floor), near
+///   the heavy agent's spawn, so it arms and is then triggered or destroyed.
+constexpr std::int64_t k_seeded_mine_x_mm = 3000;
+
+/// \brief The seeded mine's remaining arming time (1 s, a third of a placement's): it arms at
+///   tick 100, before the first blast reaches it.
+constexpr NanosecondI64 k_seeded_mine_arm_ns = 1'000'000'000 * ns;
+
+/// \brief The seeded box's deployable id: the first id a fresh world mints.
+constexpr std::uint64_t k_box_id = 1;
+
+/// \brief How long an unheld flag waits before it returns home, short enough that a return
+///   happens inside the run.
+constexpr NanosecondI64 k_flag_return_ns = 2'000'000'000 * ns;
+
+/// \brief The slot-switch cycle: melee and the four numbered slots.
+constexpr std::array<InventorySlot, 5> k_slot_cycle = {
+    InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+    InventorySlot::k_weapon_3, InventorySlot::k_weapon_4};
+
 /// \brief The scenario map: `flatFloor` (16 m x 16 m at z = 0) plus a 0.6 m x 4 m x 3 m
-///   structure wall at x = -4500 mm and one flag stand, team 1's, under the spawn of agent 4 (team
-///   2), which lands on it and grabs the flag.
+///   structure wall at x = -4500 mm and two flag stands at `k_team_2_stand_x_mm` and
+///   `k_team_1_stand_x_mm`.
 GameMap makeScenarioMap() {
     GameMap map = flatFloor();
     StructurePrimitive wall;
@@ -163,13 +192,17 @@ GameMap makeScenarioMap() {
     wall.half_y_mm = 2000.0;
     wall.half_z_mm = 1500.0;
     map.structures.push_back(wall);
-    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2,
+                                          static_cast<double>(k_team_2_stand_x_mm), 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1,
+                                          static_cast<double>(k_team_1_stand_x_mm), 0.0, 0.0});
     return map;
 }
 
 /// \brief The initial world: one agent per `k_setups` entry (`agent_id` = its index), spawned by
 ///   `makeAgent` with its loadout, arm state and default slot set the way a spawn sets them; the
-///   map's flags at home; one seeded 1 m box deployable at x = 1500 mm.
+///   map's flags at home (returning after `k_flag_return_ns`); one seeded 1 m box deployable at
+///   x = 1500 mm and one seeded ground mine of agent 3 at `k_seeded_mine_x_mm`.
 WorldState makeInitialWorld(GameMap const& map) {
     WorldState w;
     w.slice = Slice{};
@@ -197,8 +230,10 @@ WorldState makeInitialWorld(GameMap const& map) {
         w.agents.push_back(p);
     }
     w.flags = initialFlags(map);
+    w.flag_return_ns = k_flag_return_ns;
     DeployableState box;
     box.id = w.next_deployable_id++;
+    EXPECT_EQ(box.id, k_box_id);
     box.kind = DeployableKind::k_box;
     box.center = Vec3Point<ExactLength>{exactLengthFromMm(1500), 0 * mm, exactLengthFromMm(500)};
     box.half_extents =
@@ -206,6 +241,13 @@ WorldState makeInitialWorld(GameMap const& map) {
     box.hitpoints = 400;
     box.hitpoints_max = 400;
     w.deployables.push_back(box);
+    DeployableState mine =
+        placedDeployable(DeployableKind::k_mine, w.agents[3], 0,
+                         Vec3Point<ExactLength>{exactLengthFromMm(k_seeded_mine_x_mm), 0 * mm,
+                                                exactLengthFromMm(50)},
+                         w.next_deployable_id++);
+    mine.mine_arm_remaining_ns = k_seeded_mine_arm_ns;
+    w.deployables.push_back(mine);
     return w;
 }
 
@@ -213,7 +255,8 @@ WorldState makeInitialWorld(GameMap const& map) {
 /// \detail Movement, jets, skis and jumps on staggered cycles; a fire edge every 37 ticks (held 6);
 ///   a dash every 173; a slot switch every 97 cycling melee and the four numbered slots (so the
 ///   melee slot swings); the throw key held 60 of every 211 ticks (the arm's 0.5 s spin-up),
-///   except the grapple agent, which casts once at tick 400. Before `k_hostile_from_tick` every
+///   except the grapple agent, which casts once at tick 400. The ground-mine agent never jets or
+///   jumps, so it stays on the floor it places its mines on. Before `k_hostile_from_tick` every
 ///   agent aims high and down-slice (+x) so nobody dies before the grapple cast; from then on it
 ///   aims at the next agent's spawn at chest height, so agent-on-agent hits happen.
 PlayerInputState scriptedInput(int t, std::size_t id) {
@@ -235,8 +278,15 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
     if (k_setups[id].arm == ArmChoice::k_grapple) {
         in.intents.throw_held = t >= 400 && t < 408;
     }
+    if (k_setups[id].arm == ArmChoice::k_ground_mine) {
+        in.controls.jet_held = false;
+        in.controls.thrust_z = 0;
+        in.intents.jump_pressed = false;
+        in.intents.dash_pressed = false;
+    }
     if ((t + 19 * a) % 97 == 0) {
-        in.intents.select_slot = static_cast<std::uint8_t>(((t + 19 * a) / 97) % 5);
+        in.intents.select_slot = static_cast<std::uint8_t>(
+            k_slot_cycle[static_cast<std::size_t>(((t + 19 * a) / 97)) % k_slot_cycle.size()]);
     }
     if (t < k_hostile_from_tick) {
         in.intents.aim_target =
@@ -270,6 +320,13 @@ struct RunResult {
     bool dashed = false;
     bool melee_swung = false;
     bool flag_left_home = false;
+    bool flag_flying = false;
+    bool flag_dropped = false;
+    bool flag_returned = false;
+    bool flag_captured = false;
+    bool shock_hit = false;
+    bool mine_armed = false;
+    bool mine_gone = false;
     bool agent_damaged = false;
     bool box_damaged = false;
 };
@@ -288,7 +345,27 @@ RunResult run() {
             input.agent_inputs.emplace_back(
                 scriptedInput(t, static_cast<std::size_t>(agent.agent_id)));
         }
-        world = stepWorld(world, input, map);
+        std::vector<std::uint64_t> mines_before;
+        for (DeployableState const& d : world.deployables) {
+            if (d.kind == DeployableKind::k_mine) mines_before.push_back(d.id);
+        }
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind == FlagEventKind::k_captured) result.flag_captured = true;
+            if (e.kind == FlagEventKind::k_returned) result.flag_returned = true;
+        }
+        for (DeployableDamageEvent const& e : events.deployable_damage) {
+            if (e.deployable_id == k_box_id) result.box_damaged = true;
+        }
+        for (DamageEvent const& e : events.damage) {
+            if (weapon::payload(e.weapon) == weapon::PayloadType::k_shock) result.shock_hit = true;
+        }
+        for (std::uint64_t const id : mines_before) {
+            bool still = false;
+            for (DeployableState const& d : world.deployables) still = still || d.id == id;
+            if (!still) result.mine_gone = true;
+        }
         result.hash = foldFnv1a(
             result.hash,
             serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts));
@@ -313,12 +390,15 @@ RunResult run() {
         for (DeployableState const& d : world.deployables) {
             if (d.kind == DeployableKind::k_protector_turret) result.protector_placed = true;
             if (d.kind == DeployableKind::k_mine) result.mine_placed = true;
+            if (d.kind == DeployableKind::k_mine && d.mine_armed) result.mine_armed = true;
             if (d.kind == DeployableKind::k_box && d.hitpoints < d.hitpoints_max) {
                 result.box_damaged = true;
             }
         }
         for (FlagState const& flag : world.flags) {
             if (flag.phase != FlagPhase::k_home) result.flag_left_home = true;
+            if (flag.phase == FlagPhase::k_flying) result.flag_flying = true;
+            if (flag.phase == FlagPhase::k_dropped) result.flag_dropped = true;
         }
     }
     return result;
@@ -337,6 +417,13 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.dashed) << "no dash";
     EXPECT_TRUE(first.melee_swung) << "no melee swing";
     EXPECT_TRUE(first.flag_left_home) << "no flag touched";
+    EXPECT_TRUE(first.flag_flying) << "no flag flying";
+    EXPECT_TRUE(first.flag_dropped) << "no flag dropped";
+    EXPECT_TRUE(first.flag_returned) << "no flag returned";
+    EXPECT_TRUE(first.flag_captured) << "no flag captured";
+    EXPECT_TRUE(first.shock_hit) << "no shock-payload damage";
+    EXPECT_TRUE(first.mine_armed) << "no mine armed";
+    EXPECT_TRUE(first.mine_gone) << "no mine triggered or destroyed";
     EXPECT_TRUE(first.agent_damaged) << "no agent damaged";
     EXPECT_TRUE(first.box_damaged) << "box never damaged";
     EXPECT_EQ(first.hash, k_kernel_identity_hash)
