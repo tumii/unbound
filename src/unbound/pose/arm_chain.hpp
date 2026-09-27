@@ -9,7 +9,7 @@
 // A rigid three-segment chain -- a base joint, two hinge joints and an effector -- with
 // joint-angle limits, a root cone and a joint-rate cap, solved by FABRIK (forward-and-backward
 // reaching). Deps: core only, no state, no map, no render types, so any arm-shaped asset
-// (physics/arm_pose.hpp's utility arm, later the smaller array arms) can reuse it. See
+// (pose/arm_pose.hpp's utility arm, later the smaller array arms) can reuse it. See
 // docs/plans/PLAN-arm-kinematics.md's Design section ("Chain model").
 namespace unbound {
 

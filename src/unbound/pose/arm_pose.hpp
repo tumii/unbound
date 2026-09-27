@@ -25,7 +25,7 @@
 // arm(-array)" describes: a phase/progress readout from PlayerState alone (armMotion), the
 // per-item keyframe triangle/windup target (armKeyframes) and the world-space chain pose that
 // phase implies (armPose), rooted between the shoulders on the back and solved on
-// physics/arm_chain.hpp's FABRIK chain (a base joint, two hinge joints, an effector). Pure,
+// pose/arm_chain.hpp's FABRIK chain (a base joint, two hinge joints, an effector). Pure,
 // header-only, and a function of state (plus a caller-supplied aim direction) alone -- no camera
 // state, no render types -- so both renderers and a joined client draw an identical throw. See
 // docs/plans/PLAN-arm-kinematics.md's Design section ("Chain model" / "The utility arm on the
@@ -257,7 +257,8 @@ struct ArmKeyframes {
     return held.center.z + half_extents.y;
 }
 
-// Stays unbound::detail: the names are unchanged by the move (Move rule 2).
+// unbound::detail rather than a nested pose detail: the helper names are shared with the other
+// unbound::detail helpers, and a second nested detail namespace would make detail:: ambiguous.
 namespace detail {
 
 /// \brief `root` displaced by `offset_mm` along the heading frame's own right (`heading.right`),
