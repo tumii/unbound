@@ -1,4 +1,4 @@
-#include "src/unbound/physics/melee_table.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 #include <gtest/gtest.h>
 

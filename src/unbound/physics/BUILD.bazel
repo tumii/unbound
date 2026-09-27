@@ -56,7 +56,6 @@ cc_library(
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "loadout_stats.hpp",
-        "melee_table.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
@@ -323,6 +322,7 @@ cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -488,20 +488,6 @@ cc_test(
     ],
 )
 
-# PLAN-night8-shock-lance: physics/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec --
-# :types only (a data leaf depending on core/shock.hpp/weapon_table.hpp).
-cc_test(
-    name = "melee_table_test",
-    srcs = ["melee_table_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # PLAN-flag: physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
 # flagTouches, flagIndexHeldBy) -- :types only, no simulation kernel. PLAN-flag-physics-2 adds
 # flagThrowSpeed, hence the quantity_matchers dep.
@@ -617,6 +603,7 @@ cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",

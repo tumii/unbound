@@ -23,7 +23,6 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -32,6 +31,7 @@
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 namespace unbound {
 

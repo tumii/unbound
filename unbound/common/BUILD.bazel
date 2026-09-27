@@ -97,6 +97,7 @@ cc_library(
         "weapon/impact_behaviors.hpp",
         "weapon/magazine.hpp",
         "weapon/melee.hpp",
+        "weapon/melee_table.hpp",
         "weapon/payload_description.hpp",
         "weapon/payload_type.hpp",
         "weapon/payloads.hpp",
@@ -156,6 +157,18 @@ cc_test(
 cc_test(
     name = "weapon_token_test",
     srcs = ["weapon/weapon_token_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-night8-shock-lance: weapon/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec
+# (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+cc_test(
+    name = "melee_table_test",
+    srcs = ["weapon/melee_table_test.cc"],
     deps = [
         ":weapon",
         "@googletest//:gtest",

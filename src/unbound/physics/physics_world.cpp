@@ -15,7 +15,6 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -28,6 +27,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 namespace unbound {
 
