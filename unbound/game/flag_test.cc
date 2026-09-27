@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 
@@ -35,6 +38,7 @@ TEST(FlagProjectileIdTest, HasBit62SetAndBit63Clear) {
         }
     }
 }
+
 TEST(FlagProjectileIdTest, DistinctForDistinctIndexAndLaunch) {
     std::vector<std::uint64_t> ids;
     for (std::size_t index :
@@ -47,6 +51,7 @@ TEST(FlagProjectileIdTest, DistinctForDistinctIndexAndLaunch) {
         for (std::size_t j = i + 1; j < ids.size(); ++j) EXPECT_NE(ids[i], ids[j]) << i << "," << j;
     }
 }
+
 TEST(FlagProjectileIdTest, NeverEqualsAnAgentMintedOrDeployableMintedId) {
     for (std::uint64_t agent : {std::uint64_t{0}, std::uint64_t{1}, (std::uint64_t{1} << 30) - 1}) {
         for (std::uint32_t n : {0u, 1u, 0xFFFF'FFFFu}) {
@@ -61,5 +66,18 @@ TEST(FlagProjectileIdTest, NeverEqualsAnAgentMintedOrDeployableMintedId) {
         }
     }
 }
+
+// --- flagThrowSpeed ---
+
+// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
+// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
+// "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
+// this relation, not a literal number.
+TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
+    Speed const grenade_launch_speed =
+        launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);
+    EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
+}
+
 }  // namespace
 }  // namespace unbound
