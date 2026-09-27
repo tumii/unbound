@@ -1,0 +1,19 @@
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
+# Render helpers checked against a real stepWorld tick. Kept outside //src so no render target
+# depends on //src/unbound/physics:sim (scripts/check_structural_deps.sh assertion 5).
+cc_test(
+    name = "beam_segment_step_world_test",
+    srcs = ["beam_segment_step_world_test.cc"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:visuals",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
