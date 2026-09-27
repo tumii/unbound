@@ -25,7 +25,7 @@ input:keymap <- core, physics:types, common:suit      app depends on everything
 game (//unbound/game) <- physics, client, net, render:api, server, ui, app
 common (//unbound/common) <- game, core, world, physics, audio, net, overview, ui, client,
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
-                              hud_overlays_3d, minimap_layout, suit_render, view_cameras,
+                              hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
 ```
 
@@ -70,7 +70,7 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
   `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
   per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`, `grapple.hpp`
   (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`),
-  `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`; `suit/` (`:suit`): `suit_type.hpp`
+  `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`, and since PLAN-extract-1 (2026-09-27, moved from physics `:types`) `slot.hpp` (`InventorySlot`), `weapon_table.hpp` (the constexpr weapon catalogue), `melee_table.hpp` (the melee spec), `projectile_properties.hpp` (constexpr physics/yield table per projectile kind); `suit/` (`:suit`): `suit_type.hpp`
   (`suit::SuitType`), `suit_description.hpp` (`SuitDescription`, `WeaponCapacity`), `suits.hpp`
   (`k_suits`, `describe`, `name`, `displayName`, `suitFromName`, `weaponPositionCount`). Include the narrowest header (the enum
   header when only the type is named) and give the including target a direct
@@ -131,7 +131,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `LaunchBasis`, verdicts, the 20-tick late window), `player_debug.hpp` (debug side channel),
 `action_gate.hpp` (`:sim`: gate predicates, `spawnFromBasis`, `stepAuthored`,
 `checkAuthoredActions`), `entity.hpp`, `suit.hpp`,
-`weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
+(`weapon_table.hpp`, `melee_table.hpp`, `slot.hpp` and `projectile_properties.hpp` moved to `//unbound/common:weapon` in PLAN-extract-1) `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `capacityHolds` (reads `suit::describe(t).capacity`)/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
 `loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
 pure checks) under `weapon.hpp` (table reads), `unbound/common/weapon/projectile_type.hpp` (`weapon::ProjectileType`, the enum; `projectiles.hpp` its table), `projectile_properties.hpp` (constexpr physics/yield table per kind —
@@ -291,7 +291,7 @@ dependency-free). Depends on `render:api`
 ### audio
 `sound.hpp` (event vocabulary + producer queue, SDL-free), `sound_player.hpp`
 (the SDL audio thread). Reads projectile yield data from
-`physics/projectile_properties.hpp` (`:types`).
+`unbound/common/weapon/projectile_properties.hpp` (`//unbound/common:weapon`; since PLAN-extract-1).
 
 ### input
 `input_sampler.hpp`: SDL key capture to `ActionLevels` (`sampleActions`, target
