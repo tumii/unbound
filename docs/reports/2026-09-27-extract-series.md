@@ -1,6 +1,6 @@
 # 2026-09-27 architecture extraction series (PLAN-extract-0 .. 6), attended
 
-Next: D4, O1
+Next: D5, O1
 
 Order (serial, from the plans' own sequencing): extract-0 game package + kernel-identity hash -> 1 weapon tables to common -> 2 arm/shock/shield to game -> 3 loadout to game -> 4 flag/deployable rules to game -> 5 pose package -> 6 weapon pose split. Pure moves: no art critic; the kernel-identity hash from extract-0 guards the simulation, and for the pose moves (5, 6) I diff scene-viewer pictures of main against the branch.
 
@@ -9,6 +9,7 @@ Order (serial, from the plans' own sequencing): extract-0 game package + kernel-
 - D1: extract-0 also clears `scripts/check_structural_deps.sh` assertion 5 (`render:visuals_test -> physics:sim`, red since `749e9a2`, ISSUES) by moving or restructuring that test, not by exempting tests; otherwise the plan's own assertion 7 runs nowhere and every later extract step reports red.
 - D2: extract-0's kernel-identity scenario is widened before merge (flags on the map, a mine, melee, asserted agent-on-agent hits; scripts keyed by agent identity), because the plan's scenario ran on a flagless map and never placed a mine, so extract-2 and extract-4 would have been unguarded, and after merge no extraction plan may edit the hash.
 - D3: extract-0 round 2 (reviewer said mergeable as is): one more hash re-take adding a team-2 flag stand so a capture runs, because capture reads the flag rules extract-4 moves and the scenario can only change before extract-1; plus assertion-only coverage (flag flying/dropped/return, shock landed, mine triggered).
+- D4: extract-3 kept the moved `loadout.hpp`'s `namespace detail` as `unbound::detail` (outside `inline namespace game`, against move rule 2 as written, because a nested `game::detail` made `detail::` ambiguous in core headers), and moved `toNanos(NanosecondI64)` verbatim from core to `unbound/common/units.hpp` (not in the plan; the plan's current state missed that `weapon_rating.hpp` used it). Both accepted by the reviewer; extract-4..6 are briefed with the `detail` rule.
 
 ## Open points (O)
 
@@ -52,6 +53,20 @@ MERGED `f55304e`, 217/217 tests; hash unchanged; structural check green; depgrap
 - PLAYTEST: unchanged: nothing to confirm.
 - KEYS: unchanged: no bindings.
 - MAP: touched: `unbound/game` entry and its in-edges (name-status: `arm_item.hpp`, `shock.hpp` moved; `arm.hpp`, `shield.hpp` added in `unbound/game`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
+### PLAN-extract-3-loadout-to-game
+
+`k_damage_per_joule` (new `damage.hpp`), `weapon_rating.hpp` and `loadout.hpp` moved verbatim to `//unbound/game`, two tests with them; `app:loadout_screen_row` and `app:shell_panels` no longer depend on physics. Two deviations accepted (D4): the `detail` namespace placement and `toNanos` moving to common.
+
+MERGED `981c558`, 217/217 tests; hash unchanged; structural check green; depgraph 11. No fix round; reviewer "mergeable as is".
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: "Extraction-series comment sweep" extended (stale paths, dead includes, unused deps).
+- PLAYTEST: unchanged: nothing to confirm.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `unbound/game` entry, game in-edges, `toNanos` in common units (name-status: `loadout.hpp`, `weapon_rating.hpp` moved; `damage.hpp` added in `unbound/game`).
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
