@@ -671,10 +671,10 @@ cc_library(
     hdrs = ["loadout_panel_model.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_screen_row",
-        "//src/unbound/physics:types",
     ],
 )
 
@@ -685,6 +685,7 @@ cc_test(
     name = "loadout_panel_model_test",
     srcs = ["loadout_panel_model_test.cc"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_panel_model",
@@ -705,6 +706,7 @@ cc_library(
     hdrs = ["loadout_screen.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_config",

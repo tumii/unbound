@@ -18,6 +18,7 @@
 // physics/arm_item.hpp, physics/flag.hpp), never duplicated here (GUIDELINES.md). Pure,
 // renderer-free leaf.
 namespace unbound {
+inline namespace game {
 
 /// \brief One weapon's readout, every number from `weapon::describe` and the rating leaf
 ///   (physics/weapon_rating.hpp), for a screen or a JSON endpoint to show without re-deriving any
@@ -171,4 +172,5 @@ inline constexpr std::string_view k_arm_flag_warning =
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
 
+}  // namespace game
 }  // namespace unbound
