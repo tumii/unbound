@@ -152,8 +152,9 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   on every suit.
 /// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr double suitOffsetScale(suit::SuitType suit) {
-    return suit::describe(suit).radius.numerical_value_in(mm) /
-           suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm);
+    return static_cast<double>(suit::describe(suit).radius.numerical_value_in(mm)) /
+           static_cast<double>(
+               suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm));
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.

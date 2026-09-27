@@ -18,7 +18,7 @@ namespace suit {
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
 ///   index. For every row: mass, radius, energy, energy_regen_per_second and air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
-///   dash); thruster_count >= 1.
+///   dash); thruster_count >= 1; slot_switch_duration > 0.
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
         {//
@@ -27,8 +27,8 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .name = "light",
          .display_name = "Light",
          .mass = 100.0 * kg,
-         .height = 1800.0 * mm,
-         .radius = 300.0 * mm,
+         .height = 1800 * mm,
+         .radius = 300 * mm,
          .armor = 500,
          .energy = 1000,
          .energy_regen_per_second = 500,
@@ -38,15 +38,18 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .air_drag = 2e-6 / mm,
          // CSV weaponslots cc--sa--s; loadout CSV: no additional slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 0, .large = 0},
-         .grenades = 3},
+         .grenades = 3,
+         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
+         // be almost instantaneously": 15 ticks of 10 ms
+         .slot_switch_duration = 150'000'000 * ns},
         {//
          // armors CSV medium column; radius is an engineering choice, not in the CSV
          .type = SuitType::k_medium,
          .name = "medium",
          .display_name = "Medium",
          .mass = 300.0 * kg,
-         .height = 2000.0 * mm,
-         .radius = 500.0 * mm,
+         .height = 2000 * mm,
+         .radius = 500 * mm,
          .armor = 1500,
          .energy = 2000,
          .energy_regen_per_second = 750,
@@ -56,15 +59,18 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .air_drag = 4e-6 / mm,
          // CSV weaponslots cc--sa--s--m; loadout CSV: an additional medium slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 0},
-         .grenades = 4},
+         .grenades = 4,
+         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
+         // be almost instantaneously": 15 ticks of 10 ms
+         .slot_switch_duration = 150'000'000 * ns},
         {//
          // armors CSV heavy column; radius is an engineering choice, not in the CSV
          .type = SuitType::k_heavy,
          .name = "heavy",
          .display_name = "Heavy",
          .mass = 700.0 * kg,
-         .height = 2200.0 * mm,
-         .radius = 700.0 * mm,
+         .height = 2200 * mm,
+         .radius = 700 * mm,
          .armor = 3500,
          .energy = 4000,
          .energy_regen_per_second = 1000,
@@ -74,7 +80,10 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .air_drag = 8e-6 / mm,
          // CSV weaponslots cc--sa--s--m--l; loadout CSV: a medium and a large slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 1},
-         .grenades = 5},
+         .grenades = 5,
+         // gunplay CSV "time-to-switch-weapons, really short"; weapons CSV "Weapon switching will
+         // be almost instantaneously": 15 ticks of 10 ms
+         .slot_switch_duration = 150'000'000 * ns},
     });
 
 static_assert(k_suits.size() == toUnderlying(SuitType::k_count), "one entry per SuitType");
@@ -82,13 +91,14 @@ static_assert(isKeyedByIndex(k_suits), "k_suits must be ordered like SuitType");
 static_assert(
     [] {
         for (SuitDescription const& d : k_suits) {
-            if (d.mass <= 0.0 * kg || d.radius <= 0.0 * mm || d.energy <= 0 ||
+            if (d.mass <= 0.0 * kg || d.radius <= 0 * mm || d.energy <= 0 ||
                 d.energy_regen_per_second <= 0 || d.air_drag <= 0.0 / mm) {
                 return false;
             }
-            if (d.height <= 2.0 * d.radius) return false;
+            if (d.height <= 2 * d.radius) return false;
             if (d.dash_energy_cost <= 0 || d.dash_energy_cost > d.energy) return false;
             if (d.thruster_count < 1) return false;
+            if (d.slot_switch_duration <= 0 * ns) return false;
         }
         return true;
     }(),
