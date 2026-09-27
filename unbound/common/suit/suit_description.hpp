@@ -4,7 +4,7 @@
 
 #include "unbound/common/fundamental_types.hpp"  // for U8, I32
 #include "unbound/common/suit/suit_type.hpp"     // for SuitType
-#include "unbound/common/units.hpp"              // for KilogramF64, MilliMeterF64, PerMilliMeterF64
+#include "unbound/common/units.hpp"  // for KilogramF64, MilliMeterI32, NanosecondI64, PerMilliMeterF64
 
 namespace unbound {
 inline namespace common {
@@ -27,8 +27,8 @@ struct SuitDescription {
     std::string_view name;          ///< lowercase, as spelled in config files ("light")
     std::string_view display_name;  ///< what a player reads ("Light")
     KilogramF64 mass;
-    MilliMeterF64 height;  ///< capsule height, feet to head top
-    MilliMeterF64 radius;  ///< capsule radius
+    MilliMeterI32 height;  ///< capsule height, feet to head top
+    MilliMeterI32 radius;  ///< capsule radius
     I32 armor;             ///< armor hitpoints at spawn
     I32 energy;            ///< energy pool
     I32 energy_regen_per_second;
@@ -37,6 +37,9 @@ struct SuitDescription {
     PerMilliMeterF64 air_drag;  ///< times speed times velocity gives the drag deceleration
     WeaponCapacity capacity;
     U8 grenades;  ///< grenade pouch size
+    /// Time from a weapon-slot switch until the new slot may fire; also the swap animation's
+    /// length (pose/weapon_motion.hpp `slotSwitchProgress`). > 0 for every row.
+    NanosecondI64 slot_switch_duration;
 };
 
 }  // namespace suit
