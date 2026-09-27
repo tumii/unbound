@@ -3,13 +3,13 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm_item.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-
 // hud-editor) out of hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no

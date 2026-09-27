@@ -8,7 +8,6 @@
 #include <string_view>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -18,6 +17,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 

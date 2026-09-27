@@ -13,7 +13,14 @@ package(default_visibility = [
 cc_library(
     name = "game",
     hdrs = [],
-    deps = [],
+    deps = [
+        ":arm_item",
+    ],
+)
+
+cc_library(
+    name = "arm_item",
+    hdrs = ["arm_item.hpp"],
 )
 
 cc_library(

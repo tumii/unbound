@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         "//unbound/common:weapon",
         "//src/unbound/config",
         "//src/unbound/net",
@@ -31,6 +32,7 @@ cc_test(
     srcs = ["config_server_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/game:arm_item",
         "//unbound/common:weapon",
         ":serve",
         "//src/unbound/config",

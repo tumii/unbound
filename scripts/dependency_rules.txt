@@ -373,17 +373,20 @@ client -> common
 render:backend_3d -> common
 server -> common
 sync -> common
+sync -> game
 # PLAN-suit-common-table: the targets that name suit::SuitType (or read the suit table) depend on
 # //unbound/common:suit directly instead of through physics:types' old suit.hpp
 input -> common
 render:api -> common
 render:backend_2d -> common
 render:hud_bar_values -> common
+render:hud_bar_values -> game
 render:hud_overlays_3d -> common
 render:minimap_layout -> common
 render:suit_render -> common
 render:view_cameras -> common
 serve -> common
+serve -> game
 testing -> common
 ui -> common
 
