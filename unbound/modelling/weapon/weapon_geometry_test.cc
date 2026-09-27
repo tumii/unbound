@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <utility>
+#include <vector>
 
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -388,13 +391,28 @@ TEST(WeaponPartsTest, CrossbowLimbsFitTheEnvelopeAtEveryRoll) {
     }
 }
 
-TEST(WeaponPartsTest, ChaingunSpinningPartCountIsItsBarrelCount) {
-    for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
-          weapon::WeaponType::k_chaingun_l}) {
-        int spinning = 0;
-        for (WeaponPart const& part : weaponParts(type)) spinning += part.spins ? 1 : 0;
-        EXPECT_EQ(spinning, chaingunBarrelCount(type)) << weapon::name(type);
+// Every cluster (the spinning parts sharing one spin_axis_offset) holds chaingunBarrelCount
+// barrels; s and m have one cluster, l two.
+TEST(WeaponPartsTest, EachChaingunClusterHoldsItsBarrelCount) {
+    for (auto const [type, clusters] :
+         {std::pair{weapon::WeaponType::k_chaingun_s, std::size_t{1}},
+          std::pair{weapon::WeaponType::k_chaingun_m, std::size_t{1}},
+          std::pair{weapon::WeaponType::k_chaingun_l, std::size_t{2}}}) {
+        std::vector<std::pair<FrameOffsetMm, int>> per_axis;
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            auto it = std::find_if(per_axis.begin(), per_axis.end(),
+                                   [&](auto const& e) { return e.first == part.spin_axis_offset; });
+            if (it == per_axis.end()) {
+                per_axis.emplace_back(part.spin_axis_offset, 1);
+            } else {
+                ++it->second;
+            }
+        }
+        EXPECT_EQ(per_axis.size(), clusters) << weapon::name(type);
+        for (auto const& [axis, count] : per_axis) {
+            EXPECT_EQ(count, chaingunBarrelCount(type)) << weapon::name(type);
+        }
     }
 }
 

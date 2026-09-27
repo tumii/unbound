@@ -1508,6 +1508,38 @@ TEST(SwitchGateTest, SwitchingAwayAndBackInsideTheWindowWaitsNFromTheSecondSwitc
     }
 }
 
+// A late authored A->B and an in-time B->A applied on one tick leave A current, stamp that tick
+// and gate A for a full N from it.
+TEST(SwitchGateTest, ALateSwitchAwayAndAnInTimeSwitchBackOnOneTickGateTheSlotFromThatTick) {
+    GameMap const map = flatFloor();
+    PlayerInputState press = aimUp();
+    press.intents.fire_pressed = true;
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        WorldState const w0 = loneAuthor(suit);
+        ASSERT_EQ(author(w0).slots.current, k_w1);
+        Decided const d = decide(w0, switchTo(k_w2), map);
+        std::optional<AgentAction> const away = onlyOfKind(d.actions, ActionKind::k_slot_switch);
+        ASSERT_TRUE(away.has_value());
+        WorldState const before = idle(w0, map, 3);
+        AgentAction back;
+        back.kind = ActionKind::k_slot_switch;
+        back.tick = nextTick(before.tick);
+        back.seq = away->seq + 1;
+        back.slot = k_w1;
+        WorldStepEvents events;
+        WorldState w = applyActions(before, {*away, back}, map, &events);
+        ASSERT_TRUE(events.rejected_actions.empty()) << suit::name(suit);
+        ASSERT_EQ(author(w).slots.current, k_w1);
+        ASSERT_TRUE(author(w).slots.switched_at.has_value());
+        EXPECT_EQ(*author(w).slots.switched_at, w.tick) << suit::name(suit);
+        std::optional<AgentAction> const shot = firstFire(&w, press, map, 4 * n);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_EQ(shot->tick, ticksAfter(back.tick, n)) << suit::name(suit);
+        EXPECT_EQ(shot->slot, k_w1);
+    }
+}
+
 // --- Smoke: the switch gate and the firing positions through stepWorld ---
 
 // The first slot of `suit`'s default loadout whose occupant is of `category`.

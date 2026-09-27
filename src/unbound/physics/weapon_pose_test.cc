@@ -15,6 +15,8 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -670,6 +672,31 @@ TEST(ThrowOriginTest, IsTheThrowFiringPointForEverySuitAndAim) {
         PlayerState const state = makeState(suit);
         for (Vec3<double> const& aim : rigidAims()) {
             expectPointNear(firingPoint(state, aim, FiringMount::k_throw), throwOrigin(state, aim));
+        }
+    }
+}
+
+// throwOrigin's Doxygen: at least the suit radius plus a grenade's radius from the capsule axis
+// for every aim, straight up and down included.
+TEST(ThrowOriginTest, ClearsTheCapsuleAxisByRadiusPlusAGrenadeForEverySuitAndAim) {
+    Length const grenade_radius =
+        weapon::describe(weapon::projectile(weapon::k_default_arm_throw)).radius;
+    ASSERT_GT(grenade_radius, 0.0 * mm);
+    double const deg_to_rad = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{-700 * mm, 2500 * mm, 100 * mm};
+        Length const clearance = MilliMeterF64{suit::describe(suit).radius} + grenade_radius;
+        for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+            for (double const pitch_deg : {-90.0, -60.0, -39.0, -10.0, 0.0, 25.0, 39.0, 90.0}) {
+                Vec3<double> const aim =
+                    aimDirFromYawPitch(yaw_step * 45.0 * deg_to_rad, pitch_deg * deg_to_rad);
+                Vec3<Length> const from_eye = throwOrigin(state, aim) - eyePoint(state);
+                Length const axis_distance =
+                    magnitude(Vec3<Length>{from_eye.x, from_eye.y, 0.0 * mm});
+                EXPECT_GE(axis_distance, clearance)
+                    << suit::name(suit) << " yaw_step " << yaw_step << " pitch " << pitch_deg;
+            }
         }
     }
 }
