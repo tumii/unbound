@@ -123,10 +123,12 @@ struct WeaponPartPoses {
 ///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
 ///   state.slots.magazine_rounds[slot]`: while `state.slots.magazine_reload_remaining[slot] > 0`
 ///   the angle is frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step *
-///   (fired - 1 + progress)` with `progress = spec.cooldown > 0 ? 1 -
-///   state.slots.cooldown_remaining[slot] / spec.cooldown : 1` -- one step advances smoothly over
-///   each burst interval. Wrapped to [0, 2*pi). Positive is counter-clockwise looking along
-///   `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
+///   (fired - 1 + progress)` with `progress = spec.cooldown > 0 ? clamp(1 -
+///   state.slots.cooldown_remaining[slot] / spec.cooldown, 0, 1) : 1` -- one step advances
+///   smoothly over each burst interval. `progress` is clamped because a weapon switch may leave the
+///   slot's cooldown above `spec.cooldown` (physics/state.hpp `AgentSlots::cooldown_remaining`),
+///   so the angle never runs backward. Wrapped to [0, 2*pi). Positive is counter-clockwise looking
+///   along `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
 ///   convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
@@ -147,9 +149,11 @@ struct WeaponPartPoses {
     } else {
         std::int64_t const cooldown_ns = toNanos(spec.cooldown);
         std::int64_t const remaining_ns = toNanos(state.slots.cooldown_remaining[i]);
-        double const progress = cooldown_ns > 0 ? 1.0 - static_cast<double>(remaining_ns) /
-                                                            static_cast<double>(cooldown_ns)
-                                                : 1.0;
+        double const progress = cooldown_ns > 0
+                                    ? std::clamp(1.0 - static_cast<double>(remaining_ns) /
+                                                           static_cast<double>(cooldown_ns),
+                                                 0.0, 1.0)
+                                    : 1.0;
         angle = step * (static_cast<double>(fired) - 1.0 + progress);
     }
     double const two_pi = 2.0 * std::numbers::pi_v<double>;

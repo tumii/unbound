@@ -242,6 +242,15 @@ struct AgentStep {
 ///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
 ///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
 ///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
+///   Weapon switch gate (PLAN-modelling-firing-positions): a slot change applied on this tick
+///   (local `select_slot`, in-time or late authored `k_slot_switch`) raises the new slot's
+///   cooldown as documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering
+///   one tick per tick, a switch stamped at tick T admits no local or in-time authored fire of
+///   that slot before the first tick at or after `T + slot_switch_duration`, and does not block
+///   from that tick on. A melee swing (E, or fire with the melee slot equipped) and arm throws are
+///   not delayed by a switch. No switch (e.g. right after spawn) means no delay. Late authored
+///   `k_fire` actions are admitted without the cooldown check, as before, so they are not
+///   switch-gated either.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 

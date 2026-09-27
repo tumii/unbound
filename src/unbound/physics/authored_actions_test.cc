@@ -940,26 +940,40 @@ TEST(CheckAuthoredActionsTest, AShotsIdMustBeTheAuthorsOwnAndNotAlreadySpent) {
     EXPECT_EQ(judgeOne(j.before, j, spent, map), ActionRejectReason::k_bad_projectile_id);
 }
 
-TEST(CheckAuthoredActionsTest, ASwitchThenAFireJudgesTheFireOnTheNewSlot) {
+// A batch is judged in order against the state the earlier actions leave: a fire on the new slot
+// right after a switch in the same tick is judged against the post-switch slot, whose switch gate
+// (AgentSlots::cooldown_remaining) refuses it; the same fire from a body already on that slot is
+// admitted.
+TEST(CheckAuthoredActionsTest, ASwitchThenAFireInTheSameTickJudgesTheFireOnTheSwitchGatedNewSlot) {
     GameMap const map = flatFloor();
     WorldState w = loneAuthor();
-    w.agents[0].slots.cooldown_remaining[k_w1] = 1'000'000'000 * ns;
-    PlayerInputState in = aimUp();
-    in.intents.select_slot = k_w2;
-    in.intents.fire_pressed = true;
-    in.intents.fire_held = true;
-    Judged const j = judgedFrom(w, in, map);
+    PlayerInputState switch_only = aimUp();
+    switch_only.intents.select_slot = k_w2;
+    Judged const j = judgedFrom(w, switch_only, map);
     std::optional<AgentAction> const sw = onlyOfKind(j.actions, ActionKind::k_slot_switch);
-    std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
     ASSERT_TRUE(sw.has_value());
-    ASSERT_TRUE(shot.has_value());
+    EXPECT_FALSE(onlyOfKind(j.actions, ActionKind::k_fire).has_value());
+
+    WorldState on_new_slot = w;
+    on_new_slot.agents[0].slots.current = k_w2;
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.intents.fire_held = true;
+    Judged const on_new = judgedFrom(on_new_slot, fire, map);
+    std::optional<AgentAction> const decided_shot = onlyOfKind(on_new.actions, ActionKind::k_fire);
+    ASSERT_TRUE(decided_shot.has_value());
+    AgentAction shot = *decided_shot;
+    shot.seq = sw->seq + 1;
+    ASSERT_EQ(shot.slot, k_w2);
+    EXPECT_EQ(judgeOne(on_new.before, on_new, shot, map), std::nullopt)
+        << "the same fire from a body already on the new slot is admitted";
+
     std::vector<std::optional<ActionRejectReason>> const both =
-        judge(j.before, j, {*sw, *shot}, map);
+        judge(j.before, j, {*sw, shot}, map);
     ASSERT_EQ(both.size(), 2U);
     EXPECT_EQ(both[0], std::nullopt);
-    EXPECT_EQ(both[1], std::nullopt);
-    EXPECT_EQ(judgeOne(j.before, j, *shot, map), ActionRejectReason::k_gate_closed)
-        << "the same fire alone is on the old, cooling slot";
+    EXPECT_EQ(both[1], ActionRejectReason::k_gate_closed)
+        << "the fire right after the switch is refused by the new slot's switch gate";
 }
 
 TEST(CheckAuthoredActionsTest, ARefusedFirstActionDoesNotChangeTheSecondsVerdict) {

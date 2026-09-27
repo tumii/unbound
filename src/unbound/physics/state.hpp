@@ -144,15 +144,20 @@ struct AgentSlots {
     /// the default since every loadout always fills it.
     std::uint8_t current = 0;
     /// The slot equipped before the most recent slot change (equal to `current` until the first
-    /// change). Presentation reads it for the swap animation (weapon_pose.hpp's
+    /// change). Presentation reads it for the swap animation (pose/weapon_motion.hpp's
     /// `weaponBoxPoses`); the sim never branches on it.
     std::uint8_t previous = 0;
-    /// The tick `current` last changed (the swap animation's start, see weapon_pose.hpp's
-    /// `slotSwitchProgress`); empty until the first change of a life. Presentation only.
+    /// The tick `current` last changed; empty until the first change of a life. Starts both the
+    /// switch gate (see `cooldown_remaining`) and the swap animation (pose/weapon_motion.hpp
+    /// `slotSwitchProgress`).
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
     /// the others at half speed ("passive reload"), regardless of whether that slot is even
-    /// occupied.
+    /// occupied. On a tick whose `step` changes `current` to slot s, after that tick's recovery,
+    /// s's entry is raised to at least
+    /// `max(0, suit::describe(suit_type).slot_switch_duration - (now - switched_at))`, so s cannot
+    /// fire before `switched_at + slot_switch_duration` (a larger remaining fire cooldown keeps
+    /// governing).
     std::array<NanosecondI64, k_inventory_slot_count> cooldown_remaining{};
     /// PLAN-impaler: rounds left in each slot's magazine -- 0 for a slot whose weapon isn't a
     /// magazine weapon (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])`
