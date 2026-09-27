@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/match_phase.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on

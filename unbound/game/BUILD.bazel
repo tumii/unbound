@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Game rules over the //unbound/common tables. Like //unbound/common it reaches
 # nothing in //src (scripts/check_structural_deps.sh assertion 7) and depends
@@ -14,4 +14,26 @@ cc_library(
     name = "game",
     hdrs = [],
     deps = [],
+)
+
+cc_library(
+    name = "match_phase",
+    hdrs = ["match_phase.hpp"],
+)
+
+cc_library(
+    name = "bot_name",
+    hdrs = ["bot_name.hpp"],
+    deps = ["//unbound/common:suit"],
+)
+
+cc_test(
+    name = "bot_name_test",
+    srcs = ["bot_name_test.cc"],
+    deps = [
+        ":bot_name",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )

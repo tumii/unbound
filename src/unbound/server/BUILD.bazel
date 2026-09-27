@@ -19,6 +19,8 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/game:bot_name",
     ],
 )
 
@@ -156,6 +158,8 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/game:bot_name",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -199,5 +203,6 @@ cc_test(
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/game:bot_name",
     ],
 )

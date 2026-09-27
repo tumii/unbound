@@ -3,6 +3,7 @@
 #include <cstdint>
 
 namespace unbound {
+inline namespace game {
 
 /// \brief What stepWorld must react to about a match in progress, with no dependency on the
 ///   server's PhaseClock that drives it.
@@ -14,4 +15,5 @@ enum class MatchPhase : std::uint8_t {
     k_intermission,
 };
 
+}  // namespace game
 }  // namespace unbound

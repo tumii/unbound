@@ -8,7 +8,6 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -17,6 +16,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound {
 

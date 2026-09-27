@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_name.hpp"
 
 namespace unbound::ui {
 namespace {
