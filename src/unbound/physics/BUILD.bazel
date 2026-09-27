@@ -241,6 +241,8 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -302,6 +304,7 @@ cc_test(
     name = "suit_test",
     srcs = ["suit_test.cc"],
     deps = [
+        "//unbound/modelling:suit",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -314,6 +317,9 @@ cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":sim",

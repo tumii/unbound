@@ -10,6 +10,7 @@
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {

@@ -153,8 +153,10 @@ struct AgentSlots {
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
     /// the others at half speed ("passive reload"), regardless of whether that slot is even
-    /// occupied. On a tick whose `step` changes `current` to slot s, after that tick's recovery,
-    /// s's entry is raised to at least
+    /// occupied. On a tick whose `step` performs at least one slot switch -- including a late
+    /// switch away and an in-time switch back that leave `current` where it was -- with s the slot
+    /// `current` holds after that tick and `switched_at` the last switch's stamp, after that tick's
+    /// recovery s's entry is raised to at least
     /// `max(0, suit::describe(suit_type).slot_switch_duration - (now - switched_at))`, so s cannot
     /// fire before `switched_at + slot_switch_duration` (a larger remaining fire cooldown keeps
     /// governing).

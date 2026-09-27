@@ -1670,9 +1670,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
     std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
 
-    // Weapon switching: instant -- there's no "next respawn" commit point the way suit changes
-    // have, since swapping weapons mid-air is fine. Validated only against the inventory itself
-    // (a slot holding k_none can't be switched to); the inventory's contents were already
+    // Weapon switching: applied on the tick it is requested -- there's no "next respawn" commit
+    // point the way suit changes have, since swapping weapons mid-air is fine -- but the new slot
+    // may not fire until the switch gate below has elapsed. Validated only against the inventory
+    // itself (a slot holding k_none can't be switched to); the inventory's contents were already
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
     // Swap bookkeeping (PLAN-weapon-models-2): a genuine slot change records the slot just left
@@ -1682,9 +1683,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     std::uint8_t new_current_slot = prev.slots.current;
     std::uint8_t new_previous_slot = prev.slots.previous;
     std::optional<TickPoint> new_switched_at = prev.slots.switched_at;
+    bool slot_switch_performed = false;
     if (authored.applying()) {
         PlayerState switching = prev;
         auto const perform_switch = [&](AgentAction const& action) {
+            slot_switch_performed = true;
             new_previous_slot = switching.slots.current;
             switching.slots.current = action.slot;
             new_switched_at = action.tick;
@@ -1705,6 +1708,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_current_slot = *input.intents.select_slot;
         new_previous_slot = prev.slots.current;
         new_switched_at = now;
+        slot_switch_performed = true;
     }
     bool const slot_switch_triggered = new_current_slot != prev.slots.current;
 
@@ -1786,7 +1790,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
         new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
     }
-    if (slot_switch_triggered) {
+    if (slot_switch_performed) {
         NanosecondI64 const switch_elapsed = now - *new_switched_at;
         NanosecondI64 const switch_remaining =
             std::max<NanosecondI64>(0 * ns, suit_row.slot_switch_duration - switch_elapsed);
