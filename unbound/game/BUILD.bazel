@@ -16,8 +16,10 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
+        ":damage",
         ":shield",
         ":shock",
+        ":weapon_rating",
     ],
 )
 
@@ -100,4 +102,29 @@ cc_library(
 cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
+)
+
+cc_library(
+    name = "weapon_rating",
+    hdrs = ["weapon_rating.hpp"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+# PLAN-weapons-rating-baseline: weapon_rating.hpp's own Test contract -- the size/profile
+# factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
+# set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
+cc_test(
+    name = "weapon_rating_test",
+    srcs = ["weapon_rating_test.cc"],
+    deps = [
+        ":weapon_rating",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )

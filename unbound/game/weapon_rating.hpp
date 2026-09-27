@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -12,6 +12,7 @@
 // tables, never the simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both
 // call nominalDps.
 namespace unbound {
+inline namespace game {
 
 /// \brief The disc launcher S's nominal dps, the 100% reference (500 hp per 0.6667s).
 inline constexpr double k_baseline_dps = 750.0;
@@ -161,4 +162,5 @@ inline constexpr double k_rating_tolerance = 0.15;
     return true;
 }
 
+}  // namespace game
 }  // namespace unbound

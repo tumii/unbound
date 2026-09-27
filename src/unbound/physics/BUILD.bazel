@@ -70,13 +70,13 @@ cc_library(
         "volume_contact.hpp",
         "weapon.hpp",
         "weapon_pose.hpp",
-        "weapon_rating.hpp",
         "weapon_shape.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:damage",
+        "//unbound/game:weapon_rating",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -269,6 +269,7 @@ cc_test(
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
+        "//unbound/game:weapon_rating",
         ":sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
@@ -416,6 +417,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/game:weapon_rating",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -434,20 +436,6 @@ cc_test(
     deps = [
         "//unbound/common:enum",
         "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-weapons-rating-baseline: physics/weapon_rating.hpp's own Test contract -- the size/profile
-# factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
-# set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
-cc_test(
-    name = "weapon_rating_test",
-    srcs = ["weapon_rating_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

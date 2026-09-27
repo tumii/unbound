@@ -62,8 +62,6 @@ using PerSecondSquaredF64 =
 // deliberately-untyped render/trail layer) that works in raw int64/double
 // values without the bare unit symbols in scope.
 
-/// Extracts the raw nanosecond count from a NanosecondI64 duration.
-constexpr std::int64_t toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
 /// Constructs a NanosecondI64 duration from a raw nanosecond count.
 constexpr NanosecondI64 fromNanos(std::int64_t n) { return n * ns; }
 /// Extracts the raw nanosecond offset from tick origin for a TickPoint.
