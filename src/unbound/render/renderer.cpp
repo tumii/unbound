@@ -33,6 +33,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound {
 

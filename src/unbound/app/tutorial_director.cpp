@@ -11,10 +11,10 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound::app {
 

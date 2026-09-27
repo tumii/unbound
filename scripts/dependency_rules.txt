@@ -257,6 +257,7 @@ render:shield_flash -> core
 render:shield_flash -> physics
 
 render:shield_regen -> physics
+render:shield_regen -> game
 
 render:spawn_zone_mesh -> render:terrain_mesh
 render:spawn_zone_mesh -> world
@@ -365,6 +366,7 @@ overview -> common
 render:hud -> common
 render:hud -> game
 render:visuals -> common
+render:visuals -> game
 tools/scene_viewer -> common
 # PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
 # weapon's weapon::Fuse (fuse_after_impact) when a k_attach event arrives
@@ -387,6 +389,7 @@ render:hud_bar_values -> game
 render:hud_overlays_3d -> common
 render:minimap_layout -> common
 render:suit_render -> common
+render:suit_render -> game
 render:view_cameras -> common
 serve -> common
 serve -> game

@@ -19,6 +19,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {

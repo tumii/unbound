@@ -220,6 +220,7 @@ cc_library(
     hdrs = ["tutorial_director.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
         "//unbound/game:arm",
         ":session",
         ":tutorial_boss",

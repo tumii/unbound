@@ -5,9 +5,9 @@
 #include <cstdio>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/sim_constants.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound::render {
 
