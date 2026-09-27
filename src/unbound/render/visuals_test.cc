@@ -9,7 +9,6 @@
 #include <optional>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 namespace {

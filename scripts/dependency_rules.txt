@@ -448,3 +448,10 @@ render:suit_render -> game
 serve -> game
 sync -> game
 testing -> game
+
+# PLAN-extract-3: the loadout rules (InventorySlot, k_inventory_slot_count, Loadout) moved to
+# //unbound/game:loadout; these modules read them from there.
+render:entity_effects -> game
+render:melee_trail -> game
+render:weapon_pips -> game
+tools/scene_viewer -> game

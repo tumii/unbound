@@ -16,7 +16,6 @@
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -29,6 +28,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 
 // PLAN-client-actions Phase 2: the decide path and the apply path of stepWorld agree (the
 // equivalence property world_state.hpp's stepWorld promises), the apply path gates in-time

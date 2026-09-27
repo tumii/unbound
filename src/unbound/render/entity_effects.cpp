@@ -10,7 +10,6 @@
 #include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/grapple_pose.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound::render {
 

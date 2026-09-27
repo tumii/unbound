@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string_view>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -12,6 +11,7 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 

@@ -8,10 +8,10 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
 #include "src/unbound/input/keymap.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/loadout.hpp"
 
 // wheelMaskForName / resolveAction: the app-edge translation from GameConfig's
 // SDL-free binding NAMES to InputBindings::Action -- see

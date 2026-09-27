@@ -5,9 +5,9 @@
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound::render {
 

@@ -53,7 +53,6 @@ cc_library(
         "grapple_state.hpp",
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
-        "loadout.hpp",
         "loadout_stats.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
@@ -76,6 +75,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:damage",
+        "//unbound/game:loadout",
         "//unbound/game:weapon_rating",
         "//unbound/game:shield",
         "//unbound/game:shock",
@@ -125,6 +125,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
@@ -147,6 +148,7 @@ cc_library(
     hdrs = ["tutorial_course.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":types",
         "//src/unbound/core",
@@ -336,6 +338,7 @@ cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
@@ -390,20 +393,8 @@ cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":sim",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "loadout_test",
-    srcs = ["loadout_test.cc"],
-    deps = [
-        ":types",
-        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -417,6 +408,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:weapon_rating",
         "//unbound/game:shield",
         "//unbound/game:shock",
@@ -507,6 +499,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/common:extension",
@@ -611,6 +604,7 @@ cc_test(
     srcs = ["kernel_identity_test.cc"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":sim",
@@ -633,6 +627,7 @@ cc_test(
     name = "authored_actions_test",
     srcs = ["authored_actions_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         ":sim",
         "//src/unbound/sync:serialization",
@@ -682,6 +677,7 @@ cc_test(
     srcs = ["tutorial_course_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        "//unbound/game:loadout",
         ":sim",
         ":tutorial_course",
         "//src/unbound/world",
@@ -697,6 +693,7 @@ cc_test(
     name = "projectile_identity_test",
     srcs = ["projectile_identity_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":sim",
