@@ -205,8 +205,9 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> physics
 
 # PLAN-hud-crosshair-file: the crosshair selector grammar names WeaponType/ProjectileKind token
-# helpers (weaponFamilyToken, projectileKindToken, ...) straight from the physics data leaves.
-render:hud_layout -> physics
+# helpers (weaponFamilyToken, projectileKindToken, ...). PLAN-extract-1-weapon-tables-to-common:
+# they now come from //unbound/common:weapon's weapon_table.hpp, not from physics.
+render:hud_layout -> common
 render:hud_layout -> render:hud_row_geometry
 
 render:minimap_layout -> overview
@@ -240,6 +241,9 @@ render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
 render:hud_overlays_3d -> world
 
+# PLAN-extract-1-weapon-tables-to-common: the melee trail reads meleeOf/melee rows from
+# //unbound/common:weapon's melee_table.hpp.
+render:melee_trail -> common
 render:melee_trail -> core
 render:melee_trail -> physics
 render:melee_trail -> render:entity_visual_tuning

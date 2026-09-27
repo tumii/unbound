@@ -1,8 +1,8 @@
-#include "src/unbound/physics/melee_table.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // Behavior only (never the tuning numbers): the blade removes armor for free, the shock lance
 // shocks instead, costs energy and pushes less; anything else in a melee slot swings as the blade.

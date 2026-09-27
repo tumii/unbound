@@ -6,8 +6,8 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 namespace unbound::render {
 

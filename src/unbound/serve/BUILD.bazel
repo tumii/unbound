@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         "//src/unbound/config",
         "//src/unbound/net",
         "//src/unbound/net:messages",
@@ -30,6 +31,7 @@ cc_test(
     srcs = ["config_server_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/common:weapon",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/physics:types",

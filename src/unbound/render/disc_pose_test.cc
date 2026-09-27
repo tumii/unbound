@@ -9,7 +9,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // discPose's own \detail (PLAN-visual-fidelity-weapons-arm, Design "Disc axis"): the drawn disc's
 // centre/axis/radius/thickness, a pure function of ProjectileState alone.

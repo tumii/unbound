@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/physics/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 
 // The sound vocabulary: a pure per-weapon/per-load timbre map, a pure
 // distance+pan spatializer, a stereo mixer, and the continuous loop voices.
