@@ -10,6 +10,8 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 namespace unbound {
 namespace {
@@ -278,6 +280,130 @@ TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWea
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_pistol), 0);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_melee), 0);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_none), 0);
+}
+
+bool isChaingun(weapon::WeaponType type) {
+    return type == weapon::WeaponType::k_chaingun_s || type == weapon::WeaponType::k_chaingun_m ||
+           type == weapon::WeaponType::k_chaingun_l;
+}
+
+bool isImpaler(weapon::WeaponType type) {
+    return type == weapon::WeaponType::k_impaler_s || type == weapon::WeaponType::k_impaler_m ||
+           type == weapon::WeaponType::k_impaler_l || type == weapon::WeaponType::k_impaler_ex_s ||
+           type == weapon::WeaponType::k_impaler_ex_m || type == weapon::WeaponType::k_impaler_ex_l;
+}
+
+MilliMeterI32 absMm(MilliMeterI32 v) { return v < 0 * mm ? -v : v; }
+
+TEST(MirroredAcrossRightTest, IsAnInvolutionThatOnlyNegatesRight) {
+    for (FrameOffsetMm const offset :
+         {FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+          FrameOffsetMm{.right = 12 * mm, .forward = 34 * mm, .up = 56 * mm},
+          FrameOffsetMm{.right = -7 * mm, .forward = -8 * mm, .up = -9 * mm}}) {
+        FrameOffsetMm const mirrored = mirroredAcrossRight(offset);
+        EXPECT_EQ(mirrored.right, -offset.right);
+        EXPECT_EQ(mirrored.forward, offset.forward);
+        EXPECT_EQ(mirrored.up, offset.up);
+        EXPECT_EQ(mirroredAcrossRight(mirrored), offset);
+    }
+}
+
+TEST(WeaponBoxHalfExtentsTest, ZeroExactlyForNoneAndNonRailgunArmWeaponsOverTheWholeRange) {
+    FrameOffsetMm const zero{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        FrameOffsetMm const extents = weaponBoxHalfExtents(type);
+        bool const zero_class = type == weapon::WeaponType::k_none ||
+                                (weapon::category(type) == weapon::WeaponCategoryType::k_arm &&
+                                 type != weapon::WeaponType::k_railgun);
+        if (zero_class) {
+            EXPECT_EQ(extents, zero) << weapon::name(type);
+        } else {
+            EXPECT_GT(extents.right, 0 * mm) << weapon::name(type);
+            EXPECT_GT(extents.forward, 0 * mm) << weapon::name(type);
+            EXPECT_GT(extents.up, 0 * mm) << weapon::name(type);
+        }
+    }
+}
+
+TEST(WeaponBoxHalfExtentsTest, ImpalerFamilyGrowsWithSizeAndSharesTheExTipEnvelope) {
+    expectStrictlyIncreasing(weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
+                             weapon::WeaponType::k_impaler_l);
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_impaler_s),
+              weaponBoxHalfExtents(weapon::WeaponType::k_impaler_ex_s));
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_impaler_m),
+              weaponBoxHalfExtents(weapon::WeaponType::k_impaler_ex_m));
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_impaler_l),
+              weaponBoxHalfExtents(weapon::WeaponType::k_impaler_ex_l));
+}
+
+TEST(WeaponPartsTest, EverySizeIsAtMostThePartMaximum) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        EXPECT_LE(weaponParts(type).size(), k_weapon_part_max) << weapon::name(type);
+    }
+}
+
+TEST(WeaponPartsTest, NonEmptyExactlyForTheListedFamilies) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        bool const listed = type == weapon::WeaponType::k_shotgun || isChaingun(type) ||
+                            type == weapon::WeaponType::k_railgun || isImpaler(type);
+        EXPECT_EQ(!weaponParts(type).empty(), listed) << weapon::name(type);
+    }
+}
+
+TEST(WeaponPartsTest, UnrolledStaticPartsLieInsideTheEnvelopeOnEveryAxis) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (part.spins || part.roll != 0 * deg) continue;
+            EXPECT_LE(absMm(part.offset.right) + part.half_extents.right, envelope.right)
+                << weapon::name(type);
+            EXPECT_LE(absMm(part.offset.forward) + part.half_extents.forward, envelope.forward)
+                << weapon::name(type);
+            EXPECT_LE(absMm(part.offset.up) + part.half_extents.up, envelope.up)
+                << weapon::name(type);
+        }
+    }
+}
+
+TEST(WeaponPartsTest, CrossbowLimbsFitTheEnvelopeAtEveryRoll) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (!isImpaler(type)) continue;
+        FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
+        int limbs = 0;
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            ++limbs;
+            double const s = asMm(part.half_extents.right);
+            double const rt = asMm(part.offset.up) + asMm(part.half_extents.up);
+            double const reach = std::sqrt((s * s) + (rt * rt));
+            EXPECT_LE(reach, asMm(envelope.right)) << weapon::name(type);
+            EXPECT_LE(reach, asMm(envelope.up)) << weapon::name(type);
+        }
+        EXPECT_EQ(limbs, crossbowLimbCount(type)) << weapon::name(type);
+    }
+}
+
+TEST(WeaponPartsTest, ChaingunSpinningPartCountIsItsBarrelCount) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        int spinning = 0;
+        for (WeaponPart const& part : weaponParts(type)) spinning += part.spins ? 1 : 0;
+        EXPECT_EQ(spinning, chaingunBarrelCount(type)) << weapon::name(type);
+    }
+}
+
+TEST(ChaingunBarrelCountTest, BarrelAndLimbCountsAreZeroOutsideTheirFamilies) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (!isChaingun(type)) EXPECT_EQ(chaingunBarrelCount(type), 0) << weapon::name(type);
+        if (!isImpaler(type)) EXPECT_EQ(crossbowLimbCount(type), 0) << weapon::name(type);
+    }
 }
 
 }  // namespace

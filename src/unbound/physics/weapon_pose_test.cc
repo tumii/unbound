@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <string>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -418,6 +419,272 @@ TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
     for (double sweep : {-1.0, -0.4, 0.0, 0.4, 1.0}) {
         Vec3<double> const dir = meleeSwingDirection(yaw, pitch, sweep);
         EXPECT_NEAR(dot(dir, n), 0.0, 1e-9) << "sweep=" << sweep;
+    }
+}
+
+// --- PLAN-modelling-firing-positions: firingPoint, firingMountForSlot, the aligned held box ---
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr std::array<FiringMount, 4> k_mounts = {FiringMount::k_hand, FiringMount::k_left_shoulder,
+                                                 FiringMount::k_right_shoulder,
+                                                 FiringMount::k_throw};
+
+// Level aims at yaw 0/90/180/270, pitched +-45 degrees, and exactly vertical: every aim class
+// firingPoint documents as rigid.
+std::array<Vec3<double>, 8> rigidAims() {
+    double const half_pi = std::numbers::pi_v<double> / 2.0;
+    double const quarter_pi = std::numbers::pi_v<double> / 4.0;
+    return {aimDirFromYawPitch(0.0, 0.0),
+            aimDirFromYawPitch(half_pi, 0.0),
+            aimDirFromYawPitch(2.0 * half_pi, 0.0),
+            aimDirFromYawPitch(3.0 * half_pi, 0.0),
+            aimDirFromYawPitch(0.7, quarter_pi),
+            aimDirFromYawPitch(-2.1, -quarter_pi),
+            Vec3<double>{0.0, 0.0, 1.0},
+            Vec3<double>{0.0, 0.0, -1.0}};
+}
+
+Length offsetLength(FrameOffsetMm o) { return magnitude(weaponFrameVec(o)); }
+
+void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
+}
+
+TEST(EyePointTest, IsTheFeetRaisedByTheSuitsEyeHeightInsideTheUpperHalf) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{1500 * mm, -2000 * mm, 3000 * mm};
+        Vec3<Length> const eye = eyePoint(state);
+        EXPECT_QUANTITY_NEAR(1500.0 * mm, eye.x, k_tol);
+        EXPECT_QUANTITY_NEAR(-2000.0 * mm, eye.y, k_tol);
+        EXPECT_QUANTITY_NEAR(3000.0 * mm + eyeHeightMm(suit), eye.z, k_tol);
+        MilliMeterF64 const height{suit::describe(suit).height};
+        EXPECT_GT(eyeHeightMm(suit), height / 2.0);
+        EXPECT_LT(eyeHeightMm(suit), height);
+    }
+}
+
+TEST(FiringPointTest, DistanceFromTheEyeIsTheOffsetLengthForEverySuitMountAndRigidAim) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (FiringMount const mount : k_mounts) {
+            Length const expected = offsetLength(firingOffset(suit, mount));
+            for (Vec3<double> const& aim : rigidAims()) {
+                EXPECT_QUANTITY_NEAR(
+                    expected, magnitude(firingPoint(state, aim, mount) - eyePoint(state)), k_tol)
+                    << suit::name(suit) << " mount=" << static_cast<int>(mount);
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, TranslatingTheBodyTranslatesThePointByTheSameVector) {
+    Vec3<Length> const shift{2.5 * m, -1.25 * m, 7.0 * m};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const at_origin = makeState(suit);
+        PlayerState moved = at_origin;
+        moved.body.position = Vec3Point<ExactLength>{2500 * mm, -1250 * mm, 7000 * mm};
+        for (FiringMount const mount : k_mounts) {
+            for (Vec3<double> const& aim : rigidAims()) {
+                expectPointNear(firingPoint(at_origin, aim, mount) + shift,
+                                firingPoint(moved, aim, mount));
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, LevelPlusXAimIsEyePlusForwardMinusRightPlusUp) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        Vec3<Length> const eye = eyePoint(state);
+        for (FiringMount const mount : k_mounts) {
+            FrameOffsetMm const o = firingOffset(suit, mount);
+            expectPointNear(eye + Vec3<Length>{o.forward, -o.right, o.up},
+                            firingPoint(state, aim, mount));
+        }
+    }
+}
+
+TEST(FiringPointTest, NearVerticalAimsInsideTheFallbackBandStayFinite) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (double const z : {0.9995, -0.9995}) {
+            Vec3<double> const aim = normalized(Vec3<double>{std::sqrt(1.0 - (z * z)), 0.0, z});
+            for (FiringMount const mount : k_mounts) {
+                Vec3<Length> const point = firingPoint(state, aim, mount);
+                EXPECT_TRUE(std::isfinite(point.x.numerical_value_in(mm)));
+                EXPECT_TRUE(std::isfinite(point.y.numerical_value_in(mm)));
+                EXPECT_TRUE(std::isfinite(point.z.numerical_value_in(mm)));
+            }
+        }
+    }
+}
+
+TEST(FiringMountForSlotTest, ArmSlotAlwaysFiresFromTheRightShoulder) {
+    for (weapon::WeaponType const arm_weapon :
+         {weapon::WeaponType::k_railgun, weapon::k_default_arm_throw, weapon::WeaponType::k_grapple,
+          weapon::WeaponType::k_none}) {
+        SlotWeapons weapons = k_all_melee_weapons;
+        weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
+        EXPECT_EQ(firingMountForSlot(InventorySlot::k_arm, weapons), FiringMount::k_right_shoulder)
+            << weapon::name(arm_weapon);
+    }
+}
+
+TEST(FiringMountForSlotTest, NumberedSlotsFollowTheOccupantsCategoryNotThePosition) {
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_s,
+              weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_mortar}) {
+            SlotWeapons weapons = k_all_melee_weapons;
+            weapons[static_cast<std::size_t>(slot)] = w;
+            EXPECT_EQ(firingMountForSlot(slot, weapons), firingMount(weapon::category(w)))
+                << weapon::name(w) << " slot=" << static_cast<int>(slot);
+        }
+    }
+    SlotWeapons weapons = k_all_melee_weapons;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_mortar;
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_mortar), weapon::WeaponCategoryType::k_large);
+    EXPECT_EQ(firingMountForSlot(InventorySlot::k_weapon_1, weapons), FiringMount::k_left_shoulder);
+}
+
+// For one slot: forward == aim, extents from the envelope, and the weapon's muzzle (front-face
+// centre plus the rotated muzzle offset) exactly on the slot's firing point.
+void expectFiringPoseAlignedToItsFiringPoint(PlayerState const& state, InventorySlot slot,
+                                             Vec3<double> const& aim) {
+    weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    WeaponBoxPose const pose = firingWeaponPose(state, aim, slot);
+    EXPECT_NEAR(pose.forward.x, aim.x, 1e-12);
+    EXPECT_NEAR(pose.forward.y, aim.y, 1e-12);
+    EXPECT_NEAR(pose.forward.z, aim.z, 1e-12);
+    Vec3<Length> const extents = weaponFrameVec(weaponBoxHalfExtents(w));
+    EXPECT_QUANTITY_EQ(extents.x, pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(extents.y, pose.half_extents.y);
+    EXPECT_QUANTITY_EQ(extents.z, pose.half_extents.z);
+    FrameOffsetMm const m = weaponMuzzleOffset(w);
+    Vec3<Length> const muzzle =
+        pose.center + pose.forward * pose.half_extents.z + pose.right * MilliMeterF64{m.right} +
+        pose.up * MilliMeterF64{m.up} + pose.forward * MilliMeterF64{m.forward};
+    SCOPED_TRACE(std::string(suit::name(state.suit_type)) + " " + std::string(weapon::name(w)));
+    expectPointNear(firingPoint(state, aim, firingMountForSlot(slot, state.loadout.weapons)),
+                    muzzle);
+}
+
+TEST(FiringWeaponPoseTest, EveryDefaultLoadoutWeaponsMuzzleSitsOnItsFiringPointInEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+              InventorySlot::k_weapon_4, InventorySlot::k_arm}) {
+            if (state.loadout.weapons[static_cast<std::size_t>(slot)] ==
+                weapon::WeaponType::k_none) {
+                continue;
+            }
+            for (Vec3<double> const& aim : rigidAims()) {
+                expectFiringPoseAlignedToItsFiringPoint(state, slot, aim);
+            }
+        }
+    }
+}
+
+TEST(FiringWeaponPoseTest, ChaingunMuzzleOffsetIsCarriedOntoTheFiringPointInEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+              weapon::WeaponType::k_chaingun_l}) {
+            PlayerState state = makeState(suit);
+            state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+            ASSERT_GT(weaponMuzzleOffset(w).up, 0 * mm);
+            for (Vec3<double> const& aim : rigidAims()) {
+                expectFiringPoseAlignedToItsFiringPoint(state, InventorySlot::k_weapon_2, aim);
+            }
+        }
+    }
+}
+
+TEST(HeldWeaponPoseTest, IsTheFiringPoseOfTheCurrentSlot) {
+    Vec3<double> const aim = normalized(Vec3<double>{0.4, -0.8, 0.3});
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_arm}) {
+            state.slots.current = static_cast<std::uint8_t>(slot);
+            WeaponBoxPose const held = heldWeaponPose(state, aim);
+            WeaponBoxPose const firing = firingWeaponPose(state, aim, slot);
+            expectPointNear(firing.center, held.center);
+            expectPointNear(firing.half_extents, held.half_extents);
+            EXPECT_NEAR(dot(held.forward, firing.forward), 1.0, 1e-12);
+            EXPECT_NEAR(dot(held.right, firing.right), 1.0, 1e-12);
+            EXPECT_NEAR(dot(held.up, firing.up), 1.0, 1e-12);
+        }
+    }
+}
+
+TEST(MuzzlePointTest, EqualsTheFiringPointOfTheCurrentSlotsMountForEverySuitAndSlot) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+              InventorySlot::k_weapon_4, InventorySlot::k_arm}) {
+            weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+            if (w == weapon::WeaponType::k_none ||
+                weapon::category(w) == weapon::WeaponCategoryType::k_melee) {
+                continue;
+            }
+            state.slots.current = static_cast<std::uint8_t>(slot);
+            for (Vec3<double> const& aim : rigidAims()) {
+                expectPointNear(
+                    firingPoint(state, aim, firingMountForSlot(slot, state.loadout.weapons)),
+                    muzzlePoint(state, aim));
+            }
+        }
+    }
+}
+
+TEST(MuzzlePointTest, TwoWeaponsOnTheSameMountLeaveFromTheSamePoint) {
+    ASSERT_EQ(firingMount(weapon::category(weapon::WeaponType::k_pistol)),
+              firingMount(weapon::category(weapon::WeaponType::k_grenade_launcher_s)));
+    Vec3<double> const aim = normalized(Vec3<double>{0.2, 0.9, -0.3});
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState pistol = makeState(suit);
+        pistol.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+            weapon::WeaponType::k_pistol;
+        pistol.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        PlayerState launcher = pistol;
+        launcher.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+            weapon::WeaponType::k_grenade_launcher_s;
+        expectPointNear(muzzlePoint(pistol, aim), muzzlePoint(launcher, aim));
+    }
+}
+
+TEST(ThrowOriginTest, IsTheThrowFiringPointForEverySuitAndAim) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (Vec3<double> const& aim : rigidAims()) {
+            expectPointNear(firingPoint(state, aim, FiringMount::k_throw), throwOrigin(state, aim));
+        }
+    }
+}
+
+TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
+    Vec3<double> const aim = normalized(Vec3<double>{-0.5, 0.5, 0.4});
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState railgun = makeState(suit);
+        railgun.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        PlayerState thrower = railgun;
+        thrower.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::k_default_arm_throw;
+        PlayerState grapple = railgun;
+        grapple.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_grapple;
+        expectPointNear(grappleMuzzlePoint(railgun, aim), grappleMuzzlePoint(thrower, aim));
+        expectPointNear(grappleMuzzlePoint(railgun, aim), grappleMuzzlePoint(grapple, aim));
     }
 }
 
