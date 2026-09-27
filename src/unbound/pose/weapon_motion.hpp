@@ -14,6 +14,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/pose/weapon_parts.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"

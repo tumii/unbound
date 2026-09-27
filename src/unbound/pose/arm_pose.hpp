@@ -15,6 +15,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
+#include "src/unbound/pose/weapon_parts.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
