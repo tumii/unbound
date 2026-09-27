@@ -19,6 +19,7 @@ audio -> physics
 audio -> sync
 
 client -> core
+client -> game
 client -> net
 client -> physics
 client -> world
@@ -34,6 +35,7 @@ input -> core
 input -> physics
 
 net -> core
+net -> game
 net -> overview
 net -> physics
 net -> platform
@@ -49,9 +51,11 @@ overview -> physics
 overview -> world
 
 physics -> core
+physics -> game
 physics -> world
 
 render:api -> core
+render:api -> game
 render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
@@ -328,6 +332,7 @@ serve -> render:hud_layout
 serve -> world
 
 server -> core
+server -> game
 server -> net
 server -> physics
 server -> sync
@@ -418,6 +423,7 @@ ui -> audio
 ui -> render:camera3d
 
 ui -> core
+ui -> game
 ui -> physics
 ui -> render:api
 # ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/

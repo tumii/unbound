@@ -42,7 +42,6 @@ cc_library(
         "arm_item.hpp",
         "arm_pose.hpp",
         "attach_grip.hpp",
-        "bot_name.hpp",
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
@@ -57,7 +56,6 @@ cc_library(
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "loadout_stats.hpp",
-        "match_phase.hpp",
         "melee_table.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
@@ -90,6 +88,7 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -315,17 +314,6 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "bot_name_test",
-    srcs = ["bot_name_test.cc"],
-    deps = [
-        ":types",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

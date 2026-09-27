@@ -1,4 +1,4 @@
-#include "src/unbound/physics/bot_name.hpp"
+#include "unbound/game/bot_name.hpp"
 
 #include <gtest/gtest.h>
 

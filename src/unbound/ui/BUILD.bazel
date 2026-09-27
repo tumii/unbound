@@ -105,8 +105,8 @@ cc_library(
     hdrs = ["duel_spawn.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -303,6 +303,7 @@ cc_library(
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
+        "//unbound/game:bot_name",
     ],
 )
 
@@ -330,6 +331,7 @@ cc_test(
         "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/game:bot_name",
     ],
 )
 

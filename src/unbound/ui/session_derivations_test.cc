@@ -9,7 +9,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/session_types.hpp"
@@ -24,6 +23,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/game/bot_name.hpp"
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
 // spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/

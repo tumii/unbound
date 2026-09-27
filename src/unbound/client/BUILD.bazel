@@ -11,6 +11,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/world",
+        "//unbound/game:match_phase",
     ],
 )
 
