@@ -952,5 +952,76 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
     }
 }
 
+// --- PLAN-modelling-firing-positions: the arm reaches launchers placed by the firing point ---
+
+std::array<Vec3<double>, 3> const k_launcher_aims = {
+    Vec3<double>{1.0, 0.0, 0.0},
+    normalized(Vec3<double>{0.3, -0.8, 0.4}),
+    normalized(Vec3<double>{-0.6, 0.2, -0.5}),
+};
+
+void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
+}
+
+// A held arm-slot weapon: its muzzle end plus the rotated muzzle offset is the right-shoulder
+// firing point, for every suit.
+TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
+        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        FrameOffsetMm const m = weaponMuzzleOffset(weapon::WeaponType::k_railgun);
+        for (Vec3<double> const& aim : k_launcher_aims) {
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+            Vec3<Length> const muzzle =
+                box.center + box.forward * box.half_extents.z + box.right * MilliMeterF64{m.right} +
+                box.up * MilliMeterF64{m.up} + box.forward * MilliMeterF64{m.forward};
+            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder), muzzle);
+        }
+    }
+}
+
+TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        state.arm.item = ArmItem::k_grapple;
+        for (Vec3<double> const& aim : k_launcher_aims) {
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+            EXPECT_NEAR(dot(box.forward, aim), 1.0, 1e-12);
+            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder),
+                            box.center + box.forward * box.half_extents.z);
+        }
+    }
+}
+
+// The segment lengths and radius come from the suit's arm geometry for the launcher-holding
+// items too, whose hand targets sit at the firing position.
+TEST(ArmPoseTest, LauncherHoldingArmKeepsTheModellingSegmentLengthAndRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        Length const l = MilliMeterF64{suitGeometry(suit).arm.segment_length};
+        PlayerState held = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
+        held.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        held.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        PlayerState grapple;
+        grapple.suit_type = suit;
+        grapple.arm.item = ArmItem::k_grapple;
+        for (PlayerState const& state : {held, grapple}) {
+            for (Vec3<double> const& aim : k_launcher_aims) {
+                ArmPose const pose = armPose(state, aim, k_now);
+                Length const tol = 0.01 * mm;
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_1 - pose.root), tol);
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_2 - pose.joint_1), tol);
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.hand - pose.joint_2), tol);
+                EXPECT_QUANTITY_NEAR(MilliMeterF64{suitGeometry(suit).arm.segment_radius},
+                                     pose.segment_radius, k_tol);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
