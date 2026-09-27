@@ -9,6 +9,7 @@ cc_library(
     hdrs = ["scene_script.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -19,6 +20,7 @@ cc_test(
     name = "scene_script_test",
     srcs = ["scene_script_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":scene_script",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -39,6 +41,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         ":scene_script",
         "//src/unbound/app:loadout_config",
         "//src/unbound/app:session",
@@ -57,6 +60,7 @@ cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":scene_runner",
         ":scene_script",
@@ -151,6 +155,7 @@ cc_test(
     name = "scene_trace_test",
     srcs = ["scene_trace_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":scene_runner",
         ":scene_script",

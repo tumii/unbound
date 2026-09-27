@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "src/unbound/app/loadout_screen_row.hpp"
-#include "src/unbound/physics/loadout.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The loadout screen's right column, as plain text lines a renderer (app/loadout_screen.cpp's
 // ImGui window, or the browser panel's own JSON-driven DOM) draws verbatim -- pure, no ImGui,

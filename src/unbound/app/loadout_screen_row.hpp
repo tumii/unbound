@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "src/unbound/physics/loadout.hpp"
+#include "unbound/game/loadout.hpp"
 
 // LoadoutScreenRow's own tiny leaf: split out of app/loadout_screen.hpp so app/loadout_panel_model
 // (a pure, ImGui-free reader of one row) can depend on the type without depending on the whole

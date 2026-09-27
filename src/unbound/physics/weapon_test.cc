@@ -7,11 +7,11 @@
 #include <string_view>
 #include <unordered_set>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 namespace {

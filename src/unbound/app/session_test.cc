@@ -26,7 +26,6 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -40,6 +39,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.

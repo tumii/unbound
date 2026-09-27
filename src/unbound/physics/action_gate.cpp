@@ -5,12 +5,12 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 

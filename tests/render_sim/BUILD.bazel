@@ -6,6 +6,7 @@ cc_test(
     name = "beam_segment_step_world_test",
     srcs = ["beam_segment_step_world_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",

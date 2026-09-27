@@ -7,9 +7,9 @@
 #include <string>
 #include <string_view>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound::app {
 

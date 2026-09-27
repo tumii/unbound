@@ -10,9 +10,9 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/loadout.hpp"
 
 // PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs, round
 // trips and every rejection their Doxygen names, poking the documented byte layouts.
