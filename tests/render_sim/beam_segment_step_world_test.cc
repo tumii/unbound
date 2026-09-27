@@ -39,8 +39,8 @@ PlayerState freshAgent() {
 // one grapple hook's own radius (the nearest "small tolerance" concept this codebase names,
 // PLAN-arm-alternatives' own weapon::describe(weapon::ProjectileType::k_grapple_hook).radius) of
 // the box's near face -- the physical ground truth beamSegment's own `position_at_despawn` argument
-// is supposed to reproduce almost exactly (a structure hit is a clean swept-sphere stop, not the
-// wall-clamp case above).
+// is supposed to reproduce almost exactly (a structure hit is a clean swept-sphere stop, not a
+// map-edge wall clamp).
 TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStepWorldFixture) {
     GameMap map;
     map.width_m = 200.0;
