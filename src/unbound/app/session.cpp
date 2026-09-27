@@ -33,7 +33,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -49,6 +48,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
 
 namespace unbound {
 

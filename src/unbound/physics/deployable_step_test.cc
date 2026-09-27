@@ -14,6 +14,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound {
 namespace {

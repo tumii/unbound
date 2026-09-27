@@ -31,6 +31,7 @@
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm_item.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly. A deliberately

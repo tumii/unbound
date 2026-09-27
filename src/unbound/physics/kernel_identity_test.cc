@@ -20,7 +20,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
@@ -28,7 +27,6 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -38,6 +36,8 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 namespace {

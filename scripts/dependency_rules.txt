@@ -436,3 +436,15 @@ ui -> render:speed_unit
 ui -> world
 
 world -> core
+
+# PLAN-extract-2: arm items, arm rules, shock and shield constants moved to //unbound/game;
+# these modules read them from there.
+input -> game
+render:backend_2d -> game
+render:hud -> game
+render:hud_bar_values -> game
+render:shield_regen -> game
+render:suit_render -> game
+serve -> game
+sync -> game
+testing -> game

@@ -13,7 +13,44 @@ package(default_visibility = [
 cc_library(
     name = "game",
     hdrs = [],
-    deps = [],
+    deps = [
+        ":arm",
+        ":arm_item",
+        ":shield",
+        ":shock",
+    ],
+)
+
+cc_library(
+    name = "arm",
+    hdrs = ["arm.hpp"],
+    deps = [
+        ":arm_item",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "arm_test",
+    srcs = ["arm_test.cc"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "arm_item",
+    hdrs = ["arm_item.hpp"],
 )
 
 cc_library(
@@ -36,4 +73,26 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "shock",
+    hdrs = ["shock.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_test(
+    name = "shock_test",
+    srcs = ["shock_test.cc"],
+    deps = [
+        ":shock",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "shield",
+    hdrs = ["shield.hpp"],
+    deps = ["//unbound/common:units"],
 )

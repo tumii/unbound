@@ -166,6 +166,9 @@ cc_library(
     hdrs = ["hud_bar_values.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/physics:types",
@@ -205,6 +208,8 @@ cc_test(
     name = "hud_bar_values_test",
     srcs = ["hud_bar_values_test.cc"],
     deps = [
+        "//unbound/game:shield",
+        "//unbound/game:arm",
         ":hud_bar_values",
         ":hud_layout",
         ":speed_unit",
@@ -517,6 +522,7 @@ cc_library(
     srcs = ["shield_regen.cpp"],
     hdrs = ["shield_regen.hpp"],
     deps = [
+        "//unbound/game:shield",
         "//src/unbound/physics:types",
     ],
 )
@@ -525,6 +531,7 @@ cc_test(
     name = "shield_regen_test",
     srcs = ["shield_regen_test.cc"],
     deps = [
+        "//unbound/game:shield",
         ":shield_regen",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -550,6 +557,7 @@ cc_test(
     name = "hurt_ring_test",
     srcs = ["hurt_ring_test.cc"],
     deps = [
+        "//unbound/game:shock",
         ":hurt_ring",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -591,6 +599,7 @@ cc_library(
     srcs = ["suit_render.cpp"],
     hdrs = ["suit_render.hpp"],
     deps = [
+        "//unbound/game:shield",
         ":camera3d",
         ":entity_renderer",
         ":shield_regen",
@@ -897,6 +906,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         ":api",
@@ -928,6 +938,7 @@ cc_test(
     name = "hud_test",
     srcs = ["hud_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":hud",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -952,6 +963,8 @@ cc_library(
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shield",
+        "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",
         ":entity_visual_tuning",

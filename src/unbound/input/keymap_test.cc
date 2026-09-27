@@ -11,6 +11,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 namespace {

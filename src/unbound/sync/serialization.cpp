@@ -15,7 +15,6 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -29,6 +28,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 

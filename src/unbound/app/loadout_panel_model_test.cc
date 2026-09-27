@@ -15,6 +15,7 @@
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/arm_item.hpp"
 
 // loadoutPanelModel is a pure text-line builder over physics/loadout_stats.hpp's LoadoutStats --
 // every assertion below compares against LoadoutStats/the physics tables rather than a pinned

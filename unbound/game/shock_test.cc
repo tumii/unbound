@@ -1,4 +1,4 @@
-#include "src/unbound/physics/shock.hpp"
+#include "unbound/game/shock.hpp"
 
 #include <gtest/gtest.h>
 

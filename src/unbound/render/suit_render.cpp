@@ -3,11 +3,11 @@
 #include <algorithm>
 
 #include "src/unbound/core/vec3.hpp"  // toRenderVec3i
-#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound::render {
 
