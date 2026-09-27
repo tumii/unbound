@@ -9,7 +9,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // weaponRowPipFills' own doc contract (PLAN-night4-weapon-pips-pistol-magazine): the pistol is the
 // magazine exemplar (magazineRounds(k_pistol) == k_weapon_row_max_pips exactly, so its whole

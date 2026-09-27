@@ -4,6 +4,7 @@
 #include "unbound/common/weapon/weapon_categories.hpp"  // for WeaponCategoryType
 
 namespace unbound {
+inline namespace common {
 
 /// \brief Whether a slot of category `available` can hold a weapon whose own category is
 ///   `required`.
@@ -28,4 +29,5 @@ constexpr bool slotMeetsCapacity(weapon::WeaponCategoryType required,
     return toUnderlying(available) >= toUnderlying(required);
 }
 
+}  // namespace common
 }  // namespace unbound

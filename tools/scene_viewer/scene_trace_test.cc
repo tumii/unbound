@@ -16,13 +16,13 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // PLAN-scene-trajectories: the plan's own smoke scenario, built directly through the runner
 // library the sandbox-runnable `scene_trace` binary wraps -- exercises the whole feature (N-agent

@@ -1,9 +1,9 @@
 #pragma once
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/melee.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 namespace unbound {
 

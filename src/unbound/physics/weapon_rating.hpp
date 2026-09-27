@@ -3,8 +3,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // PLAN-weapons-rating-baseline: one rule every weapon's nominal damage per second derives from --
 // the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate

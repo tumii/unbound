@@ -104,10 +104,12 @@ cc_library(
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
         "weapon/protector.hpp",
+        "weapon/slot.hpp",
         "weapon/weapon_categories.hpp",
         "weapon/weapon_category_description.hpp",
         "weapon/weapon_category_type.hpp",
         "weapon/weapon_description.hpp",
+        "weapon/weapon_table.hpp",
         "weapon/weapon_type.hpp",
         "weapon/weapons.hpp",
     ],
@@ -145,6 +147,16 @@ cc_test(
     srcs = ["weapon/arm_item_extensions_test.cc"],
     deps = [
         ":extension",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "weapon_token_test",
+    srcs = ["weapon/weapon_token_test.cc"],
+    deps = [
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

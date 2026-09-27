@@ -8,8 +8,8 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // PLAN-weapons-rating-baseline Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
 // the rating rule (pinning their eight values is the contract itself); nominalShotDamage/
