@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -19,6 +18,7 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/loadout.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread

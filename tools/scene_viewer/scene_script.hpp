@@ -8,9 +8,9 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/loadout.hpp"
 
 // A scripted scene for tools/scene_viewer: what to render (map, suit,
 // loadout, camera, window size) and what to do to one agent, and when

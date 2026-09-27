@@ -24,7 +24,6 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -38,6 +37,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound {
 namespace {

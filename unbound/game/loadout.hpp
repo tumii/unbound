@@ -18,6 +18,7 @@
 #include "unbound/game/arm_item.hpp"
 
 namespace unbound {
+inline namespace game {
 
 /// \brief One of a suit's six inventory slots: the melee slot, four numbered weapon POSITIONS
 ///   (`k_weapon_1..4`, no size of their own -- capacity is a per-suit count,
@@ -175,6 +176,8 @@ struct Loadout {
     return armItemForWeapon(armWeapon(loadout));
 }
 
+}  // namespace game
+
 namespace detail {
 
 /// \brief How many distinct values `field` takes over the arm throwables of `weapon::k_weapons`.
@@ -217,6 +220,8 @@ inline constexpr auto k_arm_throw_payloads =
         &weapon::payload);
 
 }  // namespace detail
+
+inline namespace game {
 
 /// \brief The distinct behaviors of the arm throwables (`weapon::isArmThrowable`), in
 ///   `weapon::k_weapons` order of first appearance -- the loadout screen's chassis options
@@ -548,4 +553,5 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
                     weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
 }
 
+}  // namespace game
 }  // namespace unbound

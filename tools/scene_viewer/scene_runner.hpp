@@ -8,11 +8,11 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state
 // trace, PLAN-scene-trajectories): builds a GameMap + WorldState from a SceneScript, steps it

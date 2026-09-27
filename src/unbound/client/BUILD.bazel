@@ -36,6 +36,7 @@ cc_test(
     name = "client_actions_test",
     srcs = ["client_actions_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":game_client",
         "//src/unbound/physics:sim",
         "//src/unbound/server:game_server",

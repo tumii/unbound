@@ -20,7 +20,6 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -32,6 +31,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly. A deliberately

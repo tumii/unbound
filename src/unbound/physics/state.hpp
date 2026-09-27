@@ -9,9 +9,9 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 // knobs, so retuning never rebuilds state.hpp's
 // many consumers (render/net/sync/app).
 #include "unbound/common/suit/suit_type.hpp"

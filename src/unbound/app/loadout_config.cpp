@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "src/unbound/config/game_config_fields.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound::app {
 

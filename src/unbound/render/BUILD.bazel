@@ -232,6 +232,7 @@ cc_library(
     hdrs = ["weapon_pips.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//src/unbound/physics:types",
     ],
 )
@@ -240,6 +241,7 @@ cc_test(
     name = "weapon_pips_test",
     srcs = ["weapon_pips_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":weapon_pips",
         "//src/unbound/core",
@@ -313,6 +315,7 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":visuals",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
@@ -469,6 +472,7 @@ cc_library(
     srcs = ["melee_trail.cpp"],
     hdrs = ["melee_trail.hpp"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//src/unbound/core",
@@ -500,6 +504,7 @@ cc_test(
     name = "weapon_presentation_snapshot_test",
     srcs = ["weapon_presentation_snapshot_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":melee_trail",
         "//src/unbound/core",
@@ -1406,6 +1411,7 @@ cc_library(
     srcs = ["entity_effects.cpp"],
     hdrs = ["entity_effects.hpp"],
     deps = [
+        "//unbound/game:loadout",
         ":camera3d",
         ":entity_renderer",
         ":entity_visual_tuning",
