@@ -40,5 +40,33 @@ TEST(ThrusterFiresTest, DownIsOffOnlyWhenThrustingStrictlyDownward) {
     EXPECT_TRUE(thrusterFires(ThrusterSide::k_down, Vec3<double>{0.0, 0.0, 1.0}, right));
 }
 
+// Either side of each boundary with a non-axis `right`: a hair toward the mounted side turns the
+// thruster off, a hair away and exactly on the boundary (the strict inequality) keep it firing.
+TEST(ThrusterFiresTest, EachSideSwitchesExactlyAtItsStrictBoundary) {
+    Vec3<double> const right{0.6, -0.8, 0.0};
+    Vec3<double> const along{0.8, 0.6, 0.0};  // dot(right, along) == 0 exactly
+    double const eps = 1e-6;
+    Vec3<double> const toward_right = normalized(along + right * eps);
+    Vec3<double> const toward_left = normalized(along - right * eps);
+
+    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, along, right));
+    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, toward_right, right));
+    EXPECT_FALSE(thrusterFires(ThrusterSide::k_left, toward_left, right));
+
+    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, along, right));
+    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, toward_left, right));
+    EXPECT_FALSE(thrusterFires(ThrusterSide::k_right, toward_right, right));
+
+    EXPECT_TRUE(thrusterFires(ThrusterSide::k_down, along, right));
+    EXPECT_TRUE(
+        thrusterFires(ThrusterSide::k_down, normalized(Vec3<double>{1.0, 0.0, eps}), right));
+    EXPECT_FALSE(
+        thrusterFires(ThrusterSide::k_down, normalized(Vec3<double>{1.0, 0.0, -eps}), right));
+
+    for (Vec3<double> const& t : {along, toward_left, toward_right, Vec3<double>{0.0, 0.0, -1.0}}) {
+        EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, t, right));
+    }
+}
+
 }  // namespace
 }  // namespace unbound
