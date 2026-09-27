@@ -168,6 +168,9 @@ constexpr NanosecondI64 k_seeded_mine_arm_ns = 1'000'000'000 * ns;
 /// \brief The seeded box's deployable id: the first id a fresh world mints.
 constexpr std::uint64_t k_box_id = 1;
 
+/// \brief The seeded mine's deployable id: the second id a fresh world mints, right after the box.
+constexpr std::uint64_t k_seeded_mine_id = 2;
+
 /// \brief How long an unheld flag waits before it returns home, short enough that a return
 ///   happens inside the run.
 constexpr NanosecondI64 k_flag_return_ns = 2'000'000'000 * ns;
@@ -245,6 +248,7 @@ WorldState makeInitialWorld(GameMap const& map) {
                          Vec3Point<ExactLength>{exactLengthFromMm(k_seeded_mine_x_mm), 0 * mm,
                                                 exactLengthFromMm(50)},
                          w.next_deployable_id++);
+    EXPECT_EQ(mine.id, k_seeded_mine_id);
     mine.mine_arm_remaining_ns = k_seeded_mine_arm_ns;
     w.deployables.push_back(mine);
     return w;
@@ -388,7 +392,9 @@ RunResult run() {
         }
         for (DeployableState const& d : world.deployables) {
             if (d.kind == DeployableKind::k_protector_turret) result.protector_placed = true;
-            if (d.kind == DeployableKind::k_mine) result.mine_placed = true;
+            if (d.kind == DeployableKind::k_mine && d.id != k_seeded_mine_id) {
+                result.mine_placed = true;
+            }
             if (d.kind == DeployableKind::k_mine && d.mine_armed) result.mine_armed = true;
             if (d.kind == DeployableKind::k_box && d.hitpoints < d.hitpoints_max) {
                 result.box_damaged = true;
@@ -412,7 +418,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.thrown_grenade) << "no arm grenade thrown";
     EXPECT_TRUE(first.grapple_cast) << "no grapple cast";
     EXPECT_TRUE(first.protector_placed) << "no protector placed";
-    EXPECT_TRUE(first.mine_placed) << "no mine placed";
+    EXPECT_TRUE(first.mine_placed) << "no mine placed besides the seeded one";
     EXPECT_TRUE(first.dashed) << "no dash";
     EXPECT_TRUE(first.melee_swung) << "no melee swing";
     EXPECT_TRUE(first.flag_left_home) << "no flag touched";
