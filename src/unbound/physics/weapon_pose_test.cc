@@ -237,7 +237,7 @@ TEST(WeaponPoseTest, EmptySlotStillReturnsAFinitePoseWithZeroHalfExtents) {
 
 // --- PLAN-weapon-presentation: muzzlePoint's chaingun ring offset ---
 
-// "held.center + forward * half_extents.z + up * chaingunRingRadiusMm(type)" -- a chaingun round
+// "held.center + forward * half_extents.z + up * weaponMuzzleOffset(type).up" -- a chaingun round
 // now leaves the top of the barrel ring instead of the envelope's own centre.
 void expectChaingunMuzzleAddsRingRadiusAlongUp(weapon::WeaponType type, InventorySlot slot) {
     PlayerState state = makeState(suit::SuitType::k_medium);
@@ -246,8 +246,8 @@ void expectChaingunMuzzleAddsRingRadiusAlongUp(weapon::WeaponType type, Inventor
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.3, -0.1});
 
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
-    Vec3<Length> const expected =
-        held.center + held.forward * held.half_extents.z + held.up * chaingunRingRadiusMm(type);
+    Vec3<Length> const expected = held.center + held.forward * held.half_extents.z +
+                                  held.up * MilliMeterF64{weaponMuzzleOffset(type).up};
     Vec3<Length> const actual = muzzlePoint(state, aim_dir);
 
     EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
@@ -412,15 +412,15 @@ TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
     EXPECT_LT(melee_lateral, 0.0 * mm);
     EXPECT_GT(sidearm_lateral, 0.0 * mm);
 
-    Length const expected_distance = suit::describe(suit::SuitType::k_heavy).radius +
-                                     weaponBoxHalfExtents(weapon::WeaponType::k_melee).x +
-                                     k_side_mount_gap_mm;
+    Length const expected_distance =
+        suit::describe(suit::SuitType::k_heavy).radius +
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_melee)).x + k_side_mount_gap_mm;
     EXPECT_QUANTITY_NEAR(-expected_distance, melee_lateral, k_tol);
 
     // Heavy's own default loadout carries a shotgun in the sidearm slot (not a pistol).
-    Length const expected_sidearm_distance = suit::describe(suit::SuitType::k_heavy).radius +
-                                             weaponBoxHalfExtents(weapon::WeaponType::k_shotgun).x +
-                                             k_side_mount_gap_mm;
+    Length const expected_sidearm_distance =
+        suit::describe(suit::SuitType::k_heavy).radius +
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_shotgun)).x + k_side_mount_gap_mm;
     EXPECT_QUANTITY_NEAR(expected_sidearm_distance, sidearm_lateral, k_tol);
 }
 

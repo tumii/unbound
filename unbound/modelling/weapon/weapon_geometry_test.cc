@@ -259,6 +259,18 @@ TEST(WeaponMuzzleOffsetTest, IsZeroForEveryNonChaingunWeapon) {
     }
 }
 
+TEST(CrossbowLimbCountTest, MatchesTheCsvLimbCountsForBothFamiliesAndIsZeroForEveryOtherWeapon) {
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_s), 2);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_m), 4);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_l), 6);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_s), 2);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_m), 4);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_l), 6);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_chaingun_s), 0);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_pistol), 0);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_none), 0);
+}
+
 TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWeapon) {
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_s), 3);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_m), 5);

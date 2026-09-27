@@ -11,12 +11,12 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the idle
-// mounts, the parts-list capacity, crossbow limb counts, the arm's segment and joint sizes, the
-// grip inset, the grapple launcher's box, the melee blade's pivot height and the drawn disc size.
-// Constexpr only, no algorithm. The geometry the simulation reads stays in
-// physics/weapon_shape.hpp.
+// mounts, the arm's segment and joint sizes, the grip inset, the melee blade's pivot height and
+// the drawn disc size. Constexpr only, no algorithm. Every weapon's envelope, parts, part-count
+// bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon.
 namespace unbound {
 
 /// \brief The mount of a weapon of `category` while it is NOT the equipped slot: melee -> left
@@ -64,36 +64,6 @@ inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 ///   hand mesh) fills the gap behind it; the arm has no such mesh, so the rear face itself must
 ///   be at the hand.
 inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
-
-/// \brief The grapple launcher's own box envelope (`ArmItem::k_grapple`, `arm_pose.hpp`'s
-///   `armWeaponBoxPose`) -- fix round 2 (art critic, `grapple_side_light`/`grapple_first`): there
-///   was no launcher drawn at all, so the cord appeared to start in empty air. There is no
-///   `weapon::WeaponType` for the grapple (it never occupies an inventory slot), so this is its own
-///   named envelope rather than a `weaponBoxHalfExtents` row -- a plain box, similar scale to the
-///   sidearm/small weapon boxes, grip at the hand, muzzle end exactly `grappleMuzzlePoint`.
-inline constexpr Vec3<Length> k_grapple_launcher_half_extents_mm{40.0 * mm, 40.0 * mm, 250.0 * mm};
-
-/// \brief Upper bound of `weaponParts(...).size()` over every weapon (chaingun L: 1 block + 8
-///   barrels).
-inline constexpr std::size_t k_weapon_part_max = 9;
-
-/// \brief Crossbow limbs (PLAN-impaler): impaler / ex-tip impaler s 2, m 4, l 6; 0 for every other
-///   weapon.
-[[nodiscard]] constexpr int crossbowLimbCount(weapon::WeaponType type) {
-    switch (type) {
-        case weapon::WeaponType::k_impaler_s:
-        case weapon::WeaponType::k_impaler_ex_s:
-            return 2;
-        case weapon::WeaponType::k_impaler_m:
-        case weapon::WeaponType::k_impaler_ex_m:
-            return 4;
-        case weapon::WeaponType::k_impaler_l:
-        case weapon::WeaponType::k_impaler_ex_l:
-            return 6;
-        default:
-            return 0;
-    }
-}
 
 /// \brief The drawn radius of a `k_disc` or the shuriken (a kinetic disc) launched by `weapon`:
 /// disc s/m/l

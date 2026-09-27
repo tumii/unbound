@@ -330,7 +330,8 @@ TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEver
         detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
         WeaponBoxPose const held = weaponPose(state, heading.horizontal, InventorySlot::k_arm,
                                               WeaponMount::k_right_shoulder);
-        Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
+        Vec3<Length> const half_extents =
+            weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun));
         Length const expected = held.center.z + half_extents.y;
         EXPECT_QUANTITY_NEAR(expected, idleArmWeaponTopZ(state, aim_dir), k_tol)
             << static_cast<int>(suit);

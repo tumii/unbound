@@ -155,7 +155,7 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     weapon::WeaponType const equipped =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(equipped);
-    Vec3<Length> const silhouette = weaponBoxHalfExtents(equipped);
+    Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(equipped));
 
     WeaponBoxPose const pose = meleeBladePose(state, 0.5);
     EXPECT_QUANTITY_NEAR(spec.range * 0.5, pose.half_extents.z, k_tol);
@@ -316,7 +316,7 @@ TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
 WeaponBoxPose identityEnvelope(weapon::WeaponType type) {
     return WeaponBoxPose{Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
                          Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
-                         weaponBoxHalfExtents(type)};
+                         weaponFrameVec(weaponBoxHalfExtents(type))};
 }
 
 std::vector<Vec3<Length>> barrelCenters(WeaponBoxPose const& envelope, weapon::WeaponType type,
@@ -352,9 +352,10 @@ bool centersMatchAsSet(std::vector<Vec3<Length>> const& a, std::vector<Vec3<Leng
 }
 
 TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsExactlyOneBoxEqualToTheEnvelope) {
-    WeaponBoxPose const envelope = makeAxisAlignedPose(
-        Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
-        Vec3<double>{1.0, 0.0, 0.0}, weaponBoxHalfExtents(weapon::WeaponType::k_pistol));
+    WeaponBoxPose const envelope =
+        makeAxisAlignedPose(Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm},
+                            Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{1.0, 0.0, 0.0},
+                            weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_pistol)));
 
     WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0);
 
@@ -381,8 +382,9 @@ TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
     ASSERT_EQ(result.count, 1u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
     EXPECT_QUANTITY_EQ(blade.half_extents.z, result.parts[0].pose.half_extents.z);
-    EXPECT_NE(blade.half_extents.z.numerical_value_in(mm),
-              weaponBoxHalfExtents(weapon::WeaponType::k_melee).z.numerical_value_in(mm));
+    EXPECT_NE(
+        blade.half_extents.z.numerical_value_in(mm),
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_melee)).z.numerical_value_in(mm));
 }
 
 TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlusMinus32mm) {
@@ -431,7 +433,9 @@ TEST(WeaponPartPosesTest, ChaingunSBarrelsMapOntoTheSameSetAtAThirdTurn) {
         barrelCenters(envelope, weapon::WeaponType::k_chaingun_s, 0.0);
     std::vector<Vec3<Length>> const at_third = barrelCenters(
         envelope, weapon::WeaponType::k_chaingun_s, 2.0 * std::numbers::pi_v<double> / 3.0);
-    EXPECT_TRUE(centersMatchAsSet(at_zero, at_third, 1e-3 * mm));
+    // The barrel offsets are whole mm (modelling:weapon rounds the trig-derived ones), so the
+    // third-turn symmetry holds to within that rounding.
+    EXPECT_TRUE(centersMatchAsSet(at_zero, at_third, 1.0 * mm));
 }
 
 TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheBlockStaysPut) {
@@ -457,10 +461,10 @@ TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheB
 TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
     // forward = +y instead of +z; weaponPartPoses is a pure linear placement, so any orthonormal
     // basis (either handedness) works.
-    WeaponBoxPose const envelope{Vec3<Length>{500.0 * mm, 0.0 * mm, 0.0 * mm},
-                                 Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{1.0, 0.0, 0.0},
-                                 Vec3<double>{0.0, 0.0, -1.0},
-                                 weaponBoxHalfExtents(weapon::WeaponType::k_shotgun)};
+    WeaponBoxPose const envelope{
+        Vec3<Length>{500.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 0.0, -1.0},
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_shotgun))};
 
     WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0);
 
@@ -483,7 +487,7 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
 // inside the envelope's width/height at every additional spin angle -- checked directly off the
 // posed corners, never a re-derived formula that could drift from the actual placement.
 void expectLimbCornersInsideEnvelope(weapon::WeaponType type, double spin_rad) {
-    Vec3<Length> const envelope_extents = weaponBoxHalfExtents(type);
+    Vec3<Length> const envelope_extents = weaponFrameVec(weaponBoxHalfExtents(type));
     WeaponBoxPose const envelope = identityEnvelope(type);
     WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad);
     ASSERT_EQ(posed.count, weaponParts(type).size());
@@ -527,11 +531,12 @@ TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
     WeaponPartPoses const posed = weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_impaler_m);
 
-    // Find the limb whose own roll_rad is pi/2 (the M family's second limb, per the design table).
+    // Find the limb whose own roll is 90 degrees (the M family's second limb, per the design
+    // table).
     bool found = false;
     for (std::size_t i = 0; i < posed.count; ++i) {
         if (!parts[i].spins) continue;
-        if (std::abs(parts[i].roll_rad - std::numbers::pi_v<double> / 2.0) > 1e-9) continue;
+        if (parts[i].roll != 90 * deg) continue;
         found = true;
         WeaponBoxPose const& pose = posed.parts[i].pose;
         EXPECT_NEAR(pose.right.x, envelope.up.x, 1e-9);
@@ -546,14 +551,14 @@ TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
 
 // A cylinder's shape is unaffected by the basis roll (its half_extents.x == .y) -- a chaingun
 // barrel's own pose is unchanged from before PLAN-impaler for the same reason weaponPartPoses'
-// own \detail gives: every barrel's roll_rad is 0.
-TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRollRad) {
+// own \detail gives: every barrel's roll is 0.
+TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
           weapon::WeaponType::k_chaingun_l}) {
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
-            EXPECT_EQ(part.roll_rad, 0.0) << static_cast<int>(type);
+            EXPECT_EQ(part.roll, 0 * deg) << static_cast<int>(type);
         }
     }
 }

@@ -19,6 +19,8 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // How a weapon is drawn, never read by the simulation: the posed parts of a weapon box, barrel
 // and crossbow spin, the idle and switch-blended box of every slot and the melee blade's swept
@@ -39,19 +41,21 @@ struct WeaponPartPoses {
     std::size_t count = 0;
 };
 
-/// \brief The parts of `type` placed in `envelope`'s frame: each part's centre is
-///   `envelope.center + right*o.x + up*o.y + forward*o.z` with `o` the part's `offset` rotated by
-///   `roll = part.roll_rad + (part.spins ? spin_rad : 0)` about the line through
-///   `spin_axis_offset` parallel to `forward` (right-hand rule) -- the same offset-rotation shape
+/// \brief The parts of `type` (//unbound/modelling:weapon `weaponParts`) placed in `envelope`'s
+///   frame: each part's centre is `envelope.center + right*o.x + up*o.y + forward*o.z` with `o`
+///   the part's `weaponFrameVec(offset)` rotated by `roll = part.roll (in radians) +
+///   (part.spins ? spin_rad : 0)` about the line through `weaponFrameVec(spin_axis_offset)`
+///   parallel to `forward` (right-hand rule) -- the same offset-rotation shape
 ///   every part used before PLAN-impaler, just fed the more general `roll` angle instead of the
 ///   bare spin angle (a roll-free, non-spinning part has `roll == 0`, an identity rotation, so
 ///   every pre-existing box/shotgun part is unaffected). PLAN-impaler additionally rolls the
 ///   returned pose's own `right`/`up` basis by that same `roll` (`right' = right*cos(roll) +
 ///   up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`) -- a cylinder's shape is unaffected by
 ///   this (its `half_extents.x == .y`), so a chaingun barrel's pose is unchanged; a non-cylinder
-///   part (a crossbow limb) is rolled visibly, matching its own rotated position. `forward` and
-///   `half_extents` are the part's own. When `weaponParts(type)` is empty the result is exactly one
-///   `k_box` part equal to `envelope`. `count` equals `weaponParts(type).size()` or 1.
+///   part (a crossbow limb) is rolled visibly, matching its own rotated position. `forward` is the
+///   envelope's; `half_extents` is the part's own `weaponFrameVec(half_extents)`. When
+///   `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
+///   `count` equals `weaponParts(type).size()` or 1.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad) {
@@ -66,22 +70,25 @@ struct WeaponPartPoses {
     std::size_t const n = std::min(parts.size(), k_weapon_part_max);
     for (std::size_t i = 0; i < n; ++i) {
         WeaponPart const& part = parts[i];
-        double const roll = part.roll_rad + (part.spins ? spin_rad : 0.0);
+        double const roll_rad = static_cast<double>(part.roll.numerical_value_in(deg)) *
+                                std::numbers::pi_v<double> / 180.0;
+        double const roll = roll_rad + (part.spins ? spin_rad : 0.0);
         double const cos_roll = std::cos(roll);
         double const sin_roll = std::sin(roll);
-        Vec3<Length> const rel = part.offset - part.spin_axis_offset;
+        Vec3<Length> const spin_axis = weaponFrameVec(part.spin_axis_offset);
+        Vec3<Length> const rel = weaponFrameVec(part.offset) - spin_axis;
         Length const rx = rel.x * cos_roll - rel.y * sin_roll;
         Length const ry = rel.x * sin_roll + rel.y * cos_roll;
-        Vec3<Length> const local_offset = part.spin_axis_offset + Vec3<Length>{rx, ry, rel.z};
+        Vec3<Length> const local_offset = spin_axis + Vec3<Length>{rx, ry, rel.z};
 
         Vec3<Length> const center = envelope.center + envelope.right * local_offset.x +
                                     envelope.up * local_offset.y +
                                     envelope.forward * local_offset.z;
         Vec3<double> const right_rolled = envelope.right * cos_roll + envelope.up * sin_roll;
         Vec3<double> const up_rolled = envelope.up * cos_roll - envelope.right * sin_roll;
-        result.parts[i] = WeaponPartPose{
-            part.shape,
-            WeaponBoxPose{center, envelope.forward, right_rolled, up_rolled, part.half_extents}};
+        result.parts[i] =
+            WeaponPartPose{part.shape, WeaponBoxPose{center, envelope.forward, right_rolled,
+                                                     up_rolled, weaponFrameVec(part.half_extents)}};
     }
     result.count = n;
     return result;
@@ -225,7 +232,7 @@ struct WeaponPartPoses {
     Vec3<double> const up = meleeSwingNormal(swing_yaw, swing_pitch);
     Vec3<double> const right = cross(forward, up);
 
-    Vec3<Length> const silhouette = weaponBoxHalfExtents(melee_weapon);
+    Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(melee_weapon));
     Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range * 0.5};
     Vec3<Length> const center = pivot + forward * (spec.range * 0.5);
     return WeaponBoxPose{center, forward, right, up, half_extents};

@@ -44,6 +44,8 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:weapon",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
