@@ -17,6 +17,7 @@ cc_library(
         ":arm",
         ":arm_item",
         ":damage",
+        ":deployable",
         ":flag",
         ":loadout",
         ":shield",
@@ -170,9 +171,16 @@ cc_test(
     name = "flag_test",
     srcs = ["flag_test.cc"],
     deps = [
+        ":deployable",
         ":arm_item",
         ":flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "deployable",
+    hdrs = ["deployable.hpp"],
+    deps = ["//unbound/common:units"],
 )

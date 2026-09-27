@@ -16,6 +16,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 
 // The mode's map contract, front/owner arithmetic, the capture test and the protector

@@ -420,6 +420,7 @@ cc_library(
     hdrs = ["mine_sound_edges.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:deployable",
         "//src/unbound/core",
         "//src/unbound/physics:types",
     ],
@@ -429,6 +430,7 @@ cc_test(
     name = "mine_sound_edges_test",
     srcs = ["mine_sound_edges_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         ":mine_sound_edges",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
@@ -580,6 +582,7 @@ cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         ":hud_state",
         ":session",
         "//src/unbound/config",

@@ -64,6 +64,7 @@ cc_test(
     srcs = ["slice_wars_test.cc"],
     data = ["//maps:slice_valley_fpsmap"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         ":slice_wars",
         "//src/unbound/core",

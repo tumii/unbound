@@ -61,6 +61,7 @@ cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
@@ -158,6 +159,7 @@ cc_test(
     name = "scene_trace_test",
     srcs = ["scene_trace_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":scene_runner",

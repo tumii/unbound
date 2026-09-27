@@ -455,3 +455,8 @@ render:entity_effects -> game
 render:melee_trail -> game
 render:weapon_pips -> game
 tools/scene_viewer -> game
+
+# PLAN-extract-4: flag and deployable definitions (FlagPhase, DeployableKind, the flag and mine
+# constants) moved to //unbound/game:flag and //unbound/game:deployable; these modules read them
+# from there.
+render:backend_3d -> game
