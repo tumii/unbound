@@ -7,9 +7,9 @@
 #include "gtest/gtest.h"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/loadout.hpp"
 
 // LoadoutScreen/openLoadoutScreen/loadoutRowValid/weaponOptionsForSlot -- drawLoadoutScreen is an
 // ImGui window and is exercised by playtest instead (see the plan's Test contract).

@@ -72,6 +72,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         ":session",
         "//src/unbound/client:game_client",
@@ -220,6 +221,7 @@ cc_library(
     hdrs = ["tutorial_director.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/game:arm",
         ":session",
@@ -242,6 +244,7 @@ cc_test(
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":session",
         ":tutorial",
@@ -339,6 +342,7 @@ cc_library(
     hdrs = ["tutorial_boss.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         "//unbound/common:weapon",
         "//src/unbound/core",
@@ -522,6 +526,7 @@ cc_library(
     hdrs = ["loadout_config.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm_item",
         "//unbound/common:weapon",
         "//src/unbound/config",
@@ -534,6 +539,7 @@ cc_test(
     name = "loadout_config_test",
     srcs = ["loadout_config_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm",
         ":loadout_config",
         "//src/unbound/client:game_client",
@@ -598,13 +604,13 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         ":connect_progress",
         ":key_picker",
         ":loadout_config",
         ":tutorial_shell",
         "//src/unbound/config",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//src/unbound/render:view_tuning",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
@@ -649,7 +655,7 @@ cc_library(
     hdrs = ["loadout_screen_row.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:types",
+        "//unbound/game:loadout",
     ],
 )
 
@@ -662,6 +668,7 @@ cc_library(
     hdrs = ["loadout_panel_model.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_screen_row",
         "//src/unbound/physics:types",
@@ -675,6 +682,7 @@ cc_test(
     name = "loadout_panel_model_test",
     srcs = ["loadout_panel_model_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_panel_model",
         ":loadout_screen_row",
@@ -694,6 +702,7 @@ cc_library(
     hdrs = ["loadout_screen.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_config",
         ":loadout_panel_model",
@@ -712,6 +721,7 @@ cc_test(
     name = "loadout_screen_test",
     srcs = ["loadout_screen_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":loadout_config",
         ":loadout_screen",
         "//src/unbound/config",
@@ -761,6 +771,7 @@ cc_test(
     name = "binding_resolve_test",
     srcs = ["binding_resolve_test.cc"],
     deps = [
+        "//unbound/game:loadout",
         ":binding_resolve",
         "//src/unbound/config",
         "//src/unbound/core",

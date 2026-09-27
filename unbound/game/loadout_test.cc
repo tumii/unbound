@@ -1,4 +1,4 @@
-#include "src/unbound/physics/loadout.hpp"
+#include "unbound/game/loadout.hpp"
 
 #include <gtest/gtest.h>
 
@@ -6,7 +6,6 @@
 #include <optional>
 #include <random>
 
-#include "src/unbound/physics/suit.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"

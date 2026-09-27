@@ -11,9 +11,9 @@
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The shell's own ImGui windows that are neither a HUD layout element nor a menu module of
 // their own: the modal dim backdrop, the connecting box, the map-select funnel panel and the

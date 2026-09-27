@@ -4,8 +4,8 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "unbound/game/loadout.hpp"
 
 // PLAN-night4-weapon-pips-pistol-magazine: a weapon row with a discrete round count (a magazine
 // weapon, or the shotgun's fixed two-shell chamber) draws one pip per round instead of gluing a

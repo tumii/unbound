@@ -16,7 +16,6 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/agent_action.hpp"
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -28,6 +27,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 
 // PLAN-client-actions' smoke test: a real GameHost and a GameClient joiner over a lossy,
 // jittery LoopbackLink, for each suit. The joiner switches to a projectile weapon and fires, is

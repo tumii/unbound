@@ -4,7 +4,7 @@
 #include <string_view>
 
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/physics/loadout.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
 // `physics` dependency -- see docs/MAP.md) and physics/loadout.hpp's `Loadout`. Lives in `app`

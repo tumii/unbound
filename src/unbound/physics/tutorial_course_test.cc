@@ -11,7 +11,6 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -20,6 +19,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/loadout.hpp"
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
