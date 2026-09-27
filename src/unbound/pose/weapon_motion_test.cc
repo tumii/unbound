@@ -7,6 +7,7 @@
 #include <cmath>
 #include <numbers>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/loadout.hpp"
@@ -725,6 +727,209 @@ TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
         spec.cooldown - NanosecondI64{1'000'000 * ns};
 
     EXPECT_GT(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
+}
+
+// After a switch the slot's cooldown can exceed the weapon's own cooldown: progress is clamped, so
+// the angle equals the progress-0 value instead of running backward.
+TEST(CrossbowSpinAngleTest, CooldownAboveTheWeaponsOwnIsClampedToTheProgressZeroAngle) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
+          weapon::WeaponType::k_impaler_l}) {
+        std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_2);
+        weapon::WeaponDescription const& spec = weapon::describe(w);
+        PlayerState at_start;
+        at_start.loadout.weapons[slot] = w;
+        at_start.slots.magazine_rounds[slot] = magazineRounds(w) - 1;
+        at_start.slots.cooldown_remaining[slot] = spec.cooldown;
+        PlayerState after_switch = at_start;
+        after_switch.slots.cooldown_remaining[slot] = spec.cooldown * 3;
+
+        double const angle = crossbowSpinAngle(after_switch, InventorySlot::k_weapon_2);
+        EXPECT_DOUBLE_EQ(angle, crossbowSpinAngle(at_start, InventorySlot::k_weapon_2))
+            << weapon::name(w);
+        EXPECT_GE(angle, 0.0);
+        EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
+    }
+}
+
+// --- slotSwitchProgress ---
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+TEST(SlotSwitchProgressTest, IsOneWithoutASwitch) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        ASSERT_FALSE(state.slots.switched_at.has_value());
+        EXPECT_EQ(slotSwitchProgress(state, k_now), 1.0);
+    }
+}
+
+TEST(SlotSwitchProgressTest, RunsFromZeroAtTheSwitchThroughHalfToOneAtTheDuration) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.slots.switched_at = k_now;
+        NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
+        EXPECT_EQ(slotSwitchProgress(state, k_now), 0.0);
+        EXPECT_NEAR(slotSwitchProgress(state, k_now + duration / 2), 0.5, 1e-12);
+        EXPECT_EQ(slotSwitchProgress(state, k_now + duration), 1.0);
+        EXPECT_EQ(slotSwitchProgress(state, k_now + duration * 3), 1.0);
+    }
+}
+
+TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.slots.switched_at = k_now;
+        double previous = -1.0;
+        for (int tick = 0; tick <= switchTicks(suit); ++tick) {
+            double const progress = slotSwitchProgress(
+                state, k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
+            EXPECT_GT(progress, previous) << suit::name(suit) << " tick " << tick;
+            if (tick < switchTicks(suit)) EXPECT_LT(progress, 1.0);
+            previous = progress;
+        }
+        EXPECT_EQ(previous, 1.0);
+    }
+}
+
+// --- idleWeaponPose ---
+
+// The first catalogue weapon of `category`.
+weapon::WeaponType firstOfCategory(weapon::WeaponCategoryType category) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (weapon::category(type) == category) return type;
+    }
+    return weapon::WeaponType::k_none;
+}
+
+// The body-frame point `o` for a heading of `yaw`, from the documented body frame: origin at the
+// feet, `forward` the horizontal heading, `right` its horizontal right, `up` world up.
+Vec3<Length> bodyFramePoint(PlayerState const& state, double yaw, FrameOffsetMm o) {
+    Vec3<double> const forward{std::cos(yaw), std::sin(yaw), 0.0};
+    Vec3<double> const right{std::sin(yaw), -std::cos(yaw), 0.0};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    return feet + right * MilliMeterF64{o.right} + forward * MilliMeterF64{o.forward} +
+           Vec3<double>{0.0, 0.0, 1.0} * MilliMeterF64{o.up};
+}
+
+Vec3<Length> rearFace(WeaponBoxPose const& pose) {
+    return pose.center - pose.forward * pose.half_extents.z;
+}
+
+void expectNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
+}
+
+struct IdleCase {
+    InventorySlot slot;
+    weapon::WeaponType weapon;
+    IdlePosition position;
+};
+
+// Melee at the left hip, a sidearm at the right hip, a small weapon in each numbered slot on
+// its back-stack entry, and a large weapon stowed behind the left shoulder.
+std::vector<IdleCase> idleCases(suit::SuitType suit) {
+    IdlePositions const& idle = suitGeometry(suit).idle;
+    weapon::WeaponType const small = firstOfCategory(weapon::WeaponCategoryType::k_small);
+    std::vector<IdleCase> cases = {
+        {InventorySlot::k_melee, weapon::WeaponType::k_melee, idle.left_side},
+        {InventorySlot::k_weapon_1, firstOfCategory(weapon::WeaponCategoryType::k_side_arm),
+         idle.right_side},
+        {InventorySlot::k_weapon_4, firstOfCategory(weapon::WeaponCategoryType::k_large),
+         idle.left_shoulder_stowed},
+    };
+    for (std::size_t i = 0; i < k_back_stack_positions; ++i) {
+        cases.push_back({static_cast<InventorySlot>(toUnderlying(InventorySlot::k_weapon_1) + i),
+                         small, idle.back[i]});
+    }
+    return cases;
+}
+
+TEST(IdleWeaponPoseTest, RearFaceSitsOnTheSuitsIdlePositionForEveryMountAndSuit) {
+    for (suit::SuitType const suit : k_suits) {
+        for (IdleCase const& c : idleCases(suit)) {
+            ASSERT_NE(c.weapon, weapon::WeaponType::k_none);
+            PlayerState state = makeState(suit);
+            state.body.position = Vec3Point<ExactLength>{1200 * mm, -300 * mm, 450 * mm};
+            state.loadout.weapons[static_cast<std::size_t>(c.slot)] = c.weapon;
+            for (double const yaw : {0.0, 1.1, -2.4}) {
+                WeaponBoxPose const pose =
+                    idleWeaponPose(state, aimDirFromYawPitch(yaw, 0.0), c.slot);
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                             std::string(weapon::name(c.weapon)));
+                expectNear(bodyFramePoint(state, yaw, c.position.rear_face), rearFace(pose));
+                Vec3<Length> const extents = weaponFrameVec(weaponBoxHalfExtents(c.weapon));
+                expectNear(extents, pose.half_extents);
+            }
+        }
+    }
+}
+
+TEST(IdleWeaponPoseTest, DoesNotDependOnPitch) {
+    double const yaw = 0.8;
+    for (suit::SuitType const suit : k_suits) {
+        for (IdleCase const& c : idleCases(suit)) {
+            PlayerState state = makeState(suit);
+            state.loadout.weapons[static_cast<std::size_t>(c.slot)] = c.weapon;
+            WeaponBoxPose const level = idleWeaponPose(state, aimDirFromYawPitch(yaw, 0.0), c.slot);
+            for (double const pitch :
+                 {std::numbers::pi_v<double> / 3.0, -std::numbers::pi_v<double> / 3.0}) {
+                WeaponBoxPose const pitched =
+                    idleWeaponPose(state, aimDirFromYawPitch(yaw, pitch), c.slot);
+                expectNear(level.center, pitched.center);
+                EXPECT_NEAR(dot(level.forward, pitched.forward), 1.0, 1e-12);
+                EXPECT_NEAR(dot(level.right, pitched.right), 1.0, 1e-12);
+            }
+        }
+    }
+}
+
+TEST(IdleWeaponPoseTest, HipAndBackBoxesStandUprightAndStowedLeansAwayFromTheHeading) {
+    double const yaw = -0.6;
+    Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
+    Vec3<double> const heading_right{std::sin(yaw), -std::cos(yaw), 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (IdleCase const& c : idleCases(suit)) {
+            PlayerState state = makeState(suit);
+            state.loadout.weapons[static_cast<std::size_t>(c.slot)] = c.weapon;
+            WeaponBoxPose const pose = idleWeaponPose(state, aimDirFromYawPitch(yaw, 0.2), c.slot);
+            EXPECT_NEAR(dot(pose.right, heading_right), 1.0, 1e-12) << weapon::name(c.weapon);
+            if (c.position.back_tilt == 0 * deg) {
+                EXPECT_NEAR(pose.forward.z, 1.0, 1e-12) << weapon::name(c.weapon);
+            } else {
+                double const tilt_rad =
+                    static_cast<double>(c.position.back_tilt.numerical_value_in(deg)) *
+                    std::numbers::pi_v<double> / 180.0;
+                EXPECT_NEAR(pose.forward.z, std::cos(tilt_rad), 1e-12) << weapon::name(c.weapon);
+                EXPECT_LT(dot(pose.forward, heading), 0.0) << weapon::name(c.weapon);
+            }
+        }
+    }
+    // The stowed large weapon is the one tilted case, per the idle table.
+    EXPECT_GT(suitGeometry(suit::SuitType::k_heavy).idle.left_shoulder_stowed.back_tilt, 0 * deg);
+}
+
+TEST(IdleWeaponPoseTest, BackStackBoxesAreStrictlyOrderedAlongRight) {
+    weapon::WeaponType const small = firstOfCategory(weapon::WeaponCategoryType::k_small);
+    Vec3<double> const aim = aimDirFromYawPitch(2.0, -0.3);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        Length previous{};
+        for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            state.loadout.weapons[static_cast<std::size_t>(slot)] = small;
+            WeaponBoxPose const pose = idleWeaponPose(state, aim, slot);
+            Length const along_right = dot(pose.center - eyePoint(state), pose.right);
+            if (slot != InventorySlot::k_weapon_1) {
+                EXPECT_GT(along_right, previous) << suit::name(suit);
+            }
+            previous = along_right;
+        }
+    }
 }
 
 }  // namespace
