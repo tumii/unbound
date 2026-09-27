@@ -74,6 +74,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:damage",
         "//unbound/game:loadout",
@@ -126,6 +127,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:damage",
@@ -163,6 +165,7 @@ cc_test(
     name = "deployable_test",
     srcs = ["deployable_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -316,6 +319,7 @@ cc_test(
     name = "projectile_pair_test",
     srcs = ["projectile_pair_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         ":sim",
         "//src/unbound/testing:map_fixtures",
@@ -505,6 +509,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:shock",
@@ -613,6 +618,7 @@ cc_test(
     srcs = ["kernel_identity_test.cc"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm",

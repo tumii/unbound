@@ -28,6 +28,7 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {

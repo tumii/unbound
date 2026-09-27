@@ -1048,6 +1048,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:deployable",
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",

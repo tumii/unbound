@@ -51,6 +51,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/deployable.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the

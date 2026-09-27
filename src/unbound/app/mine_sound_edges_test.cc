@@ -7,6 +7,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/game/deployable.hpp"
 
 // MineSoundEdges (PLAN-mine-behaviour): a rising-edge detector over mine deployables' own
 // mine_armed/mine_alert flags. Every case below is drawn from the class's own doc comment
