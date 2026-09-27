@@ -97,7 +97,8 @@ inline constexpr double k_flag_held_lean_up_weight = 0.5;
     return FlagPose{pole_bottom, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
 
-// Stays unbound::detail: the names are unchanged by the move (Move rule 2).
+// unbound::detail rather than a nested pose detail: the helper names are shared with the other
+// unbound::detail helpers, and a second nested detail namespace would make detail:: ambiguous.
 namespace detail {
 
 /// \brief A point carried through the flag patch's own projection pipeline: camera-space (right,
