@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         "//unbound/common:weapon",

@@ -2,16 +2,17 @@
 
 #include <cstdint>
 
-#include "src/unbound/core/units.hpp"
+#include "unbound/common/units.hpp"
 
 // The shock grenade payload's own numbers (PLAN-shock-payload-flag-drop): an energy-proportional
 // hit that also suspends the target's energy regeneration for a short window ("overcharge"),
 // replacing the ordinary blast-damage figure for a `weapon::PayloadType::k_shock` grenade -- see
 // weapon::PayloadType and physics/explosion.hpp's explosionPayload. A data
-// leaf depending on core only, so both a neutral data consumer and the deep physics kernel
-// (projectile.cpp/explosion.cpp) can read these numbers without an extra dependency edge.
+// leaf depending on //unbound/common only, so both a neutral data consumer and the deep physics
+// kernel (projectile.cpp/explosion.cpp) can read these numbers without an extra dependency edge.
 
 namespace unbound {
+inline namespace game {
 
 /// \brief Percent of a target's CURRENT energy a full-strength (`fraction == 1`) shock hit removes
 ///   as hitpoints -- csvs/unbound - weapons - public summary.csv payload "(shock): overcharge
@@ -37,4 +38,5 @@ inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
     return static_cast<std::int32_t>(raw + 0.5);
 }
 
+}  // namespace game
 }  // namespace unbound

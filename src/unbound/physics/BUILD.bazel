@@ -61,7 +61,6 @@ cc_library(
         "player_debug.hpp",
         "projectile.hpp",
         "projectile_motion.hpp",
-        "shock.hpp",
         "sim_constants.hpp",
         "state.hpp",
         "suit.hpp",
@@ -77,6 +76,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":arm_chain",
@@ -123,6 +123,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         ":types",
         "//src/unbound/world:jet_clearance",
@@ -188,6 +189,7 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
@@ -258,6 +260,7 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         ":sim",
         "//src/unbound/testing:map_fixtures",
@@ -406,6 +409,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         "//unbound/common:weapon",
@@ -470,18 +474,6 @@ cc_test(
     ],
 )
 
-# PLAN-shock-payload-flag-drop: physics/shock.hpp's own Test contract for shockHitpoints --
-# :types only (the header itself depends on core alone).
-cc_test(
-    name = "shock_test",
-    srcs = ["shock_test.cc"],
-    deps = [
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # PLAN-flag: physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
 # flagTouches, flagIndexHeldBy) -- :types only, no simulation kernel. PLAN-flag-physics-2 adds
 # flagThrowSpeed, hence the quantity_matchers dep.
@@ -519,6 +511,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -536,6 +529,7 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
+        "//unbound/game:shock",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",

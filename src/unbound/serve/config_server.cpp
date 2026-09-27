@@ -22,7 +22,6 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -32,6 +31,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/shock.hpp"
 
 namespace unbound {
 

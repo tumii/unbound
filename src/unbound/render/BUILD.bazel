@@ -553,6 +553,7 @@ cc_test(
     name = "hurt_ring_test",
     srcs = ["hurt_ring_test.cc"],
     deps = [
+        "//unbound/game:shock",
         ":hurt_ring",
         "//src/unbound/core",
         "//src/unbound/physics:types",
