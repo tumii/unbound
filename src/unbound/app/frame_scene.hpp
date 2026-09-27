@@ -69,7 +69,7 @@ struct FrameSceneInput {
 
     /// Every other agent to draw; each is resolved against `roster` by `agent_id` into a
     /// `RenderAgent` (a matching tag's name/colors, or the bot default tint +
-    /// `botDisplayName(suit_type)` (physics/bot_name.hpp) when `roster` has no entry for it).
+    /// `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
     std::vector<PlayerTag> roster;

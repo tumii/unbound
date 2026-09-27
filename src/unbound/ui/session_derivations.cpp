@@ -22,7 +22,7 @@ PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t age
 }
 
 // The one display-name rule every feed here shares: the roster's own name, else a live bot's
-// suit-derived name (physics/bot_name.hpp's botDisplayName, the one source), else the caller's
+// suit-derived name (unbound/game/bot_name.hpp's botDisplayName, the one source), else the caller's
 // remembered suit for a bot no longer live, else "agent <id>".
 std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster,
                     std::span<PlayerState const> others,
