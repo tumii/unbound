@@ -1,4 +1,4 @@
-#include "src/unbound/physics/arm_pose.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -8,12 +8,12 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/physics/arm_chain.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"

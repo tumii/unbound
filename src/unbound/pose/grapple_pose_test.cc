@@ -1,4 +1,4 @@
-#include "src/unbound/physics/grapple_pose.hpp"
+#include "src/unbound/pose/grapple_pose.hpp"
 
 #include <gtest/gtest.h>
 
