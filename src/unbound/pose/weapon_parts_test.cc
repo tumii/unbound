@@ -23,20 +23,6 @@ TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
     EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_large), WeaponMount::k_left_shoulder_stowed);
 }
 
-// --- crossbowLimbCount (PLAN-impaler) ---
-
-TEST(CrossbowLimbCountTest, MatchesTheCsvLimbCountsForBothFamiliesAndIsZeroForEveryOtherWeapon) {
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_s), 2);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_m), 4);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_l), 6);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_s), 2);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_m), 4);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_l), 6);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_chaingun_s), 0);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_pistol), 0);
-    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_none), 0);
-}
-
 // --- discRenderRadiusMm ---
 
 TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWeapon) {

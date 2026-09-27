@@ -17,6 +17,8 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The weapon geometry the simulation reads: the eye point, every weapon box's envelope pose on its
 // mount, and the muzzle, throw origin and grapple muzzle a projectile, thrown item or grapple
@@ -37,6 +39,12 @@ struct WeaponBoxPose {
     Vec3<double> up;
     Vec3<Length> half_extents;
 };
+
+/// \brief `offset` as a sim vector in the weapon-box convention of `WeaponBoxPose`:
+///   `x = right`, `y = up`, `z = forward`, in mm.
+[[nodiscard]] inline Vec3<Length> weaponFrameVec(FrameOffsetMm offset) {
+    return Vec3<Length>{offset.right, offset.up, offset.forward};
+}
 
 /// \brief Below this magnitude, `aim_dir.z` is treated as vertical (world_up is parallel or
 ///   anti-parallel to it) -- `cross(aim_dir, world_up)` would otherwise be too short to
@@ -191,7 +199,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
+    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
     double const f = suitOffsetScale(state.suit_type);
 
     if (mount == WeaponMount::k_hand || mount == WeaponMount::k_shoulder ||
@@ -276,7 +284,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 
 /// \brief Where a fired round spawns: `heldWeaponPose(...).center + forward * half_extents.z`,
 ///   i.e. `eye + suitOffsetScale * (hand or shoulder muzzle offset)`, plus `up *
-///   chaingunRingRadiusMm(currentWeapon(state))` for `k_chaingun_s/m/l` (PLAN-weapon-presentation:
+///   weaponMuzzleOffset(currentWeapon(state)).up` for `k_chaingun_s/m/l` (PLAN-weapon-presentation:
 ///   a round leaves the topmost barrel of the ring rather than the envelope's own centre; 0 for
 ///   every other weapon, so the formula is unchanged for them). Outside the firer's own capsule
 ///   for every suit and every aim direction (the Light lateral offsets exceed the Light radius in
@@ -286,7 +294,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     WeaponBoxPose const pose = heldWeaponPose(state, aim_dir);
-    MilliMeterF64 const ring_radius = chaingunRingRadiusMm(currentWeapon(state));
+    MilliMeterF64 const ring_radius = weaponMuzzleOffset(currentWeapon(state)).up;
     return pose.center + pose.forward * pose.half_extents.z + pose.up * ring_radius;
 }
 

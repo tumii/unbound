@@ -22,6 +22,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 namespace unbound::render {
 

@@ -27,6 +27,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -43,6 +44,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:weapon",
         ":arm_chain",
         ":weapon",
         "//src/unbound/core",
@@ -136,7 +138,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# idleMount/idleMountForSlot, crossbowLimbCount, discRenderRadiusMm and isDiscLikeProjectile.
+# idleMount/idleMountForSlot, discRenderRadiusMm and isDiscLikeProjectile.
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],
