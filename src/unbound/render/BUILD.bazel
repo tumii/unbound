@@ -412,6 +412,7 @@ cc_library(
     ],
     deps = [
         "//src/unbound/core",
+        "//src/unbound/pose:weapon",
         "//src/unbound/physics:types",
     ],
 )
@@ -423,6 +424,7 @@ cc_test(
         "//unbound/common:weapon",
         ":disc_pose",
         "//src/unbound/core",
+        "//src/unbound/pose:weapon",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1083,6 +1085,7 @@ cc_library(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/pose",
+        "//src/unbound/pose:weapon",
         "//src/unbound/physics:types",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",

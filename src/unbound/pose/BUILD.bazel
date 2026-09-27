@@ -23,6 +23,7 @@ cc_library(
     name = "weapon",
     hdrs = [
         "weapon_motion.hpp",
+        "weapon_parts.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -127,6 +128,22 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
+# idleMount/idleMountForSlot, crossbowLimbCount, discRenderRadiusMm and isDiscLikeProjectile.
+cc_test(
+    name = "weapon_parts_test",
+    srcs = ["weapon_parts_test.cc"],
+    deps = [
+        ":weapon",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "@googletest//:gtest",
