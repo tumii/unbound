@@ -22,7 +22,8 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                                          ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types, common:suit      app depends on everything
-common (//unbound/common) <- core, world, physics, audio, net, overview, ui, client,
+game (//unbound/game) <- physics, client, net, render:api, server, ui, app
+common (//unbound/common) <- game, core, world, physics, audio, net, overview, ui, client,
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
                               hud_overlays_3d, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
@@ -30,6 +31,7 @@ common (//unbound/common) <- core, world, physics, audio, net, overview, ui, cli
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
   out-edge to `src/`; enforced by `check_structural_deps.sh` assertion 6),
+  `game` (`//unbound/game`: common only, no out-edge to `src/`; assertion 7),
   `core` (common only), `world` (core, common), `platform` (OS only),
   `config` (world only, for `ModeKind`).
 - `//unbound/<path>:<t>` shows in the graph as package `<path>`; a name that
@@ -74,6 +76,14 @@ common (//unbound/common) <- core, world, physics, audio, net, overview, ui, cli
   header when only the type is named) and give the including target a direct
   `//unbound/common:*` dep so `scripts/dependency-graph.sh` sees the edge. Human review
   pending after the 2026-09-25 refactor series.
+
+- **`unbound/game`** (`//unbound/game`, PLAN-extract-0, 2026-09-27): game rules over the
+  `//unbound/common` tables. Depends only on `//unbound/common`, reaches nothing in `//src`
+  (`check_structural_deps.sh` assertion 7). Layering: common <- game <- physics <- the rest.
+  Today `match_phase.hpp` (`:match_phase`) and `bot_name.hpp` (`:bot_name`, `botDisplayName`),
+  in `inline namespace game`; the extraction series (PLAN-extract-1..4) moves arm/shock/shield,
+  loadout/rating/stats and flag/deployable rules here, and PLAN-extract-5/6 create
+  `//src/unbound/pose` for presentation poses.
 
 ### core
 Dependency-free value types and helpers. `types.hpp` (Vec2/3 doubles),
@@ -321,6 +331,11 @@ leaves moved to `ui/` and the tuning leaves to `render:common` on 2026-09-03;
 Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
 `map_fixtures.hpp` (small in-C++ map builders, one volume property each),
 `net_test_util.hpp` (flat map, agent and input factories, world signature).
+
+### tests/render_sim
+Render helpers checked against a real `stepWorld` (integration tests that would otherwise
+make a `render` test reach `physics:sim`, which `check_structural_deps.sh` assertion 5
+forbids): `beam_segment_step_world_test`.
 
 ### tests/stress
 `stress_client`, `stress_harness`, `stress_test`: many scripted clients against a
