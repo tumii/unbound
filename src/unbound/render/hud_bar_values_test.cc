@@ -16,6 +16,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
 // exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from

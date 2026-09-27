@@ -14,7 +14,35 @@ cc_library(
     name = "game",
     hdrs = [],
     deps = [
+        ":arm",
         ":arm_item",
+    ],
+)
+
+cc_library(
+    name = "arm",
+    hdrs = ["arm.hpp"],
+    deps = [
+        ":arm_item",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "arm_test",
+    srcs = ["arm_test.cc"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

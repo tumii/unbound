@@ -10,6 +10,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound::app {
 namespace {

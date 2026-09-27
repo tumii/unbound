@@ -26,6 +26,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/match_phase.hpp"
 
 namespace unbound {

@@ -12,9 +12,9 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound {

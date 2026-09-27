@@ -14,6 +14,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
 
 namespace unbound::app {
 
