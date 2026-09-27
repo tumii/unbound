@@ -18,6 +18,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/flag.hpp"
 
 namespace unbound::app {
 namespace {

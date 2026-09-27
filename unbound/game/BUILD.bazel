@@ -17,6 +17,7 @@ cc_library(
         ":arm",
         ":arm_item",
         ":damage",
+        ":flag",
         ":loadout",
         ":shield",
         ":shock",
@@ -150,6 +151,27 @@ cc_test(
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "flag",
+    hdrs = ["flag.hpp"],
+    deps = [
+        ":arm_item",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "flag_test",
+    srcs = ["flag_test.cc"],
+    deps = [
+        ":arm_item",
+        ":flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

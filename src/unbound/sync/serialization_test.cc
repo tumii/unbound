@@ -31,6 +31,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative

@@ -6,6 +6,7 @@
 
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/flag.hpp"
 
 // Pure decision for the 3D backend's world-anchored flag markers (box corners + CAPTURE/RETURN
 // text, render/hud_overlays_3d.hpp's drawFlagMarker3d): which flags a given viewer gets a marker
