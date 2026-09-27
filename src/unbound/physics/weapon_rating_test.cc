@@ -7,7 +7,7 @@
 #include <cstddef>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 

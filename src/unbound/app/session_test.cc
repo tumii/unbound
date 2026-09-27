@@ -28,7 +28,6 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -39,6 +38,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative

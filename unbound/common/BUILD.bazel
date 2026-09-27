@@ -102,6 +102,7 @@ cc_library(
         "weapon/payload_type.hpp",
         "weapon/payloads.hpp",
         "weapon/projectile_description.hpp",
+        "weapon/projectile_properties.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
         "weapon/protector.hpp",
@@ -169,6 +170,18 @@ cc_test(
 cc_test(
     name = "melee_table_test",
     srcs = ["weapon/melee_table_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-rail-beam-visibility: weapon/projectile_properties.hpp's isBeamProjectile -- the one place
+# the beam-kind list is spelled out (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+cc_test(
+    name = "projectile_properties_test",
+    srcs = ["weapon/projectile_properties_test.cc"],
     deps = [
         ":weapon",
         "@googletest//:gtest",

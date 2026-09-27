@@ -3,13 +3,14 @@
 #include <array>
 #include <cstddef>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
+inline namespace common {
 
 // The body of every projectile type (radius, mass, restitution, drag, gravity) is
 // unbound/common/weapon/projectiles.hpp -- read it as `weapon::describe(kind)`. Everything that
@@ -85,4 +86,5 @@ struct ProjectileYieldProperties {
     return weapon::describe(kind).beam;
 }
 
+}  // namespace common
 }  // namespace unbound
