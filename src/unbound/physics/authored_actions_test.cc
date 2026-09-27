@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -19,6 +20,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -30,6 +32,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 // PLAN-client-actions Phase 2: the decide path and the apply path of stepWorld agree (the
 // equivalence property world_state.hpp's stepWorld promises), the apply path gates in-time
@@ -1297,6 +1300,316 @@ TEST(StepWorldDebugOutTest, ADeadAgentHasNoSample) {
     for (std::size_t i = 0; i < samples.size(); ++i) {
         EXPECT_EQ(samples[i].agent_id, next.agents[i].agent_id);
     }
+}
+
+// --- The weapon switch gate (PLAN-modelling-firing-positions; step()'s and
+// AgentSlots::cooldown_remaining's Doxygen). N is derived from the suit's slot_switch_duration. ---
+
+std::int64_t switchTicks(suit::SuitType suit) {
+    return toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns;
+}
+
+TickPoint ticksAfter(TickPoint t, std::int64_t n) { return t + n * k_physics_tick_ns * ns; }
+
+// Steps `*w` with `in` each tick until the author fires; the fire action, or nullopt after
+// `max_ticks`.
+std::optional<AgentAction> firstFire(WorldState* w, PlayerInputState const& in, GameMap const& map,
+                                     std::int64_t max_ticks) {
+    for (std::int64_t i = 0; i < max_ticks; ++i) {
+        Decided const d = decide(*w, in, map);
+        *w = d.world;
+        if (std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire)) {
+            return shot;
+        }
+    }
+    return std::nullopt;
+}
+
+PlayerInputState holdFire() {
+    PlayerInputState in = aimUp();
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
+    return in;
+}
+
+PlayerInputState switchTo(std::uint8_t slot, PlayerInputState in = aimUp()) {
+    in.intents.select_slot = slot;
+    return in;
+}
+
+// loneAuthor with the chaingun (automatic) in k_weapon_2 equipped instead of k_weapon_1.
+WorldState loneAuthorOnTheChaingun(suit::SuitType suit) {
+    WorldState w = loneAuthor(suit);
+    w.agents[0].slots.current = k_w2;
+    w.agents[0].slots.previous = k_w2;
+    return w;
+}
+
+TEST(SwitchGateTest, HeldFireAfterASwitchFirstFiresExactlyNTicksLaterForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        ASSERT_GT(n, 0);
+        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2, holdFire()), map);
+        ASSERT_TRUE(onlyOfKind(at_switch.actions, ActionKind::k_slot_switch).has_value());
+        EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
+        TickPoint const t = at_switch.world.tick;
+        WorldState w = at_switch.world;
+        std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_EQ(shot->tick, ticksAfter(t, n)) << suit::name(suit);
+        EXPECT_EQ(shot->slot, k_w2);
+    }
+}
+
+TEST(SwitchGateTest, APressOnEveryTickOfTheWindowNeverFiresAndThePressAtNFires) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        PlayerInputState press = aimUp();
+        press.intents.fire_pressed = true;
+        Decided const at_switch = decide(loneAuthorOnTheChaingun(suit), switchTo(k_w1, press), map);
+        EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
+        WorldState w = at_switch.world;
+        for (std::int64_t k = 1; k < n; ++k) {
+            Decided const d = decide(w, press, map);
+            EXPECT_FALSE(onlyOfKind(d.actions, ActionKind::k_fire).has_value())
+                << suit::name(suit) << " T+" << k;
+            w = d.world;
+        }
+        Decided const at_n = decide(w, press, map);
+        std::optional<AgentAction> const shot = onlyOfKind(at_n.actions, ActionKind::k_fire);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_EQ(shot->tick, ticksAfter(at_switch.world.tick, n));
+        EXPECT_EQ(shot->slot, k_w1);
+    }
+}
+
+// An in-time authored fire of the new slot is judged against the author's switch-gated state:
+// refused on T+1..T+N-1, admitted at T+N. The fire itself is decided from the same body with the
+// gate lifted, so only the gate differs.
+TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitted) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        for (std::int64_t k = 0; k < n; ++k) {
+            WorldState const w = idle(at_switch.world, map, static_cast<int>(k));
+            WorldState ungated = w;
+            ungated.agents[0].slots.cooldown_remaining[k_w2] = 0 * ns;
+            Judged const j = judgedFrom(ungated, holdFire(), map);
+            std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
+            ASSERT_TRUE(shot.has_value()) << suit::name(suit) << " k " << k;
+            ASSERT_EQ(shot->tick, ticksAfter(at_switch.world.tick, k + 1));
+            std::optional<ActionRejectReason> const verdict = judgeOne(author(w), j, *shot, map);
+            if (k + 1 < n) {
+                EXPECT_EQ(verdict, ActionRejectReason::k_gate_closed)
+                    << suit::name(suit) << " T+" << (k + 1);
+            } else {
+                EXPECT_EQ(verdict, std::nullopt) << suit::name(suit) << " T+N";
+            }
+        }
+    }
+}
+
+TEST(SwitchGateTest, ALargerRemainingFireCooldownKeepsGoverning) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        WorldState w0 = loneAuthor(suit);
+        w0.agents[0].slots.cooldown_remaining[k_w2] = suit::describe(suit).slot_switch_duration * 4;
+        Decided const at_switch = decide(w0, switchTo(k_w2, holdFire()), map);
+        WorldState w = at_switch.world;
+        std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 10 * n);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_GT(shot->tick, ticksAfter(at_switch.world.tick, n)) << suit::name(suit);
+    }
+}
+
+// A late authored switch stamped at T and applied at T_now = T + L gates to T + N, and never
+// before the first tick after it was applied.
+TEST(SwitchGateTest, ALateAuthoredSwitchGatesFromItsOwnTick) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        for (int const lag : {1, static_cast<int>(n / 2), k_action_late_window_ticks - 1}) {
+            WorldState const w0 = loneAuthor(suit);
+            Decided const d = decide(w0, switchTo(k_w2), map);
+            std::optional<AgentAction> const sw = onlyOfKind(d.actions, ActionKind::k_slot_switch);
+            ASSERT_TRUE(sw.has_value());
+            WorldStepEvents events;
+            WorldState w = applyActions(idle(w0, map, lag), {*sw}, map, &events);
+            ASSERT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
+            TickPoint const applied_at = w.tick;
+            ASSERT_EQ(applied_at, ticksAfter(sw->tick, lag));
+            std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+            ASSERT_TRUE(shot.has_value()) << suit::name(suit) << " lag " << lag;
+            TickPoint const gate_opens = ticksAfter(sw->tick, n);
+            TickPoint const first_decidable = ticksAfter(applied_at, 1);
+            EXPECT_EQ(shot->tick, std::max(gate_opens, first_decidable))
+                << suit::name(suit) << " lag " << lag;
+        }
+    }
+}
+
+TEST(SwitchGateTest, AMeleeSwingOnTheTickAfterASwitchCommits) {
+    GameMap const map = flatFloor();
+    PlayerInputState melee = aimUp();
+    melee.intents.melee_pressed = true;
+    for (suit::SuitType const suit : allSuits()) {
+        Decided const baseline = decide(loneAuthor(suit), melee, map);
+        ASSERT_TRUE(onlyOfKind(baseline.actions, ActionKind::k_melee_swing).has_value());
+        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        Decided const next = decide(at_switch.world, melee, map);
+        EXPECT_TRUE(onlyOfKind(next.actions, ActionKind::k_melee_swing).has_value())
+            << suit::name(suit);
+    }
+}
+
+TEST(SwitchGateTest, AnArmCommitOnTheTickAfterASwitchIsUnaffected) {
+    GameMap const map = flatFloor();
+    PlayerInputState hold = aimUp();
+    hold.intents.throw_held = true;
+    for (suit::SuitType const suit : allSuits()) {
+        Decided const baseline = decide(loneAuthor(suit), hold, map);
+        ASSERT_TRUE(onlyOfKind(baseline.actions, ActionKind::k_arm_commit).has_value());
+        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        Decided const next = decide(at_switch.world, hold, map);
+        EXPECT_TRUE(onlyOfKind(next.actions, ActionKind::k_arm_commit).has_value())
+            << suit::name(suit);
+    }
+}
+
+TEST(SwitchGateTest, WithoutASwitchTheEquippedWeaponFiresOnTheFirstTick) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = loneAuthorOnTheChaingun(suit);
+        ASSERT_FALSE(author(w0).slots.switched_at.has_value());
+        Decided const d = decide(w0, holdFire(), map);
+        std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_EQ(shot->tick, nextTick(w0.tick));
+    }
+}
+
+// A -> B -> A inside one window: A waits a full N from the second switch, not more.
+TEST(SwitchGateTest, SwitchingAwayAndBackInsideTheWindowWaitsNFromTheSecondSwitch) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t const n = switchTicks(suit);
+        Decided const away = decide(loneAuthorOnTheChaingun(suit), switchTo(k_w1, holdFire()), map);
+        Decided const back = decide(away.world, switchTo(k_w2, holdFire()), map);
+        ASSERT_EQ(author(back.world).slots.current, k_w2);
+        EXPECT_FALSE(onlyOfKind(back.actions, ActionKind::k_fire).has_value());
+        WorldState w = back.world;
+        std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+        ASSERT_TRUE(shot.has_value()) << suit::name(suit);
+        EXPECT_EQ(shot->tick, ticksAfter(back.world.tick, n)) << suit::name(suit);
+    }
+}
+
+// --- Smoke: the switch gate and the firing positions through stepWorld ---
+
+// The first slot of `suit`'s default loadout whose occupant is of `category`.
+std::optional<InventorySlot> defaultSlotOf(suit::SuitType suit,
+                                           weapon::WeaponCategoryType category) {
+    Loadout const loadout = defaultLoadout(suit);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (weapon::category(loadout.weapons[i]) == category) return static_cast<InventorySlot>(i);
+    }
+    return std::nullopt;
+}
+
+PlayerState defaultLoadoutAgent(std::uint64_t id, suit::SuitType suit, std::int64_t x_mm) {
+    PlayerState p = agentAt(id, suit, x_mm);
+    Loadout const loadout = defaultLoadout(suit);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        putInSlot(p, static_cast<InventorySlot>(i), loadout.weapons[i]);
+    }
+    return p;
+}
+
+std::optional<AgentAction> fireOf(WorldStepEvents const& events, std::uint64_t id) {
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == id && r.action.kind == ActionKind::k_fire) return r.action;
+    }
+    return std::nullopt;
+}
+
+void expectOriginAt(Vec3Point<ExactLength> const& origin, Vec3<Length> const& expected) {
+    Length const one_mm = 1.0 * mm;
+    EXPECT_QUANTITY_NEAR(expected.x, Length{origin.x}, one_mm);
+    EXPECT_QUANTITY_NEAR(expected.y, Length{origin.y}, one_mm);
+    EXPECT_QUANTITY_NEAR(expected.z, Length{origin.z}, one_mm);
+}
+
+TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeftShoulder) {
+    GameMap const map = flatFloor();
+    std::optional<InventorySlot> const large =
+        defaultSlotOf(suit::SuitType::k_heavy, weapon::WeaponCategoryType::k_large);
+    std::optional<InventorySlot> const sidearm =
+        defaultSlotOf(suit::SuitType::k_light, weapon::WeaponCategoryType::k_side_arm);
+    ASSERT_TRUE(large.has_value());
+    ASSERT_TRUE(sidearm.has_value());
+
+    PlayerState heavy = defaultLoadoutAgent(k_author, suit::SuitType::k_heavy, 0);
+    heavy.slots.current = k_melee_slot;
+    heavy.slots.previous = k_melee_slot;
+    PlayerState light = defaultLoadoutAgent(k_bystander, suit::SuitType::k_light, 0);
+    light.body.position = pointAt(6000, 0, 0);
+    light.body.prev_position = light.body.position;
+    light.slots.current = static_cast<std::uint8_t>(*sidearm);
+    light.slots.previous = light.slots.current;
+    WorldState w;
+    w.agents = {heavy, light};
+
+    // Both on the default slice line (the x axis), the light ahead of the heavy. Level aim along
+    // +x at a far point, so the aim direction is +x to well below a micrometre.
+    PlayerInputState heavy_in;
+    heavy_in.intents.aim_target = pointAt(100'000'000, 0, 2000);
+    heavy_in.intents.fire_held = true;
+    heavy_in.intents.fire_pressed = true;
+    PlayerInputState light_in = heavy_in;
+    light_in.intents.aim_target = pointAt(100'000'000, 0, 2000);
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+
+    PlayerInputState heavy_switch = heavy_in;
+    heavy_switch.intents.select_slot = static_cast<std::uint8_t>(*large);
+    std::int64_t const n = switchTicks(suit::SuitType::k_heavy);
+    TickPoint const switch_tick = nextTick(w.tick);
+    std::optional<AgentAction> heavy_shot;
+    std::optional<AgentAction> light_shot;
+    PlayerState heavy_before;
+    PlayerState light_before;
+    for (std::int64_t t = 0; t <= 2 * n && !heavy_shot.has_value(); ++t) {
+        PlayerInputState h = t == 0 ? heavy_switch : heavy_in;
+        PlayerInputState l = light_in;
+        h.controls.tick = nextTick(w.tick);
+        l.controls.tick = h.controls.tick;
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(h), AgentInput(l)};
+        PlayerState const heavy_now = *findAgent(w, k_author);
+        PlayerState const light_now = *findAgent(w, k_bystander);
+        WorldStepEvents events;
+        w = stepWorld(w, wi, map, nullptr, &events);
+        heavy_shot = fireOf(events, k_author);
+        if (heavy_shot) heavy_before = heavy_now;
+        if (!light_shot) {
+            light_shot = fireOf(events, k_bystander);
+            if (light_shot) light_before = light_now;
+        }
+    }
+
+    ASSERT_TRUE(heavy_shot.has_value());
+    EXPECT_EQ(heavy_shot->tick, ticksAfter(switch_tick, n));
+    EXPECT_EQ(heavy_shot->slot, static_cast<std::uint8_t>(*large));
+    ASSERT_EQ(heavy_before.slots.current, static_cast<std::uint8_t>(*large));
+    expectOriginAt(heavy_shot->basis.origin, muzzlePoint(heavy_before, aim));
+    expectOriginAt(heavy_shot->basis.origin,
+                   firingPoint(heavy_before, aim, FiringMount::k_left_shoulder));
+
+    ASSERT_TRUE(light_shot.has_value());
+    expectOriginAt(light_shot->basis.origin, firingPoint(light_before, aim, FiringMount::k_hand));
 }
 
 }  // namespace

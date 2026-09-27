@@ -521,6 +521,7 @@ cc_test(
     name = "authored_actions_test",
     srcs = ["authored_actions_test.cc"],
     deps = [
+        "//unbound/modelling:suit",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm",
