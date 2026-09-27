@@ -255,6 +255,7 @@ struct ArmKeyframes {
     return held.center.z + half_extents.y;
 }
 
+// Stays unbound::detail: the names are unchanged by the move (Move rule 2).
 namespace detail {
 
 /// \brief `root` displaced by `offset_mm` along the heading frame's own right (`heading.right`),
