@@ -1,0 +1,71 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The geometric facts of suits and weapons as integer data (PLAN-modelling-firing-positions):
+# weapon envelopes and parts, suit thrusters, arm, firing and idle positions. Depends only on
+# //unbound/common; reaches nothing in //src or //unbound/game
+# (scripts/check_structural_deps.sh assertion 8).
+package(default_visibility = [
+    "//src:__subpackages__",  # legacy tree, migrating into //unbound
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "frame_offset",
+    hdrs = ["frame_offset.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_library(
+    name = "weapon",
+    hdrs = [
+        "weapon/weapon_geometry.hpp",
+        "weapon/weapon_part.hpp",
+    ],
+    deps = [
+        ":frame_offset",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_library(
+    name = "suit",
+    hdrs = [
+        "suit/suit_geometry.hpp",
+        "suit/thruster.hpp",
+    ],
+    deps = [
+        ":frame_offset",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "weapon_geometry_test",
+    srcs = ["weapon/weapon_geometry_test.cc"],
+    deps = [
+        ":weapon",
+        "//unbound/common:enum",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "suit_geometry_test",
+    srcs = ["suit/suit_geometry_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
