@@ -5,6 +5,7 @@
 #include <string_view>
 
 namespace unbound {
+inline namespace game {
 
 /// \brief What the arm currently holds and would throw/place: `k_grenade` throws the loadout's
 ///   modular grenade (or places it, for the `k_ground_mine` chassis); `k_protector_turret` places
@@ -59,4 +60,5 @@ inline constexpr std::size_t k_arm_item_count = 5;
     return ArmItem::k_grenade;
 }
 
+}  // namespace game
 }  // namespace unbound

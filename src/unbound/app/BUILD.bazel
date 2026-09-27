@@ -515,6 +515,7 @@ cc_library(
     hdrs = ["loadout_config.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         "//unbound/common:weapon",
         "//src/unbound/config",
         "//src/unbound/physics:types",
@@ -653,6 +654,7 @@ cc_library(
     hdrs = ["loadout_panel_model.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         ":loadout_screen_row",
         "//src/unbound/physics:types",
     ],
@@ -683,6 +685,7 @@ cc_library(
     hdrs = ["loadout_screen.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         ":loadout_config",
         ":loadout_panel_model",
         ":loadout_screen_row",

@@ -166,6 +166,7 @@ cc_library(
     hdrs = ["hud_bar_values.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/physics:types",

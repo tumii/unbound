@@ -57,6 +57,7 @@ cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
     deps = [
+        "//unbound/game:arm_item",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/config",

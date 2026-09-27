@@ -15,7 +15,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -29,6 +28,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace {
 
