@@ -634,17 +634,24 @@ cc_test(
 )
 
 # PLAN-extract-0-game-package: a fixed 1,000-tick scenario's per-tick serialized state folded
-# into one committed FNV-1a hash. Only a plan that intends to change simulation behaviour may
-# edit the hash. Pinned for the Linux clang toolchain (double arithmetic).
+# into one committed FNV-1a hash. Only a plan that intends to change simulation behaviour, or one
+# that changes the snapshot serialization / wire layout the hash is taken over, may edit the hash
+# (naming the change in its commit message). Pinned for the Linux clang toolchain (double
+# arithmetic).
 cc_test(
     name = "kernel_identity_test",
     srcs = ["kernel_identity_test.cc"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":sim",
+        ":types",
+        "//src/unbound/core",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
