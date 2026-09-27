@@ -185,7 +185,6 @@ cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
     deps = [
-        "//unbound/game:arm",
         ":game_host",
         ":spawn_select",
         "//src/unbound/client:game_client",

@@ -11,7 +11,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
-#include "unbound/game/shield.hpp"
 
 namespace unbound {
 

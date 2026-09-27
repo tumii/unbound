@@ -257,7 +257,6 @@ render:shield_flash -> core
 render:shield_flash -> physics
 
 render:shield_regen -> physics
-render:shield_regen -> game
 
 render:spawn_zone_mesh -> render:terrain_mesh
 render:spawn_zone_mesh -> world
@@ -364,9 +363,7 @@ audio -> common
 net -> common
 overview -> common
 render:hud -> common
-render:hud -> game
 render:visuals -> common
-render:visuals -> game
 tools/scene_viewer -> common
 # PLAN-weapon-behavior-everywhere: the remote projectile reconstructor reads a sticky
 # weapon's weapon::Fuse (fuse_after_impact) when a k_attach event arrives
@@ -376,30 +373,23 @@ client -> common
 render:backend_3d -> common
 server -> common
 sync -> common
-sync -> game
 # PLAN-suit-common-table: the targets that name suit::SuitType (or read the suit table) depend on
 # //unbound/common:suit directly instead of through physics:types' old suit.hpp
 input -> common
-input -> game
 render:api -> common
 render:backend_2d -> common
-render:backend_2d -> game
 render:hud_bar_values -> common
-render:hud_bar_values -> game
 render:hud_overlays_3d -> common
 render:minimap_layout -> common
 render:suit_render -> common
-render:suit_render -> game
 render:view_cameras -> common
 serve -> common
-serve -> game
 testing -> common
 ui -> common
 
 testing -> core
 testing -> physics
 testing -> world
-testing -> game
 
 # tools/scene_viewer (PLAN-weapon-models.md's Phase A): the agent-facing dev
 # tool that boots the 3D renderer on a scripted scene. testonly (depends on
@@ -446,3 +436,15 @@ ui -> render:speed_unit
 ui -> world
 
 world -> core
+
+# PLAN-extract-2: arm items, arm rules, shock and shield constants moved to //unbound/game;
+# these modules read them from there.
+input -> game
+render:backend_2d -> game
+render:hud -> game
+render:hud_bar_values -> game
+render:shield_regen -> game
+render:suit_render -> game
+serve -> game
+sync -> game
+testing -> game

@@ -19,7 +19,6 @@ cc_test(
     name = "game_client_test",
     srcs = ["game_client_test.cc"],
     deps = [
-        "//unbound/game:shock",
         ":game_client",
         "//src/unbound/physics:sim",
         "//src/unbound/server:game_server",
