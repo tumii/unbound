@@ -24,7 +24,8 @@ namespace unbound::render {
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief Modelled thrusters (`physics/thruster_layout.hpp`): bodies and glowing outlets (always,
+/// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
+/// pose/thruster_firing.hpp): bodies and glowing outlets (always,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the

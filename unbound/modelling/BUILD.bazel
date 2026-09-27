@@ -65,6 +65,7 @@ cc_test(
     deps = [
         ":suit",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

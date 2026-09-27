@@ -6,6 +6,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 
@@ -118,18 +119,11 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
            ns;
 }
 
-/// \brief Eye inset below a suit capsule's own top ("head top"), shared by the first-person
-///   camera (`render/view_cameras.hpp`'s `firstPersonEyeHeightMm`) and `eyeHeightMm` below --
-///   moved here from `render/view_tuning.hpp` (2026-09 weapon-models plan) so both read the same
-///   number instead of two copies.
-inline constexpr MilliMeterF64 k_first_eye_offset_mm = 150.0 * mm;
-
-/// \brief First-person eye height above `t`'s feet: `describe(t).height - k_first_eye_offset_mm`,
-///   so the eye rides just below the head top. The one source both the first-person camera
-///   (`render/view_cameras.hpp`) and the held weapon-box pose (`physics/weapon_pose.hpp`) read.
+/// \brief The eye's height above `t`'s feet: `suitGeometry(t).eye_height`. The one source for the
+///   first-person camera (`render/view_cameras.hpp`) and `eyePoint`.
 /// \pre `t` valid.
 [[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(suit::SuitType t) {
-    return suit::describe(t).height - k_first_eye_offset_mm;
+    return MilliMeterF64{suitGeometry(t).eye_height};
 }
 
 }  // namespace unbound

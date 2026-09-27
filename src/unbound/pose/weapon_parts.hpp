@@ -11,44 +11,37 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the idle
-// mounts, the arm's segment and joint sizes, the grip inset, the melee blade's pivot height and
+// mount of a slot, the arm's joint sizes, the grip inset, the melee blade's pivot height and
 // the drawn disc size. Constexpr only, no algorithm. Every weapon's envelope, parts, part-count
 // bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon.
 namespace unbound {
 
-/// \brief The mount of a weapon of `category` while it is NOT the equipped slot: melee -> left
-///   side, sidearm -> right side, small/medium -> back, large -> behind the left shoulder
-///   (PLAN-weapon-presentation: the large-category weapon no longer stands in the back stack).
-[[nodiscard]] constexpr WeaponMount idleMount(weapon::WeaponCategoryType category) {
-    switch (category) {
-        case weapon::WeaponCategoryType::k_melee:
-            return WeaponMount::k_left_side;
-        case weapon::WeaponCategoryType::k_side_arm:
-            return WeaponMount::k_right_side;
-        case weapon::WeaponCategoryType::k_small:
-        case weapon::WeaponCategoryType::k_medium:
-            return WeaponMount::k_back;
-        case weapon::WeaponCategoryType::k_large:
-            return WeaponMount::k_left_shoulder_stowed;
-        default:
-            return WeaponMount::k_back;
-    }
-}
-
-/// \brief `idleMount(weapon::describe(weapons[slot]).category)`, except `slot ==
-/// InventorySlot::k_arm` ->
-///   `k_right_shoulder` (PLAN-weapon-presentation: the arm-slot weapon is never in the back stack
-///   -- its idle presentation is the arm-held pose `arm_pose.hpp`'s `armWeaponBoxPose` computes,
-///   not a `weaponPose` mount; this fallback only keeps the function total for a direct caller).
-///   Keys on the WEAPON's own catalogue category, same as `heldMountForSlot`.
+/// \brief The `WeaponMount` of the weapon in `slot` while it is NOT the equipped slot:
+///   `idleMount(weapon::describe(weapons[slot]).category)` (//unbound/modelling:suit) as a mount
+///   (`k_left_side`, `k_right_side`, `k_back`, `k_left_shoulder_stowed`), except `slot ==
+///   InventorySlot::k_arm` -> `k_right_shoulder` (the arm-slot weapon is never in the back stack --
+///   its idle presentation is `arm_pose.hpp`'s `armWeaponBoxPose`; this fallback only keeps the
+///   function total for a direct caller). Keys on the WEAPON's own catalogue category, same as
+///   `heldMountForSlot`.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] constexpr WeaponMount idleMountForSlot(
     InventorySlot slot, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    return idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
+    switch (idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category)) {
+        case IdleMount::k_left_side:
+            return WeaponMount::k_left_side;
+        case IdleMount::k_right_side:
+            return WeaponMount::k_right_side;
+        case IdleMount::k_left_shoulder_stowed:
+            return WeaponMount::k_left_shoulder_stowed;
+        case IdleMount::k_back:
+            break;
+    }
+    return WeaponMount::k_back;
 }
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
@@ -98,33 +91,22 @@ inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
-/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)` like every other
-///   arm/eye-frame distance in this header. PLAN-arm-kinematics retuned this to the draft's
-///   "3x 30cm instead of 2x 40cm" for the three-segment chain (`physics/arm_chain.hpp`) that
-///   replaced the old two-link elbow IK; the developer's 2026-09-15 decision (unblocking the
-///   art-critic) made it suit-scaled again ("same overall picture" at every size, so the hand
-///   still reaches the suit-scaled `throwOrigin`) after the 2026-09-07 art-critic fix round 1 had
-///   made the old two-link length a literal.
-inline constexpr MilliMeterF64 k_arm_segment_length_mm = 300.0 * mm;
-/// \brief Arm segment (cylinder/joint-sphere) radius for a Light; multiplied by
-///   `suitOffsetScale(suit)`.
-inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
-
 /// \brief Hand sphere radius as a multiple of the segment radius -- developer's 2026-09-15
 ///   decision: "not much thicker than the segments" (down from 1.4, alongside the joint spheres'
 ///   own drop from 1.75).
 inline constexpr double k_arm_hand_radius_scale = 1.2;
 
 /// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
-///   (`k_arm_segment_radius_mm`) -- stands proud of the segment cylinders (both render backends
-///   trim the first cylinder's drawn start to this sphere's own surface) without reading as much
-///   thicker than the arm itself. Developer's 2026-09-15 decision ("joints shall not be much
-///   thicker than the segments... the spheres are stand-ins, don't over-invest") dropped this
-///   from 1.75 (originally sized to clear the back-mounted weapon stack) into the 1.0-1.2 range.
+///   (`ArmGeometry::segment_radius`, //unbound/modelling:suit) -- stands proud of the segment
+///   cylinders (both render backends trim the first cylinder's drawn start to this sphere's own
+///   surface) without reading as much thicker than the arm itself. Developer's 2026-09-15 decision
+///   ("joints shall not be much thicker than the segments... the spheres are stand-ins, don't
+///   over-invest") dropped this from 1.75 (originally sized to clear the back-mounted weapon stack)
+///   into the 1.0-1.2 range.
 inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 
 /// \brief The elbow joint's drawn sphere radius, as a multiple of the segment radius
-///   (`k_arm_segment_radius_mm`). Shares `k_arm_root_joint_radius_scale`'s own value (both read
+///   (`ArmGeometry::segment_radius`). Shares `k_arm_root_joint_radius_scale`'s own value (both read
 ///   as "a joint, barely thicker than the segment"); kept as its own named constant because the
 ///   two read differently even though they currently agree numerically. Both render backends trim
 ///   each of the two segment cylinders' end nearest the elbow to this sphere's own surface, same

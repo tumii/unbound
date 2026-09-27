@@ -19,6 +19,7 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
@@ -153,6 +154,22 @@ struct WeaponPartPoses {
     double const wrapped = std::fmod(angle, two_pi);
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
+
+namespace detail {
+
+/// \brief `feet + heading.right * o.right + heading.horizontal * o.forward + world_up * o.up`
+///   for `o` in the body frame (origin at the feet, `state.body.position`; `right`/`forward` along
+///   the horizontal heading, `up` world up). Independent of pitch. Shared with arm_pose.hpp and
+///   the thruster drawing.
+[[nodiscard]] inline Vec3<Length> bodyPoint(PlayerState const& state, HeadingBasis const& heading,
+                                            FrameOffsetMm o) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    return feet + heading.right * MilliMeterF64{o.right} +
+           heading.horizontal * MilliMeterF64{o.forward} + world_up * MilliMeterF64{o.up};
+}
+
+}  // namespace detail
 
 /// \brief `weaponPose` of `slot` at its `idleMountForSlot`.
 /// \pre As `weaponPose`.

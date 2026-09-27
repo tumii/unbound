@@ -34,7 +34,6 @@ cc_library(
         "state.hpp",
         "suit.hpp",
         "surface_contact.hpp",
-        "thruster_layout.hpp",
         "volume.hpp",
         "volume_contact.hpp",
         "weapon.hpp",
@@ -45,6 +44,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:deployable",
         "//unbound/game:flag",
@@ -332,21 +332,6 @@ cc_test(
         "//unbound/common:weapon",
         ":types",
         "//src/unbound/testing:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase B, moved
-# from render/ by PLAN-visual-fidelity-weapons-arm): pure data plus thrusterFires.
-# Standard-library only -- no SDL, no GPU -- exercised entirely by gtest.
-cc_test(
-    name = "thruster_layout_test",
-    srcs = ["thruster_layout_test.cc"],
-    deps = [
-        ":types",
-        "//src/unbound/core",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

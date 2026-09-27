@@ -40,5 +40,13 @@ TEST(SuitThrustersTest, FirstEntryIsAlwaysTheBackThruster) {
     }
 }
 
+TEST(IdleMountTest, IdleMountMatchesTheMountsTable) {
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_melee), IdleMount::k_left_side);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_side_arm), IdleMount::k_right_side);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_small), IdleMount::k_back);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_medium), IdleMount::k_back);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_large), IdleMount::k_left_shoulder_stowed);
+}
+
 }  // namespace
 }  // namespace unbound

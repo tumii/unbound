@@ -15,14 +15,6 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
-    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_melee), WeaponMount::k_left_side);
-    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_side_arm), WeaponMount::k_right_side);
-    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_small), WeaponMount::k_back);
-    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_medium), WeaponMount::k_back);
-    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_large), WeaponMount::k_left_shoulder_stowed);
-}
-
 // --- discRenderRadiusMm ---
 
 TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWeapon) {
@@ -92,11 +84,14 @@ TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfI
         weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
         weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
         weapon::WeaponCategoryType::k_large};
+    std::array<WeaponMount, 5> const idle_mounts = {
+        WeaponMount::k_left_side, WeaponMount::k_right_side, WeaponMount::k_back,
+        WeaponMount::k_back, WeaponMount::k_left_shoulder_stowed};
     for (std::size_t i = 0; i < other_slots.size(); ++i) {
         std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
         weapons[static_cast<std::size_t>(other_slots[i])] = slot_weapons[i];
         EXPECT_EQ(heldMountForSlot(other_slots[i], weapons), heldMount(categories[i])) << i;
-        EXPECT_EQ(idleMountForSlot(other_slots[i], weapons), idleMount(categories[i])) << i;
+        EXPECT_EQ(idleMountForSlot(other_slots[i], weapons), idle_mounts[i]) << i;
     }
 }
 
@@ -112,11 +107,10 @@ TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFou
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
               heldMount(weapon::WeaponCategoryType::k_large));
     EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_1, weapons),
-              idleMount(weapon::WeaponCategoryType::k_large));
+              WeaponMount::k_left_shoulder_stowed);
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_4, weapons),
               heldMount(weapon::WeaponCategoryType::k_side_arm));
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons),
-              idleMount(weapon::WeaponCategoryType::k_side_arm));
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons), WeaponMount::k_right_side);
 }
 
 }  // namespace
