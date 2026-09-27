@@ -13,7 +13,6 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -21,6 +20,7 @@
 #include "src/unbound/physics/weapon_rating.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
 // loadoutStats reads straight off suit.hpp/weapon::k_weapons -- no duplicated numbers of its own --

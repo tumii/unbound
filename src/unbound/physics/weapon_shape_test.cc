@@ -6,8 +6,8 @@
 #include <cmath>
 #include <span>
 
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 
 namespace unbound {
 namespace {
