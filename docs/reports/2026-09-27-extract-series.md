@@ -14,4 +14,18 @@ Order (serial, from the plans' own sequencing): extract-0 game package + kernel-
 
 ## Plans
 
+### PLAN-extract-0-game-package
+
+`//unbound/game` exists (common only, nothing in `//src`, assertion 7 live), `match_phase` and `bot_name` moved there, a stale physics dep is gone, and a kernel-identity test pins the simulation for the rest of the series. Review widened the scenario twice while the hash could still change (D2 flags, mine, melee, hits; D3 capture), and the long-red structural script was cleared on the way (D1).
+
+MERGED `bc6f5c0`, 216/216 tests; hash `0x13d2a44498e66d6b`; `check_structural_deps.sh` green; depgraph the 11 known render edges. Two fix rounds, counted; reviewer "mergeable as is". No art critic: no visible change.
+- STATUS: unchanged: no player-visible capability; MAP and ISSUES carry the structure and the guard.
+- ISSUES: touched: new "Extract-0 leftovers"; closes "`check_structural_deps.sh` is red on `main` since `749e9a2`".
+- PLAYTEST: unchanged: nothing to confirm by hand.
+- KEYS: unchanged: no bindings.
+- MAP: touched: package `unbound/game`, dependency lines, `tests/render_sim` (name-status: two headers moved to `unbound/game`, new BUILD packages `unbound/game`, `tests/render_sim`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
 ## Points of attention
