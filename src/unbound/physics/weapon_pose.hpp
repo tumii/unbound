@@ -12,12 +12,12 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 

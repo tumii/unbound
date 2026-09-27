@@ -241,6 +241,9 @@ render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
 render:hud_overlays_3d -> world
 
+# PLAN-extract-1-weapon-tables-to-common: the melee trail reads meleeOf/melee rows from
+# //unbound/common:weapon's melee_table.hpp.
+render:melee_trail -> common
 render:melee_trail -> core
 render:melee_trail -> physics
 render:melee_trail -> render:entity_visual_tuning
