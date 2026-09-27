@@ -96,3 +96,8 @@ cc_library(
     hdrs = ["shield.hpp"],
     deps = ["//unbound/common:units"],
 )
+
+cc_library(
+    name = "damage",
+    hdrs = ["damage.hpp"],
+)

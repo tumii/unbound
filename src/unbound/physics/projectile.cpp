@@ -20,6 +20,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {
