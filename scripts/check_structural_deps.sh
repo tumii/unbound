@@ -96,5 +96,22 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/game/...) contains no //src/... label" "$out"
 fi
 
+# 8. //unbound/modelling holds the geometric facts of suits and weapons as integer data: it
+# depends on //unbound/common only, so nothing under it may depend on anything in //src or
+# //unbound/game. Fails (never passes vacuously) when the query errors or
+# //unbound/modelling/... matches no target.
+if ! targets=$(bazel query '//unbound/modelling/...' 2>&1); then
+    fail "bazel query //unbound/modelling/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/modelling' || true)" ]; then
+    fail "//unbound/modelling/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/modelling/...) intersect (//src/... + //unbound/game/...)' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/modelling/...) intersect (//src/... + //unbound/game/...)' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/modelling/...) contains no //src/... or //unbound/game/... label" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
