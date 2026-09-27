@@ -14,9 +14,11 @@
 #include "unbound/game/flag.hpp"
 
 // The flag: the map-side ObjectiveKind::k_flag_stand's runtime state -- data plus the pure
-// predicates every consumer (the sim, the server, both renderers) shares. Depends only on core +
-// world (GameMap/MapObjective), so it sits beside deployable.hpp on :types; the algorithm that
-// steps a flag through a tick lives in flag_step.hpp/.cpp (:sim) instead.
+// predicates every consumer (the sim, the server, both renderers) shares. The flag's definitions
+// (phases, geometry, grab/return rules, throw speed) live in unbound/game/flag.hpp; this header
+// adds the world state over them and depends on core, world (GameMap/MapObjective),
+// //unbound/common and //unbound/game, so it sits beside deployable.hpp on :types; the algorithm
+// that steps a flag through a tick lives in flag_step.hpp/.cpp (:sim) instead.
 
 namespace unbound {
 

@@ -72,11 +72,8 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         "//unbound/game:flag",
-        "//unbound/game:damage",
         "//unbound/game:loadout",
-        "//unbound/game:weapon_rating",
         "//unbound/game:shield",
-        "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":arm_chain",
@@ -454,6 +451,7 @@ cc_test(
     name = "flag_test",
     srcs = ["flag_test.cc"],
     deps = [
+        "//unbound/game:flag",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",

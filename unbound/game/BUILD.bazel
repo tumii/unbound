@@ -175,6 +175,8 @@ cc_test(
         ":deployable",
         ":arm_item",
         ":flag",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

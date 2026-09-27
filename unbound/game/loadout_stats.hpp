@@ -13,10 +13,9 @@
 // What the loadout screen (and the browser panel's own JSON mirror, PLAN-loadout-screen-v2) show
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
-// (the suit table unbound/common/suit/suits.hpp, physics/loadout.hpp, physics/weapon_table.hpp,
-// physics/weapon_rating.hpp, physics/projectile_properties.hpp, physics/loadout.hpp,
-// physics/arm_item.hpp, physics/flag.hpp), never duplicated here (GUIDELINES.md). Pure,
-// renderer-free leaf.
+// (unbound/common/suit/suits.hpp, the unbound/common/weapon tables, and unbound/game's loadout.hpp,
+// arm.hpp, arm_item.hpp, flag.hpp, shield.hpp, shock.hpp and weapon_rating.hpp), never duplicated
+// here (GUIDELINES.md). Pure, renderer-free leaf over //unbound/common and //unbound/game.
 namespace unbound {
 inline namespace game {
 

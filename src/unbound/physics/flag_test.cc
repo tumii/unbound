@@ -12,6 +12,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/flag.hpp"
 
 // PLAN-flag: physics/flag.hpp's data plus its pure predicates -- initialFlags,
 // armCanHandleFlag, flagTouches, flagIndexHeldBy. See the plan's Test contract.
@@ -114,16 +115,6 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
         arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 
     EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
-}
-
-// The flag body is far heavier than the grenade body, so holding the arm's launch WORK
-// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
-// "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
-// this relation, not a literal number.
-TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
-    Speed const grenade_launch_speed =
-        launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);
-    EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
 }
 
 // --- flagCarryVelocityCorrection ---
