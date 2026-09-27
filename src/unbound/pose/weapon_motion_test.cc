@@ -15,7 +15,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -28,10 +27,15 @@ namespace {
 // The tick every pose below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
-// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
-std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+// The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
+int switchTicks(suit::SuitType suit) {
+    return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
+}
+
+// A swap stamp that leaves `ticks_left` ticks of `suit`'s swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
     return k_now -
-           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+           static_cast<std::int64_t>(switchTicks(suit) - ticks_left) * k_physics_tick_ns * ns;
 }
 
 using namespace mp_units::si::unit_symbols;
@@ -141,9 +145,9 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
 // meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
 // weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.loadout.weapons[k_melee],
 // not a hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to
-// share the blade's own numbers today (weapon_shape_test.cc/melee_table_test.cc pin that relation
-// directly), so this test names the equipped weapon explicitly rather than a literal, to stay a
-// real regression pin regardless.
+// share the blade's own numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that
+// relation directly), so this test names the equipped weapon explicitly rather than a literal, to
+// stay a real regression pin regardless.
 TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
@@ -220,7 +224,8 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
 
     state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.switched_at = switchStampWithTicksLeft(k_slot_switch_ticks);
+    state.slots.switched_at =
+        switchStampWithTicksLeft(state.suit_type, switchTicks(state.suit_type));
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -234,8 +239,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     WeaponBoxPose const expected_small_idle =
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
     WeaponBoxPose const expected_sidearm_held =
-        weaponPose(state, aim_dir, InventorySlot::k_weapon_1,
-                   heldMount(weapon::describe(weapon::WeaponType::k_pistol).category));
+        firingWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_idle.center.x,
                          poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
                          k_tol);
@@ -243,12 +247,11 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
                          poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)]->center.x,
                          k_tol);
 
-    state.slots.switched_at = switchStampWithTicksLeft(0);
+    state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const settled =
         weaponBoxPoses(state, aim_dir, k_now);
     WeaponBoxPose const expected_small_held =
-        weaponPose(state, aim_dir, InventorySlot::k_weapon_2,
-                   heldMount(weapon::describe(weapon::WeaponType::k_chaingun_s).category));
+        firingWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
     WeaponBoxPose const expected_sidearm_idle =
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_held.center.x,
@@ -268,8 +271,8 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
               weapon::WeaponType::k_none);
     state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.slots.switched_at =
-        switchStampWithTicksLeft(k_slot_switch_ticks / 2);  // mid-swap, not an endpoint
+    state.slots.switched_at = switchStampWithTicksLeft(
+        state.suit_type, switchTicks(state.suit_type) / 2);  // mid-swap, not an endpoint
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -405,10 +408,10 @@ TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlu
 }
 
 // The ring radius (how far "up" this barrel sits) is a tunable silhouette value
-// (weapon_shape.hpp's k_chaingun_s_parts, grown by PLAN-protector-arm-mines-findings' chaingun
-// barrel-size fix) -- pin the relation the design needs (a barrel directly above center, at the
-// cluster's own forward offset, standing proud of the envelope's own center) rather than that
-// exact figure.
+// (//unbound/modelling:weapon's chaingun s parts, grown by PLAN-protector-arm-mines-findings'
+// chaingun barrel-size fix) -- pin the relation the design needs (a barrel directly above center,
+// at the cluster's own forward offset, standing proud of the envelope's own center) rather than
+// that exact figure.
 TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForward80) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_chaingun_s);
 

@@ -6,7 +6,6 @@
 #include <cmath>
 #include <span>
 
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 
@@ -57,60 +56,6 @@ TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
             kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
         EXPECT_EQ(isDiscLikeProjectile(kind), expected) << static_cast<int>(kind);
     }
-}
-
-// PLAN-weapon-presentation: the arm-slot weapon is never in the back stack.
-TEST(WeaponMountTest, IdleMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_chaingun_s;
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
-}
-
-// Every other slot's heldMountForSlot/idleMountForSlot reduces to the plain, non-slot-aware
-// heldMount/idleMount of the WEAPON's own category (PLAN-loadout-free-slots: a position carries
-// no category of its own any more) -- the arm slot is the one exception, per both functions' own
-// \brief.
-TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfItsOwnWeapon) {
-    std::array<InventorySlot, 5> const other_slots = {
-        InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
-        InventorySlot::k_weapon_3, InventorySlot::k_weapon_4};
-    std::array<weapon::WeaponType, 5> const slot_weapons = {
-        weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
-        weapon::WeaponType::k_disc_launcher_l};
-    std::array<weapon::WeaponCategoryType, 5> const categories = {
-        weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
-        weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
-        weapon::WeaponCategoryType::k_large};
-    std::array<WeaponMount, 5> const idle_mounts = {
-        WeaponMount::k_left_side, WeaponMount::k_right_side, WeaponMount::k_back,
-        WeaponMount::k_back, WeaponMount::k_left_shoulder_stowed};
-    for (std::size_t i = 0; i < other_slots.size(); ++i) {
-        std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
-        weapons[static_cast<std::size_t>(other_slots[i])] = slot_weapons[i];
-        EXPECT_EQ(heldMountForSlot(other_slots[i], weapons), heldMount(categories[i])) << i;
-        EXPECT_EQ(idleMountForSlot(other_slots[i], weapons), idle_mounts[i]) << i;
-    }
-}
-
-// PLAN-loadout-free-slots's own designated example: a mortar (large-category) sitting at
-// k_weapon_1 still mounts like a large weapon, and a pistol (sidearm-category) sitting at
-// k_weapon_4 still mounts like a sidearm -- the WEAPON's own category decides, never the numbered
-// position it happens to occupy.
-TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFourMountsSidearm) {
-    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_mortar;
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_pistol;
-
-    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
-              heldMount(weapon::WeaponCategoryType::k_large));
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_1, weapons),
-              WeaponMount::k_left_shoulder_stowed);
-    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_4, weapons),
-              heldMount(weapon::WeaponCategoryType::k_side_arm));
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons), WeaponMount::k_right_side);
 }
 
 }  // namespace

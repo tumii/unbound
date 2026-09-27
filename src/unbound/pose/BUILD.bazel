@@ -142,7 +142,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# idleMount/idleMountForSlot, discRenderRadiusMm and isDiscLikeProjectile.
+# discRenderRadiusMm and isDiscLikeProjectile.
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],

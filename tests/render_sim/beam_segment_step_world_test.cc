@@ -40,7 +40,9 @@ PlayerState freshAgent() {
 // PLAN-arm-alternatives' own weapon::describe(weapon::ProjectileType::k_grapple_hook).radius) of
 // the box's near face -- the physical ground truth beamSegment's own `position_at_despawn` argument
 // is supposed to reproduce almost exactly (a structure hit is a clean swept-sphere stop, not a
-// map-edge wall clamp).
+// map-edge wall clamp). The box is 2 m deep: a slug covers 50 m per tick and the structure sweep
+// samples at most 64 points, about 0.8 m apart, so a shallower box can put the first sample past
+// its centre and the push-out then exits through the far face (a sweep limit, not beamSegment's).
 TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStepWorldFixture) {
     GameMap map;
     map.width_m = 200.0;
@@ -67,9 +69,9 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     box.center_x_mm = 40'000.0;
     box.center_y_mm = 0.0;
     box.center_z_mm = eye_height.numerical_value_in(mm);
-    box.half_x_mm = 500.0;
-    box.half_y_mm = 500.0;
-    box.half_z_mm = 500.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 1000.0;
+    box.half_z_mm = 1000.0;
     map.structures.push_back(box);
 
     WorldState world;

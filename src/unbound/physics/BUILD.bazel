@@ -38,7 +38,6 @@ cc_library(
         "volume_contact.hpp",
         "weapon.hpp",
         "weapon_pose.hpp",
-        "weapon_shape.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -320,18 +319,6 @@ cc_test(
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "weapon_shape_test",
-    srcs = ["weapon_shape_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
