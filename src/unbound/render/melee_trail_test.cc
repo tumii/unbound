@@ -6,12 +6,12 @@
 #include <cmath>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 namespace unbound::render {
 namespace {

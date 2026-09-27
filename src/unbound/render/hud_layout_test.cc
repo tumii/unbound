@@ -11,8 +11,8 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
 // layout parse's error collection, resolveHudRect's anchor+pivot+offset -> screen-rect algebra,

@@ -14,8 +14,8 @@
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
                                                   // many consumers (render/net/sync/app).
-#include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {

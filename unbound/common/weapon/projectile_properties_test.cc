@@ -1,4 +1,4 @@
-#include "src/unbound/physics/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 
 #include <cstddef>
 

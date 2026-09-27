@@ -8,7 +8,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -16,6 +15,7 @@
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 
 // Moved out of net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
 // should not depend on render/, and reaching render:melee_trail from net/ also meant the test

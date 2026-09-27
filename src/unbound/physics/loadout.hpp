@@ -9,12 +9,12 @@
 #include <string_view>
 
 #include "src/unbound/physics/arm_item.hpp"
-#include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {

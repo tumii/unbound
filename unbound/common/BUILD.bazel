@@ -97,17 +97,21 @@ cc_library(
         "weapon/impact_behaviors.hpp",
         "weapon/magazine.hpp",
         "weapon/melee.hpp",
+        "weapon/melee_table.hpp",
         "weapon/payload_description.hpp",
         "weapon/payload_type.hpp",
         "weapon/payloads.hpp",
         "weapon/projectile_description.hpp",
+        "weapon/projectile_properties.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
         "weapon/protector.hpp",
+        "weapon/slot.hpp",
         "weapon/weapon_categories.hpp",
         "weapon/weapon_category_description.hpp",
         "weapon/weapon_category_type.hpp",
         "weapon/weapon_description.hpp",
+        "weapon/weapon_table.hpp",
         "weapon/weapon_type.hpp",
         "weapon/weapons.hpp",
     ],
@@ -145,6 +149,40 @@ cc_test(
     srcs = ["weapon/arm_item_extensions_test.cc"],
     deps = [
         ":extension",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "weapon_token_test",
+    srcs = ["weapon/weapon_token_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-night8-shock-lance: weapon/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec
+# (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+cc_test(
+    name = "melee_table_test",
+    srcs = ["weapon/melee_table_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-rail-beam-visibility: weapon/projectile_properties.hpp's isBeamProjectile -- the one place
+# the beam-kind list is spelled out (moved from physics by PLAN-extract-1-weapon-tables-to-common).
+cc_test(
+    name = "projectile_properties_test",
+    srcs = ["weapon/projectile_properties_test.cc"],
+    deps = [
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -19,10 +19,10 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --

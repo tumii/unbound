@@ -10,16 +10,16 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.

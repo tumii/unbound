@@ -1,11 +1,12 @@
 #pragma once
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 namespace unbound {
+inline namespace common {
 
 // The melee numbers themselves live in unbound/common/weapon/melee.hpp (the `weapon::Melee`
 // extension of every melee-category weapon); this header only adds the melee slot's rules on top.
@@ -33,4 +34,5 @@ namespace unbound {
     return weapon::payload(meleeWeapon(t)) == weapon::PayloadType::k_shock;
 }
 
+}  // namespace common
 }  // namespace unbound

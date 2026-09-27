@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/slot.hpp"
+#include "unbound/common/weapon/slot.hpp"
 
 // What the loadout screen (and the browser panel's own JSON mirror, PLAN-loadout-screen-v2) show
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon

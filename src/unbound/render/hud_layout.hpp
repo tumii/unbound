@@ -9,7 +9,7 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // The HUD-as-data grammar: one line of `key=value` tokens per HUD element
 // (anchor, pivot, offset, size, colours, per-type options), a pure parser/

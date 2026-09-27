@@ -56,17 +56,14 @@ cc_library(
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "loadout_stats.hpp",
-        "melee_table.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
         "player_debug.hpp",
         "projectile.hpp",
         "projectile_motion.hpp",
-        "projectile_properties.hpp",
         "shock.hpp",
         "sim_constants.hpp",
-        "slot.hpp",
         "state.hpp",
         "suit.hpp",
         "surface_contact.hpp",
@@ -77,7 +74,6 @@ cc_library(
         "weapon_pose.hpp",
         "weapon_rating.hpp",
         "weapon_shape.hpp",
-        "weapon_table.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -144,6 +140,7 @@ cc_library(
     hdrs = ["tutorial_course.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//src/unbound/core",
         "//src/unbound/world",
@@ -324,6 +321,7 @@ cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -349,6 +347,7 @@ cc_test(
     name = "weapon_shape_test",
     srcs = ["weapon_shape_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
@@ -402,6 +401,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//unbound/common:suit",
         "@googletest//:gtest",
@@ -420,19 +420,6 @@ cc_test(
     ],
 )
 
-# PLAN-rail-beam-visibility: physics/projectile_properties.hpp's isBeamProjectile -- the one place
-# the beam-kind list is spelled out -- :types only (a pure data-leaf header, no simulation kernel).
-cc_test(
-    name = "projectile_properties_test",
-    srcs = ["projectile_properties_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # PLAN-weapons-rating-baseline: physics/weapon_rating.hpp's own Test contract -- the size/profile
 # factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
 # set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
@@ -440,16 +427,7 @@ cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
     deps = [
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "weapon_token_test",
-    srcs = ["weapon_token_test.cc"],
-    deps = [
+        "//unbound/common:weapon",
         ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -492,19 +470,6 @@ cc_test(
     srcs = ["shock_test.cc"],
     deps = [
         ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-night8-shock-lance: physics/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec --
-# :types only (a data leaf depending on core/shock.hpp/weapon_table.hpp).
-cc_test(
-    name = "melee_table_test",
-    srcs = ["melee_table_test.cc"],
-    deps = [
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -625,6 +590,7 @@ cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",

@@ -150,6 +150,7 @@ cc_test(
     name = "scene_trace_test",
     srcs = ["scene_trace_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/config",

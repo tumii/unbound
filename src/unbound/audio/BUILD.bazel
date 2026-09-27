@@ -23,6 +23,7 @@ cc_test(
     name = "sound_test",
     srcs = ["sound_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sound",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
