@@ -10,12 +10,12 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound {
 

@@ -5,6 +5,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
+inline namespace game {
 
 /// \brief The display name of an agent nobody named: "bot_light", "bot_medium", "bot_heavy" for
 ///   the three suits, "bot" for any other value. The one source for server and clients.
@@ -22,4 +23,5 @@ namespace unbound {
     return "bot";
 }
 
+}  // namespace game
 }  // namespace unbound

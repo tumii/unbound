@@ -58,6 +58,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:score_rules",
         "//unbound/common:suit",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -894,6 +895,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//unbound/game:bot_name",
     ],
 )
 
@@ -908,6 +910,7 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/game:bot_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1005,6 +1008,7 @@ cc_binary(
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",
+        "//unbound/game:bot_name",
         "@imgui",
         "@imgui//:imgui_sdl3",
     ] + select({

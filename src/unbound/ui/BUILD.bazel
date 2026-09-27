@@ -105,8 +105,8 @@ cc_library(
     hdrs = ["duel_spawn.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -285,7 +285,7 @@ cc_test(
 
 # PLAN-session-view: the scoreboard join, the chat overlay's per-line colour/alpha and the
 # announce/eventlog feed composition, pure and SDL-free -- moved out of main.cpp so the session/
-# render seam is tested without SDL. The bot-naming rule reads physics/bot_name.hpp's
+# render seam is tested without SDL. The bot-naming rule reads unbound/game/bot_name.hpp's
 # botDisplayName (the one source, PLAN-prenet-identity-and-blast) rather than depending on
 # render:suit_render (SDL-adjacent via camera3d).
 cc_library(
@@ -303,14 +303,15 @@ cc_library(
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
+        "//unbound/game:bot_name",
     ],
 )
 
 # PLAN-session-view Test contract: scoreRowsFrom's roster-wins/bot-naming-fallback/spectator-drop/
 # ordering rules, chatOverlayLinesFrom's sender/scope colour, spectator tag and alpha-by-age rules,
 # eventLogFrom/announcementsFrom's flag-kind filter and visible-line caps. The bot-naming test
-# checks against physics:types' own botDisplayName (physics/bot_name.hpp, the one source) --
-# already a library dep, so no extra render dependency is needed here.
+# checks against //unbound/game:bot_name's botDisplayName (unbound/game/bot_name.hpp, the one
+# source), a direct dep of both the library and this test.
 cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
@@ -328,6 +329,7 @@ cc_test(
         "//src/unbound/world:match_event",
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
+        "//unbound/game:bot_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

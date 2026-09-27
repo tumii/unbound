@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/bot_name.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -22,7 +22,7 @@ PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t age
 }
 
 // The one display-name rule every feed here shares: the roster's own name, else a live bot's
-// suit-derived name (physics/bot_name.hpp's botDisplayName, the one source), else the caller's
+// suit-derived name (unbound/game/bot_name.hpp's botDisplayName, the one source), else the caller's
 // remembered suit for a bot no longer live, else "agent <id>".
 std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster,
                     std::span<PlayerState const> others,

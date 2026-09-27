@@ -79,5 +79,22 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/common/...) contains no //src/... label" "$out"
 fi
 
+# 7. //unbound/game holds the game rules over the //unbound/common tables:
+# like common, nothing under it may depend on anything in //src. Fails (never
+# passes vacuously) when the query errors or //unbound/game/... matches no
+# target.
+if ! targets=$(bazel query '//unbound/game/...' 2>&1); then
+    fail "bazel query //unbound/game/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/game' || true)" ]; then
+    fail "//unbound/game/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/game/...) intersect //src/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/game/...) intersect //src/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/game/...) contains no //src/... label" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0

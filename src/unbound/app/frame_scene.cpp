@@ -1,7 +1,7 @@
 #include "src/unbound/app/frame_scene.hpp"
 
 #include "src/unbound/core/interp.hpp"
-#include "src/unbound/physics/bot_name.hpp"
+#include "unbound/game/bot_name.hpp"
 
 namespace unbound::app {
 
