@@ -50,6 +50,7 @@
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/flag.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the

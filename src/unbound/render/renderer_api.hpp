@@ -18,6 +18,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/flag.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
 // with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build

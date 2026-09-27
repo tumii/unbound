@@ -27,6 +27,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/deployable.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
 // field-by-field rules, and buildHudState's spectate/follow rule plus its field-copy promise.

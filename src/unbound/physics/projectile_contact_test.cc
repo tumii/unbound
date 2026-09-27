@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -25,6 +24,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
 
 namespace unbound {
 namespace {

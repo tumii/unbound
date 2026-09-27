@@ -12,6 +12,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/game/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm
 // magnitudes) like the rest of the render-facing pose layer, so neither renderer needs the typed

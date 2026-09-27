@@ -420,6 +420,7 @@ cc_library(
     hdrs = ["mine_sound_edges.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:deployable",
         "//src/unbound/core",
         "//src/unbound/physics:types",
     ],
@@ -429,6 +430,7 @@ cc_test(
     name = "mine_sound_edges_test",
     srcs = ["mine_sound_edges_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         ":mine_sound_edges",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
@@ -580,6 +582,7 @@ cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         ":hud_state",
         ":session",
         "//src/unbound/config",
@@ -668,10 +671,10 @@ cc_library(
     hdrs = ["loadout_panel_model.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_screen_row",
-        "//src/unbound/physics:types",
     ],
 )
 
@@ -682,6 +685,7 @@ cc_test(
     name = "loadout_panel_model_test",
     srcs = ["loadout_panel_model_test.cc"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_panel_model",
@@ -702,6 +706,7 @@ cc_library(
     hdrs = ["loadout_screen.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":loadout_config",
@@ -930,6 +935,7 @@ cc_test(
     name = "frame_scene_test",
     srcs = ["frame_scene_test.cc"],
     deps = [
+        "//unbound/game:flag",
         ":frame_scene",
         ":session",
         "//src/unbound/core",

@@ -7,13 +7,13 @@
 #include <numbers>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 
 namespace unbound {

@@ -23,6 +23,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
 
 // PLAN-grapple-physics: physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
 // per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios named in the plan's

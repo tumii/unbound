@@ -355,6 +355,7 @@ cc_library(
     hdrs = ["flag_highlight.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:flag",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
     ],
@@ -364,6 +365,7 @@ cc_test(
     name = "flag_highlight_test",
     srcs = ["flag_highlight_test.cc"],
     deps = [
+        "//unbound/game:flag",
         ":flag_highlight",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",

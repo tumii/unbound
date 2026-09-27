@@ -17,7 +17,10 @@ cc_library(
         ":arm",
         ":arm_item",
         ":damage",
+        ":deployable",
+        ":flag",
         ":loadout",
+        ":loadout_stats",
         ":shield",
         ":shock",
         ":weapon_rating",
@@ -149,6 +152,85 @@ cc_test(
         ":loadout",
         "//unbound/common:extension",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "flag",
+    hdrs = ["flag.hpp"],
+    deps = [
+        ":arm_item",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "flag_test",
+    srcs = ["flag_test.cc"],
+    deps = [
+        ":deployable",
+        ":arm_item",
+        ":flag",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "deployable",
+    hdrs = ["deployable.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_test(
+    name = "deployable_test",
+    srcs = ["deployable_test.cc"],
+    deps = [
+        ":deployable",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "loadout_stats",
+    srcs = ["loadout_stats.cpp"],
+    hdrs = ["loadout_stats.hpp"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        ":flag",
+        ":loadout",
+        ":shield",
+        ":shock",
+        ":weapon_rating",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+# PLAN-loadout-screen-v2: loadout_stats.hpp's own Test contract (moved from app/, then physics/).
+cc_test(
+    name = "loadout_stats_test",
+    srcs = ["loadout_stats_test.cc"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        ":flag",
+        ":loadout",
+        ":loadout_stats",
+        ":shield",
+        ":shock",
+        ":weapon_rating",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

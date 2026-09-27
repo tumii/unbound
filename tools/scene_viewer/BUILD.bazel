@@ -41,6 +41,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:flag",
         "//unbound/game:loadout",
         ":scene_script",
         "//src/unbound/app:loadout_config",
@@ -60,6 +61,8 @@ cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
     deps = [
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
         ":scene_runner",
@@ -88,6 +91,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:flag",
         "//unbound/common:weapon",
         ":scene_runner",
         ":scene_script",
@@ -155,6 +159,7 @@ cc_test(
     name = "scene_trace_test",
     srcs = ["scene_trace_test.cc"],
     deps = [
+        "//unbound/game:deployable",
         "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":scene_runner",

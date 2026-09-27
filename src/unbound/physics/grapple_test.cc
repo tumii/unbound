@@ -17,6 +17,7 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/game/flag.hpp"
 
 // grappleCast's own \detail (PLAN-arm-alternatives): a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for

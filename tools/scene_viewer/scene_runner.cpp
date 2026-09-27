@@ -16,6 +16,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound::tools {
