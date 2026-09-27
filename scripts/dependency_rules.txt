@@ -471,3 +471,8 @@ pose -> physics
 render:backend_2d -> pose
 render:backend_3d -> pose
 render:entity_effects -> pose
+# PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/pose:weapon. The melee
+# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp); disc_pose reads
+# discRenderRadiusMm/k_disc_half_thickness_fraction (pose/weapon_parts.hpp).
+render:disc_pose -> pose
+render:melee_trail -> pose

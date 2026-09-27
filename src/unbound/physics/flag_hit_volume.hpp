@@ -8,8 +8,8 @@
 
 // The volume projectiles hit on a free or planted flag (PLAN-flag-hit-volume-and-mass): the drawn
 // pole as a capsule plus the drawn patch as a box, and the swept-sphere test against it. Pure
-// geometry over physics/flag.hpp's constants and physics/flag_pose.hpp's standing pose; the
-// orchestration (which rounds meet which flags) lives in projectile.cpp.
+// geometry over unbound/game/flag.hpp's constants and physics/flag_standing_pose.hpp's standing
+// pose; the orchestration (which rounds meet which flags) lives in projectile.cpp.
 
 namespace unbound {
 

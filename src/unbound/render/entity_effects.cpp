@@ -13,6 +13,8 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
+#include "src/unbound/pose/weapon_motion.hpp"
+#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"

@@ -11,6 +11,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suit_type.hpp"
