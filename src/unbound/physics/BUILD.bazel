@@ -66,7 +66,6 @@ cc_library(
         "projectile_properties.hpp",
         "shock.hpp",
         "sim_constants.hpp",
-        "slot.hpp",
         "state.hpp",
         "suit.hpp",
         "surface_contact.hpp",
@@ -77,7 +76,6 @@ cc_library(
         "weapon_pose.hpp",
         "weapon_rating.hpp",
         "weapon_shape.hpp",
-        "weapon_table.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -144,6 +142,7 @@ cc_library(
     hdrs = ["tutorial_course.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//src/unbound/core",
         "//src/unbound/world",
@@ -402,6 +401,7 @@ cc_test(
     name = "loadout_stats_test",
     srcs = ["loadout_stats_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//unbound/common:suit",
         "@googletest//:gtest",
@@ -440,16 +440,7 @@ cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
     deps = [
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "weapon_token_test",
-    srcs = ["weapon_token_test.cc"],
-    deps = [
+        "//unbound/common:weapon",
         ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -503,6 +494,7 @@ cc_test(
     name = "melee_table_test",
     srcs = ["melee_table_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",

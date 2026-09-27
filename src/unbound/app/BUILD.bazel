@@ -237,6 +237,7 @@ cc_test(
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        "//unbound/common:weapon",
         ":session",
         ":tutorial",
         "//src/unbound/physics:tutorial_course",
@@ -333,6 +334,7 @@ cc_library(
     hdrs = ["tutorial_boss.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
     ],
@@ -342,6 +344,7 @@ cc_test(
     name = "tutorial_boss_test",
     srcs = ["tutorial_boss_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":tutorial_boss",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:tutorial_course",
@@ -512,6 +515,7 @@ cc_library(
     hdrs = ["loadout_config.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//unbound/common:suit",

@@ -8,8 +8,8 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 namespace unbound::app {
 

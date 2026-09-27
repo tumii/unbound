@@ -6,15 +6,16 @@
 #include <optional>
 #include <string_view>
 
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/slot.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/damage_profile.hpp"
 #include "unbound/common/weapon/magazine.hpp"
+#include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
+inline namespace common {
 
 /// \brief `t`'s launch speed in mm/s, as the double the projectile spawn math works in.
 [[nodiscard]] constexpr double launchSpeedMmPerSecond(weapon::WeaponType t) {
@@ -71,4 +72,5 @@ inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
     {0.020, 0.020},
 }};
 
+}  // namespace common
 }  // namespace unbound

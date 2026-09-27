@@ -17,12 +17,12 @@
 #include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/volume.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {

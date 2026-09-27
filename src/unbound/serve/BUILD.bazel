@@ -30,6 +30,7 @@ cc_test(
     srcs = ["config_server_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/common:weapon",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/physics:types",

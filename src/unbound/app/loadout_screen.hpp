@@ -9,7 +9,7 @@
 #include "src/unbound/app/loadout_screen_row.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // The in-game loadout screen (bind_loadout_screen, default N): edit and select one of the nine
 // named loadouts, an ImGui modal window like app/config_menu.hpp's settings menu.

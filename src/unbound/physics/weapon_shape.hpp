@@ -9,8 +9,8 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "src/unbound/physics/slot.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // Data leaf: every weapon's own box silhouette, which mount on the capsule it hangs on (held vs.
 // idle), and the eye-frame offset constants weapon_pose.hpp builds a pose from. Constexpr only, no

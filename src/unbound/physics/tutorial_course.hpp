@@ -11,10 +11,10 @@
 
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 
 // The tutorial course as a phase table plus the names of the map zones it reacts to
 // (PLAN-tutorial-course-zones). Every place the course cares about -- targets, respawn anchors,
