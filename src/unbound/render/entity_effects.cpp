@@ -7,12 +7,12 @@
 #include <numbers>
 #include <optional>
 
-#include "src/unbound/physics/arm_pose.hpp"
-#include "src/unbound/physics/grapple_pose.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"

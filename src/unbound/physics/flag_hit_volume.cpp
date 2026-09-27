@@ -1,7 +1,7 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/flag_pose.hpp"
+#include "src/unbound/physics/flag_standing_pose.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {

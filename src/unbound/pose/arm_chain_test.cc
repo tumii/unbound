@@ -1,4 +1,4 @@
-#include "src/unbound/physics/arm_chain.hpp"
+#include "src/unbound/pose/arm_chain.hpp"
 
 #include <gtest/gtest.h>
 
