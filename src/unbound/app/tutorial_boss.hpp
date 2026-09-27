@@ -14,6 +14,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm.hpp"
 
 // The tutorial boss's scripted input (PLAN-tutorial-map): a pure function of the boss's own
 // simulation state and its own private script memory, never reading a clock or device -- the

@@ -5,8 +5,8 @@
 #include <numbers>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "unbound/game/shock.hpp"
 
 namespace unbound::render {
 namespace {

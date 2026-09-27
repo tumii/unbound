@@ -18,12 +18,12 @@
 
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_panel_model.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound::app {
 

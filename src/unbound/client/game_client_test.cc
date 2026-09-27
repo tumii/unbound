@@ -10,7 +10,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"

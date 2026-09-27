@@ -14,6 +14,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm.hpp"
 
 // app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,

@@ -9,6 +9,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm",
         ":slice_wars",
         "//src/unbound/core",
         "//src/unbound/net:messages",
@@ -146,6 +147,7 @@ cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],
     deps = [
+        "//unbound/game:arm",
         ":game_server",
         "//src/unbound/physics:sim",
         "//src/unbound/sync:serialization",

@@ -17,6 +17,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 namespace {

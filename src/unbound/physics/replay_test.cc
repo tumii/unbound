@@ -9,7 +9,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -17,6 +16,7 @@
 #include "src/unbound/world/region.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/arm.hpp"
 
 // Locks in the core determinism property stepWorld() exists to provide: a
 // recorded (initial WorldState + per-tick WorldInput) stream re-simulates to

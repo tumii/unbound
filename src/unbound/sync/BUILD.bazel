@@ -75,6 +75,7 @@ cc_library(
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:arm_item",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",
@@ -86,6 +87,7 @@ cc_test(
     name = "serialization_test",
     srcs = ["serialization_test.cc"],
     deps = [
+        "//unbound/game:arm_item",
         ":serialization",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",

@@ -13,6 +13,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound {
 

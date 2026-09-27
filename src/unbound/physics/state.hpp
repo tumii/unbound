@@ -8,15 +8,16 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/agent_input.hpp"
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
-                                                  // knobs, so retuning never rebuilds state.hpp's
-                                                  // many consumers (render/net/sync/app).
+#include "unbound/game/arm_item.hpp"
+// knobs, so retuning never rebuilds state.hpp's
+// many consumers (render/net/sync/app).
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/shield.hpp"
 
 namespace unbound {
 

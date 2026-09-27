@@ -6,10 +6,11 @@
 #include <numbers>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/game/shock.hpp"
 
 namespace unbound {
 namespace {

@@ -7,19 +7,19 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 namespace {

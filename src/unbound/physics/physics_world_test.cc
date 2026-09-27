@@ -16,9 +16,7 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -27,6 +25,9 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/game/shock.hpp"
 
 namespace unbound {
 namespace {
