@@ -79,6 +79,9 @@ cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         ":arm_chain",
         ":pose",
         "//src/unbound/physics:types",
@@ -129,6 +132,9 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",

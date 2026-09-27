@@ -21,6 +21,8 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {

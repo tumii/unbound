@@ -30,8 +30,9 @@ inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 ///   launcher, shuriken launcher, grenade launcher, impaler) every axis strictly increases with
 ///   size. The impaler and ex-tip impaler of one size share one envelope. The pistol is longer
 ///   (`forward`) and narrower (`right`) than the shotgun. A chaingun's `right`/`up` bound its
-///   barrel cluster (ring radius plus `k_chaingun_barrel_draw_radius`, plus the large cluster's
-///   axis offset); an impaler's bound a crossbow limb at every roll (see `weaponParts`).
+///   barrel clusters to within 1 mm (ring radius plus `k_chaingun_barrel_draw_radius`, plus the
+///   large chaingun's cluster axis offset; the 1 mm is the rounding allowance of `weaponParts`);
+///   an impaler's bound a crossbow limb at every roll (see `weaponParts`).
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
@@ -275,8 +276,10 @@ inline namespace modelling {
 
 /// \brief The solids `type` is built from, around the envelope centre in the weapon frame;
 ///   empty means "one box equal to the envelope".
-/// \detail Non-empty for the shotgun (2 boxes), chaingun s/m/l (1 block + `chaingunBarrelCount`
-///   spinning cylinders), railgun (1 cylinder filling the envelope), impaler / ex-tip impaler
+/// \detail Non-empty for the shotgun (2 boxes), chaingun s/m/l (1 block plus
+///   `chaingunBarrelCount` spinning cylinders per cluster, where a cluster is the set of barrels
+///   sharing one `spin_axis_offset`: one cluster for s and m, two for l, so 3 / 5 / 8 barrels),
+///   railgun (1 cylinder filling the envelope), impaler / ex-tip impaler
 ///   s/m/l (1 stock + `crossbowLimbCount` spinning limbs, shared by both families of one size).
 ///   Every part lies inside `weaponBoxHalfExtents(type)`: a part with `spins == false` and
 ///   `roll == 0 deg` satisfies `|offset| + half_extents <= envelope` per axis; a chaingun barrel
@@ -317,7 +320,8 @@ inline namespace modelling {
 inline constexpr std::size_t k_weapon_part_max = 9;
 
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
-///   Equals the number of `spins` parts of a chaingun's `weaponParts`.
+///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
+///   (one cluster for s and m, two for l).
 [[nodiscard]] constexpr U8 chaingunBarrelCount(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
@@ -352,8 +356,10 @@ inline constexpr std::size_t k_weapon_part_max = 9;
 /// \brief Where a round leaves the weapon, relative to the envelope's front-face centre, in the
 ///   weapon frame.
 /// \detail For `k_chaingun_s/m/l`: `right == 0`, `forward == 0`, `up` = the largest `offset.up`
-///   among that weapon's `spins` parts (the top of the barrel ring, > 0). All zero for every
-///   other weapon.
+///   among that weapon's `spins` parts (> 0). For s and m, whose single cluster sits on the
+///   envelope axis, that is the top of the barrel ring; for l, whose two clusters sit left and
+///   right of the axis, it is the height of the topmost barrels, centred between the clusters.
+///   All zero for every other weapon.
 [[nodiscard]] constexpr FrameOffsetMm weaponMuzzleOffset(weapon::WeaponType type) {
     FrameOffsetMm muzzle{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
     if (chaingunBarrelCount(type) == 0) return muzzle;
