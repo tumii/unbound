@@ -28,4 +28,18 @@ MERGED `bc6f5c0`, 216/216 tests; hash `0x13d2a44498e66d6b`; `check_structural_de
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
+### PLAN-extract-1-weapon-tables-to-common
+
+`slot.hpp`, `weapon_table.hpp`, `melee_table.hpp` and `projectile_properties.hpp` moved verbatim from physics to `//unbound/common:weapon`, three tests with them; `render:hud_layout` no longer depends on physics. The kernel-identity test's `mine_placed` now requires an agent-placed mine (assertion only; a placed mine never arms within the run, so `k_mine_arm_delay_ns` is guarded only through the serialized countdown, which the extract-4 reviewer is told).
+
+MERGED `5334016`, 216/216 tests; hash unchanged; structural check green; depgraph 11. No fix round; reviewer "mergeable as is".
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: new "Extraction-series comment sweep" (stale path mentions, collected for one sweep after extract-6).
+- PLAYTEST: unchanged: nothing to confirm.
+- KEYS: unchanged: no bindings.
+- MAP: touched: common `weapon/` list, physics `:types` note, audio line, common dependency line (name-status: four headers moved to `unbound/common/weapon`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
 ## Points of attention
