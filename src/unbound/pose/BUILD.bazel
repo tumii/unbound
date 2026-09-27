@@ -27,6 +27,8 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -41,9 +43,11 @@ cc_library(
         "arm_pose.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
+        "thruster_firing.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":arm_chain",
         ":weapon",
@@ -148,6 +152,19 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# thrusterFires (moved from physics/thruster_layout.hpp by PLAN-modelling-firing-positions): which
+# thruster fires for a thrust direction.
+cc_test(
+    name = "thruster_firing_test",
+    srcs = ["thruster_firing_test.cc"],
+    deps = [
+        ":pose",
+        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

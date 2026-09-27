@@ -8,11 +8,11 @@
 #include <optional>
 
 #include "src/unbound/physics/jet_ground_effect.hpp"
-#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
+#include "src/unbound/pose/thruster_firing.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -22,6 +22,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 namespace unbound::render {
@@ -99,15 +100,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
                   SDL_FColor effect_color) {
-    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
-    double const capsule_radius_mm = static_cast<double>(dims.radius_mm);
-    double const half_segment_mm = static_cast<double>(dims.cylinder_height_mm) / 2.0;
-
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
     unbound::Vec3<double> const right{sin_yaw, -cos_yaw, 0.0};
-    unbound::Vec3<double> const up{0.0, 0.0, 1.0};
 
     unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
     bool const has_thrust = unbound::dot(thrust, thrust) >
@@ -116,20 +112,17 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         has_thrust ? unbound::normalized(thrust) : unbound::Vec3<double>{0.0, 0.0, 1.0};
     unbound::Vec3<double> const e = t * -1.0;
 
-    unbound::render3d::Vec3 const feet = toRenderVec3(state.body.position);
-    unbound::Vec3<double> capsule_center{feet.x, feet.y, feet.z};
-    capsule_center.z += capsuleCenterUpMm(state.suit_type);
+    unbound::detail::HeadingBasis const heading = unbound::detail::headingBasis(forward);
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
 
-    for (ThrusterSpec const& spec : thrusterLayout(state.suit_type)) {
-        unbound::Vec3<double> const local_offset{spec.offset_fraction.x * capsule_radius_mm,
-                                                 spec.offset_fraction.y * capsule_radius_mm,
-                                                 spec.offset_fraction.z * half_segment_mm};
-        unbound::Vec3<double> const world_offset =
-            right * local_offset.x + forward * local_offset.y + up * local_offset.z;
-        unbound::Vec3<double> const thruster_center = capsule_center + world_offset;
-        double const thruster_radius_mm = spec.radius_fraction * capsule_radius_mm;
+    for (unbound::ThrusterGeometry const& spec : unbound::suitThrusters(state.suit_type)) {
+        unbound::render3d::Vec3 const center_render =
+            toRenderVec3(unbound::detail::bodyPoint(state, heading, spec.center));
+        unbound::Vec3<double> const thruster_center{center_render.x, center_render.y,
+                                                    center_render.z};
+        double const thruster_radius_mm =
+            static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
         entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
                                   darkened_body_color);

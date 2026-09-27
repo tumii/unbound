@@ -1423,6 +1423,7 @@ cc_library(
     srcs = ["entity_effects.cpp"],
     hdrs = ["entity_effects.hpp"],
     deps = [
+        "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:loadout",
         ":camera3d",

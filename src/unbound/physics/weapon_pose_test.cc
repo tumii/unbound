@@ -14,7 +14,6 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -475,15 +474,10 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
         WeaponBoxPose const pose = weaponPose(state, heading, slot, WeaponMount::k_back);
 
-        Length const radius = suit::describe(suit).radius;
-        Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
         Vec3<Length> const feet{state.body.position.x, state.body.position.y,
                                 state.body.position.z};
-        Vec3<Length> const capsule_center =
-            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
-        ThrusterSpec const& back = thrusterLayout(suit)[0];
-        Length const thruster_top = capsule_center.z + back.offset_fraction.z * half_segment +
-                                    back.radius_fraction * radius;
+        ThrusterGeometry const& back = suitThrusters(suit)[0];
+        Length const thruster_top = feet.z + MilliMeterF64{back.center.up + back.radius};
 
         Length const bottom = pose.center.z - pose.half_extents.z;
         Length const top = pose.center.z + pose.half_extents.z;

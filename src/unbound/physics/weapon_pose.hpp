@@ -11,13 +11,13 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The weapon geometry the simulation reads: the eye point, every weapon box's envelope pose on its
@@ -180,9 +180,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   at `radius + k_back_mount_offset_extra_mm`, laterally at `(slot_index - 3) *
 ///   k_back_mount_spacing_mm` along `right`, and its LOWEST face sits
 ///   `k_back_mount_thruster_gap_mm` above the back thruster sphere's top: `center.z =
-///   capsule_center.z + back.offset_fraction.z * half_segment + back.radius_fraction * radius +
-///   gap + half_extents.z`, with `back = thrusterLayout(suit)[0]` and `half_segment =
-///   (suit::describe(suit).height - 2 * radius) / 2`. For every suit and every weapon
+///   feet.z + back.center.up + back.radius + gap + half_extents.z`, with `back =
+///   suitThrusters(suit)[0]` (//unbound/modelling:suit). For every suit and every weapon
 ///   `validateLoadout` lets it carry, the box top stays below the capsule top (`feet.z +
 ///   suit::describe(suit).height`). `k_left_shoulder_stowed` (PLAN-weapon-presentation "Heavy
 ///   weapon stow"): `forward` tilted 20 degrees back from vertical (`world_up * cos20 -
@@ -194,7 +193,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   regardless of the weapon's own half extents -- the plan's own literal `half_extents.y` alone
 ///   left some suit/weapon combinations up to ~50mm inside the capsule), left by `radius * 0.55`,
 ///   and set to the shoulder thrusters' own height
-///   (`shoulder_mid_fraction.z * half_segment`, as `arm_pose.hpp`'s root uses) plus `half_extents.z
+///   (`suitThrusters(suit)[1].center.up` above the feet) plus `half_extents.z
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
@@ -237,11 +236,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
             normalized(world_up * std::cos(tilt_rad) - heading.horizontal * std::sin(tilt_rad));
         Vec3<double> const stow_right = heading.right;
         Vec3<double> const stow_up = cross(stow_forward, stow_right);
-        Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
-        std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
-        Vec3<double> const shoulder_mid_fraction =
-            (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
-        Length const shoulder_z = shoulder_mid_fraction.z * half_segment;
+        Length const shoulder_z = MilliMeterF64{suitThrusters(state.suit_type)[1].center.up} -
+                                  suit::describe(state.suit_type).height * 0.5;
         Vec3<Length> const stow_center =
             capsule_center -
             heading.horizontal * (radius + half_extents.y * std::cos(tilt_rad) +
@@ -260,10 +256,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
         center = capsule_center - heading.horizontal * (radius + k_back_mount_offset_extra_mm) +
                  heading.right * (slot_index - 3.0) * k_back_mount_spacing_mm;
-        Length const half_segment = (suit::describe(state.suit_type).height - 2.0 * radius) * 0.5;
-        ThrusterSpec const& back = thrusterLayout(state.suit_type)[0];
-        Length const thruster_top_z = capsule_center.z + back.offset_fraction.z * half_segment +
-                                      back.radius_fraction * radius;
+        ThrusterGeometry const& back = suitThrusters(state.suit_type)[0];
+        Length const thruster_top_z = feet.z + MilliMeterF64{back.center.up + back.radius};
         center.z = thruster_top_z + k_back_mount_thruster_gap_mm + half_extents.z;
     }
     return WeaponBoxPose{center, heading.forward, heading.right, heading.up, half_extents};
