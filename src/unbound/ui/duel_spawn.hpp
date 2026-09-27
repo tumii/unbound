@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-#include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 
 // Spawn-on-promotion, the client half of a round-based ladder: the server puts
 // an entrant into a duelist slot but never builds it a body, so warmup (and

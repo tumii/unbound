@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"

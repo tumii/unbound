@@ -47,6 +47,7 @@ cc_library(
         "//src/unbound/world:match_event",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:suit",
+        "//unbound/game:match_phase",
     ],
 )
 
@@ -307,7 +308,7 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
