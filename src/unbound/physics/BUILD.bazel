@@ -76,6 +76,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -124,6 +125,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
