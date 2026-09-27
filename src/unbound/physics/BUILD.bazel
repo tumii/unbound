@@ -8,35 +8,10 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # pulling in the collision/movement/step kernel. Anything that actually *runs*
 # the simulation depends on :sim instead.
 cc_library(
-    name = "arm_chain",
-    srcs = ["arm_chain.cpp"],
-    hdrs = ["arm_chain.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/core",
-    ],
-)
-
-# PLAN-arm-kinematics's own Test contract for the chain kernel (postureViolation, solvePosture,
-# advancePosture, posturePath) -- :arm_chain + core only, no state/map/render types, matching the
-# library's own dependency direction.
-cc_test(
-    name = "arm_chain_test",
-    srcs = ["arm_chain_test.cc"],
-    deps = [
-        ":arm_chain",
-        "//src/unbound/core",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_library(
     name = "types",
     hdrs = [
         "agent_action.hpp",
         "agent_input.hpp",
-        "arm_pose.hpp",
         "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
@@ -45,8 +20,7 @@ cc_library(
         "events.hpp",
         "explosion.hpp",
         "flag.hpp",
-        "flag_pose.hpp",
-        "grapple_pose.hpp",
+        "flag_standing_pose.hpp",
         "grapple_state.hpp",
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
@@ -76,7 +50,6 @@ cc_library(
         "//unbound/game:shield",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
-        ":arm_chain",
         "//src/unbound/core",
         "//src/unbound/world",
         "//unbound/common:extension",
@@ -351,20 +324,6 @@ cc_test(
 )
 
 cc_test(
-    name = "arm_pose_test",
-    srcs = ["arm_pose_test.cc"],
-    deps = [
-        "//unbound/game:arm",
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "weapon_shape_test",
     srcs = ["weapon_shape_test.cc"],
     deps = [
@@ -460,21 +419,6 @@ cc_test(
     ],
 )
 
-# PLAN-flag: physics/flag_pose.hpp's pure held/standing geometry -- :types only (state.hpp +
-# weapon_pose.hpp are already :types headers).
-cc_test(
-    name = "flag_pose_test",
-    srcs = ["flag_pose_test.cc"],
-    deps = [
-        "//unbound/game:arm",
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # PLAN-flag: physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
 # launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
 # probe, sync/serialization for the byte-identical determinism check.
@@ -548,19 +492,6 @@ cc_test(
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-grapple-rope: physics/grapple_pose.hpp's pure render-facing polyline geometry
-# (grappleRopeGeometry) -- :types only (header-only, deps core + state.hpp).
-cc_test(
-    name = "grapple_pose_test",
-    srcs = ["grapple_pose_test.cc"],
-    deps = [
-        ":types",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -706,6 +637,18 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:extension",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "flag_standing_pose_test",
+    srcs = ["flag_standing_pose_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/core",
+        "//unbound/game:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

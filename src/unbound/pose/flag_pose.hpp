@@ -8,10 +8,10 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/arm_pose.hpp"
-#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_standing_pose.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
 #include "unbound/game/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm
@@ -20,29 +20,37 @@
 
 namespace unbound {
 
-/// \brief The pole/T-bar/patch geometry both renderers draw a flag from: `pole_bottom`/`pole_top`
-///   (`k_flag_pole_height_mm` apart), the unit horizontal `tbar_axis`, the centre of the 1 m x 1 m
-///   patch (`k_flag_patch_mm / 2` below `pole_top`, centred ON the pole -- `patch_center.x`/`.y`
-///   equal `pole_top`'s own, so the pole passes through the patch's own vertical centreline, same
-///   as the T-bar itself, which both renderers already draw symmetric about `pole_top`) and its
-///   unit `patch_normal` (`up x tbar_axis`).
-struct FlagPose {
-    Vec3<double> pole_bottom;
-    Vec3<double> pole_top;
-    Vec3<double> tbar_axis;
-    Vec3<double> patch_center;
-    Vec3<double> patch_normal;
-};
+/// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
+///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
+///   back".
+inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 
-/// \brief The pose of a flag standing (or lying settled) at pole base `base_mm`: pole up from
-///   `base_mm`, `tbar_axis = (1, 0, 0)`. Pure.
-[[nodiscard]] inline FlagPose flagPoseAt(Vec3<double> const& base_mm) {
-    Vec3<double> const up{0.0, 0.0, 1.0};
-    Vec3<double> const tbar_axis{1.0, 0.0, 0.0};
-    Vec3<double> const pole_top = base_mm + up * toMillimetersF64(k_flag_pole_height_mm);
-    Vec3<double> const patch_center = pole_top - up * (toMillimetersF64(k_flag_patch_mm) / 2.0);
-    return FlagPose{base_mm, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
-}
+/// \brief The held pole's own lean direction from `pole_bottom` (unnormalized weights along the
+///   YAW-ONLY frame's `forward`/`right`/`up` -- `physics/flag_pose.hpp`'s `heldFlagPose`,
+///   independent of the holder's view pitch -- normalized then scaled by `k_flag_pole_height_mm`
+///   to place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
+///   forward"; unchanged by PLAN-flag-physics' re-anchor to the throwing arm's hand, draft
+///   ctf-stuff "attach pole and decouple from view port"). PLAN-weapon-presentation retuned all
+///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
+///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
+///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
+///   less looking down.
+/// \detail Measured (and only valid) against `heldFlagPose`'s foot at the flag's own dedicated
+///   carry hand, i.e. a holder with `arm_item == ArmItem::k_flag`
+///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind the right shoulder") --
+///   `heldFlagPose`'s own `\pre`. Fed the pole foot of a DIFFERENT `arm_item`'s own hand instead
+///   (e.g. the default-constructed `ArmItem::k_grenade` idle fold, well below and behind the
+///   root rather than above it), these same weights place the patch two to three times closer to
+///   the eye than the Numbers-table figure, since the two hands sit at very different distances
+///   from the eye and no single lean direction reconciles both -- there is no shared retuning of
+///   these three weights that keeps both bands (verified: a grid search over the weights' own
+///   ratios found none). A caller after the plan's own pinned percentage must use the flag's own
+///   carry hand, not any other item's.
+inline constexpr double k_flag_held_lean_forward_weight = 0.8;
+/// \brief See `k_flag_held_lean_forward_weight`.
+inline constexpr double k_flag_held_lean_right_weight = 0.2;
+/// \brief See `k_flag_held_lean_forward_weight`.
+inline constexpr double k_flag_held_lean_up_weight = 0.5;
 
 /// \brief The pose of the flag `holder` carries: the pole's foot is the throwing arm's hand
 ///   (`armPose(holder, aim_dir, now).hand`, `physics/arm_pose.hpp` -- so the pole starts where the
@@ -89,6 +97,7 @@ struct FlagPose {
     return FlagPose{pole_bottom, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
 
+// Stays unbound::detail: the names are unchanged by the move (Move rule 2).
 namespace detail {
 
 /// \brief A point carried through the flag patch's own projection pipeline: camera-space (right,

@@ -460,3 +460,14 @@ tools/scene_viewer -> game
 # constants) moved to //unbound/game:flag and //unbound/game:deployable; these modules read them
 # from there.
 render:backend_3d -> game
+
+# PLAN-extract-5: the arm, held-flag and grapple-rope presentation poses moved to
+# //src/unbound/pose; pose reads physics:types, core, //unbound/common and //unbound/game, and
+# these render targets read the poses from there.
+pose -> common
+pose -> core
+pose -> game
+pose -> physics
+render:backend_2d -> pose
+render:backend_3d -> pose
+render:entity_effects -> pose
