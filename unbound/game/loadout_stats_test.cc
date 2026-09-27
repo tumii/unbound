@@ -1,4 +1,4 @@
-#include "src/unbound/physics/loadout_stats.hpp"
+#include "unbound/game/loadout_stats.hpp"
 
 #include <array>
 #include <cstddef>
@@ -9,15 +9,14 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"

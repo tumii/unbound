@@ -28,6 +28,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound {

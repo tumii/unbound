@@ -6,6 +6,8 @@
 #include <numbers>
 #include <vector>
 
+#include "unbound/game/deployable.hpp"
+
 namespace unbound {
 namespace {
 

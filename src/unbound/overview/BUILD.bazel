@@ -26,6 +26,7 @@ cc_test(
     name = "overview_test",
     srcs = ["overview_test.cc"],
     deps = [
+        "//unbound/game:flag",
         ":overview",
         "//src/unbound/core",
         "//src/unbound/physics:types",

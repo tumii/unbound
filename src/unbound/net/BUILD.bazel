@@ -251,6 +251,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/game:flag",
         "//unbound/game:loadout",
         ":messages",
         ":net",

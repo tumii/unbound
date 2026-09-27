@@ -64,6 +64,8 @@ cc_test(
     srcs = ["slice_wars_test.cc"],
     data = ["//maps:slice_valley_fpsmap"],
     deps = [
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
         ":slice_wars",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -148,6 +150,7 @@ cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],
     deps = [
+        "//unbound/game:flag",
         "//unbound/game:arm",
         ":game_server",
         "//src/unbound/physics:sim",

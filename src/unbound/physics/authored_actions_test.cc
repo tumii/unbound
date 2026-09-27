@@ -28,6 +28,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
 // PLAN-client-actions Phase 2: the decide path and the apply path of stepWorld agree (the

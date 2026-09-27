@@ -37,6 +37,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound {
