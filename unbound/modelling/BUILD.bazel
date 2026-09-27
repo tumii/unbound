@@ -51,6 +51,7 @@ cc_test(
     name = "weapon_geometry_test",
     srcs = ["weapon/weapon_geometry_test.cc"],
     deps = [
+        ":frame_offset",
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:weapon",
@@ -63,7 +64,9 @@ cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
     deps = [
+        ":frame_offset",
         ":suit",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
