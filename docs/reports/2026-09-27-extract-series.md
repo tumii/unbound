@@ -42,4 +42,18 @@ MERGED `5334016`, 216/216 tests; hash unchanged; structural check green; depgrap
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
 
+### PLAN-extract-2-arm-shock-shield-to-game
+
+`arm_item.hpp`, the eight arm functions with three arm constants (new `arm.hpp`), `shock.hpp` and the two shield constants (new `shield.hpp`) moved verbatim to `//unbound/game`; `physics/weapon.hpp` keeps only the firing lookup. Review found game includes added only for names in comments (among them `state.hpp` and `world_state.hpp` pulling in the arm rules) and one rules line resting on a comment; round 1 removed them, verified by a comment-stripped symbol grep.
+
+MERGED `f55304e`, 217/217 tests; hash unchanged; structural check green; depgraph 11. One fix round, counted; reviewer "mergeable as is".
+- STATUS: unchanged: no player-visible capability.
+- ISSUES: touched: "Extraction-series comment sweep" extended.
+- PLAYTEST: unchanged: nothing to confirm.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `unbound/game` entry and its in-edges (name-status: `arm_item.hpp`, `shock.hpp` moved; `arm.hpp`, `shield.hpp` added in `unbound/game`).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
+
 ## Points of attention

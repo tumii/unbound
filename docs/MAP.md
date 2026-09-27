@@ -22,7 +22,8 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                                          ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types, common:suit      app depends on everything
-game (//unbound/game) <- physics, client, net, render:api, server, ui, app
+game (//unbound/game) <- physics, client, net, input, serve, sync, testing, render:(api, backend_2d,
+                          hud, hud_bar_values, shield_regen, suit_render), server, ui, app
 common (//unbound/common) <- game, core, world, physics, audio, net, overview, ui, client,
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
                               hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
@@ -80,7 +81,11 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
 - **`unbound/game`** (`//unbound/game`, PLAN-extract-0, 2026-09-27): game rules over the
   `//unbound/common` tables. Depends only on `//unbound/common`, reaches nothing in `//src`
   (`check_structural_deps.sh` assertion 7). Layering: common <- game <- physics <- the rest.
-  Today `match_phase.hpp` (`:match_phase`) and `bot_name.hpp` (`:bot_name`, `botDisplayName`),
+  Today `match_phase.hpp` (`:match_phase`), `bot_name.hpp` (`:bot_name`, `botDisplayName`), and
+  since PLAN-extract-2 `arm_item.hpp` (`:arm_item`, `ArmItem`), `arm.hpp` (`:arm`: `armItemName`
+  .. `armCarriesMines`, `k_arm_spinup_ns`, `k_grenade_reload_ns`, `k_railgun_reload_ns`), `shock.hpp`
+  (`:shock`, the shock payload rules), `shield.hpp` (`:shield`, `k_shield_max_hitpoints`,
+  `k_shield_regen_delay`); physics applies these rules, it no longer owns them. All
   in `inline namespace game`; the extraction series (PLAN-extract-1..4) moves arm/shock/shield,
   loadout/rating/stats and flag/deployable rules here, and PLAN-extract-5/6 create
   `//src/unbound/pose` for presentation poses.
