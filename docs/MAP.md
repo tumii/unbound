@@ -23,7 +23,8 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types, common:suit      app depends on everything
 game (//unbound/game) <- physics, client, net, input, serve, sync, testing, render:(api, backend_2d,
-                          hud, hud_bar_values, shield_regen, suit_render, entity_effects, melee_trail, weapon_pips),
+                          hud, hud_bar_values, shield_regen, suit_render, entity_effects, melee_trail, weapon_pips,
+                          backend_3d),
                           tools/scene_viewer, server, ui, app
 common (//unbound/common) <- game, core, world, physics, audio, net, overview, ui, client,
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
@@ -90,7 +91,10 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
   `weapon_rating.hpp` (`:weapon_rating`), `loadout.hpp` (`:loadout`: `Loadout`, `capacityHolds`,
   `weaponFitsLoadout`, validation; its `namespace detail` stays `unbound::detail`, outside the
   inline `game` namespace, so `detail::` stays unambiguous in core); physics applies these rules,
-  it no longer owns them. `unbound/common/units.hpp` now also holds `toNanos(NanosecondI64)`. All
+  it no longer owns them. Since PLAN-extract-4 also `flag.hpp` (`:flag`, the flag's definitions and
+  rule constants), `deployable.hpp` (`:deployable`, `DeployableKind`, mine constants, deployable ids)
+  and `loadout_stats` (`:loadout_stats`, the loadout readout; the package's first `.cpp`).
+  `unbound/common/units.hpp` now also holds `toNanos(NanosecondI64)`. All
   in `inline namespace game`; the extraction series (PLAN-extract-1..4) moves arm/shock/shield,
   loadout/rating/stats and flag/deployable rules here, and PLAN-extract-5/6 create
   `//src/unbound/pose` for presentation poses.
@@ -131,7 +135,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
 
 ### physics
-`deployable.hpp` (`:types`, `DeployableState` data leaf incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState`/`FlagPhase` data leaf + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `armCanHandleFlag`, `flagProjectileId`), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
+`deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
@@ -143,7 +147,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `checkAuthoredActions`), `entity.hpp`, `suit.hpp`,
 (`weapon_table.hpp`, `melee_table.hpp`, `slot.hpp` and `projectile_properties.hpp` moved to `//unbound/common:weapon` in PLAN-extract-1) `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `capacityHolds` (reads `suit::describe(t).capacity`)/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
-`loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
+(`loadout_stats` moved to `//unbound/game:loadout_stats` in PLAN-extract-4; `:types` is now header-only);
 pure checks) under `weapon.hpp` (table reads), `unbound/common/weapon/projectile_type.hpp` (`weapon::ProjectileType`, the enum; `projectiles.hpp` its table), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 (algorithms, `:sim`; a projectile's only identity is its `weapon`: `projectileBody`,
@@ -321,7 +325,7 @@ joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
 both binaries), `launch.hpp` (child-process spawner for the panel),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
-`loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `physics/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
+`loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `unbound/game/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),
 `mouse_sensitivity`, `view_policy` (pure no-slice rules: `forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`; also linked by `:server_main`), `window_mode_apply` (`applyWindowMode`: SDL window to borderless / fullscreen / windowed, PLAN-night3-fullscreen; its token leaf is `config/window_mode.hpp`, `:window_mode`, no deps), `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`, `round_ledger` (`RoundLedger`: rounds that ended, muzzle to end, for trail drawing; fed by every thread main through `SessionViewBuilder::observeRounds`); `hud_state` (`buildHudState`,
 the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
