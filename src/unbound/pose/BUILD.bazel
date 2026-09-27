@@ -1,0 +1,99 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# Presentation poses (PLAN-extract-5-pose-package): the arm's inverse kinematics, the held flag's
+# lean and the grapple rope's drawn geometry. No simulation code reads them. Depends on
+# physics:types, core, //unbound/common and //unbound/game; render and tools depend on it; nothing
+# below render may.
+
+# The FABRIK chain kernel (postureViolation, solvePosture, advancePosture, posturePath) -- core
+# only.
+cc_library(
+    name = "arm_chain",
+    srcs = ["arm_chain.cpp"],
+    hdrs = ["arm_chain.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+    ],
+)
+
+cc_library(
+    name = "pose",
+    hdrs = [
+        "arm_pose.hpp",
+        "flag_pose.hpp",
+        "grapple_pose.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+    ],
+)
+
+# PLAN-arm-kinematics's own Test contract for the chain kernel (postureViolation, solvePosture,
+# advancePosture, posturePath) -- :arm_chain + core only, no state/map/render types, matching the
+# library's own dependency direction.
+cc_test(
+    name = "arm_chain_test",
+    srcs = ["arm_chain_test.cc"],
+    deps = [
+        ":arm_chain",
+        "//src/unbound/core",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "arm_pose_test",
+    srcs = ["arm_pose_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":pose",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-flag: pose/flag_pose.hpp's pure held/standing geometry.
+cc_test(
+    name = "flag_pose_test",
+    srcs = ["flag_pose_test.cc"],
+    deps = [
+        ":pose",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/game:arm",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-grapple-rope: pose/grapple_pose.hpp's pure render-facing polyline geometry
+# (grappleRopeGeometry).
+cc_test(
+    name = "grapple_pose_test",
+    srcs = ["grapple_pose_test.cc"],
+    deps = [
+        ":pose",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

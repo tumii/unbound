@@ -46,11 +46,6 @@ struct FlagState {
     std::uint32_t launches = 0;
 };
 
-/// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
-///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
-///   back".
-inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
-
 /// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
 ///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own
 ///   non-gravity velocity change and its own quadratic air drag:
@@ -77,33 +72,6 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     double const share = (body.mass / (suit_mass + body.mass)).numerical_value_in(mp_units::one);
     return (dv_non_gravity + drag_dv) * (-share);
 }
-
-/// \brief The held pole's own lean direction from `pole_bottom` (unnormalized weights along the
-///   YAW-ONLY frame's `forward`/`right`/`up` -- `physics/flag_pose.hpp`'s `heldFlagPose`,
-///   independent of the holder's view pitch -- normalized then scaled by `k_flag_pole_height_mm`
-///   to place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
-///   forward"; unchanged by PLAN-flag-physics' re-anchor to the throwing arm's hand, draft
-///   ctf-stuff "attach pole and decouple from view port"). PLAN-weapon-presentation retuned all
-///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
-///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
-///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
-///   less looking down.
-/// \detail Measured (and only valid) against `heldFlagPose`'s foot at the flag's own dedicated
-///   carry hand, i.e. a holder with `arm_item == ArmItem::k_flag`
-///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind the right shoulder") --
-///   `heldFlagPose`'s own `\pre`. Fed the pole foot of a DIFFERENT `arm_item`'s own hand instead
-///   (e.g. the default-constructed `ArmItem::k_grenade` idle fold, well below and behind the
-///   root rather than above it), these same weights place the patch two to three times closer to
-///   the eye than the Numbers-table figure, since the two hands sit at very different distances
-///   from the eye and no single lean direction reconciles both -- there is no shared retuning of
-///   these three weights that keeps both bands (verified: a grid search over the weights' own
-///   ratios found none). A caller after the plan's own pinned percentage must use the flag's own
-///   carry hand, not any other item's.
-inline constexpr double k_flag_held_lean_forward_weight = 0.8;
-/// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_right_weight = 0.2;
-/// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_up_weight = 0.5;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).

@@ -11,14 +11,14 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/physics/arm_pose.hpp"
-#include "src/unbound/physics/grapple_pose.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"

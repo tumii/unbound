@@ -8,12 +8,12 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/arm_chain.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/pose/arm_chain.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
@@ -255,6 +255,7 @@ struct ArmKeyframes {
     return held.center.z + half_extents.y;
 }
 
+// Stays unbound::detail: the names are unchanged by the move (Move rule 2).
 namespace detail {
 
 /// \brief `root` displaced by `offset_mm` along the heading frame's own right (`heading.right`),
