@@ -186,6 +186,16 @@ cc_library(
     deps = ["//unbound/common:units"],
 )
 
+cc_test(
+    name = "deployable_test",
+    srcs = ["deployable_test.cc"],
+    deps = [
+        ":deployable",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "loadout_stats",
     srcs = ["loadout_stats.cpp"],
