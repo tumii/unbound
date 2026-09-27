@@ -1,4 +1,4 @@
-#include "src/unbound/physics/loadout_stats.hpp"
+#include "unbound/game/loadout_stats.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,8 +7,8 @@
 #include <string>
 #include <string_view>
 
-#include "src/unbound/core/units.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -20,6 +20,7 @@
 #include "unbound/game/weapon_rating.hpp"
 
 namespace unbound {
+inline namespace game {
 
 namespace {
 
@@ -210,4 +211,5 @@ std::vector<std::string> meleeStatLines(weapon::WeaponType t) {
     };
 }
 
+}  // namespace game
 }  // namespace unbound

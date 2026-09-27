@@ -33,9 +33,6 @@ cc_test(
 
 cc_library(
     name = "types",
-    srcs = [
-        "loadout_stats.cpp",
-    ],
     hdrs = [
         "agent_action.hpp",
         "agent_input.hpp",
@@ -53,7 +50,6 @@ cc_library(
         "grapple_state.hpp",
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
-        "loadout_stats.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
@@ -406,27 +402,6 @@ cc_test(
         ":sim",
         "//unbound/common:suit",
         "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-loadout-screen-v2: physics/loadout_stats.hpp's own Test contract (moved from app/) --
-# :types only, no simulation kernel or ImGui.
-cc_test(
-    name = "loadout_stats_test",
-    srcs = ["loadout_stats_test.cc"],
-    deps = [
-        "//unbound/game:flag",
-        "//unbound/game:loadout",
-        "//unbound/game:weapon_rating",
-        "//unbound/game:shield",
-        "//unbound/game:shock",
-        "//unbound/game:arm",
-        "//unbound/game:arm_item",
-        "//unbound/common:weapon",
-        ":types",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

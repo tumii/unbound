@@ -19,7 +19,6 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -31,6 +30,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/loadout_stats.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {

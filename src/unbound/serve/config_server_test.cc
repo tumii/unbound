@@ -15,7 +15,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
-#include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -23,6 +22,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/loadout_stats.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --
