@@ -9,7 +9,6 @@
 #include "src/unbound/world/layer_style.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
-#include "unbound/game/arm.hpp"
 
 namespace unbound {
 

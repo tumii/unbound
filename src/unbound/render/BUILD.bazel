@@ -297,7 +297,6 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/game:shield",
         ":ended_round",
         "//unbound/common:weapon",
         "//src/unbound/physics:types",

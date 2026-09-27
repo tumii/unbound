@@ -24,7 +24,6 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
-#include "unbound/game/shock.hpp"
 
 namespace unbound {
 

@@ -24,7 +24,6 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
-#include "unbound/game/arm.hpp"
 
 namespace unbound {
 
