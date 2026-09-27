@@ -79,15 +79,16 @@ TEST(GameServerTest, AssignsStableIdsFromOneAndRoutesInputByAgent) {
 
     // Only the shooter fires; run past the owner self-collision grace so its
     // rounds exist as real projectiles owned by its id.
+    std::size_t rounds_seen = 0;
     for (int t = 1; t <= 40; ++t) {
         server.setInput(shooter, shooterInput(t));
         server.tick();
+        for (ProjectileState const& p : server.state().projectiles) {
+            EXPECT_EQ(p.owner, shooter);  // every shot is owned by the firer's stable id
+            ++rounds_seen;
+        }
     }
-    WorldState const& world = server.state();
-    ASSERT_FALSE(world.projectiles.empty());
-    for (ProjectileState const& p : world.projectiles) {
-        EXPECT_EQ(p.owner, shooter);  // every shot is owned by the firer's stable id
-    }
+    EXPECT_GT(rounds_seen, 0u);
 }
 
 // The tick-tag contract: a queued input applies at EXACTLY the tick its
@@ -108,12 +109,19 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         return in;
     };
     // The whole burst is queued up-front (the client leads the server), with a lone fire click
-    // tagged for tick 3: each tick's controls, and the actions a client deciding from these
-    // intents performs (the switch at tick 1, the shot at tick 3), each list tagged by its tick.
+    // tagged for the first tick the switch at tick 1 lets the new slot fire (the switch gate,
+    // `slot_switch_duration` after the switch): each tick's controls, and the actions a client
+    // deciding from these intents performs (the switch at tick 1, the shot at `fire_tick`), each
+    // list tagged by its tick.
+    int const fire_tick =
+        1 +
+        static_cast<int>(
+            toNanos(suit::describe(server.state().agents.front().suit_type).slot_switch_duration) /
+            k_tick_ns);
     WorldState predicted = server.state();
     std::uint64_t seq = 1;
-    for (int t = 1; t <= 4; ++t) {
-        PlayerInputState const in = tagged(t, t == 3);
+    for (int t = 1; t <= fire_tick + 1; ++t) {
+        PlayerInputState const in = tagged(t, t == fire_tick);
         WorldInput world_input;
         world_input.agent_inputs.push_back(in);
         WorldStepEvents events;
@@ -127,18 +135,18 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         if (!actions.empty()) server.queueActions(shooter, actions);
     }
 
-    server.tick();  // -> tick 1 (weapon switch requested)
-    EXPECT_TRUE(server.state().projectiles.empty());
-    server.tick();  // -> tick 2
-    EXPECT_TRUE(server.state().projectiles.empty());
-    server.tick();  // -> tick 3: the tagged fire edge lands here and only here
+    for (int t = 1; t < fire_tick; ++t) {
+        server.tick();  // -> tick t (the weapon switch is requested at tick 1)
+        EXPECT_TRUE(server.state().projectiles.empty()) << t;
+    }
+    server.tick();  // -> fire_tick: the tagged fire edge lands here and only here
     EXPECT_EQ(server.state().projectiles.size(), 1u);
     EXPECT_EQ(server.lateControlsDropped(), 0);
 
     // A tag for an already-produced tick is late: dropped and counted.
     server.queueControls(shooter, tagged(2, true).controls);
     EXPECT_EQ(server.lateControlsDropped(), 1);
-    server.tick();  // -> tick 4: the held-false tag applies; no second shot
+    server.tick();  // -> fire_tick + 1: the held-false tag applies; no second shot
     EXPECT_EQ(server.state().projectiles.size(), 1u);
 }
 

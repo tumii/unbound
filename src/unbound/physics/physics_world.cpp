@@ -1675,8 +1675,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // (a slot holding k_none can't be switched to); the inventory's contents were already
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
-    // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
-    // records the slot just left and stamps its tick as the animation's start; otherwise both
+    // Swap bookkeeping (PLAN-weapon-models-2): a genuine slot change records the slot just left
+    // and stamps its tick as the start of the swap animation and of the switch gate
+    // (PLAN-modelling-firing-positions, applied after the passive reload below); otherwise both
     // carry. Applied switches chain: each is gated against the slot the previous one left.
     std::uint8_t new_current_slot = prev.slots.current;
     std::uint8_t new_previous_slot = prev.slots.previous;
@@ -1784,6 +1785,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         NanosecondI64 const recovered =
             static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
         new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
+    }
+    if (slot_switch_triggered) {
+        NanosecondI64 const switch_elapsed = now - *new_switched_at;
+        NanosecondI64 const switch_remaining =
+            std::max<NanosecondI64>(0 * ns, suit_row.slot_switch_duration - switch_elapsed);
+        new_cooldowns[new_current_slot] =
+            std::max<NanosecondI64>(new_cooldowns[new_current_slot], switch_remaining);
     }
 
     // Magazine rule (PLAN-impaler): every slot's magazine timer decays and, where the start rule
