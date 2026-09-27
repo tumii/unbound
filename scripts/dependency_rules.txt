@@ -471,3 +471,7 @@ pose -> physics
 render:backend_2d -> pose
 render:backend_3d -> pose
 render:entity_effects -> pose
+# PLAN-extract-6: the drawn-weapon poses (blendWeaponPose, meleeSwingProgress, meleeBladePose,
+# weaponBoxPoses, weaponPartPoses, the spin angles) moved to //src/unbound/pose:weapon; the melee
+# trail reads meleeSwingProgress/meleeBladePose from there.
+render:melee_trail -> pose

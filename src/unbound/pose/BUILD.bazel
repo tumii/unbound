@@ -17,6 +17,22 @@ cc_library(
     ],
 )
 
+# How a weapon is drawn (PLAN-extract-6-weapon-pose-split): posed parts, barrel and crossbow spin,
+# idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
+cc_library(
+    name = "weapon",
+    hdrs = [
+        "weapon_motion.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
@@ -27,6 +43,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -93,6 +110,25 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The drawn-weapon half of the former physics:weapon_pose_test (PLAN-extract-6-weapon-pose-split):
+# blendWeaponPose, meleeSwingProgress, meleeBladePose, weaponBoxPoses, weaponPartPoses and the spin
+# angles.
+cc_test(
+    name = "weapon_motion_test",
+    srcs = ["weapon_motion_test.cc"],
+    deps = [
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
