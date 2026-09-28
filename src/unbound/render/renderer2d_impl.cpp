@@ -215,7 +215,7 @@ class Renderer2d final : public Renderer {
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
-                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns),
+                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns), m_ski_dish_hold,
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
@@ -225,9 +225,10 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
-                           player_effect_color, s.suit_model);
+                           tickFromNanos(s.snapshot_ns), m_ski_dish_hold, player_color,
+                           s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
+            render::pruneSkiDishHold(m_ski_dish_hold);
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
             }
@@ -383,6 +384,7 @@ class Renderer2d final : public Renderer {
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_renderer = nullptr;
     GameMap const* m_map = nullptr;
+    render::SkiDishHold m_ski_dish_hold;
     int m_width = 0;
     int m_height = 0;
     Camera m_camera;

@@ -1125,6 +1125,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:deployable",
+        ":ski_dish",
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",

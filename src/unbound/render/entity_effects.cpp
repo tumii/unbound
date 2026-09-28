@@ -118,18 +118,19 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
                 unbound::PlayerState const& state, unbound::GameMap const& map,
-                SDL_FColor effect_color) {
-    std::optional<SkiDishPose> const pose = skiDishPose(state, map);
-    if (!pose.has_value()) return;
+                unbound::TickPoint now, SDL_FColor effect_color) {
+    std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
+    if (!draw.has_value()) return;
+    SkiDishPose const& pose = draw->pose;
     auto const to_render = [](unbound::Vec3d const& v) {
         return unbound::render3d::Vec3{v.x, v.y, v.z};
     };
-    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, k_ski_dish_alpha};
-    entity_renderer.addTranslucentDish(to_render(pose->bottom_mm), to_render(pose->up),
-                                       to_render(pose->long_axis), pose->long_radius_mm,
-                                       pose->short_radius_mm, pose->height_mm, color);
+    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, draw->alpha};
+    entity_renderer.addTranslucentDish(to_render(pose.bottom_mm), to_render(pose.up),
+                                       to_render(pose.long_axis), pose.long_radius_mm,
+                                       pose.short_radius_mm, pose.height_mm, color);
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,

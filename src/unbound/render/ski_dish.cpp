@@ -138,4 +138,42 @@ SkiDishProfile skiDishSliceProfile(SkiDishPose const& pose, Vec3d const& slice_d
     return profile;
 }
 
+float skiDishHoldAlpha(std::int64_t elapsed_ns) {
+    if (elapsed_ns <= k_ski_dish_hold_ns) return 1.0f;
+    std::int64_t const fading_ns = elapsed_ns - k_ski_dish_hold_ns;
+    if (fading_ns >= k_ski_dish_fade_ns) return 0.0f;
+    return 1.0f - static_cast<float>(static_cast<double>(fading_ns) /
+                                     static_cast<double>(k_ski_dish_fade_ns));
+}
+
+std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
+                                          GameMap const& map, TickPoint now) {
+    if (state.body.skiing) {
+        hold[state.agent_id] = SkiDishHoldEntry{now, state.body.ski_axis, true};
+        std::optional<SkiDishPose> const pose = skiDishPose(state, map);
+        if (!pose.has_value()) return std::nullopt;
+        return SkiDishDraw{*pose, k_ski_dish_alpha};
+    }
+    auto const it = hold.find(state.agent_id);
+    if (it == hold.end()) return std::nullopt;
+    it->second.seen = true;
+    std::int64_t const elapsed_ns = toNanos(now) - toNanos(it->second.last_skiing);
+    float const fade = elapsed_ns < 0 ? 0.0f : skiDishHoldAlpha(elapsed_ns);
+    if (fade <= 0.0f) {
+        hold.erase(it);
+        return std::nullopt;
+    }
+    PlayerState held = state;
+    held.body.skiing = true;
+    held.body.ski_axis = it->second.ski_axis;
+    std::optional<SkiDishPose> const pose = skiDishPose(held, map);
+    if (!pose.has_value()) return std::nullopt;
+    return SkiDishDraw{*pose, k_ski_dish_alpha * fade};
+}
+
+void pruneSkiDishHold(SkiDishHold& hold) {
+    std::erase_if(hold, [](auto const& entry) { return !entry.second.seen; });
+    for (auto& [id, entry] : hold) entry.seen = false;
+}
+
 }  // namespace unbound::render
