@@ -24,7 +24,8 @@ namespace unbound::render {
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief Modelled thrusters (`physics/thruster_layout.hpp`): bodies and glowing outlets (always,
+/// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
+/// pose/thruster_firing.hpp): bodies and glowing outlets (always,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
@@ -102,7 +103,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at `root` and
 ///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint_1` and `joint_2`, the root/joint
 ///   spheres and every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
-///   `k_arm_darken_scale` (both scales from physics/weapon_shape.hpp). The hand sphere
+///   `k_arm_darken_scale` (both scales from pose/weapon_parts.hpp). The hand sphere
 ///   (`segment_radius * k_arm_hand_radius_scale`) reads in the plain `body_color` (undarkened,
 ///   distinguishable from the joints) whenever something hangs off it (`state.arm.item` is
 ///   `k_weapon`, `k_grapple` or `k_flag` -- PLAN-weapon-presentation), the darkened body colour

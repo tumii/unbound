@@ -27,6 +27,9 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -40,9 +43,12 @@ cc_library(
         "arm_pose.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
+        "thruster_firing.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         ":arm_chain",
         ":weapon",
         "//src/unbound/core",
@@ -73,6 +79,9 @@ cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         ":arm_chain",
         ":pose",
         "//src/unbound/physics:types",
@@ -123,6 +132,9 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -136,7 +148,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# idleMount/idleMountForSlot, crossbowLimbCount, discRenderRadiusMm and isDiscLikeProjectile.
+# discRenderRadiusMm and isDiscLikeProjectile.
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],
@@ -146,6 +158,19 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# thrusterFires (moved from physics/thruster_layout.hpp by PLAN-modelling-firing-positions): which
+# thruster fires for a thrust direction.
+cc_test(
+    name = "thruster_firing_test",
+    srcs = ["thruster_firing_test.cc"],
+    deps = [
+        ":pose",
+        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -21,6 +21,8 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -2134,10 +2136,9 @@ TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
     expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_heavy);
 }
 
-// The Heavy's throw origin sits further from its own eye than the Light's, by exactly
-// suitOffsetScale(k_heavy) -- every eye-frame offset scales by the firer's own suit radius ratio
-// to Light's, so the whole offset vector's magnitude scales the same way.
-TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOffsetScale) {
+// The throw origin sits exactly |firingOffset(suit, k_throw)| from the thrower's eye (firingPoint
+// is rigid in the aim frame), and a Heavy's lies farther out than a Light's.
+TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsByTheThrowOffsets) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     PlayerState light_state = freshAgent();
@@ -2153,8 +2154,17 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOf
     Length const heavy_distance =
         magnitude(throwOrigin(heavy_state, aim_dir) - eyePoint(heavy_state));
 
-    EXPECT_NEAR(heavy_distance.numerical_value_in(mm) / light_distance.numerical_value_in(mm),
-                suitOffsetScale(suit::SuitType::k_heavy), 1e-9);
+    auto const offset_length_mm = [](suit::SuitType suit) {
+        FrameOffsetMm const o = firingOffset(suit, FiringMount::k_throw);
+        return magnitude(Vec3<double>{static_cast<double>(o.right.numerical_value_in(mm)),
+                                      static_cast<double>(o.forward.numerical_value_in(mm)),
+                                      static_cast<double>(o.up.numerical_value_in(mm))});
+    };
+    EXPECT_NEAR(light_distance.numerical_value_in(mm), offset_length_mm(suit::SuitType::k_light),
+                1e-6);
+    EXPECT_NEAR(heavy_distance.numerical_value_in(mm), offset_length_mm(suit::SuitType::k_heavy),
+                1e-6);
+    EXPECT_GT(heavy_distance, light_distance);
 }
 
 // The shifted-axis cast (see spawnThrownProjectile's own doc comment) must
@@ -2167,7 +2177,7 @@ void expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType suit,
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     // throwOrigin/eyePoint (weapon_pose.hpp) and the spawn read state.suit_type -- without this,
-    // every call would silently exercise Light's own (smallest) suitOffsetScale/eye height against
+    // every call would silently exercise Light's own (smallest) throw offset/eye height against
     // `suit`'s own (larger) capsule below, never actually testing Medium/Heavy's own throw origin.
     state.suit_type = suit;
     state.arm.item = ArmItem::k_grenade;
@@ -2398,7 +2408,7 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
               1e-4);
 }
 
-// The arm slot's own railgun (WeaponMount::k_right_shoulder, PLAN-arm-alternatives) still fires
+// The arm slot's own railgun (FiringMount::k_right_shoulder, PLAN-arm-alternatives) still fires
 // through this same generic path (`is_thrown` false -- physics_world.cpp's own doc: "the arm
 // weapon fires through the ordinary fire path... never stepArm"), so the same two contracts above
 // hold for it too: spawn position is `muzzlePoint`, launch direction passes through `aim_target`
@@ -2607,11 +2617,11 @@ void expectThrownRayPassesThroughAimTarget(suit::SuitType suit,
     EXPECT_LE(distance, 1.0 * mm) << suit::displayName(suit) << " / thrown";
 }
 
-// Hand (a sidearm -- k_hand mount), shoulder (the mortar, the only weapon whose own catalogue row
-// is weapon::WeaponCategoryType::k_large -- weapon_shape.hpp's heldMount maps that to k_shoulder, a
-// DIFFERENT eye-frame offset than the hand's), and a throw (weapon_pose.hpp's throwOrigin, no held
-// box at all) -- the three distinct spawn origins spawnFiredProjectile/spawnThrownProjectile's doc
-// comment names.
+// Hand (a sidearm -- FiringMount::k_hand), shoulder (the mortar, the only weapon whose own
+// catalogue row is weapon::WeaponCategoryType::k_large -- firingMount maps that to
+// k_left_shoulder, a DIFFERENT firing position than the hand's), and a throw (weapon_pose.hpp's
+// throwOrigin, no held box at all) -- the three distinct spawn origins
+// spawnFiredProjectile/spawnThrownProjectile's doc comment names.
 void expectRayPassesThroughAimTargetForHandShoulderAndThrow(
     suit::SuitType suit, Vec3Point<ExactLength> const& aim_target) {
     expectFiredRayPassesThroughAimTarget(suit, weapon::WeaponType::k_pistol,
@@ -2742,18 +2752,17 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin(suit::SuitType sui
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm.item = ArmItem::k_grenade;
 
-    // A level aim_target can no longer land behind throwOrigin for any suit: with
-    // k_throw_origin_forward_mm negative (near the shoulder, not far in front -- see its own
-    // doc), a level throwOrigin's own forward reach from the eye is negative and the eye itself
-    // has no horizontal offset from the capsule centre, so throwOrigin's own forward projection
-    // from the capsule centre is negative (behind it) for every level aim -- no point genuinely
-    // "in front" can ever be behind that. A steep-upward aim_direction instead has the eye's own
-    // (positive) height-above-capsule-centre offset dominate that same projection, putting
-    // throwOrigin comfortably ahead of the capsule centre again, so a modest 400mm-above-centre
-    // target (a plausible, unremarkable upward aim, not a contrived edge case, and comfortably
-    // under a Heavy's own smallest margin here -- suit::describe(suit).height/2 -
-    // k_first_eye_offset_mm - suitOffsetScale * -k_throw_origin_forward_mm, ~483mm) is genuinely
-    // behind it for every suit.
+    // A level aim_target can no longer land behind throwOrigin for any suit: with the throw firing
+    // position's forward offset negative (near the shoulder, not far in front), a level
+    // throwOrigin's own forward reach from the eye is negative and the eye itself has no horizontal
+    // offset from the capsule centre, so throwOrigin's own forward projection from the capsule
+    // centre is negative (behind it) for every level aim -- no point genuinely "in front" can ever
+    // be behind that. A steep-upward aim_direction instead has the eye's own (positive)
+    // height-above-capsule-centre offset dominate that same projection, putting throwOrigin
+    // comfortably ahead of the capsule centre again, so a modest 400mm-above-centre target (a
+    // plausible, unremarkable upward aim, not a contrived edge case, and comfortably under a
+    // Heavy's own smallest margin here -- eye height - height/2 + the throw position's forward
+    // offset, ~483mm) is genuinely behind it for every suit.
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit::describe(suit).height);
     PlayerInputState input;
     input.intents.aim_target = Vec3Point<ExactLength>{

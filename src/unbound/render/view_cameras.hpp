@@ -50,10 +50,9 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double eye_height_mm,
                              double heading_yaw, double view_pitch);
 
-/// \brief First-person eye height above the ego's feet for a suit: the full capsule height
-///   (cylinder + both hemispherical caps) less `k_first_eye_offset_mm`, so the eye rides just
-///   below the head top.
-/// \detail Dimensions come from the suit table (`eyeHeightMm`, physics/suit.hpp).
+/// \brief First-person eye height above the ego's feet for a suit: `eyeHeightMm`
+///   (physics/suit.hpp), the modelled eye height (`suitGeometry(t).eye_height`), just below the
+///   head top.
 /// \pre `suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type);
 

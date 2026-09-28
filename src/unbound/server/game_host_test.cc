@@ -28,6 +28,7 @@
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound {
@@ -195,14 +196,21 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         s.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         return s;
     };
-    // A lone click at k=1, surrounded by held-false: the joiner's own prediction of the three
-    // ticks, its controls delivered as one batch and each acting tick's actions as its own
-    // k_actions message.
+    // A lone click on the first tick the switch at k=0 lets the new slot fire (the switch gate,
+    // `slot_switch_duration` after the switch), surrounded by held-false: the joiner's own
+    // prediction of those ticks, its controls delivered as one batch and each acting tick's
+    // actions as its own k_actions message.
+    suit::SuitType joiner_suit = suit::SuitType::k_light;
+    for (PlayerState const& agent : host.state().agents) {
+        if (agent.agent_id == my_id) joiner_suit = agent.suit_type;
+    }
+    int const click =
+        static_cast<int>(toNanos(suit::describe(joiner_suit).slot_switch_duration) / 10'000'000);
     GameClient client(map, my_id, host.state(), 64);
     std::vector<PlayerControls> batch;
     std::vector<std::vector<AgentAction>> acted;
-    for (int k = 0; k < 3; ++k) {
-        PredictedTick const predicted = client.predict(input_at(k, k == 1));
+    for (int k = 0; k < click + 2; ++k) {
+        PredictedTick const predicted = client.predict(input_at(k, k == click));
         batch.push_back(predicted.controls);
         if (!predicted.actions.empty()) acted.push_back(predicted.actions);
     }

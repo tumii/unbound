@@ -31,6 +31,14 @@ config -> world
 # (scripts/check_structural_deps.sh assertion 7).
 game -> common
 
+# PLAN-modelling-firing-positions
+# //unbound/modelling: the geometric facts of suits and weapons as integer data. Reaches nothing
+# in //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
+modelling -> common
+physics -> modelling
+pose -> modelling
+render:entity_effects -> modelling
+
 input -> core
 input -> physics
 

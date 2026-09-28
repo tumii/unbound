@@ -530,6 +530,9 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     bool host_saw_rail_slug = false;
     bool client_saw_rail_slug = false;
 
+    int const fire_tick =
+        5 + static_cast<int>(toNanos(suit::describe(suit::SuitType::k_light).slot_switch_duration) /
+                             k_test_tick_ns);
     for (int t = 1; t <= 30; ++t) {
         link.advance();
 
@@ -557,9 +560,9 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         railgun_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         if (t >= 5)
             railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        if (t >= 15) {
+        if (t >= fire_tick) {
             railgun_in.intents.fire_held = true;
-            railgun_in.intents.fire_pressed = (t == 15);
+            railgun_in.intents.fire_pressed = (t == fire_tick);
         }
         PlayerInputState const railgun_stamped = predictStamped(railgun_client, railgun_in);
         link.client(0).send(serializePlayerInput(railgun_stamped));

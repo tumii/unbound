@@ -32,6 +32,13 @@ using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second
 /// Extracts the raw nanosecond count from a NanosecondI64 duration.
 constexpr std::int64_t toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
 
+/// @brief Integer millimetres for authored geometry (suit dimensions, modelling tables); exact,
+///        and widens implicitly to MilliMeterF64 where real-valued math needs it.
+using MilliMeterI32 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, I32>;
+
+/// @brief Whole degrees for authored angles (a stowed box's tilt, a crossbow limb's roll).
+using DegreeI32 = mp_units::quantity<mp_units::si::degree, I32>;
+
 /// @brief Floating millimetres, for fixed dimension data (radii, blast radii, reach)
 using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, F64>;
 

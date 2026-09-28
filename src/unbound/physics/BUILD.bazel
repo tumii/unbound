@@ -34,16 +34,17 @@ cc_library(
         "state.hpp",
         "suit.hpp",
         "surface_contact.hpp",
-        "thruster_layout.hpp",
         "volume.hpp",
         "volume_contact.hpp",
         "weapon.hpp",
         "weapon_pose.hpp",
-        "weapon_shape.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -240,6 +241,8 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -301,6 +304,7 @@ cc_test(
     name = "suit_test",
     srcs = ["suit_test.cc"],
     deps = [
+        "//unbound/modelling:suit",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
@@ -313,37 +317,13 @@ cc_test(
     name = "weapon_pose_test",
     srcs = ["weapon_pose_test.cc"],
     deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "//unbound/game:loadout",
         "//unbound/common:weapon",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "weapon_shape_test",
-    srcs = ["weapon_shape_test.cc"],
-    deps = [
-        "//unbound/common:weapon",
-        ":types",
-        "//src/unbound/testing:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase B, moved
-# from render/ by PLAN-visual-fidelity-weapons-arm): pure data plus thrusterFires.
-# Standard-library only -- no SDL, no GPU -- exercised entirely by gtest.
-cc_test(
-    name = "thruster_layout_test",
-    srcs = ["thruster_layout_test.cc"],
-    deps = [
-        ":types",
-        "//src/unbound/core",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -547,6 +527,7 @@ cc_test(
     name = "authored_actions_test",
     srcs = ["authored_actions_test.cc"],
     deps = [
+        "//unbound/modelling:suit",
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm",

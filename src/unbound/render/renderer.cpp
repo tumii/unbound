@@ -16,7 +16,6 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
