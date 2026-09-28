@@ -298,6 +298,46 @@ TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
+// PLAN-trajectory-preview: the trajectory preview (C) and marker laser (V) bindings, both held
+// keys by default.
+TEST(GameConfigTest, PreviewBindingsAndTogglesDefaultAndParse) {
+    std::vector<std::string> warnings;
+    GameConfig const defaults = parseGameConfig("", &warnings);
+    EXPECT_EQ(defaults.bind_trajectory_preview.primary, "C");
+    EXPECT_TRUE(defaults.bind_trajectory_preview.secondary.empty());
+    EXPECT_EQ(defaults.bind_marker_laser.primary, "V");
+    EXPECT_TRUE(defaults.bind_marker_laser.secondary.empty());
+    EXPECT_FALSE(defaults.trajectory_preview_toggle);
+    EXPECT_FALSE(defaults.marker_laser_toggle);
+
+    GameConfig const config = parseGameConfig(
+        "bind_trajectory_preview = X, Keypad 3\nbind_marker_laser = B\n"
+        "trajectory_preview_toggle = true\nmarker_laser_toggle = true\n",
+        &warnings);
+    EXPECT_EQ(config.bind_trajectory_preview.primary, "X");
+    EXPECT_EQ(config.bind_trajectory_preview.secondary, "Keypad 3");
+    EXPECT_EQ(config.bind_marker_laser.primary, "B");
+    EXPECT_TRUE(config.trajectory_preview_toggle);
+    EXPECT_TRUE(config.marker_laser_toggle);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+}
+
+TEST(GameConfigTest, PreviewBindingsAndTogglesRoundTripThroughSerialize) {
+    GameConfig custom;
+    custom.bind_trajectory_preview.primary = "X";
+    custom.bind_trajectory_preview.secondary = "Keypad 3";
+    custom.bind_marker_laser.primary = "B";
+    custom.trajectory_preview_toggle = true;
+    custom.marker_laser_toggle = true;
+    std::vector<std::string> warnings;
+    GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+    EXPECT_EQ(round.bind_trajectory_preview.primary, "X");
+    EXPECT_EQ(round.bind_trajectory_preview.secondary, "Keypad 3");
+    EXPECT_EQ(round.bind_marker_laser.primary, "B");
+    EXPECT_TRUE(round.trajectory_preview_toggle);
+    EXPECT_TRUE(round.marker_laser_toggle);
+}
+
 // PLAN-impaler: the manual magazine reload binding, default R, independent of
 // bind_fire/bind_throw/bind_melee.
 TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {
