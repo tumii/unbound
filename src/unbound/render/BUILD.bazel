@@ -1662,3 +1662,13 @@ cc_library(
     hdrs = ["score_clock.hpp"],
     visibility = ["//visibility:public"],
 )
+
+cc_test(
+    name = "score_clock_test",
+    srcs = ["score_clock_test.cc"],
+    deps = [
+        ":score_clock",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
