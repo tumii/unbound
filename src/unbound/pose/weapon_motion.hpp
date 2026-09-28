@@ -76,7 +76,8 @@ struct WeaponPartPoses {
 ///   non-folding part. So at `fold = 0` the two halves of a limb (centres `±s` along the rolled bar
 ///   axis) together cover the whole bar; at `fold = 1` each half's `right` is `-envelope.forward`
 ///   and it lies back from its hinge; the hinge (`centre - right*s`) never moves with `fold`. The
-///   returned axes are unit and mutually orthogonal.
+///   returned axes are unit and mutually orthogonal; the minus half-limb's basis (`σ = -1`) is
+///   left-handed (`up == -cross(right, forward)`), every other part's matches the envelope's.
 ///
 ///   When `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
 ///   `count` equals `weaponParts(type).size()` or 1.

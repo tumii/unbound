@@ -282,7 +282,9 @@ inline constexpr std::array<WeaponPart, 13> k_impaler_l_parts =
                  std::array{0 * deg, 60 * deg, 120 * deg, 180 * deg, 240 * deg, 300 * deg});
 
 /// \brief True when every folding part of `parts`, folded back from its hinge (forward `[f - 2s,
-///   f]`), ends no further back than the rear of `spine` (`f - 2s >= -spine.forward`).
+///   f]`), lies within the length of `spine`: its rear end no further back than the spine's rear
+///   (`f - 2s >= -spine.forward`) and its hinge, the folded front end, no further forward than the
+///   spine's front (`f <= spine.forward`).
 [[nodiscard]] constexpr bool foldedLimbsStayOnTheSpine(std::span<WeaponPart const> parts,
                                                        WeaponPart const& spine) {
     for (WeaponPart const& part : parts) {
@@ -290,6 +292,7 @@ inline constexpr std::array<WeaponPart, 13> k_impaler_l_parts =
         if (part.offset.forward - (2 * part.half_extents.right) < -spine.half_extents.forward) {
             return false;
         }
+        if (part.offset.forward > spine.half_extents.forward) return false;
     }
     return true;
 }
@@ -297,15 +300,16 @@ static_assert(foldedLimbsStayOnTheSpine(k_impaler_s_parts, k_impaler_s_spine));
 static_assert(foldedLimbsStayOnTheSpine(k_impaler_m_parts, k_impaler_m_spine));
 static_assert(foldedLimbsStayOnTheSpine(k_impaler_l_parts, k_impaler_l_spine));
 
-/// \brief The smallest integer mm `R >= spine.half_extents.right` with `R^2 >= (r + t)^2 + w^2`
-///   for every folding part of `parts` (`r = offset.up`, `t = half_extents.up`, `w =
-///   half_extents.forward`).
+/// \brief The smallest integer mm `R >= max(spine.half_extents.right, spine.half_extents.up)` with
+///   `R^2 >= (r + t)^2 + w^2` for every folding part of `parts` (`r = |offset.up|`, `t =
+///   half_extents.up`, `w = half_extents.forward`).
 [[nodiscard]] constexpr MilliMeterI32 foldedRadius(std::span<WeaponPart const> parts,
                                                    WeaponPart const& spine) {
-    I64 radius = spine.half_extents.right.numerical_value_in(mm);
+    I64 radius = std::max(spine.half_extents.right, spine.half_extents.up).numerical_value_in(mm);
     for (WeaponPart const& part : parts) {
         if (!part.folds) continue;
-        I64 const rt = (part.offset.up + part.half_extents.up).numerical_value_in(mm);
+        I64 const r = part.offset.up.numerical_value_in(mm);
+        I64 const rt = (r < 0 ? -r : r) + part.half_extents.up.numerical_value_in(mm);
         I64 const w = part.half_extents.forward.numerical_value_in(mm);
         I64 const needed = (rt * rt) + (w * w);
         while (radius * radius < needed) ++radius;
@@ -335,7 +339,8 @@ inline namespace modelling {
 ///   a crossbow half-limb (outer end `e = |offset.right| + half_extents.right`, half thickness `t`
 ///   = its `half_extents.up`, radius `r` = its `offset.up`) satisfies `sqrt(e^2 + (r + t)^2) <=
 ///   envelope.right` and `<= envelope.up`, and folded back from its hinge (forward `[f - 2s, f]`
-///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length. Every
+///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length:
+///   `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every
 ///   size is at most `k_weapon_part_max`.
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
@@ -405,11 +410,13 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
 
 /// \brief The envelope of `type` drawn folded (at rest), as half extents in the weapon frame.
 /// \detail Impaler / ex-tip impaler: `(R, spine.forward, R)` with `spine` the half extents of the
-///   first `weaponParts` entry and `R` the smallest integer mm `>= spine.right` whose square is `>=
-///   (r + t)^2 + w^2` for every folding part (`r = offset.up`, `t = half_extents.up`, `w =
-///   half_extents.forward`), so every folded half-limb lies inside at every roll. `k_melee` and
-///   `k_shock_lance`: `(15, k_melee_folded_length / 2, 50)`. Every other type:
-///   `weaponBoxHalfExtents(type)`. Never larger than `weaponBoxHalfExtents(type)` on any axis.
+///   first `weaponParts` entry and `R` the smallest integer mm `>= max(spine.right, spine.up)`
+///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
+///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
+///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
+///   lies inside this envelope. `k_melee` and `k_shock_lance`: `(15, k_melee_folded_length / 2,
+///   50)`. Every other type: `weaponBoxHalfExtents(type)`. Never larger than
+///   `weaponBoxHalfExtents(type)` on any axis.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
