@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -90,6 +92,61 @@ inline constexpr double k_arm_chain_step_s = 0.01;
 ///   bit-identical postures.
 [[nodiscard]] ArmPosture posturePath(ArmChainSpec const& spec, ArmPosture const& from,
                                      Vec3<Length> const& target, double elapsed_s);
+
+/// \brief Spherical interpolation from unit `a` (t = 0) to unit `b` (t = 1), `t` clamped to
+///   [0, 1]; the result is unit.
+/// \pre `a`, `b`, `antiparallel_axis` unit.
+/// \detail `t <= 0` returns `a` and `t >= 1` returns `b` exactly; `a == b` returns `a`. Otherwise
+///   the result lies on the great circle from `a` to `b` at the angle `t * acos(dot(a, b))` from
+///   `a`. Nearly parallel ends (the angle's sine below 1e-9) fall back to the normalized linear
+///   blend. Antiparallel ends (`dot(a, b) < -1 + 1e-9`) rotate `a` by `t * pi` about
+///   `antiparallel_axis` (right-hand rule), so the midpoint is orthogonal to `a` and to the axis.
+///   Pure.
+[[nodiscard]] Vec3<double> slerpUnit(Vec3<double> const& a, Vec3<double> const& b, double t,
+                                     Vec3<double> const& antiparallel_axis);
+
+/// \brief Most segments `solveChain` handles.
+inline constexpr std::size_t k_chain_max_segments = 5;
+
+/// \brief `solveChain`'s pass cap (one pass is a backward and a forward FABRIK sweep). Sized by a
+///   throwaway probe (2026-09-28, 800 000 random chains of 1..5 segments with random hints): 64
+///   passes left the effector up to 54 mm off targets inside the documented class, 1024 passes
+///   with the two-bone finish left none; a converged solve stops after a few passes.
+inline constexpr int k_chain_max_iterations = 1024;
+
+/// \brief A chain of `segment_count` segments: `joint[0]` the base .. `joint[segment_count]` the
+///   effector; later entries zero.
+struct ChainPosture {
+    std::array<Vec3<Length>, k_chain_max_segments + 1> joint{};
+    std::uint8_t segment_count = 0;
+};
+
+/// \brief Unconstrained FABRIK: the chain from `base` with `lengths` reaching for `target`,
+///   seeded by `hint`.
+/// \pre `1 <= lengths.size() <= k_chain_max_segments`; every length > 0; `hint.size() ==
+///   lengths.size() + 1`; `hint[0] == base`.
+/// \detail `segment_count = lengths.size()`. `joint[0] == base` exactly and `|joint[i+1] -
+///   joint[i]| == lengths[i]` (relative 1e-9) always. With `d = |target - base|` and `S =
+///   sum(lengths)`:
+///   - `d >= S`: the chain is straight toward `target` (`joint[i+1] = joint[i] + unit(target -
+///     base) * lengths[i]`), so at `d == S` the effector is on `target`.
+///   - `d` below 1e-6 mm: `hint` re-lengthened: each segment keeps the direction from `hint[i]` to
+///     `hint[i+1]` (a degenerate hint segment, shorter than 1e-9 mm, takes the previous segment's
+///     direction, the first one world up).
+///   - Otherwise FABRIK from the re-lengthened hint: at most `k_chain_max_iterations` passes, each
+///     a backward sweep from `target` and a forward sweep from `base`, stopping once the effector
+///     is within `k_arm_chain_target_tolerance_mm` of `target`. If it is still farther than that
+///     and the chain has at least two segments, the last two are re-solved with `solveTwoBone`
+///     from `joint[count - 2]` (bending toward the solved `joint[count - 1]`) whenever `target`
+///     lies within their reach shell from there, which puts the effector on `target`. The
+///     effector ends within the tolerance for every `d` in `[r + 0.25 S, 0.9 S]` with `r = max(0,
+///     2 max(lengths) - S)` (the inner radius of the reachable shell), whatever the hint; closer
+///     targets usually converge too but are not guaranteed. A single segment reaches only `d ==
+///     S`.
+///   Deterministic, pure: two calls with the same arguments give identical bits.
+[[nodiscard]] ChainPosture solveChain(Vec3<Length> const& base, Vec3<Length> const& target,
+                                      std::span<Length const> lengths,
+                                      std::span<Vec3<Length> const> hint);
 
 /// \brief A solved two-segment limb: `root` (shoulder), `joint` (elbow), `effector` (wrist).
 struct TwoBonePosture {
