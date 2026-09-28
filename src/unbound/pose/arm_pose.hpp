@@ -204,7 +204,9 @@ struct ArmKeyframes {
 ///   `k_grapple`: hand and windup target both the SAME point ("idle == held == the firing
 ///   posture") -- `armPose` overrides this item's pose to the aim-frame right-shoulder grip at
 ///   every phase, so these rows seed `solvePosture`'s hint only. `k_flag`: hand above and behind
-///   the right shoulder, reusing the generic windup target (a flag throw follows the ordinary
+///   the right shoulder (retuned by PLAN-suit-body-model after the root moved onto the backpack,
+///   to keep the held-flag framing of flag_pose.hpp in band), reusing the generic windup target
+///   (a flag throw follows the ordinary
 ///   grenade-like windup/throw/return timeline, `heldFlagPose`'s own doc).
 /// \detail Every triangle here is a draft number, in Light-suit mm, whose consecutive segments are
 ///   close to, but not exactly, one Light segment length apart (`armPose` re-scales each one to
@@ -231,7 +233,7 @@ struct ArmKeyframes {
         case ArmItem::k_flag:
             return ArmKeyframes{
                 .idle_offsets_mm = {k_joint_1_offset_mm, k_joint_2_offset_mm,
-                                    Vec3<double>{200.0, -150.0, 450.0}},
+                                    Vec3<double>{200.0, -300.0, 115.0}},
                 .windup_target_mm = k_generic_windup_target_mm,
             };
         case ArmItem::k_grenade:
@@ -531,22 +533,20 @@ struct IdleWeaponBoxAxes {
 ///   chain": "if a solved joint leaves the band, rotate the chain about the base in its bend
 ///   plane") -- at the cost of the bend/root-cone guarantee above for that one corrected posture
 ///   (not re-verified after this pass; only the idle posture and the exact segment lengths are
-///   pinned outside of it). The same in-between-point risk applies to capsule clearance -- an
-///   intermediate swing point can pass closer to the capsule's own vertical axis than
-///   `suit::describe(state.suit_type).radius + segment_radius` even though the chain solve itself
-///   never places a JOINT there deliberately; the developer's 2026-09-15 decision made this a
-///   tolerance rather than a hard rule ("slight clipping with the capsule is accepted -- the
-///   capsule over-approximates the suit"), and with segments and keyframes both suit-scaled the
-///   measured dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during `k_return`)
-///   stays within `k_arm_capsule_clip_tolerance_mm`, so no correction pass runs for it (fix round 3
-///   dropped the one fix round 2 added, per "don't over-invest").
+///   pinned outside of it). The same in-between-point risk applies to body clearance -- an
+///   intermediate swing point can pass closer to the body than the segment radius even though the
+///   chain solve itself never places a JOINT there deliberately; the developer's 2026-09-15
+///   decision made this a tolerance rather than a hard rule ("slight clipping ... is accepted"),
+///   so no correction pass runs for it. Since PLAN-suit-body-model the root sits on the
+///   backpack's top face, inside the collision capsule, so clearance is measured against the
+///   drawn body, not the capsule.
 ///   Invariants pinned by `arm_pose_test.cc`: for `ArmItem::k_grenade`, `k_protector_turret` and
-///   `k_flag`, every point on all three segments stays at least
-///   `suit::describe(state.suit_type).radius + segment_radius - k_arm_capsule_clip_tolerance_mm`
-///   from the capsule's own vertical axis, for every suit, phase and progress, at the four
-///   horizontal cardinal aims (for `k_weapon` held and `k_grapple` the arm reaches the launcher at
-///   the firing position and clipping with the capsule is accepted, developer 2026-09-27: the body
-///   model replaces the capsule in the next plan); `hand`, `joint_1` and `joint_2` stay inside the
+///   `k_flag`, every point on all three segments stays outside the suit's head sphere, chest box
+///   and abdomen box (`suitBody`, body frame), each grown by `segment_radius -
+///   k_arm_capsule_clip_tolerance_mm`, for every suit, phase and progress, at the four horizontal
+///   cardinal aims (the backpack, the arm's mount, is exempt; for `k_weapon` held and
+///   `k_grapple` the arm reaches the launcher at the firing position and clipping is accepted,
+///   developer 2026-09-27); `hand`, `joint_1` and `joint_2` stay inside the
 ///   z band above for the same sweep; while `k_idle`, every joint stays within
 ///   `suit::describe(state.suit_type).radius + 50mm` of `root` along the heading's own `right` axis
 ///   (the tight fold, "never broadening the silhouette laterally"); at `k_throw` progress 1 the

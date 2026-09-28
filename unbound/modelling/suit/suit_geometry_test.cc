@@ -9,6 +9,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
 
 namespace unbound {
 namespace {
@@ -142,22 +143,26 @@ TEST(FiringOffsetTest, HandAndShoulderMagnitudesDoNotShrinkFromLightToHeavy) {
 
 TEST(SuitGeometryTest, IdlePositionsKeepTheirDocumentedSidesAndOrder) {
     for (suit::SuitType const t : k_suits) {
-        MilliMeterI32 const radius = suit::describe(t).radius;
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
         IdlePositions const& idle = suitGeometry(t).idle;
         EXPECT_EQ(idle.left_side.rear_face, mirroredAcrossRight(idle.right_side.rear_face))
             << suit::name(t);
         EXPECT_EQ(idle.left_side.back_tilt, idle.right_side.back_tilt) << suit::name(t);
-        EXPECT_GT(idle.right_side.rear_face.right, radius) << suit::name(t);
+        EXPECT_GT(idle.right_side.rear_face.right, p.hip_half_width + p.leg_radius)
+            << suit::name(t);
         for (std::size_t i = 0; i < k_back_stack_positions; ++i) {
             EXPECT_EQ(idle.back[i].rear_face.forward, idle.back[0].rear_face.forward);
             EXPECT_EQ(idle.back[i].rear_face.up, idle.back[0].rear_face.up);
             EXPECT_EQ(idle.back[i].back_tilt, 0 * deg);
             if (i > 0) EXPECT_LT(idle.back[i - 1].rear_face.right, idle.back[i].rear_face.right);
         }
-        EXPECT_LT(idle.back[0].rear_face.forward, -radius) << suit::name(t);
+        EXPECT_LT(idle.back[0].rear_face.forward, land.backpack_forward - p.backpack_half.forward)
+            << suit::name(t);
         EXPECT_GT(idle.left_shoulder_stowed.back_tilt, 0 * deg) << suit::name(t);
         EXPECT_LT(idle.left_shoulder_stowed.rear_face.right, 0 * mm) << suit::name(t);
-        EXPECT_LT(idle.left_shoulder_stowed.rear_face.forward, -radius) << suit::name(t);
+        EXPECT_LT(idle.left_shoulder_stowed.rear_face.forward, -p.chest_half.forward)
+            << suit::name(t);
     }
 }
 
