@@ -193,7 +193,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         s.intents.fire_pressed =
             fire;  // the light default's small-slot weapon (a disc launcher) is
                    // semi-auto: the rising edge IS the "click" this test is about.
-        s.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        s.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         return s;
     };
     // A lone click on the first tick the switch at k=0 lets the new slot fire (the switch gate,
@@ -1092,7 +1092,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     fire.intents.select_slot =
         static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
     fire.intents.fire_held = true;
-    fire.intents.aim_target = spawned->body.position;
+    fire.controls.aim_target = spawned->body.position;
 
     // Fire continuously while the target is still held: nothing changes.
     for (int t = 0; t < 20; ++t) {
@@ -2806,7 +2806,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * 10'000'000);
         in.intents.throw_held = t <= k_hold_ticks;
-        in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         sendPredicted(shooter_client, in, link.client());
 
         host.poll();
@@ -3121,7 +3121,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
             in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
             in.intents.fire_held = true;
             in.intents.fire_pressed = true;
-            in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+            in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
             host.setLocalInput(in);
             link.advance();
             host.poll();

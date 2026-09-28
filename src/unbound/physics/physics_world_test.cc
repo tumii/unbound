@@ -501,7 +501,7 @@ WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, 
                                    WorldStepEvents* events_out) {
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -752,7 +752,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
 
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
@@ -1008,7 +1008,7 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     // now crosses the ground within
     // Grapple::range -- a k_ground cast, not the
     // open-air miss this test means to exercise.
-    held.intents.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -1042,7 +1042,7 @@ TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
 
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
@@ -2872,7 +2872,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     // Far enough ahead that the capsule's own height offset from `position`
     // (unspecified here) is negligible next to the distance -- the aim
     // direction is effectively +x for every pellet.
-    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -2927,7 +2927,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     in.intents.select_slot = agent.slots.current;
     in.intents.fire_held = true;
     in.intents.fire_pressed = true;
-    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -2959,7 +2959,7 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
     in.intents.select_slot = agent.slots.current;
     in.intents.fire_held = true;
     in.intents.fire_pressed = true;
-    in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(in);
@@ -5793,7 +5793,7 @@ namespace {
 
 PlayerInputState armInput() {
     PlayerInputState in;
-    in.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
     return in;
 }
 
@@ -6151,7 +6151,7 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     in.controls.ski_held = true;
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
-    in.intents.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
     in.intents.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.melee_pressed = true;
@@ -6164,9 +6164,9 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
 
     EXPECT_EQ(held.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(toNanos(held.controls.tick), toNanos(in.controls.tick));
-    EXPECT_EQ(toMillimeters(held.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
-    EXPECT_EQ(toMillimeters(held.intents.aim_target.y), toMillimeters(in.intents.aim_target.y));
-    EXPECT_EQ(toMillimeters(held.intents.aim_target.z), toMillimeters(in.intents.aim_target.z));
+    EXPECT_EQ(toMillimeters(held.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
+    EXPECT_EQ(toMillimeters(held.controls.aim_target->y), toMillimeters(in.controls.aim_target->y));
+    EXPECT_EQ(toMillimeters(held.controls.aim_target->z), toMillimeters(in.controls.aim_target->z));
     EXPECT_EQ(held.controls.view_yaw, in.controls.view_yaw);
     EXPECT_EQ(held.controls.view_pitch, in.controls.view_pitch);
 
@@ -6193,7 +6193,7 @@ TEST(HeldInputTest, DefaultInputIsIdempotent) {
     EXPECT_EQ(held.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(held.controls.view_yaw, in.controls.view_yaw);
     EXPECT_EQ(held.controls.view_pitch, in.controls.view_pitch);
-    EXPECT_EQ(toMillimeters(held.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
+    EXPECT_EQ(toMillimeters(held.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
     EXPECT_FALSE(held.controls.move_left);
     EXPECT_FALSE(held.controls.jet_held);
     EXPECT_EQ(held.controls.thrust_z, 0);
@@ -8659,7 +8659,7 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
 
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held, PlayerInputState{}};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
@@ -8711,7 +8711,7 @@ PlayerState makeRailgunnerAtOrigin() {
 
 PlayerInputState railgunAimInput() {
     PlayerInputState in;
-    in.intents.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
     return in;
 }
 
@@ -8906,7 +8906,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     // Grapple::retract timer) -- this test is
     // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
     // intercept.
-    held.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
@@ -9365,7 +9365,7 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     // Aim at chest height, not the target's own feet -- an aim_target exactly at ground level
     // would let the (re-derived, straight-line) shot graze the flat terrain just short of the
     // capsule instead of actually entering its body.
-    input.intents.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
+    input.controls.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
     input.intents.select_slot = shooter.slots.current;
     input.intents.fire_held = true;
     input.intents.fire_pressed = true;
@@ -9412,7 +9412,7 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
 
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    held.controls.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held, PlayerInputState{}};
     for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);

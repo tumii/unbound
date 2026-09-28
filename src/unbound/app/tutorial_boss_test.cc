@@ -177,13 +177,13 @@ TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault
     Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
 
     PlayerInputState const during_launch = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_launch.intents.aim_target.x, target.x);
-    EXPECT_EQ(during_launch.intents.aim_target.y, target.y);
+    EXPECT_EQ(during_launch.controls.aim_target->x, target.x);
+    EXPECT_EQ(during_launch.controls.aim_target->y, target.y);
 
     driveToGroundedVolley(&boss, &script, now);
     PlayerInputState const during_volley = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_volley.intents.aim_target.x, target.x);
-    EXPECT_EQ(during_volley.intents.aim_target.y, target.y);
+    EXPECT_EQ(during_volley.controls.aim_target->x, target.x);
+    EXPECT_EQ(during_volley.controls.aim_target->y, target.y);
 }
 
 // Finding 6's new behaviour: a target behind the boss (positive x delta, the opposite side from

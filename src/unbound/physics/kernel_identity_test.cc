@@ -44,7 +44,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x6fa6d96ac2de0e8dULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x861d00cdb46059c7ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -294,13 +294,13 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
             k_slot_cycle[static_cast<std::size_t>(((t + 19 * a) / 97)) % k_slot_cycle.size()]);
     }
     if (t < k_hostile_from_tick) {
-        in.intents.aim_target =
+        in.controls.aim_target =
             Vec3Point<ExactLength>{exactLengthFromMm(k_setups[id].x_mm + 20000), 0 * mm,
                                    exactLengthFromMm(12000 + 4000 * ((t / 50) % 3))};
     } else {
         std::size_t const target = (id + 1) % k_setups.size();
-        in.intents.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(k_setups[target].x_mm),
-                                                       0 * mm, exactLengthFromMm(900)};
+        in.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(k_setups[target].x_mm),
+                                                        0 * mm, exactLengthFromMm(900)};
     }
     return in;
 }

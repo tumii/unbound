@@ -156,7 +156,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         weapon_event ? std::optional<std::uint8_t>(desired_slot) : std::nullopt;
 
     out.controls.tick = now;
-    out.intents.aim_target =
+    out.controls.aim_target =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_world_target.x)),
                                exactLengthFromMm(std::llround(aim_world_target.y)),
                                exactLengthFromMm(std::llround(aim_world_target.z))};

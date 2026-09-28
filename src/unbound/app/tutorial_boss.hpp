@@ -60,10 +60,9 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
 /// \pre `script` non-null; `boss.weapons` is bossLoadout()'s (every volley slot occupied).
 /// \detail Aim: `aim_target` = `*target` when given, else 100 m to the boss's -x -- this point
 ///   feeds BOTH `view_yaw` (`yawToQuantum(atan2)` of the horizontal delta, `view_pitch` always 0)
-///   and `input.aim_target` itself, which is what `spawnFiredProjectile`/`spawnThrownProjectile`
-///   (physics/projectile.hpp) actually launch a shot's direction from; leaving `aim_target` at
-///   its struct default (the world origin) was the bug behind "the boss only shoots forwards" --
-///   every shot flew toward (0, 0, 0) regardless of `view_yaw`. `timestamp` = `now`. Never moves
+///   and `input.controls.aim_target` itself (always present), which is what
+///   `spawnFiredProjectile`/`spawnThrownProjectile` (physics/projectile.hpp) actually launch a
+///   shot's direction toward. `timestamp` = `now`. Never moves
 ///   left/right or skis. Deterministic: the same (boss, target, now, *script) sequence gives the
 ///   same inputs and script states.
 ///
@@ -100,7 +99,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     double const dy = static_cast<double>(toMillimeters(delta.y));
     input.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
     input.controls.view_pitch = 0;
-    input.intents.aim_target = aim_target;
+    input.controls.aim_target = aim_target;
 
     bool const target_behind = dx > 0.0;
     std::size_t const volley_actions =

@@ -85,10 +85,14 @@ std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint
     return round;
 }
 
-/// \brief The intents agent `i` decides from, or nullptr when its input is an action list.
-PlayerIntents const* decidingIntents(WorldInput const& input, std::size_t i) {
+/// \brief The aim point agent `i` (stepped to `agent`) decides its spawns toward:
+///   `effectiveAimTarget(agent, controls.aim_target)` of its input, or nullopt when its input is an
+///   action list (the actions carry their own bases).
+std::optional<Vec3Point<ExactLength>> decidingAimTarget(WorldInput const& input, std::size_t i,
+                                                        PlayerState const& agent) {
     AgentInput const& in = i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-    return std::get_if<PlayerIntents>(&in.decisions);
+    if (!std::holds_alternative<PlayerIntents>(in.decisions)) return std::nullopt;
+    return effectiveAimTarget(agent, in.controls.aim_target);
 }
 
 }  // namespace
@@ -225,8 +229,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (AgentAction& fire_action : outputs[i].actions) {
             if (fire_action.kind != ActionKind::k_fire) continue;
             AgentAction* const fire = &fire_action;
-            if (PlayerIntents const* intents = decidingIntents(input, i)) {
-                fire->basis = fireLaunchBasis(agent, intents->aim_target, constraint);
+            if (std::optional<Vec3Point<ExactLength>> const aim_target =
+                    decidingAimTarget(input, i, agent)) {
+                fire->basis = fireLaunchBasis(agent, *aim_target, constraint);
                 fire->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
             }
             // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every
@@ -265,10 +270,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (AgentAction& arm_throw : outputs[i].actions) {
             if (arm_throw.kind != ActionKind::k_arm_throw) continue;
             AgentAction* const thrown_action = &arm_throw;
-            PlayerIntents const* const intents = decidingIntents(input, i);
+            std::optional<Vec3Point<ExactLength>> const aim_target =
+                decidingAimTarget(input, i, agent);
             if (agent.arm.item == ArmItem::k_flag) {
-                if (intents != nullptr) {
-                    thrown_action->basis = flagThrowLaunchBasis(agent, intents->aim_target);
+                if (aim_target.has_value()) {
+                    thrown_action->basis = flagThrowLaunchBasis(agent, *aim_target);
                 }
                 launchFlag(&next, agent, thrown_action->basis, events_out);
                 continue;
@@ -290,9 +296,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                         }
                     }
                 }
-                if (intents != nullptr) {
-                    thrown_action->basis = placementLaunchBasis(agent, intents->aim_target,
-                                                                agent.look.view_yaw, map, kind);
+                if (aim_target.has_value()) {
+                    thrown_action->basis =
+                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
                 }
                 next.deployables.push_back(placedDeployable(kind, agent, thrown_action->basis.yaw,
                                                             thrown_action->basis.origin,
@@ -300,8 +306,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 ++next.next_deployable_id;
                 continue;
             }
-            if (intents != nullptr) {
-                thrown_action->basis = throwLaunchBasis(agent, intents->aim_target, constraint);
+            if (aim_target.has_value()) {
+                thrown_action->basis = throwLaunchBasis(agent, *aim_target, constraint);
                 thrown_action->first_projectile_id =
                     (agent.agent_id << 32) | agent.projectiles_spawned;
             }
@@ -347,8 +353,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (AgentAction& grapple_cast : outputs[i].actions) {
             if (grapple_cast.kind != ActionKind::k_grapple_cast) continue;
             AgentAction* const cast = &grapple_cast;
-            if (PlayerIntents const* intents = decidingIntents(input, i)) {
-                cast->basis = grappleLaunchBasis(agent, intents->aim_target);
+            if (std::optional<Vec3Point<ExactLength>> const aim_target =
+                    decidingAimTarget(input, i, agent)) {
+                cast->basis = grappleLaunchBasis(agent, *aim_target);
             }
             Vec3Point<ExactLength> const origin = cast->basis.origin;
             Vec3<double> const aim_dir = basisViewAimDirection(cast->basis);

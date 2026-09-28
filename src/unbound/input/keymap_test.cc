@@ -702,9 +702,9 @@ TEST(KeyMapperAimViewTest, AimTargetRoundsToTheNearestMillimetre) {
     PlayerInputState const out = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
                                             Vec3d{1234.4, -0.6, 7.0}, MouseLookAngles{});
 
-    EXPECT_QUANTITY_EQ(1234 * mm, out.intents.aim_target.x);
-    EXPECT_QUANTITY_EQ(-1 * mm, out.intents.aim_target.y);
-    EXPECT_QUANTITY_EQ(7 * mm, out.intents.aim_target.z);
+    EXPECT_QUANTITY_EQ(1234 * mm, out.controls.aim_target->x);
+    EXPECT_QUANTITY_EQ(-1 * mm, out.controls.aim_target->y);
+    EXPECT_QUANTITY_EQ(7 * mm, out.controls.aim_target->z);
 }
 
 TEST(KeyMapperAimViewTest, ViewYawQuantizesAQuarterTurn) {
@@ -742,9 +742,9 @@ bool commandsEqual(PlayerInputState const& a, PlayerInputState const& b) {
            a.controls.ski_held == b.controls.ski_held &&
            a.controls.attach_held == b.controls.attach_held &&
            a.intents.dash_pressed == b.intents.dash_pressed &&
-           toMillimeters(a.intents.aim_target.x) == toMillimeters(b.intents.aim_target.x) &&
-           toMillimeters(a.intents.aim_target.y) == toMillimeters(b.intents.aim_target.y) &&
-           toMillimeters(a.intents.aim_target.z) == toMillimeters(b.intents.aim_target.z) &&
+           toMillimeters(a.controls.aim_target->x) == toMillimeters(b.controls.aim_target->x) &&
+           toMillimeters(a.controls.aim_target->y) == toMillimeters(b.controls.aim_target->y) &&
+           toMillimeters(a.controls.aim_target->z) == toMillimeters(b.controls.aim_target->z) &&
            a.intents.fire_held == b.intents.fire_held &&
            a.intents.fire_pressed == b.intents.fire_pressed &&
            a.intents.select_slot == b.intents.select_slot &&

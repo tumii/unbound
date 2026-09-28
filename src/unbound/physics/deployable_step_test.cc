@@ -324,9 +324,9 @@ TEST(DeployPlacementTest, AimFiveMetersAheadReachesTheMaxReachAlongTheAim) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    input.controls.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     Vec3Point<ExactLength> const center =
-        deployPlacement(placer, input.intents.aim_target, input.controls.view_yaw, map,
+        deployPlacement(placer, *input.controls.aim_target, input.controls.view_yaw, map,
                         DeployableKind::k_protector_turret);
     EXPECT_EQ(toMillimeters(center.x), 2000);
     EXPECT_EQ(toMillimeters(center.y), 0);
@@ -338,10 +338,11 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
-    input.controls.view_yaw = yawToQuantum(0.0);                                    // world +x
+    input.controls.aim_target =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
+    input.controls.view_yaw = yawToQuantum(0.0);             // world +x
     Vec3Point<ExactLength> const center = deployPlacement(
-        placer, input.intents.aim_target, input.controls.view_yaw, map, DeployableKind::k_mine);
+        placer, *input.controls.aim_target, input.controls.view_yaw, map, DeployableKind::k_mine);
     EXPECT_GT(toMillimeters(center.x), 0);
     EXPECT_NEAR(static_cast<double>(toMillimeters(center.y)), 0.0, 1.0);
 }

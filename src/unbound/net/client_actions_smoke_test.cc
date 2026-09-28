@@ -260,7 +260,7 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
                 if (a.agent_id == id) self = &a;
             }
             std::int64_t const x = self ? toMillimeters(self->body.position.x) : 0;
-            in.intents.aim_target = Vec3Point<ExactLength>{(x + 500) * mm, 0 * mm, 9000 * mm};
+            in.controls.aim_target = Vec3Point<ExactLength>{(x + 500) * mm, 0 * mm, 9000 * mm};
             if (phase_t == 5) in.intents.select_slot = *gun;
             if ((phase_t > 20 && phase_t <= 60) || (phase_t > 120 && phase_t <= 150) ||
                 forced_late) {
@@ -292,7 +292,7 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
                 if (a.agent_id == id) {
                     host_in.intents.fire_pressed = true;
                     host_in.intents.fire_held = true;
-                    host_in.intents.aim_target = a.body.position;
+                    host_in.controls.aim_target = a.body.position;
                 }
             }
         }
@@ -378,7 +378,7 @@ TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldO
         PlayerInputState in;
         in.intents.fire_held = true;
         in.intents.fire_pressed = t % 3 == 0;
-        in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 20000 * mm};
+        in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 20000 * mm};
         host.setLocalInput(in);
         link.advance();
         host.poll();

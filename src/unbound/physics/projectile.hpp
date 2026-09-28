@@ -764,18 +764,6 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 [[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                                   Vec3<Speed> const& relative_velocity);
 
-/// \brief Below this 3D distance (magnitude, not a per-axis measure) from the spawn point --
-///   `magnitude(aim_target - spawn_position)` -- ANDed with a non-positive forward component
-///   (`dot(aim_target - spawn_position, aim_direction) <= 0`, i.e. the aim point projects behind
-///   the muzzle along the capsule-center-relative direction) -- `spawnFiredProjectile`/
-///   `spawnThrownProjectile` treat `aim_target` as degenerate relative to the spawn position and
-///   fall back to `aim_direction` (the capsule-center-relative direction) for the launch
-///   direction instead of `normalize(aim_target - spawn_position)`. Either condition alone is
-///   sufficient (the two are ORed together, i.e. the fallback fires if TOO CLOSE OR BEHIND): a
-///   near-zero displacement would blow up `normalize`, and a backward-pointing one would fire
-///   back through the wielder.
-inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
-
 /// \brief The capsule-centre-relative aim direction a spawn of `state` toward `aim_target` places
 ///   its muzzle/throw origin along and falls back to: normalize(aim_target - capsule centre), or,
 ///   when the aim point sits on the capsule centre (within 1e-6 mm), the clamped plane's direction
@@ -787,7 +775,8 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 
 /// \brief Builds the ProjectileState a just-fired shot becomes: `spawnFromBasis`
 ///   (physics/action_gate.hpp) of a `k_fire` from `state`'s current slot with basis
-///   `fireLaunchBasis` toward `input.intents.aim_target`, `state` taking the input's view angles.
+///   `fireLaunchBasis` toward `effectiveAimTarget(author, input.controls.aim_target)`, with
+///   `author` = `state` taking the input's view angles and aim point.
 /// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
 ///   `weapons` and this tick's position/velocity) plus `input.aim_target` (the
 ///   fixed-point world-space point the crosshair is on, computed main-thread-side from
@@ -835,7 +824,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
 ///   `state.arm.weapon` (so its body is `weapon::projectile(state.arm.weapon)` -- `k_grenade` for a
 ///   grenade, `k_mine` for a hover mine); `spawnFromBasis` of a `k_arm_throw` with basis
-///   `throwLaunchBasis` toward `input.intents.aim_target`, `state` taking the input's view angles.
+///   `throwLaunchBasis` toward `effectiveAimTarget(author, input.controls.aim_target)`, with
+///   `author` = `state` taking the input's view angles and aim point.
 /// \detail Identical aim derivation (including the spawn-position-relative launch direction
 ///   correction -- see spawnFiredProjectile's own doc comment) and velocity inheritance as
 ///   spawnFiredProjectile, but firing through `weapon::describe(state.arm.weapon)` (fire

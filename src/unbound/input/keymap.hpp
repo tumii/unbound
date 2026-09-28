@@ -151,7 +151,8 @@ struct MouseLookAngles {
 ///   it), with no edge of its own otherwise: the arm's charge/cooldown state (PlayerState, see
 ///   physics_world.hpp's stepArm) is the edge detector, so this is unaffected by `reset()` -- a
 ///   still-held throw key reads `throw_held == true` on the very next `map()` after a `reset()`.
-///   `aim_target` rounds `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are
+///   `controls.aim_target` is always present: `aim_world_target` rounded to the nearest
+///   millimetre; `view_yaw`/`view_pitch` are
 ///   `view` quantized the same way the SDL sampler used to. Pure with respect to its arguments and
 ///   its own state; never reads devices, clocks or config.
 class KeyMapper {

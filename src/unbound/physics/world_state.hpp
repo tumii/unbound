@@ -181,16 +181,17 @@ struct WorldStepTiming {
 ///   the `damageLands` rule this follows from).
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
-///   in its action: a `k_fire` takes `fireLaunchBasis` of the post-step agent toward
-///   `intents.aim_target` and `first_projectile_id = (agent_id << 32) | projectiles_spawned`, and
-///   spawns `pellets` rounds with `spawnFromBasis` (FireEvent tick = the action's tick); a
-///   projectile `k_arm_throw` takes `throwLaunchBasis` and the next id; a flag `k_arm_throw` takes
-///   `flagThrowLaunchBasis` (no projectile id: the flag round's id is `flagProjectileId`); a
-///   placement `k_arm_throw` takes `placementLaunchBasis` with the agent's view yaw (centre =
-///   `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes `grappleLaunchBasis` and casts
-///   from `basis.origin` along `basisViewAimDirection`. After a spawn `projectiles_spawned =
-///   low32(first_projectile_id) + rounds spawned`. `events_out->actions` receives every performed
-///   action (bases and ids filled), per agent in agent order.
+///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a
+///   `k_fire` takes `fireLaunchBasis` of the post-step agent toward it and `first_projectile_id =
+///   (agent_id << 32) | projectiles_spawned`, and spawns `pellets` rounds with `spawnFromBasis`
+///   (FireEvent tick = the action's tick); a projectile `k_arm_throw` takes `throwLaunchBasis` and
+///   the next id; a flag `k_arm_throw` takes `flagThrowLaunchBasis` (no projectile id: the flag
+///   round's id is `flagProjectileId`); a placement `k_arm_throw` takes `placementLaunchBasis` with
+///   the agent's view yaw (centre = `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes
+///   `grappleLaunchBasis` and casts from `basis.origin` along `basisViewAimDirection`. After a
+///   spawn `projectiles_spawned = low32(first_projectile_id) + rounds spawned`.
+///   `events_out->actions` receives every performed action (bases and ids filled), per agent in
+///   agent order.
 /// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
 ///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,
 ///   every late one (tick < the produced tick) in tick order, each on its own resource against

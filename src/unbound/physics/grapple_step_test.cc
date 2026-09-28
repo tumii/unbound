@@ -80,7 +80,7 @@ Vec3<Length> capsuleCenter(PlayerState const& p) {
 
 PlayerInputState aimAt(double x_mm, double y_mm, double z_mm) {
     PlayerInputState in;
-    in.intents.aim_target = pointAt(x_mm, y_mm, z_mm);
+    in.controls.aim_target = pointAt(x_mm, y_mm, z_mm);
     return in;
 }
 
