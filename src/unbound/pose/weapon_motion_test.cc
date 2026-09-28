@@ -244,6 +244,48 @@ TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchAndUpMatchesMeleeSwingNormal) {
     EXPECT_NEAR(pose.forward.z, expected_forward.z, 1e-9);
 }
 
+// meleeBladePose's \detail for every suit and a pitched, yawed swing: the tip is `pivot +
+// meleeSwingDirection(...) * range`, the rear the left hand of meleeHandPoint, the basis
+// orthonormal.
+TEST(MeleeBladePoseTest, RunsFromTheLeftHandToTheReachTipWithAnOrthonormalBasisAtEveryPitch) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+            PlayerState state = makeState(suit);
+            state.body.position = Vec3Point<ExactLength>{-800 * mm, 2500 * mm, 120 * mm};
+            state.melee.swing_yaw = yawToQuantum(2.3);
+            state.melee.swing_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+            double const yaw = yawFromQuantum(state.melee.swing_yaw);
+            double const pitch = pitchFromQuantum(state.melee.swing_pitch);
+            weapon::Melee const& spec =
+                meleeOf(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+            double const h = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+            Vec3<Length> const pivot =
+                eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+            for (double const progress : {0.0, 0.5, 1.0}) {
+                WeaponBoxPose const blade = meleeBladePose(state, progress);
+                Vec3<Length> const tip = blade.center + blade.forward * blade.half_extents.z;
+                Vec3<Length> const rear = blade.center - blade.forward * blade.half_extents.z;
+                Vec3<Length> const expected_tip =
+                    pivot + meleeSwingDirection(yaw, pitch, h - (2.0 * h * progress)) * spec.range;
+                Vec3<Length> const hand = meleeHandPoint(state, progress);
+                EXPECT_QUANTITY_NEAR(expected_tip.x, tip.x, k_tol);
+                EXPECT_QUANTITY_NEAR(expected_tip.y, tip.y, k_tol);
+                EXPECT_QUANTITY_NEAR(expected_tip.z, tip.z, k_tol);
+                EXPECT_QUANTITY_NEAR(hand.x, rear.x, k_tol);
+                EXPECT_QUANTITY_NEAR(hand.y, rear.y, k_tol);
+                EXPECT_QUANTITY_NEAR(hand.z, rear.z, k_tol);
+                EXPECT_NEAR(dot(blade.forward, blade.forward), 1.0, 1e-9);
+                EXPECT_NEAR(dot(blade.right, blade.right), 1.0, 1e-9);
+                EXPECT_NEAR(dot(blade.up, blade.up), 1.0, 1e-9);
+                EXPECT_NEAR(dot(blade.forward, blade.right), 0.0, 1e-9);
+                EXPECT_NEAR(dot(blade.forward, blade.up), 0.0, 1e-9);
+                EXPECT_NEAR(dot(blade.right, blade.up), 0.0, 1e-9);
+            }
+        }
+    }
+}
+
 // --- weaponBoxPoses ---
 
 TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
