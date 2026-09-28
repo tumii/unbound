@@ -39,8 +39,8 @@ TEST(ScoresTiedTest, ThreeTeamsAreTiedOnlyWhenTheTopIsShared) {
 }
 
 TEST(ScoresTiedTest, BucketZeroNeverMatters) {
-    EXPECT_TRUE(scoresTied(twoTeams(1, 1, /*bucket0=*/9), 2));
-    EXPECT_FALSE(scoresTied(twoTeams(1, 0, /*bucket0=*/1), 2));
+    EXPECT_TRUE(scoresTied(twoTeams(1, 1, 9), 2));
+    EXPECT_FALSE(scoresTied(twoTeams(1, 0, 1), 2));
 }
 
 TEST(ScoresTiedTest, TeamsPastTeamCountAreIgnored) {
@@ -54,7 +54,7 @@ bool deciding(Scores const& s, std::uint8_t team_count, std::vector<CarriedFlag>
 }
 
 TEST(DecidingFlagHeldTest, TrailingByOneAndCarryingDecides) {
-    EXPECT_TRUE(deciding(twoTeams(1, 2), 2, {{/*flag_team=*/2, /*carrier_team=*/1}}));
+    EXPECT_TRUE(deciding(twoTeams(1, 2), 2, {{2, 1}}));
     EXPECT_TRUE(deciding(twoTeams(2, 1), 2, {{1, 2}}));
 }
 
@@ -106,8 +106,8 @@ TEST(DecidingFlagHeldTest, ThreeTeamsCompareTheCarrierWithTheBestOfTheOthers) {
 }
 
 TEST(DecidingFlagHeldTest, BucketZeroNeverMatters) {
-    EXPECT_FALSE(deciding(twoTeams(2, 1, /*bucket0=*/3), 2, {{2, 1}}));
-    EXPECT_TRUE(deciding(twoTeams(1, 2, /*bucket0=*/9), 2, {{2, 1}}));
+    EXPECT_FALSE(deciding(twoTeams(2, 1, 3), 2, {{2, 1}}));
+    EXPECT_TRUE(deciding(twoTeams(1, 2, 9), 2, {{2, 1}}));
 }
 
 // -- overtimeVerdict -------------------------------------------------------------------------

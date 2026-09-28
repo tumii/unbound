@@ -1699,7 +1699,7 @@ TEST(GameHostTest, MatchStateAnnouncesSuddenDeathAfterATiedCtfClock) {
     EXPECT_EQ(host.matchState().phase, MatchPhase::k_live);
     EXPECT_EQ(overtime_events, 1);
 
-    host.setModeRules(rules);  // what /restart does to the rules
+    host.setModeRules(rules);
     EXPECT_EQ(host.matchState().overtime, OvertimeKind::k_none);
 }
 
