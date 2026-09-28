@@ -139,14 +139,6 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
     state.suit_type = suit::SuitType::k_light;
     state.melee.swing_yaw = 0;
 
-    WeaponBoxPose const at_start = meleeBladePose(state, 0.0);
-    EXPECT_NEAR(at_start.forward.x, std::cos(half_angle), 1e-9);
-    EXPECT_NEAR(at_start.forward.y, std::sin(half_angle), 1e-9);
-
-    WeaponBoxPose const at_end = meleeBladePose(state, 1.0);
-    EXPECT_NEAR(at_end.forward.x, std::cos(-half_angle), 1e-9);
-    EXPECT_NEAR(at_end.forward.y, std::sin(-half_angle), 1e-9);
-
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
     EXPECT_QUANTITY_NEAR(eyeHeightMm(suit::SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
@@ -165,7 +157,53 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
         EXPECT_QUANTITY_NEAR(hand.x, rear.x, k_tol) << progress;
         EXPECT_QUANTITY_NEAR(hand.y, rear.y, k_tol) << progress;
         EXPECT_QUANTITY_NEAR(hand.z, rear.z, k_tol) << progress;
+        Vec3<double> const expected_forward = normalized(expected_tip - hand);
+        EXPECT_NEAR(blade.forward.x, expected_forward.x, 1e-9) << progress;
+        EXPECT_NEAR(blade.forward.y, expected_forward.y, 1e-9) << progress;
+        EXPECT_NEAR(blade.forward.z, expected_forward.z, 1e-9) << progress;
     }
+    // Left end at progress 0, right end at 1: the tip's direction from the pivot sweeps from +h
+    // to -h about the latched yaw (0 here).
+    Vec3<double> const start_dir = normalized(
+        meleeBladePose(state, 0.0).center +
+        meleeBladePose(state, 0.0).forward * meleeBladePose(state, 0.0).half_extents.z - pivot);
+    Vec3<double> const end_dir = normalized(
+        meleeBladePose(state, 1.0).center +
+        meleeBladePose(state, 1.0).forward * meleeBladePose(state, 1.0).half_extents.z - pivot);
+    EXPECT_NEAR(start_dir.y, std::sin(half_angle), 1e-9);
+    EXPECT_NEAR(end_dir.y, std::sin(-half_angle), 1e-9);
+}
+
+// meleeBladePose's \detail basis rule: `forward = unit(tip - meleeHandPoint)`, `up` =
+// `meleeSwingNormal(swing_yaw, swing_pitch)` minus its `forward` component, normalised, `right =
+// cross(forward, up)`, where `tip = pivot + meleeSwingDirection(...) * range`.
+void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
+    weapon::WeaponType const w =
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& spec = meleeOf(w);
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    Vec3<Length> const pivot =
+        eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+    Vec3<Length> const tip = pivot + meleeSwingDirection(swing_yaw, swing_pitch,
+                                                         half_angle - 2.0 * half_angle * progress) *
+                                         spec.range;
+    Vec3<double> const forward = normalized(tip - meleeHandPoint(state, progress));
+    Vec3<double> const normal = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<double> const up = normalized(normal - forward * dot(normal, forward));
+    Vec3<double> const right = cross(forward, up);
+
+    WeaponBoxPose const pose = meleeBladePose(state, progress);
+    EXPECT_NEAR(pose.forward.x, forward.x, 1e-9);
+    EXPECT_NEAR(pose.forward.y, forward.y, 1e-9);
+    EXPECT_NEAR(pose.forward.z, forward.z, 1e-9);
+    EXPECT_NEAR(pose.up.x, up.x, 1e-9);
+    EXPECT_NEAR(pose.up.y, up.y, 1e-9);
+    EXPECT_NEAR(pose.up.z, up.z, 1e-9);
+    EXPECT_NEAR(pose.right.x, right.x, 1e-9);
+    EXPECT_NEAR(pose.right.y, right.y, 1e-9);
+    EXPECT_NEAR(pose.right.z, right.z, 1e-9);
 }
 
 // meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
@@ -195,53 +233,29 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     EXPECT_QUANTITY_EQ(silhouette.y, pose.half_extents.y);
 }
 
-// meleeBladePose's own \detail: "at swing_pitch == 0 this reduces exactly to the old horizontal
-// fan (up world up, right = (sin yaw, -cos yaw, 0))" -- pinned here as its own regression, on top
-// of the pre-existing forward-sweep test above (which already runs at the default melee.swing_yaw
-// == 0 and never sets melee.swing_pitch, i.e. also pitch 0).
-TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
+// meleeBladePose's basis rule at a level latched swing (swing_pitch 0) and a yawed heading.
+TEST(MeleeBladePoseTest, AtPitchZeroTheBasisFollowsTheDocumentedRule) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
     state.melee.swing_yaw = yawToQuantum(0.6);
-    // melee.swing_pitch left at its default (0).
-
-    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
-
-    EXPECT_NEAR(pose.up.x, 0.0, 1e-9);
-    EXPECT_NEAR(pose.up.y, 0.0, 1e-9);
-    EXPECT_NEAR(pose.up.z, 1.0, 1e-9);
-
-    double const yaw = yawFromQuantum(state.melee.swing_yaw);
-    EXPECT_NEAR(pose.right.x, std::sin(yaw), 1e-9);
-    EXPECT_NEAR(pose.right.y, -std::cos(yaw), 1e-9);
-    EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
+    for (double const progress : {0.0, 0.5, 1.0}) {
+        SCOPED_TRACE(progress);
+        expectDocumentedBladeBasis(state, progress);
+    }
 }
 
-// meleeBladePose's own \detail: "up = meleeSwingNormal(swing_yaw, swing_pitch)" and "forward =
-// meleeSwingDirection(...)" -- checked directly against those two functions for a genuinely
-// tilted (nonzero-pitch) latched swing, not vacuously equal to the pitch-0 case above.
-TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchAndUpMatchesMeleeSwingNormal) {
+// meleeBladePose's basis rule for a genuinely tilted (nonzero-pitch) latched swing; not vacuous:
+// the tilt moves `up` off world up.
+TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchPerTheDocumentedBasisRule) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
     state.melee.swing_yaw = yawToQuantum(0.2);
-    state.melee.swing_pitch = pitchToQuantum(1.0);  // ~57 degrees up
-
-    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
-
-    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
-
-    Vec3<double> const expected_up = meleeSwingNormal(swing_yaw, swing_pitch);
-    EXPECT_NEAR(pose.up.x, expected_up.x, 1e-9);
-    EXPECT_NEAR(pose.up.y, expected_up.y, 1e-9);
-    EXPECT_NEAR(pose.up.z, expected_up.z, 1e-9);
-    // Not vacuous: the tilt actually moved `up` off world-up.
-    EXPECT_GT(std::abs(pose.up.z - 1.0), 1e-3);
-
-    Vec3<double> const expected_forward = meleeSwingDirection(swing_yaw, swing_pitch, 0.0);
-    EXPECT_NEAR(pose.forward.x, expected_forward.x, 1e-9);
-    EXPECT_NEAR(pose.forward.y, expected_forward.y, 1e-9);
-    EXPECT_NEAR(pose.forward.z, expected_forward.z, 1e-9);
+    state.melee.swing_pitch = pitchToQuantum(1.0);
+    for (double const progress : {0.0, 0.5, 1.0}) {
+        SCOPED_TRACE(progress);
+        expectDocumentedBladeBasis(state, progress);
+    }
+    EXPECT_GT(std::abs(meleeBladePose(state, 0.5).up.z - 1.0), 1e-3);
 }
 
 // meleeBladePose's \detail for every suit and a pitched, yawed swing: the tip is `pivot +
