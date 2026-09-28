@@ -446,5 +446,65 @@ TEST(BuildCylinderTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildCylinder(50.0f, 200.0f, 2).vertices.empty());
 }
 
+// --- Spherical cap ---------------------------------------------------------
+
+TEST(BuildSphericalCapMeshTest, VertexAndIndexCountsMatchClosedForm) {
+    constexpr int k_segments = 12;
+    constexpr int k_rings = 5;
+    MeshData const mesh = buildSphericalCapMesh(0.3f, k_segments, k_rings);
+    EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>(k_rings * k_segments + 1));
+    EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(3 * k_segments * (2 * k_rings - 1)));
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildSphericalCapMeshTest, EveryVertexLiesOnTheDocumentedSphereBetweenPoleAndRim) {
+    for (float const rim_height : {0.1f, 0.25f, 1.0f}) {
+        MeshData const mesh = buildSphericalCapMesh(rim_height, 16, 6);
+        ASSERT_FALSE(mesh.vertices.empty());
+        double const h = rim_height;
+        double const big_r = (1.0 + h * h) / (2.0 * h);
+        Vec3d const centre{0.0, 0.0, big_r};
+        for (TerrainVertex const& v : mesh.vertices) {
+            Vec3d const p = toVec3d(v.position);
+            EXPECT_NEAR(length(sub(p, centre)), big_r, 1e-5 * big_r) << "rim_height " << h;
+            EXPECT_GE(p.z, -1e-6);
+            EXPECT_LE(p.z, h + 1e-6);
+        }
+    }
+}
+
+TEST(BuildSphericalCapMeshTest, HasThePoleAtTheOriginAndAFullRimAtRadiusOne) {
+    constexpr int k_segments = 10;
+    float const rim_height = 0.25f;
+    MeshData const mesh = buildSphericalCapMesh(rim_height, k_segments, 4);
+    int pole = 0;
+    int rim = 0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        if (length(p) < 1e-6) ++pole;
+        if (std::abs(std::hypot(p.x, p.y) - 1.0) < 1e-5 && std::abs(p.z - rim_height) < 1e-5) ++rim;
+    }
+    EXPECT_EQ(pole, 1);
+    EXPECT_EQ(rim, k_segments);
+}
+
+TEST(BuildSphericalCapMeshTest, NormalsPointAwayFromTheCentreAndWindingIsOutward) {
+    float const rim_height = 0.4f;
+    MeshData const mesh = buildSphericalCapMesh(rim_height, 12, 5);
+    double const big_r = (1.0 + 0.4 * 0.4) / (2.0 * 0.4);
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const radial = sub(toVec3d(v.position), Vec3d{0.0, 0.0, big_r});
+        EXPECT_GT(dot(toVec3d(v.normal), radial), 0.0);
+    }
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+TEST(BuildSphericalCapMeshTest, ViolatedPreconditionsReturnAnEmptyMesh) {
+    EXPECT_TRUE(buildSphericalCapMesh(0.0f, 12, 4).vertices.empty());
+    EXPECT_TRUE(buildSphericalCapMesh(1.5f, 12, 4).vertices.empty());
+    EXPECT_TRUE(buildSphericalCapMesh(0.3f, 2, 4).vertices.empty());
+    EXPECT_TRUE(buildSphericalCapMesh(0.3f, 12, 0).vertices.empty());
+}
+
 }  // namespace
 }  // namespace unbound::render3d
