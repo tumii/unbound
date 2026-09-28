@@ -26,6 +26,16 @@ cc_library(
     ],
 )
 
+# CTF overtime rules: pure verdicts over a score table and the carried flags
+# (PLAN-ctf-overtime); GameServer carries the resulting OvertimeKind across ticks.
+cc_library(
+    name = "overtime",
+    srcs = ["overtime.cpp"],
+    hdrs = ["overtime.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world:game_mode"],
+)
+
 # Team-aware spawn placement over the map's authored spawn zones -- the
 # algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
 # Reservation-based: the caller's own reservation table plus a configured
