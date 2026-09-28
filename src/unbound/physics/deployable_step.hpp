@@ -177,8 +177,8 @@ namespace detail {
 ///   projectile overload (`detail::hostileToDeployableByOwnerTeam`), applied to
 ///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. No longer
 ///   read by `stepMine` (PLAN-mine-behaviour: a mine has no friend-or-foe of its own any more) --
-///   kept for `stepProtector`'s own hostile-projectile filter and any future deployable that does
-///   want an owner/team check.
+///   read by `stepMarker`'s target and mark rules, and kept for any other deployable that wants
+///   an owner/team check.
 [[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,
                                                  DeployableState const& d) {
     return detail::hostileToDeployableByOwnerTeam(agent.agent_id, agent.team_id, d);

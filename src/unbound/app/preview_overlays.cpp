@@ -249,7 +249,15 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
         inputs.viewer_id = frame.viewer_id;
         inputs.viewer_team = frame.viewer_team;
         if (want_grapple_aim) grapple_aim = buildGrappleAimPart(inputs);
-        std::vector<StructurePrimitive> const solids = worldSolids(*frame.map, world.deployables);
+        bool const marker_tube_possible =
+            marker_stale && std::ranges::any_of(world.deployables, [](DeployableState const& d) {
+                return d.kind == DeployableKind::k_marker_turret && d.hitpoints > 0 &&
+                       d.marked_agent.has_value();
+            });
+        std::vector<StructurePrimitive> const solids =
+            path_stale || laser_stale || marker_tube_possible
+                ? worldSolids(*frame.map, world.deployables)
+                : std::vector<StructurePrimitive>{};
         if (path_stale) {
             m_path = buildPathPart(inputs, solids);
             ++m_path_builds;
