@@ -5,9 +5,11 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -135,6 +137,50 @@ TEST(CastMarkerLaserTest, TwoCallsWithEqualInputsAreEqual) {
     MarkerLaserHit const b = castMarkerLaser(world, map, 0, k_eye, aim, k_range_mm);
     EXPECT_EQ(a.agent_id, b.agent_id);
     expectPointNear(a.end, b.end, 0.0 * mm);
+}
+
+// PLAN-arm-aim-aids: castMarkerLaser is castLaserRay with the shooter excluded and the marker
+// laser's own solid step, on this file's own inputs.
+TEST(CastMarkerLaserTest, EqualsCastLaserRayExcludingTheShooterWithTheMarkerStep) {
+    GameMap walled = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 2500.0;
+    wall.center_z_mm = 1500.0;
+    wall.half_x_mm = 250.0;
+    wall.half_y_mm = 2000.0;
+    wall.half_z_mm = 1500.0;
+    walled.structures.push_back(wall);
+    GameMap const open = flatFloor();
+    struct Case {
+        GameMap const* map;
+        WorldState world;
+        std::uint64_t shooter;
+        Vec3<double> aim;
+        double range_mm;
+    };
+    std::vector<Case> const cases{
+        {&open, WorldState{}, 0, Vec3<double>{0.0, 0.0, -1.0}, k_range_mm},
+        {&open, WorldState{}, 0, Vec3<double>{0.0, 0.0, 1.0}, k_range_mm},
+        {&open, worldWith({agentAt(0, 0), agentAt(4, 5000)}), 0, k_plus_x, k_range_mm},
+        {&open, worldWith({agentAt(0, 0), agentAt(9, 6000), agentAt(5, 3000)}), 0, k_plus_x,
+         k_range_mm},
+        {&walled, worldWith({agentAt(0, 0), agentAt(4, 5000)}), 0, k_plus_x, k_range_mm},
+        {&open, worldWith({agentAt(4, 5000)}), 0, k_plus_x, 3000.0},
+        {&open, worldWith({agentAt(2, 0), agentAt(4, 5000)}), 2, k_plus_x, k_range_mm},
+        {&open, worldWith({agentAt(7, 0), agentAt(4, 5000)}), 1, k_plus_x, k_range_mm},
+        {&open, worldWith({agentAt(0, 0), agentAt(4, 5000, 150)}), 0,
+         normalized(Vec3<double>{1.0, 0.02, -0.05}), k_range_mm},
+    };
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        Case const& c = cases[i];
+        MarkerLaserHit const laser =
+            castMarkerLaser(c.world, *c.map, c.shooter, k_eye, c.aim, c.range_mm);
+        LaserRayHit const ray = castLaserRay(c.world.agents, *c.map, c.shooter, k_eye, c.aim,
+                                             c.range_mm, k_marker_laser_solid_step_mm);
+        EXPECT_EQ(laser.agent_id, ray.agent_id) << "case " << i;
+        expectPointNear(ray.end, laser.end, 0.0 * mm);
+    }
 }
 
 }  // namespace

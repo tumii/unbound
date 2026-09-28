@@ -661,7 +661,15 @@ int main(int argc, char** argv) {
         scene.suit_model = script.suit_model;
         // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
         // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
-        if (script.predict_agent.has_value() || script.laser) {
+        bool const ego_charges_grapple = scene_input.ego_has_body &&
+                                         scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
+                                         scene_input.ego.arm.charge_ns > 0 * unbound::ns;
+        bool const any_marker_turret =
+            std::ranges::any_of(world.deployables, [](unbound::DeployableState const& d) {
+                return d.kind == unbound::DeployableKind::k_marker_turret && d.hitpoints > 0;
+            });
+        if (script.predict_agent.has_value() || script.laser || ego_charges_grapple ||
+            any_marker_turret) {
             unbound::app::PreviewOverlayInputs preview_inputs;
             preview_inputs.world = &world;
             preview_inputs.map = &map;
@@ -669,7 +677,18 @@ int main(int argc, char** argv) {
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
             preview_inputs.laser_on = script.laser;
+            preview_inputs.viewer_id = scene_input.ego.agent_id;
+            preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
+            if (!world.agents.empty()) {
+                unbound::WorldInput const scene_inputs =
+                    unbound::tools::sceneInputsForTick(script, world, tick);
+                for (std::size_t k = 0; k < world.agents.size(); ++k) {
+                    if (world.agents[k].agent_id == scene_input.ego.agent_id) {
+                        preview_inputs.held = scene_inputs.agent_inputs[k].controls;
+                    }
+                }
+            }
             if (script.predict_agent.has_value() && !world.agents.empty()) {
                 unbound::WorldInput const predict_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);
@@ -686,7 +705,10 @@ int main(int argc, char** argv) {
             unbound::app::PreviewOverlays const overlays =
                 unbound::app::buildPreviewOverlays(preview_inputs);
             scene.trajectory_tubes = overlays.tubes;
-            scene.marker_beam = overlays.beam;
+            if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
+            scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
+                                      overlays.turret_beams.end());
+            scene.grapple_aim = overlays.grapple_aim;
         }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();

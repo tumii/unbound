@@ -706,7 +706,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
-               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count) {
+               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count) {
     suit::SuitDescription const& suit_row = suit::describe(prev.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
@@ -1934,18 +1934,21 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
     // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm.item`, so a protector
-    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. A mine
-    // loadout (`armCarriesMines`) instead refills toward `armCapacity` minus
-    // `live_owned_mines_count` -- a mine still live on the field counts against the carry capacity
-    // exactly like an unspent pouch slot (2026-09-07 developer finding), so the pouch stops
-    // regenerating once carried + placed reaches the loadout's own cap.
+    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
+    // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
+    // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
+    // the field counts against the carry capacity exactly like an unspent pouch slot (2026-09-07
+    // developer finding), so the pouch stops regenerating once carried + placed reaches the
+    // loadout's own cap.
     std::uint8_t new_items_ready = prev.arm.items_ready;
     NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm.item);
+    bool const pouch_tied_to_placed = armCarriesMines(prev.arm.item, prev.arm.weapon) ||
+                                      prev.arm.item == ArmItem::k_marker_turret;
     std::uint8_t const refill_capacity =
-        armCarriesMines(prev.arm.item, prev.arm.weapon)
-            ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
-                                            ? full_capacity - live_owned_mines_count
+        pouch_tied_to_placed
+            ? static_cast<std::uint8_t>(full_capacity > live_owned_placed_count
+                                            ? full_capacity - live_owned_placed_count
                                             : 0)
             : full_capacity;
     if (new_items_ready < refill_capacity) {

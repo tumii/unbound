@@ -96,6 +96,7 @@ cc_library(
         "weapon/impact_behavior_description.hpp",
         "weapon/impact_behaviors.hpp",
         "weapon/magazine.hpp",
+        "weapon/marker.hpp",
         "weapon/melee.hpp",
         "weapon/melee_table.hpp",
         "weapon/payload_description.hpp",

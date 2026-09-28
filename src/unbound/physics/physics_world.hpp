@@ -260,18 +260,21 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   exactly like a map structure. The four-argument form forwards to this one with
 ///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
 ///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
-/// \detail `live_owned_mines_count` (2026-09-07 developer finding "do not regenerate mines that
-///   are placed") is the count of `prev`'s own `DeployableKind::k_mine` deployables still live on
-///   the field (`deployable.hpp`'s `liveMineCountForOwner`, `owner == prev.agent_id`); while
-///   `armCarriesMines(prev.arm.item, prev.arm.weapon)`, the grenade-pouch refill treats the carry
-///   capacity as reduced by this many slots (floored at 0), so a mine still on the field counts
-///   against the pouch exactly like an unspent slot -- ignored (default 0, no effect) for every
-///   other arm item and for a caller with no world deployables of its own (every existing call
-///   site but stepWorld's).
+/// \detail `live_owned_placed_count` (2026-09-07 developer finding "do not regenerate mines that
+///   are placed"; PLAN-arm-aim-aids for the marker) is the count of `prev`'s own placed items
+///   still live on the field that its arm pouch is tied to (`deployable.hpp`'s
+///   `livePlacedCountForArm(deployables, prev.agent_id, prev.arm.item, prev.arm.weapon)`: live
+///   mines for a mine arm, live marker turrets for a marker arm, else 0). While the pouch is tied
+///   to placed items (`armCarriesMines(prev.arm.item, prev.arm.weapon)` or `prev.arm.item ==
+///   k_marker_turret`), the arm-pouch refill treats the carry capacity
+///   `armCapacity(prev.suit_type, prev.arm.item)` as reduced by this many slots (floored at 0), so
+///   a placed item still on the field counts against the pouch exactly like an unspent slot --
+///   ignored for every other arm item. Default 0 (no effect) for a caller with no world
+///   deployables of its own (every existing call site but stepWorld's).
 /// \pre `prev.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument form.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
-               std::uint8_t live_owned_mines_count = 0);
+               std::uint8_t live_owned_placed_count = 0);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the

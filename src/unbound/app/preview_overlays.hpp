@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -31,15 +33,36 @@ struct PreviewOverlayInputs {
     bool show_path = false;
     bool laser_on = false;
     RenderColor effect_color;
+    /// The viewing client's agent id and team (`k_spectator_team` for a spectator): whose marker
+    /// turrets' marks it sees (markerMarkVisibleTo).
+    std::uint64_t viewer_id = 0;
+    std::uint8_t viewer_team = 0;
 };
 
-/// \brief What the frame previews: tubes in draw order, the beam, and the lasered agent.
+/// \brief What the frame previews: tubes in draw order, the V laser's beam, the lasered agent,
+///   the grapple aim help and the marker turrets' beams.
 struct PreviewOverlays {
     std::vector<TrajectoryTube> tubes;
     std::optional<MarkerBeam> beam;
     /// The agent the laser ends on, if any (for the caller's cache key).
     std::optional<std::uint64_t> lasered_agent;
+    std::optional<GrappleAimOverlay> grapple_aim;
+    /// One per live marker turret, in `world->deployables` order.
+    std::vector<MarkerBeam> turret_beams;
 };
+
+/// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
+///   `turret.team_id != 0`, iff `viewer_team == turret.team_id`; with team 0 (a teamless mode),
+///   iff `viewer_id == turret.owner`. A spectator (`k_spectator_team`) never matches a numbered
+///   team. Pure.
+[[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
+                                       std::uint64_t viewer_id);
+
+/// \brief The marker turret's beam colour: `markerTeamColor(turret.team_id)` (render/visuals.hpp,
+///   the one rule the 3D emitter sphere uses too): `teamColor(turret.team_id)` for a team with a
+///   hue, else the neutral `k_bot_effect_color` (a teamless mode's team 0, which has no hue, so
+///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
+[[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
@@ -57,6 +80,27 @@ struct PreviewOverlays {
 ///   effect_color's RGB at alpha 1. `lasered_agent` is the cast's agent id when tube (2) exists,
 ///   else empty. With laser_on false or no body: no beam, no second tube, lasered_agent empty.
 ///   A lasered agent equal to path_subject's id still gets its own tube.
+///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
+///   held.aim_target) has a value: origin_mm and range_mm from it (mm doubles), shell_color =
+///   k_grapple_line_color's RGB at k_grapple_aim_shell_alpha. Its orb, by the cast's outcome:
+///   k_attached, at hit.anchor with radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in
+///   k_grapple_line_color (alpha 1), opaque; k_ground, at hit.anchor with the same radius rule, in
+///   k_grapple_aim_ground_color, not opaque; k_miss, no orb. It is independent of show_path and
+///   laser_on.
+///   `turret_beams`: one per deployable with kind k_marker_turret and hitpoints > 0, in
+///   world->deployables order, from markerEmitterPoint(d) to castLaserRay(world->agents, *map,
+///   nullopt, markerEmitterPoint(d), markerAimDirection(d), Marker::range,
+///   k_marker_laser_solid_step_mm).end (mm doubles), in markerBeamColor(d); for every viewer,
+///   with or without a body.
+///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
+///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
+///   world->agents: that agent's predictTrajectory with inferHeldControls(agent) (same start
+///   tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s RGB at
+///   k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer than
+///   `suit::describe(agent.suit_type).height / 2 + tube radius` to the first centre (the agent's
+///   current capsule centre) are dropped, and with fewer than 2 centres left there is no tube for
+///   that agent (e.g. a standing enemy). At most one tube per marked agent (the first turret in
+///   order wins), and none for the agent tube (2) shows (`lasered_agent`).
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the
@@ -70,16 +114,20 @@ struct PreviewFrame {
     /// Every agent but the ego (SessionView::others).
     std::vector<PlayerState> const* others = nullptr;
     std::vector<DeployableState> const* deployables = nullptr;
+    std::vector<FlagState> const* flags = nullptr;
     PlayerControls held;
     bool show_path = false;
     bool laser_on = false;
     RenderColor effect_color;
+    /// See PreviewOverlayInputs::viewer_id / viewer_team.
+    std::uint64_t viewer_id = 0;
+    std::uint8_t viewer_team = 0;
 };
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
 ///   ego first when `frame.ego_has_body`, then `*frame.others` in order, `deployables =
-///   *frame.deployables`; every other field default.
-/// \pre `frame.others` and `frame.deployables` are non-null.
+///   *frame.deployables`, `flags = *frame.flags`; every other field default.
+/// \pre `frame.others`, `frame.deployables` and `frame.flags` are non-null.
 [[nodiscard]] WorldState previewWorld(PreviewFrame const& frame);
 
 /// \brief main.cpp's per-frame preview state: rebuilds each preview part only when its inputs
@@ -87,7 +135,8 @@ struct PreviewFrame {
 ///   keys stay unchanged.
 /// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
 ///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, laser_on, effect_color}, but from cached parts. Rebuild rules:
+///   show_path, laser_on, effect_color, viewer_id, viewer_team}, but from cached parts. Rebuild
+///   rules:
 ///   - the own path (tube 1, shown when show_path and ego_has_body) is rebuilt when it is shown
 ///     and there is no cached path, or the tick, the effect colour's RGB or the held movement keys
 ///     (move_left/right/forward/back, jet_held, thrust_z, ski_held, attach_held; view angles, aim
@@ -99,10 +148,17 @@ struct PreviewFrame {
 ///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
 ///   constraint, map) is assumed to change only with the tick. `pathBuilds()`/`laserBuilds()`
 ///   count the rebuilds since construction.
+///   - the marker part (turret_beams and the marker tubes, always shown) is rebuilt when the tick
+///     changes or it has not been built yet; a change of anything else within a tick (colour,
+///     keys, viewer) never rebuilds it. Its tubes are built for every visible mark and the one for
+///     the agent the shown laser part tubes (`lasered_agent`) is dropped when the overlays are
+///     assembled. `markerBuilds()` counts its rebuilds.
+///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
+///   (shown iff ego_has_body and the ego charges a grapple).
 class PreviewOverlayCache {
    public:
     /// \brief The overlays for `frame` (see the class \detail); valid until the next call.
-    /// \pre `frame.map`, `frame.others` and `frame.deployables` are non-null.
+    /// \pre `frame.map`, `frame.others`, `frame.deployables` and `frame.flags` are non-null.
     PreviewOverlays const& update(PreviewFrame const& frame);
     /// \brief Forgets every cached part (the next shown part is rebuilt); counters are kept.
     void reset();
@@ -110,6 +166,8 @@ class PreviewOverlayCache {
     [[nodiscard]] std::uint64_t pathBuilds() const { return m_path_builds; }
     /// \brief How many times the laser part was rebuilt.
     [[nodiscard]] std::uint64_t laserBuilds() const { return m_laser_builds; }
+    /// \brief How many times the marker part was rebuilt.
+    [[nodiscard]] std::uint64_t markerBuilds() const { return m_marker_builds; }
 
    private:
     bool m_valid = false;
@@ -121,9 +179,14 @@ class PreviewOverlayCache {
     std::optional<MarkerBeam> m_beam;
     std::optional<TrajectoryTube> m_laser_tube;
     std::optional<std::uint64_t> m_lasered_agent;
+    bool m_marker_built = false;
+    TickPoint m_marker_tick = tickFromNanos(0);
+    std::vector<MarkerBeam> m_turret_beams;
+    std::vector<std::pair<std::uint64_t, TrajectoryTube>> m_marker_tubes;
     PreviewOverlays m_overlays;
     std::uint64_t m_path_builds = 0;
     std::uint64_t m_laser_builds = 0;
+    std::uint64_t m_marker_builds = 0;
 };
 
 }  // namespace unbound::app

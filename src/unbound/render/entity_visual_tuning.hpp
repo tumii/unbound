@@ -157,6 +157,17 @@ constexpr double k_marker_beam_target_px = 2.0;
 constexpr double k_marker_beam_segment_distance_fraction = 0.25;
 constexpr int k_marker_beam_max_segments = 64;
 
+// Grapple aim help (PLAN-arm-aim-aids, engineering): the reach shell's alpha over the grapple
+// line colour (a faint tint of everything out of reach), and the "won't hold" orb on ground.
+constexpr float k_grapple_aim_shell_alpha = 0.08f;
+constexpr SDL_FColor k_grapple_aim_ground_color{0.6f, 0.6f, 0.6f, 0.6f};
+
+// Marker turret model (PLAN-arm-aim-aids, engineering, drawn only): the emitter sphere on the
+// mast's top face and the barrel box pointing along the turret's aim.
+constexpr double k_marker_emitter_draw_radius_mm = 120.0;
+constexpr double k_marker_barrel_length_mm = 300.0;
+constexpr double k_marker_barrel_half_width_mm = 40.0;
+
 // Projectile tracer streak: a crisp opaque head sphere trailed by one
 // continuous translucent streak built from the per-id path history
 // (buildTracerStreak, projectile_tracer.hpp).

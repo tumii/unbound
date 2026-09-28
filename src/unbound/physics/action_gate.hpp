@@ -166,7 +166,7 @@ struct FireGateInputs {
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,
                                      std::span<StructurePrimitive const> solids,
-                                     std::uint8_t live_owned_mines_count);
+                                     std::uint8_t live_owned_placed_count);
 
 /// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's
 ///   in-time apply path would at that tick: one entry per action, nullopt = passes.

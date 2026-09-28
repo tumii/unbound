@@ -177,6 +177,13 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
 void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::TrajectoryTube const& tube);
 
+/// \brief Draws the grapple aim help: the reach shell as
+///   `addGhostShell(origin_mm, range_mm, shell_color)` (cull-none, translucent, so it shows from
+///   inside), and the orb when set: `addSphere(center_mm, radius_mm, color)` when `orb.opaque`,
+///   else `addTranslucentSphere` with the same arguments.
+void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::GrappleAimOverlay const& aim);
+
 /// \brief Draws `beam` as an unbroken chain of opaque cylinders in `beam.color` from `start_mm` to
 ///   `end_mm`, every point at least `k_marker_beam_target_px` wide on screen; nothing when start
 ///   and end coincide.

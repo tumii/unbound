@@ -824,7 +824,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
 
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm.item);
         std::array<float, 5> const fills = grenadePipFills(snap);
-        std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
+        std::uint8_t const crossed_count = std::min(hud_state.live_owned_placed, pip_count);
         Color const pip_rgba = render::armPipColor(snap.arm.item, snap.arm.weapon);
         ImU32 const pip_item_color = IM_COL32(pip_rgba.r, pip_rgba.g, pip_rgba.b, pip_rgba.a);
         if (pip_count > 0) {
