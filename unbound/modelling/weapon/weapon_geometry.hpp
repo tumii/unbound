@@ -218,21 +218,39 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
      .spin_axis_offset = k_chaingun_l_left_axis},
 }};
 
-inline constexpr WeaponPart k_impaler_s_limb{
+/// \brief The two half-limbs of the bar `(0, forward, up)` with half span `2 * half_span`: one
+///   part per side of the hinge, each `(half_span, 25, 8)` half extents, spinning and folding.
+[[nodiscard]] constexpr std::array<WeaponPart, 2> halfLimbs(MilliMeterI32 half_span,
+                                                            MilliMeterI32 forward,
+                                                            MilliMeterI32 up) {
+    WeaponPart const plus{.shape = WeaponPartShape::k_box,
+                          .offset = {.right = half_span, .forward = forward, .up = up},
+                          .half_extents = {.right = half_span, .forward = 25 * mm, .up = 8 * mm},
+                          .spins = true,
+                          .folds = true};
+    WeaponPart minus = plus;
+    minus.offset = mirroredAcrossRight(plus.offset);
+    return {plus, minus};
+}
+
+inline constexpr std::array<WeaponPart, 2> k_impaler_s_limb = halfLimbs(90 * mm, 120 * mm, 60 * mm);
+inline constexpr std::array<WeaponPart, 2> k_impaler_m_limb =
+    halfLimbs(110 * mm, 150 * mm, 70 * mm);
+inline constexpr std::array<WeaponPart, 2> k_impaler_l_limb =
+    halfLimbs(130 * mm, 180 * mm, 80 * mm);
+
+inline constexpr WeaponPart k_impaler_s_spine{
     .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 120 * mm, .up = 60 * mm},
-    .half_extents = {.right = 180 * mm, .forward = 25 * mm, .up = 8 * mm},
-    .spins = true};
-inline constexpr WeaponPart k_impaler_m_limb{
+    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+    .half_extents = {.right = 30 * mm, .forward = 220 * mm, .up = 30 * mm}};
+inline constexpr WeaponPart k_impaler_m_spine{
     .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 150 * mm, .up = 70 * mm},
-    .half_extents = {.right = 220 * mm, .forward = 25 * mm, .up = 8 * mm},
-    .spins = true};
-inline constexpr WeaponPart k_impaler_l_limb{
+    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+    .half_extents = {.right = 30 * mm, .forward = 260 * mm, .up = 30 * mm}};
+inline constexpr WeaponPart k_impaler_l_spine{
     .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 180 * mm, .up = 80 * mm},
-    .half_extents = {.right = 260 * mm, .forward = 25 * mm, .up = 8 * mm},
-    .spins = true};
+    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+    .half_extents = {.right = 30 * mm, .forward = 300 * mm, .up = 30 * mm}};
 
 /// \brief `limb` rolled to `roll`, every other field unchanged.
 [[nodiscard]] constexpr WeaponPart rolledLimb(WeaponPart limb, DegreeI32 roll) {
@@ -240,35 +258,64 @@ inline constexpr WeaponPart k_impaler_l_limb{
     return limb;
 }
 
-inline constexpr std::array<WeaponPart, 3> k_impaler_s_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 30 * mm, .forward = 220 * mm, .up = 30 * mm}},
-    rolledLimb(k_impaler_s_limb, 0 * deg),
-    rolledLimb(k_impaler_s_limb, 180 * deg),
-}};
+/// \brief The spine followed by both halves of `limb` at each of `rolls`, in order.
+template <std::size_t N>
+[[nodiscard]] constexpr std::array<WeaponPart, 1 + (2 * N)> impalerParts(
+    WeaponPart spine, std::array<WeaponPart, 2> limb, std::array<DegreeI32, N> rolls) {
+    std::array<WeaponPart, 1 + (2 * N)> parts{};
+    parts[0] = spine;
+    for (std::size_t i = 0; i < N; ++i) {
+        parts[1 + (2 * i)] = rolledLimb(limb[0], rolls[i]);
+        parts[2 + (2 * i)] = rolledLimb(limb[1], rolls[i]);
+    }
+    return parts;
+}
 
-inline constexpr std::array<WeaponPart, 5> k_impaler_m_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 30 * mm, .forward = 260 * mm, .up = 30 * mm}},
-    rolledLimb(k_impaler_m_limb, 0 * deg),
-    rolledLimb(k_impaler_m_limb, 90 * deg),
-    rolledLimb(k_impaler_m_limb, 180 * deg),
-    rolledLimb(k_impaler_m_limb, 270 * deg),
-}};
+inline constexpr std::array<WeaponPart, 5> k_impaler_s_parts =
+    impalerParts(k_impaler_s_spine, k_impaler_s_limb, std::array{0 * deg, 180 * deg});
 
-inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 30 * mm, .forward = 300 * mm, .up = 30 * mm}},
-    rolledLimb(k_impaler_l_limb, 0 * deg),
-    rolledLimb(k_impaler_l_limb, 60 * deg),
-    rolledLimb(k_impaler_l_limb, 120 * deg),
-    rolledLimb(k_impaler_l_limb, 180 * deg),
-    rolledLimb(k_impaler_l_limb, 240 * deg),
-    rolledLimb(k_impaler_l_limb, 300 * deg),
-}};
+inline constexpr std::array<WeaponPart, 9> k_impaler_m_parts = impalerParts(
+    k_impaler_m_spine, k_impaler_m_limb, std::array{0 * deg, 90 * deg, 180 * deg, 270 * deg});
+
+inline constexpr std::array<WeaponPart, 13> k_impaler_l_parts =
+    impalerParts(k_impaler_l_spine, k_impaler_l_limb,
+                 std::array{0 * deg, 60 * deg, 120 * deg, 180 * deg, 240 * deg, 300 * deg});
+
+/// \brief True when every folding part of `parts`, folded back from its hinge (forward `[f - 2s,
+///   f]`), lies within the length of `spine`: its rear end no further back than the spine's rear
+///   (`f - 2s >= -spine.forward`) and its hinge, the folded front end, no further forward than the
+///   spine's front (`f <= spine.forward`).
+[[nodiscard]] constexpr bool foldedLimbsStayOnTheSpine(std::span<WeaponPart const> parts,
+                                                       WeaponPart const& spine) {
+    for (WeaponPart const& part : parts) {
+        if (!part.folds) continue;
+        if (part.offset.forward - (2 * part.half_extents.right) < -spine.half_extents.forward) {
+            return false;
+        }
+        if (part.offset.forward > spine.half_extents.forward) return false;
+    }
+    return true;
+}
+static_assert(foldedLimbsStayOnTheSpine(k_impaler_s_parts, k_impaler_s_spine));
+static_assert(foldedLimbsStayOnTheSpine(k_impaler_m_parts, k_impaler_m_spine));
+static_assert(foldedLimbsStayOnTheSpine(k_impaler_l_parts, k_impaler_l_spine));
+
+/// \brief The smallest integer mm `R >= max(spine.half_extents.right, spine.half_extents.up)` with
+///   `R^2 >= (r + t)^2 + w^2` for every folding part of `parts` (`r = |offset.up|`, `t =
+///   half_extents.up`, `w = half_extents.forward`).
+[[nodiscard]] constexpr MilliMeterI32 foldedRadius(std::span<WeaponPart const> parts,
+                                                   WeaponPart const& spine) {
+    I64 radius = std::max(spine.half_extents.right, spine.half_extents.up).numerical_value_in(mm);
+    for (WeaponPart const& part : parts) {
+        if (!part.folds) continue;
+        I64 const r = part.offset.up.numerical_value_in(mm);
+        I64 const rt = (r < 0 ? -r : r) + part.half_extents.up.numerical_value_in(mm);
+        I64 const w = part.half_extents.forward.numerical_value_in(mm);
+        I64 const needed = (rt * rt) + (w * w);
+        while (radius * radius < needed) ++radius;
+    }
+    return static_cast<I32>(radius) * mm;
+}
 
 }  // namespace detail
 
@@ -280,16 +327,21 @@ inline namespace modelling {
 ///   `chaingunBarrelCount` spinning cylinders per cluster, where a cluster is the set of barrels
 ///   sharing one `spin_axis_offset`: one cluster for s and m, two for l, so 3 / 5 / 8 barrels),
 ///   railgun (1 cylinder filling the envelope), impaler / ex-tip impaler
-///   s/m/l (1 stock + `crossbowLimbCount` spinning limbs, shared by both families of one size).
+///   s/m/l (1 spine box at offset 0, then `2 * crossbowLimbCount` spinning half-limbs with `folds
+///   == true`, consecutive pairs mirrored in `offset.right` and sharing one `roll`; shared by both
+///   families of one size). Every other part of every weapon has `folds == false`.
 ///   Every part lies inside `weaponBoxHalfExtents(type)`: a part with `spins == false` and
 ///   `roll == 0 deg` satisfies `|offset| + half_extents <= envelope` per axis; a chaingun barrel
 ///   satisfies `|spin_axis_offset.right| + ring radius + barrel radius <= envelope.right + 1 mm`
 ///   and `ring radius + barrel radius <= envelope.up + 1 mm` (ring radius = the barrel's distance
 ///   from its spin axis; the 1 mm allows for the whole-mm rounding of the trig-derived barrel
 ///   offsets) with its front end (`offset.forward + half_extents.forward`) at `+envelope.forward`;
-///   a crossbow limb (half span `s` = its `half_extents.right`, half thickness `t` = its
-///   `half_extents.up`, radius `r` = its `offset.up`) satisfies `sqrt(s^2 + (r + t)^2) <=
-///   envelope.right` and `<= envelope.up`. Every size is at most `k_weapon_part_max`.
+///   a crossbow half-limb (outer end `e = |offset.right| + half_extents.right`, half thickness `t`
+///   = its `half_extents.up`, radius `r` = its `offset.up`) satisfies `sqrt(e^2 + (r + t)^2) <=
+///   envelope.right` and `<= envelope.up`, and folded back from its hinge (forward `[f - 2s, f]`
+///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length:
+///   `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every
+///   size is at most `k_weapon_part_max`.
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_shotgun:
@@ -317,7 +369,7 @@ inline namespace modelling {
 }
 
 /// \brief Upper bound of `weaponParts(t).size()` over every weapon.
-inline constexpr std::size_t k_weapon_part_max = 9;
+inline constexpr std::size_t k_weapon_part_max = 13;
 
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
 ///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
@@ -336,7 +388,7 @@ inline constexpr std::size_t k_weapon_part_max = 9;
 }
 
 /// \brief Crossbow limbs: impaler / ex-tip impaler s 2, m 4, l 6 (design data); 0 otherwise.
-///   Equals `weaponParts(type).size() - 1` for those six weapons.
+///   Counts whole bars: equals `(weaponParts(type).size() - 1) / 2` for those six weapons.
 [[nodiscard]] constexpr U8 crossbowLimbCount(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_impaler_s:
@@ -352,6 +404,76 @@ inline constexpr std::size_t k_weapon_part_max = 9;
             return 0;
     }
 }
+
+/// \brief The strapped (idle) length of every melee weapon.
+inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
+
+/// \brief The envelope of `type` drawn folded (at rest), as half extents in the weapon frame.
+/// \detail Impaler / ex-tip impaler: `(R, spine.forward, R)` with `spine` the half extents of the
+///   first `weaponParts` entry and `R` the smallest integer mm `>= max(spine.right, spine.up)`
+///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
+///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
+///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
+///   lies inside this envelope. `k_melee` and `k_shock_lance`: `(15, k_melee_folded_length / 2,
+///   50)`. Every other type: `weaponBoxHalfExtents(type)`. Never larger than
+///   `weaponBoxHalfExtents(type)` on any axis.
+[[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
+    switch (type) {
+        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_shock_lance:
+            return {.right = 15 * mm, .forward = k_melee_folded_length / 2, .up = 50 * mm};
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_ex_s:
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_impaler_l:
+        case weapon::WeaponType::k_impaler_ex_l: {
+            std::span<WeaponPart const> const parts = weaponParts(type);
+            MilliMeterI32 const radius = detail::foldedRadius(parts, parts[0]);
+            return {.right = radius, .forward = parts[0].half_extents.forward, .up = radius};
+        }
+        default:
+            return weaponBoxHalfExtents(type);
+    }
+}
+
+/// \brief The box the hands hold on `type`, as half extents centred on the envelope and sharing
+///   its axes: the impaler / ex-tip impaler spine (the first `weaponParts` entry, offset 0);
+///   `weaponBoxHalfExtents(type)` for every other type.
+[[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
+    if (crossbowLimbCount(type) > 0) return weaponParts(type)[0].half_extents;
+    return weaponBoxHalfExtents(type);
+}
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief True for every type when `weaponFoldedHalfExtents(type)` is no larger than
+///   `weaponBoxHalfExtents(type)` on any axis, and every impaler holds its spine at offset 0 plus
+///   two half-limbs per `crossbowLimbCount` bar.
+[[nodiscard]] constexpr bool foldedEnvelopesFitTheBox() {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        FrameOffsetMm const folded = weaponFoldedHalfExtents(type);
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        if (folded.right > box.right || folded.forward > box.forward || folded.up > box.up) {
+            return false;
+        }
+        if (crossbowLimbCount(type) == 0) continue;
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        if (parts[0].offset != FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm}) {
+            return false;
+        }
+        if (parts.size() != 1u + (2u * crossbowLimbCount(type))) return false;
+    }
+    return true;
+}
+static_assert(foldedEnvelopesFitTheBox());
+
+}  // namespace detail
+
+inline namespace modelling {
 
 /// \brief Upper bound of `weaponMuzzles(t).size()` over every weapon.
 inline constexpr std::size_t k_weapon_muzzle_max = 2;

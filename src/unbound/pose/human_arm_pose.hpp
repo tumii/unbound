@@ -20,6 +20,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The suit's own two human arms, posed to hold what the current carrier holds: the right hand on
 // a held weapon's grip, the left hand steadying it, the left arm stretched along the aim (the
@@ -202,7 +203,9 @@ namespace detail {
 ///   `k_shoulder_joint` centres placed by `detail::bodyPoint` at `detail::headingBasis(aim.frame)`
 ///   (the points `bodyPartPoses(state, aim.frame)` yields). Holds from `c =
 ///   carrierClass(state.suit_type, state.loadout.weapons, current)`, `B =
-///   firingWeaponPose(state, aim, current)`, `h` the radius of the suit's hand sphere (the
+///   firingWeaponPose(state, aim, current)` with its `half_extents` replaced by
+///   `weaponFrameVec(weaponGripHalfExtents(weapon))` (same centre and axes: the impaler's spine,
+///   every other weapon's own envelope), `h` the radius of the suit's hand sphere (the
 ///   `suitBody` `k_hand` part) and `B_h` = `B` with `center - B.up * h` (the box lowered by one
 ///   hand radius, so a hand sphere centred on its bottom face touches `B`'s bottom face from below
 ///   and never shows through `B`): `k_side_arm` -> right `k_grip` at `rightGripPoint(B_h)` (=
@@ -239,8 +242,10 @@ namespace detail {
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
-            WeaponBoxPose const box = detail::loweredBox(firingWeaponPose(state, aim, current),
-                                                         detail::handRadius(state.suit_type));
+            WeaponBoxPose grip = firingWeaponPose(state, aim, current);
+            grip.half_extents = weaponFrameVec(
+                weaponGripHalfExtents(state.loadout.weapons[static_cast<std::size_t>(current)]));
+            WeaponBoxPose const box = detail::loweredBox(grip, detail::handRadius(state.suit_type));
             right_hold = HandHold::k_grip;
             right_target = rightGripPoint(box);
             if (carrier == Category::k_side_arm) break;
