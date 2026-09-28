@@ -1282,5 +1282,63 @@ TEST(IdleWeaponPoseTest, TheStrappedSidearmMovesWithTheForearmWhenATwoHandedWeap
     expectOnItsForearm(state, aim, InventorySlot::k_weapon_1);
 }
 
+// D5: the strapped sword points back along the left forearm, its hilt (rear face) level with the
+// wrist, so the blade never reaches forward past the hand.
+TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtTheWrist) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = carrierState(suit);
+        for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
+                                           static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
+            state.slots.current = current;
+            state.slots.previous = current;
+            for (double const pitch : k_rest_pitches_deg) {
+                Vec3<double> const aim = aimAt(0.0, pitch);
+                HumanArmPose const arm = humanArmPoses(state, along(state, aim), k_now).left;
+                WeaponBoxPose const sword =
+                    idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_melee);
+                Vec3<double> const a = normalized(arm.wrist - arm.elbow);
+                SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+                EXPECT_NEAR(dot(sword.forward, a), -1.0, 1e-9);
+                Vec3<Length> const hilt = sword.center - sword.forward * sword.half_extents.z;
+                Vec3<Length> const tip = sword.center + sword.forward * sword.half_extents.z;
+                EXPECT_QUANTITY_NEAR(dot(hilt - arm.wrist, a), 0.0 * mm, k_tol);
+                EXPECT_LT(dot(tip - arm.wrist, a), 0.0 * mm);
+            }
+        }
+    }
+}
+
+// The forearm rests' outward normal never leans toward the own upper arm (`dot(n, u) <= 0`), so
+// the box clears the upper arm and elbow.
+TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = carrierState(suit);
+        for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
+                                           static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
+            state.slots.current = current;
+            state.slots.previous = current;
+            for (double const yaw : k_rest_yaws_deg) {
+                for (double const pitch : k_rest_pitches_deg) {
+                    Vec3<double> const aim = aimAt(yaw, pitch);
+                    HumanArmPoses const arms = humanArmPoses(state, along(state, aim), k_now);
+                    for (InventorySlot const slot :
+                         {InventorySlot::k_weapon_1, InventorySlot::k_melee}) {
+                        HumanArmPose const& arm =
+                            slot == InventorySlot::k_melee ? arms.left : arms.right;
+                        WeaponBoxPose const box =
+                            idleWeaponPose(state, along(state, aim), k_now, slot);
+                        Vec3<double> const a = normalized(arm.wrist - arm.elbow);
+                        Vec3<double> const u = normalized(arm.shoulder - arm.elbow);
+                        Vec3<Length> const off = box.center - arm.wrist;
+                        Vec3<double> const n = normalized(off - a * dot(off, a));
+                        EXPECT_LE(dot(n, u), 1e-9)
+                            << suit::name(suit) << " yaw " << yaw << " pitch " << pitch;
+                    }
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

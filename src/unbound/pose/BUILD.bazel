@@ -357,6 +357,7 @@ cc_test(
     srcs = ["carrier_arm_pose_test.cc"],
     deps = [
         ":arm_chain",
+        ":body",
         ":body_frame",
         ":carrier_arm",
         ":weapon",

@@ -1128,5 +1128,23 @@ TEST(ArmPoseTest, LauncherHoldingArmKeepsTheModellingSegmentLengthAndRadius) {
     }
 }
 
+// weapon_parts.hpp `k_arm_idle_grip_fraction`: the idle grip lies that fraction of the box's
+// length forward of its rear face, inside the box, for every arm-slot box size.
+TEST(ArmIdleGripTest, IdleInsetIsTheDocumentedFractionOfTheBoxLengthAndLiesInsideTheBox) {
+    EXPECT_GT(k_arm_idle_grip_fraction, 0.0);
+    EXPECT_LT(k_arm_idle_grip_fraction, 1.0);
+    for (double const half_z : {50.0, 400.0, 900.0}) {
+        Vec3<Length> const half{30.0 * mm, 40.0 * mm, half_z * mm};
+        Length const inset = detail::idleArmGripInset(half);
+        EXPECT_QUANTITY_NEAR(inset, half.z * (2.0 * k_arm_idle_grip_fraction), 1e-9 * mm);
+        EXPECT_GT(inset, 0.0 * mm);
+        EXPECT_LT(inset, half.z * 2.0);
+    }
+    // Proportional: doubling the box doubles the inset.
+    Vec3<Length> const a{30.0 * mm, 40.0 * mm, 300.0 * mm};
+    Vec3<Length> const b{30.0 * mm, 40.0 * mm, 600.0 * mm};
+    EXPECT_QUANTITY_NEAR(detail::idleArmGripInset(b), detail::idleArmGripInset(a) * 2.0, 1e-9 * mm);
+}
+
 }  // namespace
 }  // namespace unbound
