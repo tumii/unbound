@@ -194,6 +194,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, k_capsule_segments));
     m_cylinder_mesh = append(buildCylinder(k_unit_cylinder_radius_mm,
                                            k_unit_cylinder_half_length_mm, k_capsule_segments));
+    m_cylinder_side_mesh = m_cylinder_mesh;
+    m_cylinder_side_mesh.num_indices = static_cast<std::uint32_t>(6 * k_capsule_segments);
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
@@ -530,6 +532,17 @@ void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
     addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
+void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis,
+                                                double radius_mm, double half_length_mm,
+                                                SDL_FColor const& color) {
+    if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
+    double const axis_len = std::sqrt(dot(axis, axis));
+    if (axis_len < 0.999 || axis_len > 1.001) return;
+    OrientedCylinderMatrices const matrices =
+        orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    addDraw(&m_translucent, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {

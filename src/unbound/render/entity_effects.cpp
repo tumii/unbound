@@ -420,8 +420,8 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::render3d::Vec3 const axis{delta.x / length, delta.y / length, delta.z / length};
         unbound::render3d::Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5,
                                                (a.z + b.z) * 0.5};
-        entity_renderer.addTranslucentOrientedCylinder(midpoint, axis, tube.radius_mm, length * 0.5,
-                                                       color);
+        entity_renderer.addTranslucentOrientedTube(midpoint, axis, tube.radius_mm, length * 0.5,
+                                                   color);
     }
     entity_renderer.addTranslucentSphere(at(0), tube.radius_mm, color);
     entity_renderer.addTranslucentSphere(at(tube.centers_mm.size() - 1), tube.radius_mm, color);
@@ -430,38 +430,51 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
-    unbound::render3d::Vec3 near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
-    unbound::render3d::Vec3 const far_point{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
-    unbound::render3d::Vec3 const full_delta{far_point.x - near_point.x, far_point.y - near_point.y,
-                                             far_point.z - near_point.z};
+    using unbound::render3d::Vec3;
+    Vec3 near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
+    Vec3 const far_point{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
+    Vec3 const full_delta{far_point.x - near_point.x, far_point.y - near_point.y,
+                          far_point.z - near_point.z};
     double const full_length = unbound::render3d::length(full_delta);
     if (full_length < 1e-6) return;
-    unbound::render3d::Vec3 const dir{full_delta.x / full_length, full_delta.y / full_length,
-                                      full_delta.z / full_length};
-    double near_camera_distance_mm = unbound::render3d::length(
-        unbound::render3d::Vec3{camera_pos_mm.x - near_point.x, camera_pos_mm.y - near_point.y,
-                                camera_pos_mm.z - near_point.z});
-    if (near_camera_distance_mm < k_grapple_line_min_camera_distance_mm) {
-        double const push_mm = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
-        near_point = {near_point.x + dir.x * push_mm, near_point.y + dir.y * push_mm,
-                      near_point.z + dir.z * push_mm};
-        near_camera_distance_mm = unbound::render3d::length(
-            unbound::render3d::Vec3{camera_pos_mm.x - near_point.x, camera_pos_mm.y - near_point.y,
-                                    camera_pos_mm.z - near_point.z});
+    Vec3 const dir{full_delta.x / full_length, full_delta.y / full_length,
+                   full_delta.z / full_length};
+    auto const camera_distance = [&camera_pos_mm](Vec3 const& p) {
+        return unbound::render3d::length(
+            Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
+    };
+    double pushed_mm = 0.0;
+    if (camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
+        pushed_mm = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
     }
-    unbound::render3d::Vec3 const delta{far_point.x - near_point.x, far_point.y - near_point.y,
-                                        far_point.z - near_point.z};
-    double const length = unbound::render3d::length(delta);
-    if (length < 1e-6) return;
-    unbound::render3d::Vec3 const midpoint{(near_point.x + far_point.x) * 0.5,
-                                           (near_point.y + far_point.y) * 0.5,
-                                           (near_point.z + far_point.z) * 0.5};
     double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
-    double const radius_mm = std::max(
-        k_grapple_line_min_radius_mm,
-        std::max(near_camera_distance_mm, k_grapple_line_min_camera_distance_mm) * half_angle_rad);
     SDL_FColor const color{beam.color.r, beam.color.g, beam.color.b, beam.color.a};
-    entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+    auto const point_at = [&](double t) {
+        return Vec3{beam.start_mm.x + dir.x * t, beam.start_mm.y + dir.y * t,
+                    beam.start_mm.z + dir.z * t};
+    };
+    double t0 = pushed_mm;
+    for (int segment = 0; segment < k_marker_beam_max_segments && t0 < full_length; ++segment) {
+        Vec3 const a = point_at(t0);
+        double const step_mm =
+            std::max(k_grapple_line_min_camera_distance_mm,
+                     k_marker_beam_segment_distance_fraction *
+                         std::max(camera_distance(a), k_grapple_line_min_camera_distance_mm));
+        double const t1 = segment + 1 == k_marker_beam_max_segments
+                              ? full_length
+                              : std::min(full_length, t0 + step_mm);
+        Vec3 const b = point_at(t1);
+        double const farthest_mm = std::max(
+            {camera_distance(a), camera_distance(b), k_grapple_line_min_camera_distance_mm});
+        double const radius_mm =
+            std::max(k_grapple_line_min_radius_mm, farthest_mm * half_angle_rad);
+        double const length = t1 - t0;
+        if (length > 1e-6) {
+            Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5};
+            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+        }
+        t0 = t1;
+    }
 }
 
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
