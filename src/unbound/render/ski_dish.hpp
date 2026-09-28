@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
+#include <unordered_map>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -75,5 +78,50 @@ struct SkiDishProfile {
 ///   short_radius. (up_along, up_z) = (dot(up, slice_dir), up.z) normalized, or (0, 1) if that is
 ///   degenerate. height_mm = pose.height_mm. Pure.
 [[nodiscard]] SkiDishProfile skiDishSliceProfile(SkiDishPose const& pose, Vec3d const& slice_dir);
+
+/// \brief The dish's alpha multiplier `elapsed_ns` after its agent's last skiing frame.
+/// \detail 1 for elapsed_ns <= k_ski_dish_hold_ns (negative values included); then linear from 1
+///   down to 0 over the next k_ski_dish_fade_ns, i.e. 1 - (elapsed_ns - k_ski_dish_hold_ns) /
+///   k_ski_dish_fade_ns; 0 from elapsed_ns >= k_ski_dish_hold_ns + k_ski_dish_fade_ns on. Pure.
+[[nodiscard]] float skiDishHoldAlpha(std::int64_t elapsed_ns);
+
+/// \brief One agent's dish memory: when it was last seen skiing and on which ski axis.
+struct SkiDishHoldEntry {
+    TickPoint last_skiing{};
+    Vec3<double> ski_axis{};
+    bool seen = false;  ///< resolved since the last pruneSkiDishHold
+};
+
+/// \brief The presentation-only dish memory of every drawn agent, keyed by agent_id. Lives in
+///   the renderer, never in the sim.
+using SkiDishHold = std::unordered_map<std::uint64_t, SkiDishHoldEntry>;
+
+/// \brief A dish to draw: its pose and its alpha (k_ski_dish_alpha times the hold fade).
+struct SkiDishDraw {
+    SkiDishPose pose;
+    float alpha = 0.0f;
+};
+
+/// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
+/// \detail Marks `state.agent_id`'s entry seen. Then:
+///   - `state.body.skiing` true: records (now, state.body.ski_axis) as the entry and returns
+///     skiDishPose(state, map) at alpha k_ski_dish_alpha -- a dish appears on the first skiing
+///     frame.
+///   - Not skiing, no entry: nullopt.
+///   - Not skiing, entry with now earlier than its last_skiing (a clock reset): the entry is
+///     erased and nullopt returned.
+///   - Not skiing, otherwise: a = skiDishHoldAlpha(now - last_skiing). When a is 0 the entry is
+///     erased and nullopt returned. Otherwise the pose is recomputed at the agent's current
+///     position, as skiDishPose of a copy of `state` with body.skiing = true and body.ski_axis =
+///     the entry's recorded axis (so it follows the body and the ground, shaped as when last
+///     skiing), at alpha k_ski_dish_alpha · a.
+///   So a released ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
+[[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
+                                                        GameMap const& map, TickPoint now);
+
+/// \brief Drops every entry of `hold` not resolved since the previous call (agents that are
+///   gone or no longer drawn) and clears the seen mark on the rest. Call once per frame after all
+///   agents are drawn.
+void pruneSkiDishHold(SkiDishHold& hold);
 
 }  // namespace unbound::render

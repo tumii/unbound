@@ -20,6 +20,7 @@
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -189,9 +190,12 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the ski dish drawn under the feet while the agent is skiing
-///   (`PlayerState::body.skiing`): the profile of `render::skiDishPose(state, map)` in the slice
-///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup at
-///   `render::k_ski_dish_alpha`; `map` gives the ground under the feet the dish lies on. `aim`
+///   (`PlayerState::body.skiing`): the profile of the dish pose in the slice
+///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup. With
+///   `ski_dish_hold` non-null the pose and alpha are `render::resolveSkiDish(*ski_dish_hold, state,
+///   map, now)` (held and faded briefly after skiing stops; the caller prunes the hold once per
+///   frame); with it null, `render::skiDishPose(state, map)` at `render::k_ski_dish_alpha`, only
+///   while skiing; `map` gives the ground under the feet the dish lies on. `aim`
 ///   feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor point,
 ///   every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`); the body
 ///   faces `aim.frame`'s heading; the melee-swing trail (`drawMeleeSwing`) does not use it, since
@@ -213,7 +217,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
-                render::SuitModel suit_model = render::SuitModel::k_body);
+                render::SuitModel suit_model = render::SuitModel::k_body,
+                render::SkiDishHold* ski_dish_hold = nullptr);
 
 // TrailEntry (one historical ego or projectile position) now lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile

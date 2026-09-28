@@ -8,6 +8,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/ski_dish.hpp"  // IWYU pragma: export
 #include "src/unbound/render/suit_model.hpp"
 
 namespace unbound {
@@ -21,12 +22,13 @@ struct GameMap;
 // presentation, no history buffer.
 namespace unbound::render {
 
-/// \brief The ski dish of `state` (render/ski_dish.hpp skiDishPose over `map`) in `effect_color`
-///   at k_ski_dish_alpha, drawn with EntityRenderer::addTranslucentDish; nothing when it is not
-///   skiing. Mirrors the 2D backend's dish profile (render/renderer.cpp).
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+/// \brief The ski dish of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
+///   `now`) in `effect_color` at the resolved alpha, drawn with
+///   EntityRenderer::addTranslucentDish; nothing when resolveSkiDish returns nullopt. Mirrors the
+///   2D backend's dish profile (render/renderer.cpp).
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
                 unbound::PlayerState const& state, unbound::GameMap const& map,
-                SDL_FColor effect_color);
+                unbound::TickPoint now, SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
 /// pose/thruster_firing.hpp): bodies and glowing outlets (always,
