@@ -102,6 +102,11 @@ constexpr float k_thruster_backfire_alpha = 0.18f;
 // the arm sits between body and thruster).
 constexpr double k_arm_darken_scale = 0.8;
 
+// 2D suit body (PLAN-suit-body-model, renderer.cpp's drawPlayer): the far side's arm and leg
+// draw behind the torso, their tone further scaled by this so the two sides read apart
+// (engineering choice).
+constexpr double k_body_far_side_darken = 0.75;
+
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
 // blade slabs behind the swing (the melee wedge's fan-of-spheres this replaced is gone). Segment
 // count and thickness are seeds; the window (400ms) is deliberately > the swing (250ms) so the

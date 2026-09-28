@@ -20,6 +20,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -188,7 +189,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
              SDL_FColor const& body_color, SDL_FColor const& effect_color);
 
-/// \brief Draws `state`'s capsule on the slice.
+/// \brief Draws `state`'s suit on the slice: the primitive body (`suit_model == k_body`, default)
+/// or
+///   the collision capsule (`k_capsule`, exactly the pre-PLAN-suit-body-model fill).
 /// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
 ///   requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
@@ -204,11 +207,19 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
 ///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
 ///   regardless of whether the shield border above is currently drawing.
-///   `now` is the published world tick those sim-timed cues read.
+///   `now` is the published world tick those sim-timed cues read. `k_body` projects every
+///   `bodyPartPoses(state, aim_dir)` part into the slice (sphere: filled circle; capsule: swept
+///   capsule; cylinder: segment rectangle; box: its forward x up face), in the tone rule of
+///   `render::addSuitBody`; the far side (the side whose shoulder joint lies less toward the
+///   viewer, `cross(slice.direction, world_up)`) draws first, further darkened by
+///   `render::k_body_far_side_darken`, then the centre parts, then the near side. The shield,
+///   overcharge and spawn shells, the skiing glow and the status bars stay capsule-shaped in
+///   both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
-                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
+                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
+                render::SuitModel suit_model = render::SuitModel::k_body);
 
 // TrailEntry (one historical ego or projectile position) now lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile

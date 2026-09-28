@@ -17,6 +17,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
@@ -1353,9 +1354,107 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     }
 }
 
+namespace {
+
+/// \brief The tone of a body part of `kind` (render/entity_effects.hpp's addSuitBody, same
+///   rule): the visor in the effect colour, joints, hands and the backpack darkened like the arm,
+///   the rest in the body colour.
+SDL_FColor bodyPartTone(BodyPartKind kind, SDL_FColor const& body_color,
+                        SDL_FColor const& effect_color) {
+    switch (kind) {
+        case BodyPartKind::k_visor:
+            return effect_color;
+        case BodyPartKind::k_shoulder_joint:
+        case BodyPartKind::k_elbow_joint:
+        case BodyPartKind::k_hip_joint:
+        case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_hand:
+        case BodyPartKind::k_backpack:
+            return scaledColor(body_color, render::k_arm_darken_scale);
+        case BodyPartKind::k_head:
+        case BodyPartKind::k_neck:
+        case BodyPartKind::k_chest:
+        case BodyPartKind::k_abdomen:
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_thigh:
+        case BodyPartKind::k_shin:
+        case BodyPartKind::k_foot:
+            break;
+    }
+    return body_color;
+}
+
+/// \brief One posed body part projected into the slice: a sphere as a filled circle, a capsule
+///   as a swept capsule, a cylinder as a segment rectangle, a box as its (forward, up) face
+///   (drawWeaponBoxRect).
+void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                  BodyPartPose const& part, SDL_FColor const& color) {
+    double const a_s =
+        sliceCoordinate(slice, part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm));
+    double const a_z = part.a.z.numerical_value_in(mm);
+    double const b_s =
+        sliceCoordinate(slice, part.b.x.numerical_value_in(mm), part.b.y.numerical_value_in(mm));
+    double const b_z = part.b.z.numerical_value_in(mm);
+    double const radius_mm = part.radius.numerical_value_in(mm);
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            drawScreenFilledCircle(renderer, worldToScreen(camera, a_s, a_z),
+                                   static_cast<float>(radius_mm * camera.pixels_per_mm), color);
+            return;
+        case BodyPartShape::k_capsule:
+            drawSweptCapsule(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
+            return;
+        case BodyPartShape::k_cylinder:
+            drawSegmentRect(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
+            return;
+        case BodyPartShape::k_box:
+            drawWeaponBoxRect(renderer, camera, slice, part.box, color);
+            return;
+    }
+}
+
+/// \brief The suit body (pose/body_pose.hpp's bodyPartPoses) projected into the slice.
+/// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
+///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
+///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
+///   on top of their tone, then the centre parts, then the near side.
+void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                  PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
+                  SDL_FColor const& effect_color) {
+    BodyPartPoses const poses = bodyPartPoses(state, aim_dir);
+    Vec3d const toward_viewer{slice.direction.y, -slice.direction.x, 0.0};
+    double left_shoulder_toward = 0.0;
+    double right_shoulder_toward = 0.0;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        BodyPartPose const& part = poses.parts[i];
+        if (part.kind != BodyPartKind::k_shoulder_joint) continue;
+        double const toward =
+            dot(Vec3d{part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm),
+                      part.a.z.numerical_value_in(mm)},
+                toward_viewer);
+        (part.side == BodySide::k_left ? left_shoulder_toward : right_shoulder_toward) = toward;
+    }
+    BodySide const far_side =
+        left_shoulder_toward < right_shoulder_toward ? BodySide::k_left : BodySide::k_right;
+    BodySide const near_side = far_side == BodySide::k_left ? BodySide::k_right : BodySide::k_left;
+    for (BodySide const side : {far_side, BodySide::k_center, near_side}) {
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            BodyPartPose const& part = poses.parts[i];
+            if (part.side != side) continue;
+            SDL_FColor tone = bodyPartTone(part.kind, color, effect_color);
+            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
+            drawBodyPart(renderer, camera, slice, part, tone);
+        }
+    }
+}
+
+}  // namespace
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
-                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
+                render::SuitModel suit_model) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1412,7 +1511,14 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                     overcharge_border_color);
     }
 
-    drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
+    switch (suit_model) {
+        case render::SuitModel::k_capsule:
+            drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
+            break;
+        case render::SuitModel::k_body:
+            drawSuitBody(renderer, camera, slice, state, aim_dir, color, effect_color);
+            break;
+    }
     if (state.body.skiing) {
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }

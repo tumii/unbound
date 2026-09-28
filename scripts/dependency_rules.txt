@@ -67,6 +67,7 @@ render:api -> game
 render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
+render:api -> render:suit_model
 render:api -> physics
 render:api -> world
 
@@ -90,6 +91,7 @@ render:backend_2d -> render:spawn_zone_mesh
 # suit_render is one of :common's shared tuning leaves (docs/MAP.md) -- PLAN-spawn-funnel is the
 # first thing in this backend that needs its spawnGhostShellRadiusMm/capsuleCenterUpMm (the
 # materialising shell circle), same as :backend_3d already does.
+render:backend_2d -> render:suit_model
 render:backend_2d -> render:suit_render
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
@@ -173,6 +175,7 @@ render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 render:entity_effects -> render:melee_trail
+render:entity_effects -> render:suit_model
 render:entity_effects -> render:suit_render
 render:entity_effects -> render:visuals
 render:entity_effects -> world
@@ -416,6 +419,7 @@ tools/scene_viewer -> render:hud_layout
 # pre-existing direct deps in tools/scene_viewer/BUILD.bazel that the old
 # pattern-only graph query hid (it dropped real edges):
 tools/scene_viewer -> render:speed_unit
+tools/scene_viewer -> render:suit_model
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> testing
