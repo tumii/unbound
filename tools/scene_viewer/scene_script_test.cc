@@ -526,11 +526,12 @@ TEST(ParseSceneArgsTest, ArmItemDefaultsToGrenade) {
     EXPECT_EQ(std::get<SceneScript>(result).arm_item, ArmItem::k_grenade);
 }
 
-TEST(ParseSceneArgsTest, ArmItemAcceptsAllFourTokens) {
+TEST(ParseSceneArgsTest, ArmItemAcceptsEveryLoadoutToken) {
     for (auto const& [token, expected] :
          {std::pair{"grenade", ArmItem::k_grenade},
           std::pair{"protector", ArmItem::k_protector_turret},
-          std::pair{"weapon", ArmItem::k_weapon}, std::pair{"grapple", ArmItem::k_grapple}}) {
+          std::pair{"marker", ArmItem::k_marker_turret}, std::pair{"weapon", ArmItem::k_weapon},
+          std::pair{"grapple", ArmItem::k_grapple}}) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--arm-item", token});
         ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
