@@ -40,14 +40,6 @@ namespace {
                      static_cast<Uint8>(c.b * 255.0f), 255};
 }
 [[nodiscard]] double mmD(ExactLength v) { return static_cast<double>(toMillimeters(v)); }
-/// \brief `aim_world_point` (render mm) as the sim aim point the controls carry: each component
-///   rounded to the nearest whole mm (input/keymap.cpp's own rounding of the same point), as a
-///   sim length vector.
-[[nodiscard]] Vec3<Length> roundedAimPoint(Vec3d const& aim_world_point) {
-    return Vec3<Length>{static_cast<double>(std::llround(aim_world_point.x)) * mm,
-                        static_cast<double>(std::llround(aim_world_point.y)) * mm,
-                        static_cast<double>(std::llround(aim_world_point.z)) * mm};
-}
 [[nodiscard]] Vec3i toTrailVec3i(Vec3Point<ExactLength> const& p) {
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
@@ -155,11 +147,6 @@ class Renderer2d final : public Renderer {
                      m_width, m_height);
         updateTrails(s);
 
-        // This frame's mouse aim (the aim point under the cursor, rounded to mm the way the
-        // controls carry it, seen from the eye): the same source the ego's held weapon (below) and
-        // the minimap heading override (HudState::viewer_heading_yaw_override, just below) both
-        // read -- only while the ego itself is the overview's viewer row (a followed remote has no
-        // aim to read and keeps its velocity-derived heading regardless of this override).
         WeaponAim const ego_aim = weaponAim(snapshot,
                                             roundedAimPoint(s.ego_aim_point.value_or(screenToWorld(
                                                 m_camera, s.slice, s.mouse_x, s.mouse_y))),
@@ -216,7 +203,7 @@ class Renderer2d final : public Renderer {
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.snapshot_ns));
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
-                           s.ego, s.agents, tickFromNanos(s.snapshot_ns));
+                           s.ego, ego_aim, s.agents, tickFromNanos(s.snapshot_ns));
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,

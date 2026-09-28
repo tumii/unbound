@@ -1011,7 +1011,8 @@ PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now) {
+                    PlayerState const& ego, WeaponAim const& ego_aim,
+                    std::vector<RenderAgent> const& agents, TickPoint now) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1036,7 +1037,9 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         if (flag.phase == FlagPhase::k_carried) {
             PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.holder);
             if (holder == nullptr) continue;
-            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), now);
+            Vec3<double> const aim_frame =
+                holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
+            pose = heldFlagPose(*holder, aim_frame, now);
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
