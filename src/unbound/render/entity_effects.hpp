@@ -3,6 +3,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <span>
+
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -102,26 +105,33 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief The throwing arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now)`): three segment
-///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
-///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
-///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
-///   joint sphere rather than embedded in it, with no faceted seam where two segments meet);
-///   joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at `root` and
-///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint_1` and `joint_2`, the root/joint
-///   spheres and every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
+/// \brief The utility arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per segment
+///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`, trimmed to
+///   start at `joint[i]`'s sphere surface and (except the last) to end at `joint[i+1]`'s; joint
+///   spheres of `segment_radius * k_arm_root_joint_radius_scale` at `joint[0]` and `segment_radius
+///   * k_arm_elbow_joint_radius_scale` at `joint[1] .. joint[segment_count - 1]`, the joints and
+///   every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
 ///   `k_arm_darken_scale` (both scales from pose/weapon_parts.hpp). The hand sphere
-///   (`segment_radius * k_arm_hand_radius_scale`) reads in the plain `body_color` (undarkened,
-///   distinguishable from the joints) whenever something hangs off it (`state.arm.item` is
-///   `k_weapon`, `k_grapple` or `k_flag` -- PLAN-weapon-presentation), the darkened body colour
-///   otherwise (`k_grenade`/`k_protector_turret`, an empty throwing hand; `effect_color` is unused
-///   here but kept for the same signature every other `add*` entity-effect function in this
-///   header shares). Drawn in every phase (the idle arm is part of the silhouette). From state
-///   alone, so a joined client draws a remote throw identically.
+///   (`segment_radius
+///   * k_arm_hand_radius_scale`) at `joint[segment_count]` reads in the plain `body_color`
+///   (undarkened) whenever something hangs off it -- `state.arm.item` is `k_weapon`, `k_grapple` or
+///   `k_flag`, or the arm places (`armPlaces(item, state.arm.weapon)`: protector, marker, ground
+///   mine) -- and in the darkened body colour otherwise (`effect_color` is unused here but kept for
+///   the signature every other `add*` entity-effect function in this header shares). Drawn in every
+///   phase. From state alone, so a joined client draws a remote throw identically.
 /// \pre `aim.frame` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor body_color,
+            unbound::WeaponAim const& aim, unbound::TickPoint now,
+            std::span<unbound::FlagState const> flags, SDL_FColor body_color,
             SDL_FColor effect_color);
+
+/// \brief The deployable held into view while it is charged for placing
+///   (`pose/arm_pose.hpp`'s `heldPlaceablePose(state, aim, now)`): one box in
+///   `deployableColor(1.0)`; draws nothing when that is `nullopt`.
+/// \pre `aim.frame` is a unit vector.
+void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
+                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now);
 
 /// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at

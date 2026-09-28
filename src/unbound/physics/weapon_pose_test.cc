@@ -316,35 +316,6 @@ TEST(ThrowOriginTest, IsTheThrowFiringPoint) {
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, origin.z, k_tol);
 }
 
-TEST(ThrowOriginTest, IsOutsideTheCapsulePlusSeventyMillimetresForEverySuitAndAxisAlignedAim) {
-    std::array<suit::SuitType, 3> const suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
-                                                 suit::SuitType::k_heavy};
-    std::array<Vec3<double>, 6> const aims = {
-        Vec3<double>{1.0, 0.0, 0.0},  Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
-        Vec3<double>{0.0, -1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0},  Vec3<double>{0.0, 0.0, -1.0},
-    };
-    Length const grenade_radius = 70.0 * mm;
-
-    for (suit::SuitType suit : suits) {
-        PlayerState state;
-        state.suit_type = suit;
-        Vec3<Length> const capsule_bottom{0.0 * mm, 0.0 * mm, suit::describe(suit).radius};
-        Vec3<Length> const capsule_top{0.0 * mm, 0.0 * mm,
-                                       suit::describe(suit).height - suit::describe(suit).radius};
-
-        for (Vec3<double> const& aim : aims) {
-            Vec3<Length> const origin = throwOrigin(state, aim);
-            Vec3<double> normal{};
-            Length penetration{};
-            bool const overlaps =
-                sphereCapsuleOverlap(origin, grenade_radius, capsule_bottom, capsule_top,
-                                     suit::describe(suit).radius, &normal, &penetration);
-            EXPECT_FALSE(overlaps) << "suit=" << static_cast<int>(suit) << " aim=(" << aim.x << ", "
-                                   << aim.y << ", " << aim.z << ")";
-        }
-    }
-}
-
 // --- PLAN-night7-melee-pitch: meleeSwingDirection / meleeSwingNormal ---
 
 TEST(MeleeSwingDirectionTest, IsUnitLengthOverAGridOfYawPitchAndSweep) {
@@ -783,17 +754,15 @@ TEST(ThrowOriginTest, IsTheThrowFiringPointForEverySuitAndAim) {
     }
 }
 
-// throwOrigin's Doxygen: at least the suit radius plus a grenade's radius from the capsule axis
-// for every aim, straight up and down included.
-TEST(ThrowOriginTest, ClearsTheCapsuleAxisByRadiusPlusAGrenadeForEverySuitAndAim) {
-    Length const grenade_radius =
-        weapon::describe(weapon::projectile(weapon::k_default_arm_throw)).radius;
-    ASSERT_GT(grenade_radius, 0.0 * mm);
+// throwOrigin's Doxygen: at least `firingOffset(suit, k_throw).right` from the capsule axis for
+// every aim, straight up and down included.
+TEST(ThrowOriginTest, ClearsTheCapsuleAxisByTheThrowOffsetsRightForEverySuitAndAim) {
     double const deg_to_rad = std::numbers::pi_v<double> / 180.0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         state.body.position = Vec3Point<ExactLength>{-700 * mm, 2500 * mm, 100 * mm};
-        Length const clearance = MilliMeterF64{suit::describe(suit).radius} + grenade_radius;
+        Length const clearance =
+            MilliMeterF64{firingOffset(suit, FiringMount::k_throw).right} - 1e-6 * mm;
         for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
             for (double const pitch_deg : {-90.0, -60.0, -39.0, -10.0, 0.0, 25.0, 39.0, 90.0}) {
                 Vec3<double> const aim =

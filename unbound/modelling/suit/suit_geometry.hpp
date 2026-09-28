@@ -46,11 +46,8 @@ enum class FiringMount : U8 {
 /// \brief The utility arm: `root` in the body frame; segments `segment_lengths` (joint 1, between
 ///   the two short ones, is a hinge) drawn with `segment_radius`; `idle_hang_back` the idle
 ///   segment 3's (and a hanging weapon's) angle from straight down toward the back.
-///   `segment_length` is the former uniform segment length, kept until the keyframe rig replaces
-///   the chain.
 struct ArmGeometry {
     FrameOffsetMm root;
-    MilliMeterI32 segment_length;
     std::array<MilliMeterI32, 3> segment_lengths;
     MilliMeterI32 segment_radius;
     DegreeI32 idle_hang_back;
@@ -308,19 +305,6 @@ struct ThrusterFlames {
             .up = land.backpack_top};
 }
 
-/// \brief The throw release point (aim frame from the eye: `right`, `forward` along the aim, `up`)
-///   of `p`: `(radius + 100, L.backpack_forward, L.backpack_top + 200 - eye_height)`, `L =
-///   bodyLandmarks(p)`: beside the backpack's top, 200 mm above it, 100 mm outside the capsule.
-///   Pure integer arithmetic.
-[[nodiscard]] constexpr FrameOffsetMm derivedThrowOffset(BodyProportions const& p,
-                                                         MilliMeterI32 eye_height,
-                                                         MilliMeterI32 radius) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = radius + 100 * mm,
-            .forward = land.backpack_forward,
-            .up = land.backpack_top + 200 * mm - eye_height};
-}
-
 /// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`:
 ///   `(root.right + 171, root.forward + 500, root.up + 470 - eye_height)`, i.e. `root +
 ///   k_arm_release_offset` moved from the body frame to the eye. Pure integer arithmetic.
@@ -329,28 +313,6 @@ struct ThrusterFlames {
     return {.right = root.right + k_arm_release_offset.right,
             .forward = root.forward + k_arm_release_offset.forward,
             .up = root.up + k_arm_release_offset.up - eye_height};
-}
-
-/// \brief The utility arm's segment length: the larger of the smallest multiple of 10 mm at least
-///   `(upper_arm_length + forearm_length) / 3` (exact rational comparison, no truncation) and the
-///   smallest multiple of 10 mm `s` with `(27 s)^2 >= 100 |T - root|^2`, `T = (throw_offset.right,
-///   throw_offset.forward, eye_height + throw_offset.up)` (the level-aim throw point in the body
-///   frame): the release point lies within 90 % of the three segments. Pure integer arithmetic.
-/// \pre every length non-negative and small enough that `(27 s)^2` fits in 64 bits.
-[[nodiscard]] constexpr MilliMeterI32 derivedArmSegmentLength(BodyProportions const& p,
-                                                              FrameOffsetMm root,
-                                                              FrameOffsetMm throw_offset,
-                                                              MilliMeterI32 eye_height) {
-    I64 const human = (p.upper_arm_length + p.forearm_length).numerical_value_in(mm);
-    I64 const dr = (throw_offset.right - root.right).numerical_value_in(mm);
-    I64 const df = (throw_offset.forward - root.forward).numerical_value_in(mm);
-    I64 const du = (eye_height + throw_offset.up - root.up).numerical_value_in(mm);
-    I64 const reach_squared_times_100 = 100 * ((dr * dr) + (df * df) + (du * du));
-    I64 length = 0;
-    while (3 * length < human || (27 * length) * (27 * length) < reach_squared_times_100) {
-        length += 10;
-    }
-    return static_cast<I32>(length) * mm;
 }
 
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
@@ -364,33 +326,29 @@ struct SuitGeometryInputs {
     DegreeI32 idle_hang_back;
 };
 
-/// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `radius =
-///   suit::describe(type).radius`): `type`, `eye_height`, `body_proportions` and `firing` copied,
-///   except `firing[k_throw] = derivedThrowOffset(body_proportions, eye_height, radius)` (the input
-///   entry is ignored); `thrusters = derivedThrusters(...)` with `thruster_entries` 5 when
-///   `flames.boot > 0`, else 3; `arm.root = derivedArmRoot(body_proportions, capacity)`,
-///   `arm.segment_length = derivedArmSegmentLength(body_proportions, arm.root, firing[k_throw],
-///   eye_height)`, `arm.segment_radius = arm_radius * 4 / 5`; `body = buildBody(body_proportions,
-///   eye_height)`; `carriers = derivedCarrierArms(body_proportions, capacity,
-///   carrier_segment_lengths)`; `rests = derivedCarrierRests(body_proportions)`.
+/// \brief The row of `in` (`capacity = suit::describe(type).capacity`): `type`, `eye_height`,
+///   `body_proportions` and `firing` copied, except `firing[k_throw] = derivedThrowOffset(arm.root,
+///   eye_height)` (the input entry is ignored); `thrusters = derivedThrusters(...)` with
+///   `thruster_entries` 5 when `flames.boot > 0`, else 3; `arm.root =
+///   derivedArmRoot(body_proportions, capacity)`, `arm.segment_lengths =
+///   k_utility_arm_segment_lengths`, `arm.segment_radius = k_utility_arm_segment_radius`,
+///   `arm.idle_hang_back = idle_hang_back`; `body = buildBody(body_proportions, eye_height)`;
+///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`; `rests =
+///   derivedCarrierRests(body_proportions)`; `handover = derivedHandover(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
     FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, description.capacity);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
-    firing[toUnderlying(FiringMount::k_throw)] =
-        derivedThrowOffset(in.body_proportions, in.eye_height, description.radius);
+    firing[toUnderlying(FiringMount::k_throw)] = derivedThrowOffset(arm_root, in.eye_height);
     return SuitGeometry{
         .type = in.type,
         .eye_height = in.eye_height,
         .thrusters = derivedThrusters(in.body_proportions, in.flames),
         .thruster_entries = static_cast<U8>(in.flames.boot > 0 ? 5 : 3),
         .arm = {.root = arm_root,
-                .segment_length = derivedArmSegmentLength(
-                    in.body_proportions, arm_root, firing[toUnderlying(FiringMount::k_throw)],
-                    in.eye_height),
                 .segment_lengths = k_utility_arm_segment_lengths,
-                .segment_radius = in.body_proportions.arm_radius * 4 / 5,
+                .segment_radius = k_utility_arm_segment_radius,
                 .idle_hang_back = in.idle_hang_back},
         .firing = firing,
         .body_proportions = in.body_proportions,
@@ -522,14 +480,15 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///     in a `k_left`/`k_right` pair whose centres are `mirroredAcrossRight` of each other; boot
 ///     thrusters (`k_down`) likewise.
 ///   - The sum of `flames` over `suitThrusters(type)` is `2 * describe(type).thruster_count`.
-///   - Every thruster radius, `arm.segment_length` and `arm.segment_radius` is > 0, and
-///     `arm.segment_radius < arm.segment_length`.
+///   - Every thruster radius is > 0; `arm.segment_lengths == k_utility_arm_segment_lengths` and
+///     `arm.segment_radius == k_utility_arm_segment_radius`; `arm.idle_hang_back` is a multiple of
+///     5 degrees in [0, 90].
 ///   - `arm.root.forward < 0` and `describe(type).height / 2 < arm.root.up < eye_height`.
 ///   - `firing[k_right_shoulder] == mirroredAcrossRight(firing[k_left_shoulder])`.
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
 ///     `forward > 0`. For the hand and both shoulders, `|right| < describe(type).radius`.
-///   - `firing[k_throw].right > 0` and `firing[k_throw] == derivedThrowOffset(body_proportions,
-///     eye_height, describe(type).radius)`.
+///   - `firing[k_throw].right > 0` and `firing[k_throw] == derivedThrowOffset(arm.root,
+///     eye_height)`.
 ///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
 ///     describe(type).radius`.
 ///   - Body: `body == buildBody(body_proportions, eye_height)`, so exactly `k_body_part_max`
@@ -544,9 +503,7 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///     of the elbow; the backpack's front face is at or behind the chest's back face plus 20 mm.
 ///   - Attachments: `arm.root.up == backpack_top` and `arm.root.forward == backpack_forward`, root
 ///     right as `derivedArmRoot` (`backpack_half.right / 2` when `describe(type).capacity.large >
-///     0`, else 0); `arm.segment_length == derivedArmSegmentLength(body_proportions, arm.root,
-///     firing[k_throw], eye_height)` and `arm.segment_radius == arm_radius * 4 / 5`;
-///     `handover == derivedHandover(body_proportions)`; the
+///     0`, else 0); `handover == derivedHandover(body_proportions)`; the
 ///     back thruster centre `up == backpack_bottom`; boot thruster centres lie between
 ///     `ankle_up` and `knee_up`.
 ///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 3, 3, 2)
@@ -565,11 +522,13 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///
 ///   Sources: the eye height is the capsule height minus 150 mm; the hand and shoulder firing
 ///   positions are the developer-approved table (2026-09-27); the throw position is derived
-///   (`derivedThrowOffset`; developer 2026-09-28, moved in beside the backpack's top, 100 mm
-///   outside the capsule); the body proportions are an engineering choice
-///   (PLAN-suit-body-model); thrusters, the utility arm (root, segment length and radius; CSV
-///   "main arm ... same size as a normal arm") are derived from them (`derivedThrusters`,
-///   `derivedArmRoot`, `derivedArmSegmentLength`); the
+///   (`derivedThrowOffset`: the utility arm's fling-end tip, `k_arm_release_offset` from its root,
+///   PLAN-utility-arm-rig); the body proportions are an engineering choice
+///   (PLAN-suit-body-model); thrusters and the utility-arm root are derived from them
+///   (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and radius are the same on
+///   every suit (`k_utility_arm_segment_lengths`, `k_utility_arm_segment_radius`); `idle_hang_back`
+///   is the smallest multiple of 5 degrees from vertical at which the idle segment 3 (grown by its
+///   radius + 20 mm) clears every rest box (developer 2026-09-28); the
 ///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
@@ -804,10 +763,12 @@ namespace detail {
     }
     if (flames != 2 * suit_row.thruster_count) return false;
 
-    if (!(row.arm.segment_length > 0 * mm) || !(row.arm.segment_radius > 0 * mm) ||
-        !(row.arm.segment_radius < row.arm.segment_length)) {
+    if (row.arm.segment_lengths != k_utility_arm_segment_lengths ||
+        row.arm.segment_radius != k_utility_arm_segment_radius) {
         return false;
     }
+    I32 const hang_deg = row.arm.idle_hang_back.numerical_value_in(deg);
+    if (hang_deg < 0 || hang_deg > 90 || hang_deg % 5 != 0) return false;
     if (!(row.arm.root.forward < 0 * mm) || !(suit_row.height < 2 * row.arm.root.up) ||
         !(row.arm.root.up < row.eye_height)) {
         return false;
@@ -834,12 +795,7 @@ namespace detail {
         row.arm.root != derivedArmRoot(p, suit_row.capacity)) {
         return false;
     }
-    if (thrown != derivedThrowOffset(p, row.eye_height, radius) ||
-        row.arm.segment_length !=
-            derivedArmSegmentLength(p, row.arm.root, thrown, row.eye_height) ||
-        row.arm.segment_radius != p.arm_radius * 4 / 5) {
-        return false;
-    }
+    if (thrown != derivedThrowOffset(row.arm.root, row.eye_height)) return false;
     if (row.handover != derivedHandover(p)) return false;
     if (thrusters[0].center.up != land.backpack_bottom) return false;
     if (thrusters.size() == 5) {

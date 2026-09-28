@@ -1,0 +1,299 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <span>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/arm_chain.hpp"
+#include "src/unbound/pose/body_frame.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// The keyframe rig of the utility arm (PLAN-utility-arm-rig): named keyframes as per-segment unit
+// directions in the heading frame, forward kinematics, the per-segment slerp blend, and the
+// two-segment weapon arm shared by the utility arm (side +1: the arm-slot railgun, the grapple
+// launcher) and the heavy's large carrier arm (side -1, the utility arm's first two segments
+// mirrored on the pack's top left). Presentation only; no simulation code reads it. Pure,
+// header-only.
+namespace unbound {
+
+/// \brief The named utility-arm keyframes (PLAN-utility-arm-rig, Design table).
+enum class ArmKeyframe : std::uint8_t {
+    k_idle,
+    k_fling_ready,
+    k_release_level,
+    k_follow_through_level,
+    k_flag_carry,
+    k_hold_in_view,
+    k_weapon_idle,
+    k_weapon_fire,
+};
+
+/// \brief Three unit segment directions in the heading frame, components (right, forward, up).
+struct ArmDirections {
+    std::array<Vec3<double>, 3> segment;
+};
+
+/// \brief The throw keyframes' side tilt: segments 1 and 2 of `k_release_level` lean this far
+///   right of vertical, and `k_weapon_fire` tilts its first two segments by it (developer
+///   2026-09-28).
+inline constexpr double k_arm_throw_tilt_deg = 20.0;
+
+/// \brief How far below the release direction segment 3 ends the throw swing (developer
+///   2026-09-28, "animation goes until" the 30-degree-down pose).
+inline constexpr double k_arm_follow_through_deg = 30.0;
+
+/// \brief `k_hold_in_view`'s segment 2 angle from straight up toward forward. Engineering: puts the
+///   hand inside the first-person view at level aim on every suit (planner estimates 26, 26, 27
+///   degrees above the eye line against the 29.4-degree vertical half field of view of 90 x 16:9)
+///   and keeps segment 2 at least 20 mm off the head (estimates light 31, medium 21 mm).
+inline constexpr double k_arm_hold_in_view_deg = 55.0;
+
+namespace detail {
+
+/// \brief `degrees` in radians.
+[[nodiscard]] constexpr double armRadians(double degrees) {
+    return degrees * std::numbers::pi_v<double> / 180.0;
+}
+
+/// \brief The heading-frame direction `d = (r, f, u)` in world space: `heading.right * r +
+///   heading.horizontal * f + (0, 0, 1) * u`.
+[[nodiscard]] inline Vec3<double> headingDirection(HeadingBasis const& heading,
+                                                   Vec3<double> const& d) {
+    return heading.right * d.x + heading.horizontal * d.y + Vec3<double>{0.0, 0.0, 1.0} * d.z;
+}
+
+/// \brief `suitGeometry(suit).arm.segment_lengths` as lengths.
+/// \pre `suit` valid.
+[[nodiscard]] inline std::array<Length, 3> armSegmentLengths(suit::SuitType suit) {
+    std::array<MilliMeterI32, 3> const& lengths = suitGeometry(suit).arm.segment_lengths;
+    return {MilliMeterF64{lengths[0]}, MilliMeterF64{lengths[1]}, MilliMeterF64{lengths[2]}};
+}
+
+/// \brief The two-segment weapon arm's lengths: the utility arm's first two segments.
+/// \pre `suit` valid.
+[[nodiscard]] inline std::array<Length, 2> weaponArmSegmentLengths(suit::SuitType suit) {
+    std::array<Length, 3> const lengths = armSegmentLengths(suit);
+    return {lengths[0], lengths[1]};
+}
+
+/// \brief `suitGeometry(suit).arm.idle_hang_back` in radians.
+/// \pre `suit` valid.
+[[nodiscard]] inline double idleHangBackRad(suit::SuitType suit) {
+    return armRadians(
+        static_cast<double>(suitGeometry(suit).arm.idle_hang_back.numerical_value_in(deg)));
+}
+
+}  // namespace detail
+
+/// \brief `keyframe`'s directions for `suit`, for the arm on side `side` (+1 the utility arm, -1
+///   the heavy's large arm: every direction's right component negated). Heading-frame (right,
+///   forward, up), `θ = suitGeometry(suit).arm.idle_hang_back`:
+///   - `k_idle`: (0, 0, 1), (0, -1, 0), (0, -sin θ, -cos θ).
+///   - `k_fling_ready`: unit(1, -1, 1), (0, -1, 0), unit(1, -1, 1) (45 degrees back and 45 degrees
+///     right, projected in the side and front views).
+///   - `k_release_level`: d1 = d2 = (sin 20°, 0, cos 20°), d3 = (0, 1, 0).
+///   - `k_follow_through_level`: d1 = d2 = the release's, d3 = (0, cos 30°, -sin 30°).
+///   - `k_flag_carry`: (0, 0, 1), (0, 0, 1), (0, -1, 0).
+///   - `k_hold_in_view`: (0, 0, 1), (0, sin 55°, cos 55°), (0, 1, 0).
+///   - `k_weapon_idle`: (0, 0, 1), (0, -1, 0), and in `segment[2]` the hanging weapon's axis (0,
+///     -sin θ, -cos θ).
+///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2.
+///   Every direction is unit. Pure.
+/// \pre `suit` valid; `side` is +1 or -1.
+[[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
+                                                         double side) {
+    double const theta = detail::idleHangBackRad(suit);
+    double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
+    double const follow = detail::armRadians(k_arm_follow_through_deg);
+    double const hold = detail::armRadians(k_arm_hold_in_view_deg);
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    Vec3<double> const back{0.0, -1.0, 0.0};
+    Vec3<double> const ahead{0.0, 1.0, 0.0};
+    Vec3<double> const hang{0.0, -std::sin(theta), -std::cos(theta)};
+    Vec3<double> const release{std::sin(tilt), 0.0, std::cos(tilt)};
+    ArmDirections directions{};
+    switch (keyframe) {
+        case ArmKeyframe::k_idle:
+        case ArmKeyframe::k_weapon_idle:
+            directions.segment = {up, back, hang};
+            break;
+        case ArmKeyframe::k_fling_ready: {
+            Vec3<double> const back_right = normalized(Vec3<double>{1.0, -1.0, 1.0});
+            directions.segment = {back_right, back, back_right};
+            break;
+        }
+        case ArmKeyframe::k_release_level:
+            directions.segment = {release, release, ahead};
+            break;
+        case ArmKeyframe::k_follow_through_level:
+            directions.segment = {release, release,
+                                  Vec3<double>{0.0, std::cos(follow), -std::sin(follow)}};
+            break;
+        case ArmKeyframe::k_flag_carry:
+            directions.segment = {up, up, back};
+            break;
+        case ArmKeyframe::k_hold_in_view:
+            directions.segment = {up, Vec3<double>{0.0, std::sin(hold), std::cos(hold)}, ahead};
+            break;
+        case ArmKeyframe::k_weapon_fire: {
+            Vec3<double> const first = normalized(Vec3<double>{std::tan(tilt), -1.0, 1.0});
+            Vec3<double> const second = normalized(Vec3<double>{std::tan(tilt), 1.0, 1.0});
+            directions.segment = {first, second, second};
+            break;
+        }
+    }
+    for (Vec3<double>& direction : directions.segment) direction.x = direction.x * side;
+    return directions;
+}
+
+/// \brief Forward kinematics: `joint[0] = root`, `joint[i+1] = joint[i] +
+///   detail::headingDirection(h, directions.segment[i]) * lengths[i]` for `i < count`, `h =
+///   detail::headingBasis(aim_frame)`; entries past `count` are zero.
+/// \pre `count` is 2 or 3 and `lengths.size() >= count`; `aim_frame` unit; directions unit.
+[[nodiscard]] inline std::array<Vec3<Length>, 4> armForward(Vec3<Length> const& root,
+                                                            Vec3<double> const& aim_frame,
+                                                            ArmDirections const& directions,
+                                                            std::span<Length const> lengths,
+                                                            std::uint8_t count) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim_frame);
+    std::array<Vec3<Length>, 4> joints{};
+    joints[0] = root;
+    for (std::size_t i = 0; i < count; ++i) {
+        joints[i + 1] =
+            joints[i] + detail::headingDirection(heading, directions.segment[i]) * lengths[i];
+    }
+    return joints;
+}
+
+/// \brief `from` and `to` (same root, same `lengths`) blended by `t`: segment `i`'s direction is
+///   `slerpUnit(unit(from[i+1] - from[i]), unit(to[i+1] - to[i]), t, h.right)` (`h =
+///   detail::headingBasis(aim_frame)`) and the joints are rebuilt from `from[0]` along those
+///   directions with `lengths`. `t <= 0` returns `from` and `t >= 1` returns `to` exactly; segment
+///   lengths are exact (relative 1e-9) at every `t`; entries past `count` are zero. Pure.
+/// \pre `from[0] == to[0]`; `count` 2 or 3 and `lengths.size() >= count`; consecutive joints of
+///   each input exactly `lengths` apart (relative 1e-9).
+[[nodiscard]] inline std::array<Vec3<Length>, 4> blendArmJoints(
+    std::array<Vec3<Length>, 4> const& from, std::array<Vec3<Length>, 4> const& to,
+    std::span<Length const> lengths, std::uint8_t count, double t, Vec3<double> const& aim_frame) {
+    if (t <= 0.0) return from;
+    if (t >= 1.0) return to;
+    detail::HeadingBasis const heading = detail::headingBasis(aim_frame);
+    std::array<Vec3<Length>, 4> joints{};
+    joints[0] = from[0];
+    for (std::size_t i = 0; i < count; ++i) {
+        Vec3<double> const direction = slerpUnit(normalized(from[i + 1] - from[i]),
+                                                 normalized(to[i + 1] - to[i]), t, heading.right);
+        joints[i + 1] = joints[i] + direction * lengths[i];
+    }
+    return joints;
+}
+
+/// \brief The root of the two-segment weapon arm on `side`: `detail::bodyPoint(state,
+///   detail::headingBasis(aim_frame), o)` with `o` the utility root `suitGeometry(suit).arm.root`
+///   (`+1`) or the large carrier's root `suitGeometry(suit).carriers.large_arm.root` (`-1`).
+/// \pre `side` +1, or -1 on a suit with a large carrier; `aim_frame` unit.
+[[nodiscard]] inline Vec3<Length> weaponArmRoot(PlayerState const& state,
+                                                Vec3<double> const& aim_frame, double side) {
+    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    FrameOffsetMm const root = side > 0.0 ? geometry.arm.root : geometry.carriers.large_arm.root;
+    return detail::bodyPoint(state, detail::headingBasis(aim_frame), root);
+}
+
+/// \brief `box.center + box.forward * clamp(g, -z, z) - box.up * y` (`(x, y, z) =
+///   box.half_extents`): the point of the box's bottom-face centre line at parameter `g`; `g = -z`
+///   is its rear end, `g = z` its front end. Pure.
+/// \pre `box`'s axes unit and orthogonal.
+[[nodiscard]] inline Vec3<Length> armGripPoint(WeaponBoxPose const& box, Length g) {
+    Length const along = std::clamp(g, -box.half_extents.z, box.half_extents.z);
+    return box.center + box.forward * along - box.up * box.half_extents.y;
+}
+
+/// \brief The grip parameter on `box` nearest `point`: `clamp(dot(point - box.center,
+///   box.forward), -z, z)` (`z = box.half_extents.z`). Pure.
+/// \pre `box.forward` unit.
+[[nodiscard]] inline Length nearestGripParameter(WeaponBoxPose const& box,
+                                                 Vec3<Length> const& point) {
+    Length const along = dot(point - box.center, box.forward);
+    return std::clamp(along, -box.half_extents.z, box.half_extents.z);
+}
+
+/// \brief The weapon hanging idle from the two-segment arm on `side`, half extents
+///   `half_extents` (`(x, y, z)`, weapon-box convention): effector `E = armForward(weaponArmRoot(
+///   state, aim_frame, side), aim_frame, armKeyframeDirections(k_weapon_idle, suit, side),
+///   detail::weaponArmSegmentLengths(suit), 2)[2]`; with `θ = suitGeometry(suit).arm.
+///   idle_hang_back` and `world = detail::headingDirection(detail::headingBasis(aim_frame), .)`:
+///   `forward = world(0, -sin θ, -cos θ)` (down and back), `up = world(0, -cos θ, sin θ)` (the top
+///   face away from the pack), `right = cross(forward, up)`, `center = E + forward * z + up * y`.
+///   Hence `armGripPoint(result, -z)` equals `E` up to floating-point rounding (1e-9 mm): the box
+///   hangs from the effector by the rear end of its bottom face. Axes unit and orthogonal. Pure.
+/// \pre as `weaponArmRoot`; `half_extents` all > 0.
+[[nodiscard]] inline WeaponBoxPose hangingWeaponPose(PlayerState const& state,
+                                                     Vec3<double> const& aim_frame, double side,
+                                                     Vec3<Length> const& half_extents) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim_frame);
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Vec3<Length>, 4> const joints = armForward(
+        weaponArmRoot(state, aim_frame, side), aim_frame,
+        armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side), lengths, 2);
+    double const theta = detail::idleHangBackRad(state.suit_type);
+    Vec3<double> const forward =
+        detail::headingDirection(heading, Vec3<double>{0.0, -std::sin(theta), -std::cos(theta)});
+    Vec3<double> const up =
+        detail::headingDirection(heading, Vec3<double>{0.0, -std::cos(theta), std::sin(theta)});
+    Vec3<double> const right = cross(forward, up);
+    Vec3<Length> const center = joints[2] + forward * half_extents.z + up * half_extents.y;
+    return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+/// \brief The two-segment arm on `side` gripping `box` at `g`: `joint[0]` the root
+///   (`weaponArmRoot`), `joint[1]` and `joint[2]` the joint and effector of `solveTwoBone(root,
+///   armGripPoint(box, g), l1, l2, detail::headingDirection(h, armKeyframeDirections(
+///   k_weapon_fire, suit, side).segment[0]))` (`l1`, `l2` = `detail::weaponArmSegmentLengths`),
+///   `segment_count` 2. The effector is on the grip within 1e-6 mm whenever `|grip - root| <= l1 +
+///   l2`, else the arm is straight toward it; both segments exactly their lengths (relative 1e-9).
+///   Pure.
+/// \pre as `weaponArmRoot`; `box` axes unit.
+[[nodiscard]] inline ChainPosture weaponArmPose(PlayerState const& state,
+                                                Vec3<double> const& aim_frame, double side,
+                                                WeaponBoxPose const& box, Length g) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim_frame);
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    Vec3<Length> const root = weaponArmRoot(state, aim_frame, side);
+    Vec3<double> const hint = detail::headingDirection(
+        heading,
+        armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side).segment[0]);
+    TwoBonePosture const solved =
+        solveTwoBone(root, armGripPoint(box, g), lengths[0], lengths[1], hint);
+    ChainPosture posture;
+    posture.segment_count = 2;
+    posture.joint[0] = solved.root;
+    posture.joint[1] = solved.joint;
+    posture.joint[2] = solved.effector;
+    return posture;
+}
+
+/// \brief The firing grip parameter on `held`: `nearestGripParameter(held, K)`, `K` the effector
+///   `armForward(weaponArmRoot(state, aim_frame, side), aim_frame, armKeyframeDirections(
+///   k_weapon_fire, suit, side), detail::weaponArmSegmentLengths(suit), 2)[2]` -- the point of
+///   the bottom-face centre line nearest the firing keyframe's hand. Pure.
+/// \pre as `weaponArmRoot`; `held.forward` unit.
+[[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
+                                                Vec3<double> const& aim_frame, double side,
+                                                WeaponBoxPose const& held) {
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
+    std::array<Vec3<Length>, 4> const joints = armForward(
+        weaponArmRoot(state, aim_frame, side), aim_frame,
+        armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side), lengths, 2);
+    return nearestGripParameter(held, joints[2]);
+}
+
+}  // namespace unbound

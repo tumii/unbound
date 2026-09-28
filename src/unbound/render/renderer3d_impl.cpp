@@ -475,7 +475,7 @@ class Renderer3d final : public Renderer {
                 } else if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, agentAim(s, *holder).frame,
+                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
                                         tickFromNanos(s.snapshot_ns));
                 } else {
                     pose = flagPoseAt(
@@ -1173,7 +1173,7 @@ class Renderer3d final : public Renderer {
                 if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, agentAim(s, *holder).frame, frame_tick);
+                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick);
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1257,7 +1257,9 @@ class Renderer3d final : public Renderer {
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
                                         weaponColor);
-                render::addArm(*m_entity, agent.state, remote_aim, frame_tick, color, effect);
+                render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
+                               effect);
+                render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1312,8 +1314,9 @@ class Renderer3d final : public Renderer {
                                                player_effect_color);
                 }
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
-                render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
+                render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
                                player_effect_color);
+                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
