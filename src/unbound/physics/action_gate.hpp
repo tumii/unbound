@@ -126,7 +126,12 @@ struct FireGateInputs {
 ///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
 ///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).
-///   Every pellet of one action shares `basis.origin`.
+///   Every pellet of one action shares `basis.origin`. The stored velocity is that sum rounded to
+///   the nearest whole mm/s per axis (`ExactSpeed`, via `std::llround`; ties away from zero), so
+///   it lies within `sqrt(3) / 2` mm/s of the exact sum; `basis.shooter_velocity` is already whole
+///   mm/s, so the direction of `velocity - basis.shooter_velocity` deviates from the (pellet-
+///   rotated) launch direction by at most `asin((sqrt(3) / 2 mm/s) / |launch velocity|)`, with
+///   `|launch velocity|` the weapon's launch speed.
 /// \pre `action.kind` is `k_fire` (with a projectile weapon in `action.slot`) or a projectile
 ///   `k_arm_throw` (`author.arm.weapon` flies); `pellet_index` is below that weapon's pellets.
 [[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
