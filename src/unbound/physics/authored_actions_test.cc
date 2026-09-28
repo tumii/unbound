@@ -914,6 +914,48 @@ TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMil
     EXPECT_EQ(judgeOne(j.before, j, beyond, map), ActionRejectReason::k_implausible_origin);
 }
 
+// PLAN-arm-aim-aids: an authored marker placement is judged against placementLaunchBasis for the
+// marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
+// it holds"), so the decided placement passes, a shifted origin is refused, and the placed
+// turret sits at that basis's origin.
+TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacementBasis) {
+    GameMap const map = flatFloor();
+    WorldState w = loneAuthor();
+    giveArm(w.agents[0], WeaponType::k_marker);
+    ASSERT_EQ(w.agents[0].arm.item, ArmItem::k_marker_turret);
+    PlayerInputState in;
+    in.controls.aim_target = pointAt(3000, 0, 0);
+    std::optional<AgentAction> placement;
+    Judged j;
+    WorldState after;
+    for (int t = 0; t < 400 && !placement.has_value(); ++t) {
+        in.intents.throw_held = t < 30;
+        j = judgedFrom(w, in, map);
+        Decided const d = decide(w, in, map);
+        placement = onlyOfKind(d.actions, ActionKind::k_arm_throw);
+        after = d.world;
+        if (!placement.has_value()) w = d.world;
+    }
+    ASSERT_TRUE(placement.has_value()) << "the marker was never placed";
+    EXPECT_EQ(judgeOne(j.before, j, *placement, map), std::nullopt);
+
+    AgentAction shifted = *placement;
+    shifted.basis.origin.x = shifted.basis.origin.x + k_action_origin_tolerance_mm + 1 * mm;
+    EXPECT_EQ(judgeOne(j.before, j, shifted, map), ActionRejectReason::k_implausible_origin);
+
+    LaunchBasis const expected =
+        placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
+                             DeployableKind::k_marker_turret);
+    EXPECT_TRUE(samePoint(placement->basis.origin, expected.origin));
+    bool placed = false;
+    for (DeployableState const& d : after.deployables) {
+        if (d.kind != DeployableKind::k_marker_turret) continue;
+        placed = true;
+        EXPECT_TRUE(samePoint(d.center, expected.origin));
+    }
+    EXPECT_TRUE(placed);
+}
+
 TEST(CheckAuthoredActionsTest, AShotsVelocityMayBeOffExactlyByTheToleranceButNotBeyond) {
     GameMap const map = flatFloor();
     Judged j;

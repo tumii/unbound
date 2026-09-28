@@ -1907,6 +1907,29 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
     EXPECT_GT(grabbed, 1) << "at least the throwables and the protector can carry a flag";
 }
 
+// PLAN-arm-aim-aids: the marker arm handles flags like the other utility arms (armCanHandleFlag):
+// an enemy holding it grabs a touched flag and gets its marker arm back after the throw.
+TEST(LaunchFlagTest, AMarkerArmGrabsAFlagAndGetsTheMarkerBackAfterTheThrow) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm.weapon = weapon::WeaponType::k_marker;
+    enemy.arm.item = armItemForWeapon(weapon::WeaponType::k_marker);
+    ASSERT_EQ(enemy.arm.item, ArmItem::k_marker_turret);
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    resolveFlagTouches(&next, nullptr);
+    ASSERT_EQ(next.agents[0].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+
+    Vec3Point<ExactLength> const aim = pointAt(5000.0, 0.0, 2000.0);
+    launchFlag(&next, next.agents[0], flagThrowLaunchBasis(next.agents[0], aim), nullptr);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_marker_turret);
+    EXPECT_EQ(next.agents[0].arm.weapon, weapon::WeaponType::k_marker);
+}
+
 // --- PLAN-flag-as-projectile: launchFlagProjectile ---
 
 // The k_flag body radius rounded to mm, the offset between a flying flag's pole base and its

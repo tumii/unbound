@@ -5,6 +5,8 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
+#include <vector>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -12,6 +14,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
@@ -1706,6 +1709,397 @@ TEST(StepProtectorBurstTest, NeverHavingATargetLeavesTheBurstAllowanceAtZero) {
     ProtectorTick const tick = stepProtector(turret, {}, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_FALSE(tick.round.has_value());
     EXPECT_EQ(tick.next.burst_remaining, 0);
+}
+
+// --- turnYawLimited (PLAN-arm-aim-aids: the protector's tower rule, shared with the marker) ---
+
+constexpr double k_test_rate_max = 4.0 * std::numbers::pi;
+constexpr double k_test_accel_max = 8.0 * std::numbers::pi;
+NanosecondI64 const k_tick = k_physics_tick_ns * ns;
+double const k_tick_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+
+// One quantized yaw unit in radians (core/angle.hpp: 65536 units per turn).
+constexpr double k_yaw_unit_rad = 2.0 * std::numbers::pi / k_angle_units_per_turn;
+
+double degrees(double d) { return d * std::numbers::pi / 180.0; }
+
+// The shortest signed angle from quantized yaw a to quantized yaw b, in radians, in (-pi, pi].
+double signedYawError(std::uint16_t from, std::uint16_t to) {
+    double e = yawFromQuantum(to) - yawFromQuantum(from);
+    while (e > std::numbers::pi) e -= 2.0 * std::numbers::pi;
+    while (e <= -std::numbers::pi) e += 2.0 * std::numbers::pi;
+    return e;
+}
+
+TEST(TurnYawLimitedTest, RateNeverExceedsTheRateLimit) {
+    YawStep s{0, 0};
+    double const cap_units = angleUnitsPerSecondFromRadians(k_test_rate_max);
+    for (int i = 0; i < 400; ++i) {
+        s = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)), k_test_rate_max,
+                           k_test_accel_max, k_tick);
+        ASSERT_LE(std::abs(s.yaw_rate), cap_units + 1.0) << "tick " << i;
+    }
+}
+
+TEST(TurnYawLimitedTest, RateNeverChangesFasterThanTheAccelLimitPerTick) {
+    YawStep s{0, 0};
+    double const max_delta = angleUnitsPerSecondFromRadians(k_test_accel_max) * k_tick_s;
+    for (int i = 0; i < 400; ++i) {
+        YawStep const next = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)),
+                                            k_test_rate_max, k_test_accel_max, k_tick);
+        ASSERT_LE(std::abs(static_cast<double>(next.yaw_rate) - s.yaw_rate), max_delta + 1.0)
+            << "tick " << i;
+        s = next;
+    }
+}
+
+TEST(TurnYawLimitedTest, YawMovesNoFurtherPerTickThanTheRateLimitAllows) {
+    YawStep s{0, 0};
+    for (int i = 0; i < 400; ++i) {
+        YawStep const next = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)),
+                                            k_test_rate_max, k_test_accel_max, k_tick);
+        ASSERT_LE(std::abs(signedYawError(s.yaw, next.yaw)),
+                  k_test_rate_max * k_tick_s + 2.0 * k_yaw_unit_rad)
+            << "tick " << i;
+        s = next;
+    }
+}
+
+TEST(TurnYawLimitedTest, TurnsTheShorterWayAcrossTheWrap) {
+    YawStep const up = turnYawLimited(yawToQuantum(degrees(350.0)), 0, yawToQuantum(degrees(10.0)),
+                                      k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_GT(up.yaw_rate, 0);
+    YawStep const down =
+        turnYawLimited(yawToQuantum(degrees(10.0)), 0, yawToQuantum(degrees(350.0)),
+                       k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_LT(down.yaw_rate, 0);
+}
+
+// Arrival: the turn reaches the target within the time the limits imply (accelerate to cruise,
+// cruise, brake) plus a margin, passes it by no more than one tick of travel at the rate cap (the
+// documented overshoot at braking onset), and then stays in the documented settle cycle of about
+// accel_max * dt^2 plus one yaw quantum around it.
+TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndSettlesInTheDocumentedCycle) {
+    std::uint16_t const target = yawToQuantum(degrees(120.0));
+    YawStep s{0, 0};
+    double const angle = degrees(120.0);
+    double const bound_s = angle / k_test_rate_max + k_test_rate_max / k_test_accel_max + 1.0;
+    int const max_ticks = static_cast<int>(bound_s / k_tick_s);
+    for (int i = 0; i < max_ticks; ++i) {
+        s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
+        ASSERT_GE(signedYawError(s.yaw, target), -(k_test_rate_max * k_tick_s + k_yaw_unit_rad))
+            << "overshot, tick " << i;
+    }
+    double const settle_band = k_test_accel_max * k_tick_s * k_tick_s + 2.0 * k_yaw_unit_rad;
+    for (int i = 0; i < 100; ++i) {
+        s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
+        ASSERT_LE(std::abs(signedYawError(s.yaw, target)), settle_band) << "tick " << i;
+    }
+}
+
+TEST(TurnYawLimitedTest, OnTargetAtRestStaysPut) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    YawStep const s = turnYawLimited(yaw, 0, yaw, k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_EQ(s.yaw, yaw);
+    EXPECT_EQ(s.yaw_rate, 0);
+}
+
+TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItDoesNotRest) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    for (std::uint16_t const target :
+         {static_cast<std::uint16_t>(yaw + 1), static_cast<std::uint16_t>(yaw - 1)}) {
+        YawStep const s = turnYawLimited(yaw, 0, target, k_test_rate_max, k_test_accel_max, k_tick);
+        EXPECT_NE(s.yaw_rate, 0) << "target " << target;
+        double const e = signedYawError(yaw, target);
+        EXPECT_GT(static_cast<double>(s.yaw_rate) * e, 0.0) << "turns toward the target";
+    }
+}
+
+TEST(TurnYawLimitedTest, OnTheTargetWhileStillTurningTheRateOnlyDecaysByTheAccelStep) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    std::int32_t const rate =
+        static_cast<std::int32_t>(angleUnitsPerSecondFromRadians(k_test_rate_max) / 2.0);
+    double const max_delta = angleUnitsPerSecondFromRadians(k_test_accel_max) * k_tick_s;
+    YawStep const s = turnYawLimited(yaw, rate, yaw, k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_GE(s.yaw_rate, 0);
+    EXPECT_LT(s.yaw_rate, rate);
+    EXPECT_LE(rate - s.yaw_rate, max_delta + 1.0);
+}
+
+TEST(TurnYawLimitedTest, WithoutATargetTheRateDecaysToZeroWithoutReversing) {
+    std::int32_t const start_rate =
+        static_cast<std::int32_t>(angleUnitsPerSecondFromRadians(k_test_rate_max));
+    YawStep s{0, start_rate};
+    double const max_delta = angleUnitsPerSecondFromRadians(k_test_accel_max) * k_tick_s;
+    int const max_ticks = static_cast<int>(k_test_rate_max / k_test_accel_max / k_tick_s) + 3;
+    for (int i = 0; i < max_ticks && s.yaw_rate != 0; ++i) {
+        YawStep const next = turnYawLimited(s.yaw, s.yaw_rate, std::nullopt, k_test_rate_max,
+                                            k_test_accel_max, k_tick);
+        ASSERT_GE(next.yaw_rate, 0) << "reversed, tick " << i;
+        ASSERT_LT(next.yaw_rate, s.yaw_rate) << "did not decay, tick " << i;
+        ASSERT_LE(s.yaw_rate - next.yaw_rate, max_delta + 1.0) << "tick " << i;
+        s = next;
+    }
+    EXPECT_EQ(s.yaw_rate, 0);
+    YawStep const rest =
+        turnYawLimited(s.yaw, 0, std::nullopt, k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_EQ(rest.yaw, s.yaw);
+    EXPECT_EQ(rest.yaw_rate, 0);
+}
+
+// --- placedDeployable, marker case ---
+
+TEST(PlacedDeployableTest, MarkerFieldsMatchTheDocumentedContract) {
+    PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
+    weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
+    Vec3Point<ExactLength> const center{1000 * mm, 0 * mm, 500 * mm};
+    DeployableState const d =
+        placedDeployable(DeployableKind::k_marker_turret, placer, 4321, center, 17);
+    EXPECT_EQ(d.id, 17u);
+    EXPECT_EQ(d.kind, DeployableKind::k_marker_turret);
+    EXPECT_EQ(d.owner, placer.agent_id);
+    EXPECT_EQ(d.team_id, placer.team_id);
+    EXPECT_EQ(d.yaw, 4321);
+    EXPECT_EQ(d.aim_yaw, 4321);
+    EXPECT_EQ(d.aim_pitch, 0);
+    EXPECT_EQ(d.aim_yaw_rate, 0);
+    EXPECT_FALSE(d.marked_agent.has_value());
+    EXPECT_EQ(d.hitpoints, marker.hitpoints);
+    EXPECT_EQ(d.hitpoints_max, marker.hitpoints);
+    EXPECT_EQ(d.shield, marker.shield);
+    EXPECT_EQ(d.shield_max, marker.shield);
+}
+
+// --- stepMarker ---
+
+// A flat floor wide enough to hold agents on both sides of Marker::range (5 x 5 cells, 60 m apart:
+// 240 m square centred on the origin).
+GameMap wideFlatFloor() {
+    constexpr std::uint32_t k_n = 5;
+    constexpr double k_cell = 60'000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+double markerRangeMm() {
+    return extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
+}
+
+// A team-1 marker owned by agent 4, standing on the floor at the origin, barrel along +x.
+DeployableState makeMarker(std::uint8_t team = 1) {
+    DeployableState m;
+    m.id = 2;
+    m.owner = 4;
+    m.team_id = team;
+    m.kind = DeployableKind::k_marker_turret;
+    m.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    m.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, m.half_extents.z};
+    m.hitpoints = 100;
+    m.hitpoints_max = 100;
+    return m;
+}
+
+PlayerState markerAgent(std::uint64_t id, std::uint8_t team, double x_mm, double y_mm,
+                        double z_mm = 0.0) {
+    PlayerState a = freshAgent();
+    a.agent_id = id;
+    a.team_id = team;
+    a.suit_type = suit::SuitType::k_light;
+    a.body.position = Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(x_mm)) * mm,
+                                             static_cast<Millimeters>(std::llround(y_mm)) * mm,
+                                             static_cast<Millimeters>(std::llround(z_mm)) * mm};
+    return a;
+}
+
+// How many ticks a half turn takes under the marker's own limits, plus a second of margin.
+int markerConvergeTicks() {
+    weapon::Marker const& m = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
+    double const s = std::numbers::pi / m.turn_rate_max_rad_per_s +
+                     m.turn_rate_max_rad_per_s / m.turn_accel_max_rad_per_s2 + 1.0;
+    return static_cast<int>(s / k_tick_s);
+}
+
+// Steps until the turret marks someone (or the bound runs out); returns the last state.
+DeployableState stepMarkerUntilMarked(DeployableState turret,
+                                      std::vector<PlayerState> const& agents, GameMap const& map) {
+    for (int i = 0; i < markerConvergeTicks() && !turret.marked_agent.has_value(); ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+    }
+    return turret;
+}
+
+// Steps the whole bound and asserts nothing is ever marked and the barrel never turns.
+void expectNeverTargets(DeployableState turret, std::vector<PlayerState> const& agents,
+                        GameMap const& map) {
+    std::uint16_t const yaw0 = turret.aim_yaw;
+    for (int i = 0; i < markerConvergeTicks(); ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+        ASSERT_FALSE(turret.marked_agent.has_value()) << "tick " << i;
+        ASSERT_EQ(turret.aim_yaw, yaw0) << "turned toward a non-candidate, tick " << i;
+        ASSERT_EQ(turret.aim_yaw_rate, 0) << "tick " << i;
+    }
+}
+
+TEST(StepMarkerTest, AVisibleEnemyInsideRangeOffTheBarrelIsTurnedOntoAndMarked) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{markerAgent(9, 2, 0.0, 10'000.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_TRUE(marked.marked_agent.has_value());
+    EXPECT_EQ(*marked.marked_agent, 9u);
+}
+
+TEST(StepMarkerTest, AnEnemyJustInsideRangeIsMarked) {
+    GameMap const map = wideFlatFloor();
+    double const x = markerRangeMm() - 1000.0;
+    std::vector<PlayerState> const agents{markerAgent(9, 2, x, 0.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_TRUE(marked.marked_agent.has_value());
+    EXPECT_EQ(*marked.marked_agent, 9u);
+}
+
+TEST(StepMarkerTest, AnEnemyJustOutsideRangeIsIgnored) {
+    GameMap const map = wideFlatFloor();
+    double const y = markerRangeMm() + 1000.0;
+    expectNeverTargets(makeMarker(), {markerAgent(9, 2, 0.0, y)}, map);
+}
+
+TEST(StepMarkerTest, ATeammateIsIgnored) {
+    GameMap const map = wideFlatFloor();
+    expectNeverTargets(makeMarker(1), {markerAgent(9, 1, 0.0, 10'000.0)}, map);
+}
+
+TEST(StepMarkerTest, InATeamlessModeTheOwnerIsIgnoredAndAnyoneElseIsMarked) {
+    GameMap const map = wideFlatFloor();
+    DeployableState const turret = makeMarker(0);
+    expectNeverTargets(turret, {markerAgent(turret.owner, 0, 0.0, 10'000.0)}, map);
+    DeployableState const marked =
+        stepMarkerUntilMarked(turret, {markerAgent(turret.owner + 1, 0, 0.0, 10'000.0)}, map);
+    ASSERT_TRUE(marked.marked_agent.has_value());
+    EXPECT_EQ(*marked.marked_agent, turret.owner + 1);
+}
+
+TEST(StepMarkerTest, AnEnemyBehindAStructureIsIgnored) {
+    GameMap map = wideFlatFloor();
+    // A wall across the line from the turret to the enemy on +y, taller than both.
+    map.structures.push_back(box(0.0, 5'000.0, 2'500.0, 3'000.0, 250.0, 2'500.0));
+    expectNeverTargets(makeMarker(), {markerAgent(9, 2, 0.0, 10'000.0)}, map);
+}
+
+TEST(StepMarkerTest, ADeadEnemyIsIgnored) {
+    GameMap const map = wideFlatFloor();
+    PlayerState dead = markerAgent(9, 2, 0.0, 10'000.0);
+    dead.vitals.armor = 0;
+    expectNeverTargets(makeMarker(), {dead}, map);
+}
+
+TEST(StepMarkerTest, AnEnemyInSpawnHoldIsIgnored) {
+    GameMap const map = wideFlatFloor();
+    PlayerState held = markerAgent(9, 2, 0.0, 10'000.0);
+    held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    expectNeverTargets(makeMarker(), {held}, map);
+}
+
+// Step 4's own filter: an enemy the barrel already rests on loses its mark on the tick it dies
+// or enters spawn hold, even though the beam still hits it.
+TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItsArmorIsZero) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].vitals.armor = 0;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
+}
+
+TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItIsInSpawnHold) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
+}
+
+TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{markerAgent(3, 2, 0.0, 20'000.0),
+                                          markerAgent(8, 2, 0.0, -8'000.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_TRUE(marked.marked_agent.has_value());
+    EXPECT_EQ(*marked.marked_agent, 8u);
+}
+
+TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
+    GameMap const map = wideFlatFloor();
+    // Mirror images about the barrel's own axis, so neither side is favoured by the start yaw.
+    std::vector<PlayerState> const agents{markerAgent(7, 2, 0.0, 10'000.0),
+                                          markerAgent(3, 2, 0.0, -10'000.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_TRUE(marked.marked_agent.has_value());
+    EXPECT_EQ(*marked.marked_agent, 3u);
+}
+
+TEST(StepMarkerTest, TheTargetSwitchesWhenANearerEnemyAppears) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> agents{markerAgent(9, 2, 20'000.0, 0.0)};
+    DeployableState turret = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_EQ(turret.marked_agent, std::optional<std::uint64_t>{9u});
+    agents.push_back(markerAgent(5, 2, 0.0, 8'000.0));
+    bool switched = false;
+    for (int i = 0; i < markerConvergeTicks() && !switched; ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+        switched = turret.marked_agent == std::optional<std::uint64_t>{5u};
+    }
+    EXPECT_TRUE(switched);
+}
+
+TEST(StepMarkerTest, NoMarkWhileTheBarrelStillTurnsOntoATargetBehindIt) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{markerAgent(9, 2, -10'000.0, 0.0)};
+    DeployableState turret = stepMarker(makeMarker(), agents, map, k_tick);
+    EXPECT_FALSE(turret.marked_agent.has_value()) << "marked on the tick the target appeared";
+    EXPECT_NE(turret.aim_yaw_rate, 0) << "did not start turning";
+    turret = stepMarkerUntilMarked(turret, agents, map);
+    ASSERT_TRUE(turret.marked_agent.has_value()) << "never converged within the turn limits";
+    EXPECT_EQ(*turret.marked_agent, 9u);
+}
+
+TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
+    GameMap const map = wideFlatFloor();
+    // Both on the barrel's own +x axis, the teammate nearer.
+    std::vector<PlayerState> const agents{markerAgent(6, 1, 5'000.0, 0.0),
+                                          markerAgent(9, 2, 10'000.0, 0.0)};
+    DeployableState turret = makeMarker(1);
+    for (int i = 0; i < markerConvergeTicks(); ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+        ASSERT_FALSE(turret.marked_agent.has_value()) << "tick " << i;
+    }
+}
+
+TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTarget) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{markerAgent(9, 2, 100.0, 0.0, 30'000.0)};
+    DeployableState turret = makeMarker();
+    for (int i = 0; i < 10; ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+        ASSERT_LE(std::abs(static_cast<int>(turret.aim_pitch)), k_pitch_quarter_turn_units);
+    }
+    EXPECT_GT(turret.aim_pitch, 0) << "an overhead target pitches the barrel up";
+}
+
+TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{markerAgent(9, 2, -10'000.0, 500.0)};
+    double const cap_units = angleUnitsPerSecondFromRadians(
+        extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s);
+    DeployableState turret = makeMarker();
+    for (int i = 0; i < markerConvergeTicks(); ++i) {
+        turret = stepMarker(turret, agents, map, k_tick);
+        ASSERT_LE(std::abs(turret.aim_yaw_rate), cap_units + 1.0) << "tick " << i;
+    }
 }
 
 }  // namespace

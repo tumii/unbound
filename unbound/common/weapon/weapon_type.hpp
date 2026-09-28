@@ -37,6 +37,7 @@ enum class WeaponType : U8 {
     k_railgun,
     k_grapple,
     k_protector,
+    k_marker,
     k_grenade_impact_explosive,
     k_grenade_impact_impulse,
     k_grenade_impact_shock,

@@ -68,7 +68,9 @@ namespace unbound {
 ///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
 ///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
 ///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
-///   Protector::hitpoints / Protector::shield. Neither kind carries a lifetime any more
+///   Protector::hitpoints / Protector::shield; marker: hitpoints and hitpoints_max =
+///   Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0, `aim_yaw_rate` 0,
+///   `marked_agent` empty. No kind carries a lifetime any more
 ///   (2026-09-07 developer finding: a mine "should stay alive until destroyed") -- a mine is pruned
 ///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
 ///   `GameServer::resetAgent`'s own detonate-on-switch. Pure.
@@ -175,8 +177,8 @@ namespace detail {
 ///   projectile overload (`detail::hostileToDeployableByOwnerTeam`), applied to
 ///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. No longer
 ///   read by `stepMine` (PLAN-mine-behaviour: a mine has no friend-or-foe of its own any more) --
-///   kept for `stepProtector`'s own hostile-projectile filter and any future deployable that does
-///   want an owner/team check.
+///   read by `stepMarker`'s target and mark rules, and kept for any other deployable that wants
+///   an owner/team check.
 [[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,
                                                  DeployableState const& d) {
     return detail::hostileToDeployableByOwnerTeam(agent.agent_id, agent.team_id, d);
@@ -208,8 +210,8 @@ namespace detail {
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
 ///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
 ///   target); ties by lowest index. WITH a live target: the yaw turn is a
-///   deterministic trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates
-///   at up to `Protector::turn_accel_max_rad_per_s2` toward
+///   deterministic trapezoidal profile (`turnYawLimited` toward `yawToQuantum` of the lead
+///   bearing): accelerates at up to `Protector::turn_accel_max_rad_per_s2` toward
 ///   `+/- Protector::turn_rate_max_rad_per_s` while the shortest signed angular error to the lead
 ///   solution exceeds the current braking distance
 ///   (`rate^2 / (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead
@@ -236,5 +238,67 @@ struct ProtectorTick {
 [[nodiscard]] ProtectorTick stepProtector(DeployableState const& turret,
                                           std::vector<ProjectileState> const& projectiles,
                                           TickPoint now, NanosecondI64 dt);
+
+/// \brief One yaw step under a turn-rate and turn-acceleration limit: the yaw reached (quantized,
+///   core/angle.hpp) and the turn rate carried into the next tick (quantized angle units/second,
+///   `angleUnitsPerSecondFromRadians`, rounded to the nearest unit).
+struct YawStep {
+    std::uint16_t yaw = 0;
+    std::int32_t yaw_rate = 0;
+};
+
+/// \brief One yaw step toward `target_yaw` under a turn-rate and turn-acceleration limit: the
+///   protector's tower rule, shared with the marker.
+/// \pre `rate_max > 0` (rad/s); `accel_max > 0` (rad/s^2); `dt > 0`.
+/// \detail Works in radians: `y = yawFromQuantum(yaw)`, `r =
+///   radiansFromAngleUnitsPerSecond(yaw_rate)`, `dt_s` = dt in seconds. With a target `t =
+///   yawFromQuantum(*target_yaw)`, a deterministic trapezoidal profile: `e` = the shortest signed
+///   angle from `y` to `t` in (-pi, pi] (the shorter way round); the desired rate is 0 when `r`
+///   already turns toward the target and `|e| <= r^2 / (2 accel_max)` (the braking distance),
+///   else `sign(e) * rate_max` (0 for `e == 0`). Without a target the desired rate is 0 (the rate
+///   decays). Either way the rate moves toward the desired rate by at most `accel_max * dt_s` and
+///   is clamped to `[-rate_max, rate_max]`; the new yaw is `y + new_rate * dt_s`. Returns
+///   `yawToQuantum(new yaw)` and `llround(angleUnitsPerSecondFromRadians(new_rate))`.
+///   Consequences for a fixed target: the rate magnitude never exceeds `rate_max` and changes by at
+///   most `accel_max * dt_s` per call, and the turn takes the shorter way round. The braking test
+///   is discrete, so the yaw is not guaranteed to stop exactly on the target: at braking onset it
+///   may pass the target by up to about `|r| * dt_s`. A call returns rate 0, with the yaw
+///   unmoved, whenever `r` turns toward the target, `|e|` is within the braking distance and
+///   `|r| <= accel_max * dt_s` -- whatever `e` is, so a returned rate of 0 does not mean the yaw is
+///   on the target (e.g. with the marker's limits, yaw one quantum short of the target and a rate
+///   of 2000 units/s returns `{yaw, 0}`); settling can pause up to about 13 quanta off. From rate 0
+///   with a non-zero error the next call accelerates toward the target again, so near the target
+///   the yaw creeps and cycles within about `accel_max * dt_s^2` (plus one yaw quantum) of it. The
+///   step stepProtector and stepMarker take each tick. Pure.
+[[nodiscard]] YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
+                                     std::optional<std::uint16_t> target_yaw, double rate_max,
+                                     double accel_max, NanosecondI64 dt);
+
+/// \brief One marker tick: target choice, turn, and the mark.
+/// \pre `turret.kind == k_marker_turret`; `turret.hitpoints > 0`; `dt > 0`.
+/// \detail `emitter = markerEmitterPoint(turret)`; every ray below is `castLaserRay(agents, map,
+///   nullopt, emitter, dir, Marker::range, k_marker_laser_solid_step_mm)`
+///   (physics/laser_ray.hpp; agents' capsules and map solids, deployables are not solid).
+///   1. Candidates: agents with `vitals.armor > 0`, `vitals.spawn_hold_remaining_ns == 0` and
+///      `hostileToDeployable(agent, turret)`, whose capsule centre (feet + suit height / 2) is
+///      farther than 0 and at most `Marker::range` from the emitter, and in line of sight: the
+///      ray along `unit(centre - emitter)` ends on that agent (`agent_id` equals its id).
+///   2. Target: the candidate with the smallest emitter-to-centre distance (ties: the lower
+///      `agent_id`).
+///   3. Turn: `turnYawLimited(turret.aim_yaw, turret.aim_yaw_rate, target bearing, Marker::
+///      turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target bearing
+///      being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate decays)
+///      without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
+///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
+///   4. Mark: the ray along `markerAimDirection(next)` (the turned barrel); `next.marked_agent` is
+///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and
+///      `vitals.spawn_hold_remaining_ns == 0`, and `hostileToDeployable(agent, turret)`, else
+///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a
+///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
+///      through a teammate standing in the way.
+///   Every other field is copied. Pure.
+[[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
+                                         std::vector<PlayerState> const& agents, GameMap const& map,
+                                         NanosecondI64 dt);
 
 }  // namespace unbound

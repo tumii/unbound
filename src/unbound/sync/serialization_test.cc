@@ -28,6 +28,7 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -1602,6 +1603,110 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
     EXPECT_EQ(restored.deployables[0].burst_remaining,
               extension<weapon::Protector>(weapon::WeaponType::k_protector)
                   ->burst_shots_after_target_lost);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-arm-aim-aids (v51): the marker turret kind, `marked_agent` (u8 presence 0/1, then the u64
+// id), and the aim_yaw_rate bound of twice the deployable's own kind's turn-rate limit.
+// ---------------------------------------------------------------------------
+
+DeployableState markerTurretFixture() {
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_marker_turret;
+    d.aim_yaw = 23456;
+    d.aim_pitch = 1500;
+    d.aim_yaw_rate = -1000;
+    return d;
+}
+
+TEST(SerializationTest, AMarkerTurretWithAndWithoutAMarkedAgentRoundTrips) {
+    WorldState world = makeVariedWorld();
+    DeployableState unmarked = markerTurretFixture();
+    DeployableState marked = markerTurretFixture();
+    marked.id = unmarked.id + 1;
+    marked.marked_agent = 0x0123'4567'89ab'cdefULL;
+    world.deployables = {unmarked, marked};
+    world.next_deployable_id = marked.id + 1;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 2u);
+    for (DeployableState const& r : restored.deployables) {
+        EXPECT_EQ(r.kind, DeployableKind::k_marker_turret);
+        EXPECT_EQ(r.aim_yaw, 23456);
+        EXPECT_EQ(r.aim_pitch, 1500);
+        EXPECT_EQ(r.aim_yaw_rate, -1000);
+    }
+    EXPECT_FALSE(restored.deployables[0].marked_agent.has_value());
+    EXPECT_EQ(restored.deployables[1].marked_agent,
+              std::optional<std::uint64_t>{0x0123'4567'89ab'cdefULL});
+}
+
+// The presence byte is the first byte where an unmarked and a marked encoding of the same world
+// differ (0 vs 1); any other value there is rejected.
+TEST(SerializationTest, MarkedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = markerTurretFixture();
+    world.deployables = {d};
+    std::vector<std::byte> const unmarked = serializeWorldState(world);
+    d.marked_agent = 7;
+    world.deployables = {d};
+    std::vector<std::byte> const marked = serializeWorldState(world);
+
+    std::size_t first_diff = 0;
+    while (first_diff < unmarked.size() && unmarked[first_diff] == marked[first_diff]) {
+        ++first_diff;
+    }
+    ASSERT_LT(first_diff, unmarked.size());
+    EXPECT_EQ(unmarked[first_diff], std::byte{0});
+    EXPECT_EQ(marked[first_diff], std::byte{1});
+
+    std::vector<std::byte> garbage = unmarked;
+    garbage[first_diff] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
+TEST(SerializationTest, MarkerTurretKindAndMarkerArmItemDecode) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].arm.item = ArmItem::k_marker_turret;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_marker;
+    world.deployables = {markerTurretFixture()};
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    EXPECT_EQ(restored.agents[0].arm.item, ArmItem::k_marker_turret);
+    EXPECT_EQ(restored.agents[0].arm.weapon, weapon::WeaponType::k_marker);
+    EXPECT_EQ(restored.deployables[0].kind, DeployableKind::k_marker_turret);
+}
+
+// Per kind: a rate just inside twice the kind's own turn-rate limit decodes, one just past it is
+// rejected -- for the marker (Marker's limit) and the protector (Protector's).
+TEST(SerializationTest, AimYawRateBoundIsTwiceTheOwnKindsTurnRateLimit) {
+    struct KindLimit {
+        DeployableKind kind;
+        double rate_max_rad_per_s;
+    };
+    for (KindLimit const k :
+         {KindLimit{
+              DeployableKind::k_marker_turret,
+              extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s},
+          KindLimit{DeployableKind::k_protector_turret,
+                    extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                        ->turn_rate_max_rad_per_s}}) {
+        double const bound = 2.0 * angleUnitsPerSecondFromRadians(k.rate_max_rad_per_s);
+        WorldState world = makeVariedWorld();
+        DeployableState d = makeDeployableAlpha();
+        d.kind = k.kind;
+        for (std::int32_t const sign : {1, -1}) {
+            d.aim_yaw_rate = sign * static_cast<std::int32_t>(std::floor(bound) - 1.0);
+            world.deployables = {d};
+            EXPECT_NO_THROW((void)deserializeWorldState(serializeWorldState(world)))
+                << static_cast<int>(k.kind) << " sign " << sign;
+            d.aim_yaw_rate = sign * static_cast<std::int32_t>(std::ceil(bound) + 1.0);
+            world.deployables = {d};
+            EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)),
+                         std::runtime_error)
+                << static_cast<int>(k.kind) << " sign " << sign;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -26,6 +26,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
@@ -846,6 +847,8 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putI64(b, toNanos(d.fire_cooldown_remaining_ns));
     putU32(b, d.rounds_fired);
     putU8(b, d.burst_remaining);
+    putBool(b, d.marked_agent.has_value());
+    if (d.marked_agent.has_value()) putU64(b, *d.marked_agent);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -901,10 +904,13 @@ DeployableState getDeployable(Reader& r) {
     // A generous (2x) margin over the turret's own documented turn-rate limit -- the wire value
     // is a deterministic sim output, never hand-authored, so this is a corruption guard, not a
     // tight bound.
+    double const turn_rate_max_rad_per_s =
+        d.kind == DeployableKind::k_marker_turret
+            ? extension<weapon::Marker>(weapon::WeaponType::k_marker)->turn_rate_max_rad_per_s
+            : extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                  ->turn_rate_max_rad_per_s;
     double const max_aim_yaw_rate_units =
-        2.0 *
-        angleUnitsPerSecondFromRadians(
-            extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
+        2.0 * angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s);
     if (static_cast<double>(std::abs(d.aim_yaw_rate)) > max_aim_yaw_rate_units) {
         throw std::runtime_error("deserialize: bad deployable aim_yaw_rate");
     }
@@ -917,6 +923,9 @@ DeployableState getDeployable(Reader& r) {
                                 ->burst_shots_after_target_lost) {
         throw std::runtime_error("deserialize: bad deployable burst_remaining");
     }
+    std::uint8_t const marked_raw = r.u8();
+    if (marked_raw > 1) throw std::runtime_error("deserialize: bad deployable marked_agent");
+    if (marked_raw == 1) d.marked_agent = r.u64();
     return d;
 }
 

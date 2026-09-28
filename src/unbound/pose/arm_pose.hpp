@@ -243,6 +243,7 @@ struct ArmKeyframes {
             };
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
+        case ArmItem::k_marker_turret:
             break;
     }
     return ArmKeyframes{

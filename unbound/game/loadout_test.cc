@@ -246,11 +246,12 @@ TEST(WeaponFitsLoadoutTest,
     }
 }
 
-// PLAN-arm-item-extensions: Protector::min_grenade_slots never exceeds the largest suit's grenade
-// count, so some suit can put the protector in its arm slot; a suit below the minimum cannot.
+// PLAN-arm-item-extensions: Protector::grenade_slots_per_unit never exceeds the largest suit's
+// grenade count, so some suit can put the protector in its arm slot; a suit below the minimum
+// cannot.
 TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGrenadeSlots) {
     auto const min_slots =
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->grenade_slots_per_unit;
     bool some_suit_fits = false;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -1159,6 +1160,44 @@ TEST(CarrierClassTest, ALargeWeaponOnALightFallsBackToItsOwnCategory) {
     ASSERT_FALSE(capacityHolds(suit::SuitType::k_light, weapons));
     EXPECT_EQ(carrierClass(suit::SuitType::k_light, weapons, InventorySlot::k_weapon_1),
               Category::k_large);
+}
+
+// --- PLAN-arm-aim-aids: the marker in the arm slot ---
+
+TEST(ValidateLoadoutTest, TheMarkerValidatesOnEverySuitTheProtectorOnlyWhereItHasCapacity) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Loadout marker = defaultLoadout(suit);
+        marker.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_marker;
+        EXPECT_TRUE(validateLoadout(marker)) << static_cast<int>(suit);
+        EXPECT_TRUE(weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm,
+                                      weapon::WeaponType::k_marker))
+            << static_cast<int>(suit);
+        EXPECT_EQ(sanitizeLoadout(marker).weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                  weapon::WeaponType::k_marker)
+            << static_cast<int>(suit);
+
+        Loadout protector = defaultLoadout(suit);
+        protector.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_protector;
+        EXPECT_EQ(validateLoadout(protector), armCapacity(suit, ArmItem::k_protector_turret) >= 1)
+            << static_cast<int>(suit);
+    }
+    Loadout heavy = defaultLoadout(suit::SuitType::k_heavy);
+    heavy.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_protector;
+    EXPECT_TRUE(validateLoadout(heavy));
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
+    light.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_protector;
+    EXPECT_FALSE(validateLoadout(light));
+}
+
+TEST(ArmItemForWeaponTest, TheMarkerWeaponIsTheMarkerTurretAndBack) {
+    EXPECT_EQ(armItemForWeapon(weapon::WeaponType::k_marker), ArmItem::k_marker_turret);
+    EXPECT_EQ(armWeaponForChoices(ArmItem::k_marker_turret, weapon::ImpactBehavior::k_bouncy,
+                                  weapon::PayloadType::k_explosive, weapon::WeaponType::k_none),
+              weapon::WeaponType::k_marker);
+    EXPECT_TRUE(fitsArmSlot(weapon::WeaponType::k_marker));
 }
 
 }  // namespace

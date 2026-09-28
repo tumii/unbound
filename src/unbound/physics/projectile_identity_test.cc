@@ -115,12 +115,13 @@ TEST(ExplosionIdentityTest, PayloadOfANoneSourceWeaponIsNone) {
 
 // --- armPlaces / armCarriesMines over every arm weapon x every ArmItem ---
 
-TEST(ArmPlacesTest, TrueExactlyForTheProtectorAndAPlacedThrowable) {
+TEST(ArmPlacesTest, TrueExactlyForTheTurretsAndAPlacedThrowable) {
     for (weapon::WeaponDescription const& d : weapon::k_weapons) {
         if (!fitsArmSlot(d.type)) continue;
         for (std::size_t i = 0; i < k_arm_item_count; ++i) {
             auto const item = static_cast<ArmItem>(i);
             bool const expected = item == ArmItem::k_protector_turret ||
+                                  item == ArmItem::k_marker_turret ||
                                   (item == ArmItem::k_grenade && weapon::isArmThrowable(d.type) &&
                                    weapon::behavior(d.type) == weapon::ImpactBehavior::k_placed);
             EXPECT_EQ(armPlaces(item, d.type), expected) << d.name << " item " << i;

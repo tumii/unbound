@@ -59,8 +59,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   (weapon.hpp; 1 once the spin-up is reached, and immediately 1 when `armSpinupNs` is 0 --
 ///   PLAN-arm-alternatives' grapple/weapon items never really "spin up"). Otherwise the reload
 ///   drain `1 - arm.cooldown_remaining / armFireCooldownNs(snap.arm_item)` (weapon.hpp -- 300ms
-///   for a grenade/protector, the grapple's own 1.5s cycle for `k_grapple`; 1 when nothing is
-///   reloading). Clamped to [0, 1]. Pure.
+///   for a grenade/protector/marker, the grapple's own 1.5s cycle for `k_grapple`; 1 when nothing
+///   is reloading). Clamped to [0, 1]. Pure.
 [[nodiscard]] float armFillFraction(PlayerState const& snap);
 
 /// \brief The weapon row's fill for `slot`, PLAN-impaler: for a magazine weapon
@@ -81,7 +81,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   `k_grenade` the payload's own colour (`weapon::describe(weapon::payload(arm_weapon)).color`,
 ///   white `Color{255, 255, 255, 255}` when the payload has none); `k_weapon`
 ///   `weapon::color(k_railgun)`; `k_grapple` `weapon::color(k_grapple)`; every other item
-///   (`k_protector_turret`, `k_flag`) `weapon::color(weapon::k_default_arm_throw)`. `arm_weapon` is
+///   (`k_protector_turret`, `k_marker_turret`, `k_flag`)
+///   `weapon::color(weapon::k_default_arm_throw)`. `arm_weapon` is
 ///   read only for `k_grenade`. Pure.
 /// \pre for `k_grenade`, `arm_weapon` is a valid `weapon::WeaponType`.
 [[nodiscard]] Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon);

@@ -27,6 +27,8 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
@@ -476,12 +478,15 @@ SessionView bodiedView() {
     return view;
 }
 
-// hudStateInputFrom's own doc contract: live_owned_mines counts view.deployables for
-// kind == k_mine, owner == view.local.state.agent_id, hitpoints > 0 -- another owner's mine, a
+// hudStateInputFrom's own doc contract: for a mine arm, live_owned_placed counts view.deployables
+// for kind == k_mine, owner == view.local.state.agent_id, hitpoints > 0 -- another owner's mine, a
 // dead mine of the local agent's own, and a non-mine deployable must all be excluded.
 TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) {
     SessionView view = bodiedView();
     view.local.state.agent_id = 5;
+    view.local.state.arm.item = ArmItem::k_grenade;
+    view.local.state.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
 
     DeployableState own_live;
     own_live.kind = DeployableKind::k_mine;
@@ -502,7 +507,37 @@ TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) 
     view.deployables = std::make_shared<std::vector<DeployableState> const>(
         std::vector<DeployableState>{own_live, own_dead, other_live, own_box});
 
-    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_mines, 1);
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 1);
+}
+
+// PLAN-arm-aim-aids: live_owned_placed is livePlacedCountForArm for the shown agent's arm -- a
+// marker arm counts its own live marker turrets (not its mines), a grapple arm counts nothing.
+TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMarkerArm) {
+    SessionView view = bodiedView();
+    view.local.state.agent_id = 5;
+    view.local.state.arm.item = ArmItem::k_marker_turret;
+    view.local.state.arm.weapon = weapon::WeaponType::k_marker;
+
+    auto owned = [](DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints) {
+        DeployableState d;
+        d.kind = kind;
+        d.owner = owner;
+        d.hitpoints = hitpoints;
+        return d;
+    };
+    std::vector<DeployableState> const deployables{
+        owned(DeployableKind::k_marker_turret, 5, 100),
+        owned(DeployableKind::k_marker_turret, 5, 1), owned(DeployableKind::k_marker_turret, 5, 0),
+        owned(DeployableKind::k_marker_turret, 9, 100), owned(DeployableKind::k_mine, 5, 1)};
+    view.deployables = std::make_shared<std::vector<DeployableState> const>(deployables);
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed,
+              livePlacedCountForArm(deployables, 5, ArmItem::k_marker_turret,
+                                    weapon::WeaponType::k_marker));
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 2);
+
+    view.local.state.arm.item = ArmItem::k_grapple;
+    view.local.state.arm.weapon = weapon::WeaponType::k_grapple;
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 0);
 }
 
 // local_team is view.local.server_team, NOT the body's own (possibly stale, e.g. while
