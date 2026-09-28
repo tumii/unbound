@@ -324,6 +324,16 @@ std::vector<HoldCase> holdCases() {
     return cases;
 }
 
+// The held box of `slot` lowered along its own -up by the suit's hand-sphere radius: the box
+// humanArmPoses' \detail takes the grip and steady points from (`B_h`).
+WeaponBoxPose handHeldBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
+    WeaponBoxPose box = firingWeaponPose(state, aim, slot);
+    Length const hand_radius =
+        partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_hand, BodySide::k_right).radius;
+    box.center = box.center - box.up * hand_radius;
+    return box;
+}
+
 // The hold table of humanArmPoses' \detail after the switch completed and with no swing.
 void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPoses const& arms) {
     suit::SuitType const suit = state.suit_type;
@@ -338,7 +348,7 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
-            WeaponBoxPose const box = firingWeaponPose(state, aim, slot);
+            WeaponBoxPose const box = handHeldBox(state, aim, slot);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
             expectReachingFor(suit, arms.right, rightGripPoint(box));
             if (c == Category::k_side_arm) {
@@ -455,13 +465,13 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, side).a;
             Vec3<Length> full_target{};
             if (done.hold == HandHold::k_grip) {
-                full_target = rightGripPoint(firingWeaponPose(state, aim, hc.slot));
+                full_target = rightGripPoint(handHeldBox(state, aim, hc.slot));
             } else if (done.hold == HandHold::k_laser) {
                 full_target =
                     done.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
             } else {
                 std::optional<Vec3<Length>> const steady =
-                    leftSteadyPoint(firingWeaponPose(state, aim, hc.slot), done.shoulder,
+                    leftSteadyPoint(handHeldBox(state, aim, hc.slot), done.shoulder,
                                     reachOf(hc.suit) * k_steady_reach_fraction);
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
@@ -543,6 +553,12 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                             << suit::name(suit) << " " << weapon::name(w) << " carrier "
                             << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
                             << pitch_deg;
+                        EXPECT_LE(
+                            magnitude(rightGripPoint(handHeldBox(state, aim, hc.slot)) - shoulder),
+                            reachOf(suit))
+                            << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
+                            << " carrier " << static_cast<int>(carrier) << " yaw " << yaw_deg
+                            << " pitch " << pitch_deg;
                     }
                 }
             }

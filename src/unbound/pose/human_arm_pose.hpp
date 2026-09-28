@@ -55,6 +55,10 @@ inline constexpr double k_steady_reach_fraction = 19.0 / 20.0;
 /// \brief Fraction of the arm's reach the laser arm stretches to.
 inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 
+/// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
+///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
+inline constexpr double k_steady_end_tolerance_mm = 1e-6;
+
 namespace detail {
 
 /// \brief The body-frame centre (`a`) of the `kind` part on `side` of `suit`'s static body.
@@ -66,6 +70,20 @@ namespace detail {
     std::size_t const index = first + static_cast<std::size_t>(kind) -
                               static_cast<std::size_t>(BodyPartKind::k_shoulder_joint);
     return suitBody(suit)[index].a;
+}
+
+/// \brief The radius of `suit`'s hand sphere (the `suitBody` `k_hand` part, `arm_radius * 6/5`).
+[[nodiscard]] inline Length handRadius(suit::SuitType suit) {
+    std::size_t const index = k_body_center_part_count +
+                              static_cast<std::size_t>(BodyPartKind::k_hand) -
+                              static_cast<std::size_t>(BodyPartKind::k_shoulder_joint);
+    return MilliMeterF64{suitBody(suit)[index].radius};
+}
+
+/// \brief `box` moved along its own `-up` by `drop`, every other field unchanged.
+[[nodiscard]] inline WeaponBoxPose loweredBox(WeaponBoxPose box, Length drop) {
+    box.center = box.center - box.up * drop;
+    return box;
 }
 
 /// \brief The ready pose of the arm on `side` of `state` at `heading`: the `suitBody`
@@ -99,22 +117,27 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The right hand's grip on `box`: the centre of the rear third of its bottom face,
-///   `box.center - box.forward * (2/3 * half_extents.z) - box.up * half_extents.y`.
+///   `box.center - box.forward * (2/3 * half_extents.z) - box.up * half_extents.y`. A point of the
+///   face; `humanArmPoses` puts the wrist one hand radius below it, so the hand stays under the
+///   box.
 /// \pre `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> rightGripPoint(WeaponBoxPose const& box) {
     return box.center - box.forward * (box.half_extents.z * (2.0 / 3.0)) -
            box.up * box.half_extents.y;
 }
 
-/// \brief Where the left hand steadies `box`: the most forward point of the bottom-left edge
-///   segment from `A = box.center - forward*(2/3 z) - right*x - up*y` to `F = box.center +
-///   forward*(2/3 z) - right*x - up*y` (x, y, z = `box.half_extents`) whose distance to
-///   `left_shoulder` is at most `max_reach`; `nullopt` if no point of the segment is that close.
+/// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held box lowered by one
+///   hand radius, so the returned point is the wrist centre under the edge): the most forward point
+///   of the bottom-left edge segment from `A = box.center - forward*(2/3 z) - right*x - up*y` to `F
+///   = box.center + forward*(2/3 z) - right*x - up*y` (x, y, z = `box.half_extents`) whose distance
+///   to `left_shoulder` is at most `max_reach`; `nullopt` if no point of the segment is that close.
 /// \pre `box`'s axes unit and orthogonal; `max_reach > 0`.
 /// \detail `F` itself when `|F - left_shoulder| <= max_reach`; otherwise the point of the
 ///   segment's reachable interval nearest `F` (exactly at distance `max_reach`, within 1e-6 mm);
-///   `nullopt` when the interval is empty. A box of zero length (`A == F`) gives `F` when it is
-///   within reach, else `nullopt`.
+///   `nullopt` when the interval is empty. The interval's ends are taken with a tolerance of 1e-6
+///   mm along the segment: a reachable point up to that far beyond `A` (or `F`) counts as `A` (or
+///   `F`), so `A` at exactly `max_reach` gives `A` despite rounding. A box of zero length (`A ==
+///   F`) gives `F` when it is within reach, else `nullopt`.
 [[nodiscard]] inline std::optional<Vec3<Length>> leftSteadyPoint(WeaponBoxPose const& box,
                                                                  Vec3<Length> const& left_shoulder,
                                                                  Length max_reach) {
@@ -137,7 +160,8 @@ namespace detail {
     if (discriminant < 0.0) return std::nullopt;
     double const far_root = (-b + std::sqrt(discriminant)) / a;
     double const near_root = (-b - std::sqrt(discriminant)) / a;
-    if (far_root < 0.0 || near_root > 1.0) return std::nullopt;
+    double const end_tolerance = k_steady_end_tolerance_mm / std::sqrt(a);
+    if (far_root < -end_tolerance || near_root > 1.0 + end_tolerance) return std::nullopt;
     return rear + segment * std::clamp(far_root, 0.0, 1.0);
 }
 
@@ -177,12 +201,15 @@ namespace detail {
 /// \detail `R = upper_arm_length + forearm_length` of the suit; shoulders are the `suitBody`
 ///   `k_shoulder_joint` centres placed by `detail::bodyPoint` at `detail::headingBasis(aim.frame)`
 ///   (the points `bodyPartPoses(state, aim.frame)` yields). Holds from `c =
-///   carrierClass(state.suit_type, state.loadout.weapons, current)` and `B =
-///   firingWeaponPose(state, aim, current)`: `k_side_arm` -> right `k_grip` at
-///   `rightGripPoint(B)`, left `k_ready`; `k_small`/`k_medium` -> right `k_grip`, left `k_steady`
-///   at `leftSteadyPoint(B, left shoulder, R * k_steady_reach_fraction)` or `k_ready` when that is
-///   `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_laser` at `left shoulder +
-///   aim.frame * R * k_laser_reach_fraction`; `k_melee`/`k_none` -> both `k_ready`. While
+///   carrierClass(state.suit_type, state.loadout.weapons, current)`, `B =
+///   firingWeaponPose(state, aim, current)`, `h` the radius of the suit's hand sphere (the
+///   `suitBody` `k_hand` part) and `B_h` = `B` with `center - B.up * h` (the box lowered by one
+///   hand radius, so a hand sphere centred on its bottom face touches `B`'s bottom face from below
+///   and never shows through `B`): `k_side_arm` -> right `k_grip` at `rightGripPoint(B_h)` (=
+///   `rightGripPoint(B) - B.up * h`), left `k_ready`; `k_small`/`k_medium` -> right `k_grip`, left
+///   `k_steady` at `leftSteadyPoint(B_h, left shoulder, R * k_steady_reach_fraction)` or `k_ready`
+///   when that is `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_laser` at `left shoulder
+///   + aim.frame * R * k_laser_reach_fraction`; `k_melee`/`k_none` -> both `k_ready`. While
 ///   `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee` at
 ///   `meleeHandPoint(state, q)` instead. With `t = slotSwitchProgress(state, now) < 1`, a
 ///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t`. A
@@ -212,7 +239,8 @@ namespace detail {
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
-            WeaponBoxPose const box = firingWeaponPose(state, aim, current);
+            WeaponBoxPose const box = detail::loweredBox(firingWeaponPose(state, aim, current),
+                                                         detail::handRadius(state.suit_type));
             right_hold = HandHold::k_grip;
             right_target = rightGripPoint(box);
             if (carrier == Category::k_side_arm) break;
