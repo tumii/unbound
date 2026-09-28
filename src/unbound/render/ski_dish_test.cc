@@ -497,6 +497,7 @@ TEST(ResolveSkiDishTest, NoDishWithoutSkiingOrMemory) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
     EXPECT_FALSE(resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0)).has_value());
+    EXPECT_FALSE(hold.contains(1));
 }
 
 TEST(ResolveSkiDishTest, AppearsAtFullAlphaOnTheFirstSkiingFrame) {
@@ -506,26 +507,30 @@ TEST(ResolveSkiDishTest, AppearsAtFullAlphaOnTheFirstSkiingFrame) {
     std::optional<SkiDishDraw> const d = resolveSkiDish(hold, s, map, at(k_t0));
     ASSERT_TRUE(d.has_value());
     EXPECT_FLOAT_EQ(d->alpha, k_ski_dish_alpha);
+    ASSERT_TRUE(hold.contains(1));
+    EXPECT_TRUE(hold.at(1).seen);
+    EXPECT_EQ(hold.at(1).last_skiing, at(k_t0));
     std::optional<SkiDishPose> const p = skiDishPose(s, map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(d->pose.long_radius_mm, p->long_radius_mm, k_tol);
     EXPECT_NEAR(d->pose.bottom_mm.z, p->bottom_mm.z, k_tol);
 }
 
-TEST(ResolveSkiDishTest, HoldsAtFullAlphaThroughAOneTickGap) {
+TEST(ResolveSkiDishTest, HoldsAtFullAlphaThroughAGapShorterThanTheHold) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
-    constexpr std::int64_t k_tick = 1'000'000'000 / 60;
-    ASSERT_LT(k_tick, k_ski_dish_hold_ns);
+    constexpr std::int64_t k_gap = k_ski_dish_hold_ns / 2;
     ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0)).has_value());
     std::optional<SkiDishDraw> const gap =
-        resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + k_tick));
+        resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + k_gap));
     ASSERT_TRUE(gap.has_value());
     EXPECT_FLOAT_EQ(gap->alpha, k_ski_dish_alpha);
-    EXPECT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0 + 2 * k_tick)).has_value());
+    ASSERT_TRUE(hold.contains(1));
+    EXPECT_EQ(hold.at(1).last_skiing, at(k_t0));
+    EXPECT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0 + 2 * k_gap)).has_value());
 }
 
-TEST(ResolveSkiDishTest, FadesThenDisappearsAfterRelease) {
+TEST(ResolveSkiDishTest, FadesThenErasesAndStaysGoneAfterRelease) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
     ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0)).has_value());
@@ -539,16 +544,14 @@ TEST(ResolveSkiDishTest, FadesThenDisappearsAfterRelease) {
     std::int64_t const end = k_t0 + k_ski_dish_hold_ns + k_ski_dish_fade_ns;
     EXPECT_FALSE(resolveSkiDish(hold, agent(1, false, {}), map, at(end)).has_value());
     EXPECT_FALSE(hold.contains(1));
-    // Gone for good: a later frame does not resurrect it.
     EXPECT_FALSE(resolveSkiDish(hold, agent(1, false, {}), map, at(mid)).has_value());
 }
 
-TEST(ResolveSkiDishTest, HeldDishFollowsTheBodyWithTheLastSkiAxis) {
+TEST(ResolveSkiDishTest, HeldDishFollowsTheMovedBodyWithTheRecordedDirectionalAxis) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
     Vec3<double> const axis{0.0, 1.0, 0.0};
     ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, axis), map, at(k_t0)).has_value());
-    // Released with a different (zero) axis, having moved 1 m along x.
     PlayerState const moved = agent(1, false, {}, 1000);
     std::optional<SkiDishDraw> const d =
         resolveSkiDish(hold, moved, map, at(k_t0 + k_ski_dish_hold_ns / 2));
@@ -564,7 +567,42 @@ TEST(ResolveSkiDishTest, HeldDishFollowsTheBodyWithTheLastSkiAxis) {
     EXPECT_NEAR(d->pose.long_radius_mm, p->long_radius_mm, k_tol);
     EXPECT_NEAR(d->pose.short_radius_mm, p->short_radius_mm, k_tol);
     EXPECT_NEAR(dot(d->pose.long_axis, p->long_axis), 1.0, 1e-9);
-    EXPECT_GT(d->pose.long_radius_mm, d->pose.short_radius_mm);  // directional, not omni
+    EXPECT_GT(d->pose.long_radius_mm, d->pose.short_radius_mm);
+}
+
+TEST(ResolveSkiDishTest, HeldFrameMarksTheEntrySeenSoPruneKeepsIt) {
+    GameMap const map = flatFloor();
+    SkiDishHold hold;
+    ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0)).has_value());
+    pruneSkiDishHold(hold);
+    ASSERT_TRUE(hold.contains(1));
+    EXPECT_FALSE(hold.at(1).seen);
+    ASSERT_TRUE(resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + 1)).has_value());
+    EXPECT_TRUE(hold.at(1).seen);
+}
+
+TEST(ResolveSkiDishTest, ReArmedSkiRestartsTheHoldFromTheLatestSkiingFrameWithTheLatestAxis) {
+    GameMap const map = flatFloor();
+    SkiDishHold hold;
+    Vec3<double> const first_axis{1.0, 0.0, 0.0};
+    Vec3<double> const latest_axis{0.0, 1.0, 0.0};
+    ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, first_axis), map, at(k_t0)).has_value());
+    ASSERT_TRUE(resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + k_ski_dish_hold_ns / 2))
+                    .has_value());
+    std::int64_t const t1 = k_t0 + k_ski_dish_hold_ns;
+    ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, latest_axis), map, at(t1)).has_value());
+    std::int64_t const late = t1 + k_ski_dish_hold_ns;
+    ASSERT_EQ(skiDishHoldAlpha(late - k_t0), 0.0f);
+    std::optional<SkiDishDraw> const d = resolveSkiDish(hold, agent(1, false, {}), map, at(late));
+    ASSERT_TRUE(d.has_value());
+    EXPECT_FLOAT_EQ(d->alpha, k_ski_dish_alpha * skiDishHoldAlpha(late - t1));
+    PlayerState expected = agent(1, true, latest_axis);
+    std::optional<SkiDishPose> const p = skiDishPose(expected, map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(dot(d->pose.long_axis, p->long_axis), 1.0, 1e-9);
+    EXPECT_NEAR(std::abs(dot(d->pose.long_axis, Vec3d{1.0, 0.0, 0.0})), 0.0, 1e-9);
+    std::int64_t const end = t1 + k_ski_dish_hold_ns + k_ski_dish_fade_ns;
+    EXPECT_FALSE(resolveSkiDish(hold, agent(1, false, {}), map, at(end)).has_value());
 }
 
 TEST(ResolveSkiDishTest, BackwardsClockDropsTheEntry) {
@@ -584,21 +622,19 @@ TEST(ResolveSkiDishTest, AgentsAreHeldIndependently) {
     EXPECT_TRUE(resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + 1)).has_value());
 }
 
-TEST(PruneSkiDishHoldTest, DropsEntriesNotResolvedSinceTheLastPrune) {
+TEST(PruneSkiDishHoldTest, KeepsResolvedEntriesAndDropsUnresolvedOnesUntilEmpty) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
     ASSERT_TRUE(resolveSkiDish(hold, agent(1, true, {}), map, at(k_t0)).has_value());
     ASSERT_TRUE(resolveSkiDish(hold, agent(2, true, {}), map, at(k_t0)).has_value());
-    pruneSkiDishHold(hold);  // both seen this frame: both kept
+    pruneSkiDishHold(hold);
     EXPECT_TRUE(hold.contains(1));
     EXPECT_TRUE(hold.contains(2));
-    // Next frame only agent 1 is drawn (held, not skiing).
     ASSERT_TRUE(resolveSkiDish(hold, agent(1, false, {}), map, at(k_t0 + 1)).has_value());
     pruneSkiDishHold(hold);
     EXPECT_TRUE(hold.contains(1));
     EXPECT_FALSE(hold.contains(2));
     EXPECT_FALSE(resolveSkiDish(hold, agent(2, false, {}), map, at(k_t0 + 2)).has_value());
-    // A frame with nobody drawn empties it.
     pruneSkiDishHold(hold);
     EXPECT_TRUE(hold.empty());
 }
