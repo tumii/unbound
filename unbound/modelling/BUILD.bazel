@@ -40,6 +40,7 @@ cc_library(
     ],
     deps = [
         ":frame_offset",
+        ":weapon",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -80,6 +81,7 @@ cc_test(
     deps = [
         ":frame_offset",
         ":suit",
+        ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",

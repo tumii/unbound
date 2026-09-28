@@ -267,6 +267,12 @@ TEST(ArmWeaponBoxPoseTest, AtFullHeldTheBoxIsExactlyTheHeldWeaponPose) {
     EXPECT_QUANTITY_NEAR(held.center.z, pose.center.z, k_tol);
 }
 
+// The idle grip inset of `box` (weapon_parts.hpp `k_arm_idle_grip_fraction`, developer
+// 2026-09-28): that fraction of the box's length forward of its rear face.
+Length idleGripInset(WeaponBoxPose const& box) {
+    return box.half_extents.z * (2.0 * k_arm_idle_grip_fraction);
+}
+
 // While the arm slot is neither current nor the just-left previous slot: the grip equals the idle
 // hand bit-exactly (an algebraic identity regardless of what armPose's hand numerically is --
 // armWeaponBoxPose's own \detail; PLAN-rail-idle-and-crosshair lowered that hand, via solvePosture,
@@ -283,7 +289,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
     WeaponBoxPose const pose = armWeaponBoxPose(state, along(state, aim_dir), k_now);
     Vec3<Length> const idle_hand = armPose(state, along(state, aim_dir), k_now).hand;
     Vec3<Length> const grip =
-        pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
+        pose.center - pose.forward * (pose.half_extents.z - idleGripInset(pose));
 
     EXPECT_QUANTITY_NEAR(idle_hand.x, grip.x, k_tol);
     EXPECT_QUANTITY_NEAR(idle_hand.y, grip.y, k_tol);
@@ -413,7 +419,7 @@ TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
 
             WeaponBoxPose const box = armWeaponBoxPose(state, along(state, aim_dir), k_now);
             Vec3<Length> const grip =
-                box.center - box.forward * (box.half_extents.z - k_arm_grip_inset_mm);
+                box.center - box.forward * (box.half_extents.z - idleGripInset(box));
             Vec3<Length> const hand = armPose(state, along(state, aim_dir), k_now).hand;
             EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol)
                 << static_cast<int>(suit) << " pitch=" << pitch_deg;
@@ -455,7 +461,7 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
     EXPECT_NEAR(at_zero.right.z, idle.right.z, 1e-9);
 
     Vec3<Length> const grip =
-        at_zero.center - at_zero.forward * (at_zero.half_extents.z - k_arm_grip_inset_mm);
+        at_zero.center - at_zero.forward * (at_zero.half_extents.z - idleGripInset(at_zero));
     Vec3<Length> const hand =
         armPose(becoming_current, along(becoming_current, aim_dir), k_now).hand;
     EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol);
@@ -1120,6 +1126,24 @@ TEST(ArmPoseTest, LauncherHoldingArmKeepsTheModellingSegmentLengthAndRadius) {
             }
         }
     }
+}
+
+// weapon_parts.hpp `k_arm_idle_grip_fraction`: the idle grip lies that fraction of the box's
+// length forward of its rear face, inside the box, for every arm-slot box size.
+TEST(ArmIdleGripTest, IdleInsetIsTheDocumentedFractionOfTheBoxLengthAndLiesInsideTheBox) {
+    EXPECT_GT(k_arm_idle_grip_fraction, 0.0);
+    EXPECT_LT(k_arm_idle_grip_fraction, 1.0);
+    for (double const half_z : {50.0, 400.0, 900.0}) {
+        Vec3<Length> const half{30.0 * mm, 40.0 * mm, half_z * mm};
+        Length const inset = detail::idleArmGripInset(half);
+        EXPECT_QUANTITY_NEAR(inset, half.z * (2.0 * k_arm_idle_grip_fraction), 1e-9 * mm);
+        EXPECT_GT(inset, 0.0 * mm);
+        EXPECT_LT(inset, half.z * 2.0);
+    }
+    // Proportional: doubling the box doubles the inset.
+    Vec3<Length> const a{30.0 * mm, 40.0 * mm, 300.0 * mm};
+    Vec3<Length> const b{30.0 * mm, 40.0 * mm, 600.0 * mm};
+    EXPECT_QUANTITY_NEAR(detail::idleArmGripInset(b), detail::idleArmGripInset(a) * 2.0, 1e-9 * mm);
 }
 
 }  // namespace

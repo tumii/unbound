@@ -115,6 +115,27 @@ cc_library(
     ],
 )
 
+# The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms): the small
+# and medium pairs and the large arm, posed on the drawn weapon boxes of :weapon.
+cc_library(
+    name = "carrier_arm",
+    srcs = ["carrier_arm_pose.cpp"],
+    hdrs = ["carrier_arm_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
@@ -323,6 +344,57 @@ cc_test(
     deps = [
         ":pose",
         "//src/unbound/core",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-weapon-carrier-arms: carrierArmPoses (structure, targets, fold, determinism), the reach
+# criterion, and the medium default-loadout stepWorld smoke.
+cc_test(
+    name = "carrier_arm_pose_test",
+    size = "medium",
+    srcs = ["carrier_arm_pose_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":body",
+        ":body_frame",
+        ":carrier_arm",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-weapon-carrier-arms, criterion 3: rest boxes of every legal loadout neither overlap each
+# other nor enter the body.
+cc_test(
+    name = "carrier_rest_clearance_test",
+    size = "medium",
+    srcs = ["carrier_rest_clearance_test.cc"],
+    deps = [
+        ":body",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
