@@ -13,6 +13,7 @@
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
+#include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -24,19 +25,26 @@ namespace {
 
 using Category = weapon::WeaponCategoryType;
 
+/// \brief The first numbered slot whose carrier is `carrier`, if any.
+std::optional<std::size_t> carriedSlot(PlayerState const& state, Category carrier) {
+    for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+         i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
+        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(i)) ==
+            carrier) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 /// \brief The drawn box of the first numbered slot whose carrier is `carrier`, if any.
 std::optional<WeaponBoxPose> carriedBox(
     PlayerState const& state,
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const& boxes,
     Category carrier) {
-    for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-         i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
-        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(i)) ==
-            carrier) {
-            return boxes[i];
-        }
-    }
-    return std::nullopt;
+    std::optional<std::size_t> const slot = carriedSlot(state, carrier);
+    if (!slot.has_value()) return std::nullopt;
+    return boxes[*slot];
 }
 
 /// \brief The body-frame `(right, forward)` of world point `p` for `state` at `heading`.
@@ -109,7 +117,9 @@ std::array<Vec3<Length>, 4> reachingPair(PlayerState const& state,
     Vec3<Length> const middle = joint_1 + (target - joint_1) * 0.5;
     std::array<double, 2> const middle_plan = planOf(state, heading, middle);
     Vec3<double> const away = heading.right * middle_plan[0] + heading.horizontal * middle_plan[1];
-    Vec3<double> const hint = magnitude(away) < 1e-6 ? heading.right * side_sign : normalized(away);
+    Vec3<double> const hint =
+        (magnitude(away) < 1e-6 ? heading.right * side_sign : normalized(away)) +
+        world_up * k_carrier_lift_weight;
     TwoBonePosture const rest = solveTwoBone(joint_1, target, length, length, hint);
     return {root, joint_1, rest.joint, rest.effector};
 }
@@ -130,16 +140,21 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         if (pair.segment_count == 0) return;
         Length const length = MilliMeterF64{pair.segment_length};
         Length const rise = MilliMeterF64{p.backpack_half.up * 2 / 3} * fold_sign;
-        std::optional<WeaponBoxPose> const box = carriedBox(state, boxes, carrier);
+        std::optional<std::size_t> const slot = carriedSlot(state, carrier);
+        bool const handed_over = slot.has_value() && *slot == state.slots.current &&
+                                 slotSwitchProgress(state, now) >= 1.0;
+        std::optional<WeaponBoxPose> const box =
+            handed_over ? std::nullopt : carriedBox(state, boxes, carrier);
         for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
             double const sign = side == BodySide::k_right ? 1.0 : -1.0;
             FrameOffsetMm const root_offset =
                 side == BodySide::k_right ? pair.root : mirroredAcrossRight(pair.root);
             Vec3<Length> const root = detail::bodyPoint(state, heading, root_offset);
+            double const end = side == BodySide::k_left ? -1.0 : 1.0;
             std::array<Vec3<Length>, 4> const joints =
                 box.has_value()
                     ? reachingPair(state, heading, p, root,
-                                   box->center + box->right * (box->half_extents.x * sign), length,
+                                   box->center + box->forward * (box->half_extents.z * end), length,
                                    sign)
                     : foldedPair(root, heading,
                                  heading.right * (sign * MilliMeterF64{pair.segment_radius}),

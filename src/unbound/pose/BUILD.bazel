@@ -126,6 +126,7 @@ cc_library(
         ":arm_chain",
         ":body_frame",
         ":weapon",
+        ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",

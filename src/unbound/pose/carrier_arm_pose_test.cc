@@ -1,7 +1,8 @@
 // PLAN-weapon-carrier-arms: carrierArmPoses (count, order, roots, segment lengths, targets on the
 // drawn boxes at rest, mid-switch and firing, the fold of an empty carrier, determinism), the
 // reach criterion over each carrier's reach set, and the stepWorld smoke of a medium's
-// default loadout (grenade throw from throwOrigin, the medium pair on the drawn disc launcher).
+// default loadout (grenade throw from throwOrigin, the medium pair handing the drawn disc launcher
+// over and folding).
 
 #include "src/unbound/pose/carrier_arm_pose.hpp"
 
@@ -112,22 +113,45 @@ FrameOffsetMm rootOffset(suit::SuitType suit, Category carrier, BodySide side) {
                                                                     : root;
 }
 
-// The documented target of `arm` in `state`: the attach point on the drawn box of the first
-// numbered slot its carrier holds, else the fold target.
-Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
-                              CarrierArmPose const& arm, bool* holds = nullptr) {
+// The documented attach point of `arm` on `box`: the large arm on the rear-bottom edge centre; a
+// pair's left member on the rear (bottom) face centre, its right member on the muzzle face centre.
+Vec3<Length> attachPoint(WeaponBoxPose const& box, CarrierArmPose const& arm) {
+    Vec3<Length> const e = box.half_extents;
+    if (arm.carrier == Category::k_large) return box.center - box.forward * e.z - box.up * e.y;
+    return arm.side == BodySide::k_right ? box.center + box.forward * e.z
+                                         : box.center - box.forward * e.z;
+}
+
+// The drawn box of the first numbered slot `arm`'s carrier holds, and that slot.
+std::optional<std::pair<WeaponBoxPose, InventorySlot>> carriedBoxOf(PlayerState const& state,
+                                                                    WeaponAim const& aim,
+                                                                    CarrierArmPose const& arm) {
     auto const boxes = weaponBoxPoses(state, aim, k_now);
     for (InventorySlot const slot : k_positions) {
         if (carrierClass(state.suit_type, state.loadout.weapons, slot) != arm.carrier) continue;
         std::optional<WeaponBoxPose> const& box = boxes[static_cast<std::size_t>(slot)];
         if (!box.has_value()) continue;
+        return std::pair{*box, slot};
+    }
+    return std::nullopt;
+}
+
+// Whether a pair has handed its weapon over: the carried slot is current and the switch done.
+bool handedOver(PlayerState const& state, CarrierArmPose const& arm, InventorySlot slot) {
+    return arm.carrier != Category::k_large &&
+           static_cast<std::uint8_t>(slot) == state.slots.current &&
+           slotSwitchProgress(state, k_now) >= 1.0;
+}
+
+// The documented target of `arm` in `state`: the attach point on the drawn box of the first
+// numbered slot its carrier holds, unless a pair has handed that weapon over; else the fold
+// target.
+Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
+                              CarrierArmPose const& arm, bool* holds = nullptr) {
+    auto const carried = carriedBoxOf(state, aim, arm);
+    if (carried.has_value() && !handedOver(state, arm, carried->second)) {
         if (holds != nullptr) *holds = true;
-        Vec3<Length> const e = box->half_extents;
-        if (arm.carrier == Category::k_large) {
-            return box->center - box->forward * e.z - box->up * e.y;
-        }
-        return arm.side == BodySide::k_right ? box->center + box->right * e.x
-                                             : box->center - box->right * e.x;
+        return attachPoint(carried->first, arm);
     }
     if (holds != nullptr) *holds = false;
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
@@ -210,7 +234,7 @@ TEST(CarrierArmPosesTest, CountOrderSidesRootsAndSegmentsFollowTheSuitsCarriers)
     EXPECT_EQ(expectedArms(suit::SuitType::k_heavy).size(), 5u);
 }
 
-TEST(CarrierArmPosesTest, EffectorsSitOnTheDrawnBoxAtRestMidSwitchAndWhileFiring) {
+TEST(CarrierArmPosesTest, EffectorsSitOnTheDrawnBoxAtRestAndMidSwitchAndPairsHandOverWhenSettled) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
         for (InventorySlot const slot : k_positions) {
@@ -244,7 +268,10 @@ TEST(CarrierArmPosesTest, EffectorsSitOnTheDrawnBoxAtRestMidSwitchAndWhileFiring
                         (void)documentedTarget(state, aim, poses.arms[i], &holds);
                         any_holding = any_holding || holds;
                     }
-                    EXPECT_TRUE(any_holding);
+                    // Settled on a small or medium weapon, its pair has handed it over (folds);
+                    // the large arm keeps holding.
+                    bool const handed_over = phase == 2 && c != Category::k_large;
+                    EXPECT_EQ(any_holding, !handed_over);
                 }
             }
         }
@@ -375,15 +402,18 @@ TEST(CarrierArmReachTest, EveryAttachPointOfEveryWeaponInTheReachSetIsWithinNine
                     for (std::size_t a = 0; a < poses.count; ++a) {
                         CarrierArmPose const& arm = poses.arms[a];
                         if (arm.carrier != carrier) continue;
-                        bool holds = false;
-                        Vec3<Length> const target = documentedTarget(state, aim, arm, &holds);
-                        ASSERT_TRUE(holds);
+                        // The reach is measured on the drawn box even where a pair has handed
+                        // the weapon over (the switch blend's end point).
+                        auto const carried = carriedBoxOf(state, aim, arm);
+                        ASSERT_TRUE(carried.has_value());
+                        Vec3<Length> const target = attachPoint(carried->first, arm);
                         Length const distance = magnitude(target - arm.joint[0]);
                         EXPECT_LE(lengthMm(distance), lengthMm(reachOf(suit, carrier) * 0.9))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a
                             << (current == InventorySlot::k_melee ? " at rest" : " firing")
                             << " pitch " << pitch;
-                        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
+                        Vec3<Length> const documented = documentedTarget(state, aim, arm);
+                        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - documented)),
                                   lengthMm(effectorTolerance(carrier)))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a
                             << (current == InventorySlot::k_melee ? " at rest" : " firing")
@@ -426,7 +456,7 @@ WorldState mediumWorld() {
     return world;
 }
 
-TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndDrawsTheDiscLauncherOnItsMediumPair) {
+TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheDiscLauncherOver) {
     GameMap const map = flatFloor();
     WorldState world = mediumWorld();
     ASSERT_EQ(world.agents[0].loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
@@ -498,15 +528,28 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndDrawsTheDiscLauncherOn
     ASSERT_EQ(poses.count, 4u);
     for (std::size_t i = 0; i < poses.count; ++i) {
         CarrierArmPose const& arm = poses.arms[i];
-        WeaponBoxPose const& box = arm.carrier == Category::k_medium ? *disc : chaingun_rest;
-        double const s = arm.side == BodySide::k_right ? 1.0 : -1.0;
-        Vec3<Length> const side_face = box.center + box.right * (box.half_extents.x * s);
-        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - side_face)),
+        if (arm.carrier == Category::k_medium) {
+            // The disc launcher is drawn and the switch is done: the medium pair has handed it
+            // over and folds against the pack.
+            bool holds = true;
+            Vec3<Length> const fold = documentedTarget(*agent, aim, arm, &holds);
+            EXPECT_FALSE(holds) << "arm " << i;
+            EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - fold)),
+                      lengthMm(Length{k_arm_chain_target_tolerance_mm}))
+                << "arm " << i;
+            continue;
+        }
+        // The small pair holds the resting chaingun at its bottom (left member) and muzzle end
+        // (right member).
+        Vec3<Length> const end = attachPoint(chaingun_rest, arm);
+        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - end)),
                   lengthMm(Length{k_arm_chain_target_tolerance_mm}))
             << "arm " << i;
-        // The effector lies on the side face's plane.
-        EXPECT_NEAR(lengthMm(dot(arm.joint[arm.segment_count] - box.center, box.right)) * s,
-                    lengthMm(box.half_extents.x),
+        double const s = arm.side == BodySide::k_right ? 1.0 : -1.0;
+        EXPECT_NEAR(lengthMm(dot(arm.joint[arm.segment_count] - chaingun_rest.center,
+                                 chaingun_rest.forward)) *
+                        s,
+                    lengthMm(chaingun_rest.half_extents.z),
                     k_arm_chain_target_tolerance_mm.numerical_value_in(mm))
             << "arm " << i;
     }
