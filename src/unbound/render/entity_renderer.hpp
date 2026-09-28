@@ -234,6 +234,14 @@ class EntityRenderer {
     void addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                         double half_length_mm, SDL_FColor const& color);
 
+    /// \brief `addTranslucentOrientedCylinder` without its two flat end caps: only the side
+    ///   wall, so consecutive segments of a translucent tube read as one even skin (the
+    ///   trajectory preview's tube). Same placement/validity rules and translucent pass.
+    /// \detail Draws the side-quad index range of the shared unit cylinder mesh (buildCylinder
+    ///   emits the sides first), so no extra mesh is uploaded.
+    void addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
+                                    double half_length_mm, SDL_FColor const& color);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
@@ -294,8 +302,9 @@ class EntityRenderer {
     MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
     MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
     MeshRange m_cone_mesh{};  // unit cone (base radius 1mm, height 1mm), scaled by addOrientedCone
-    MeshRange m_cylinder_mesh{};  // unit cylinder (radius 1mm, half length 1mm), scaled by
-                                  // addOrientedCylinder
+    MeshRange m_cylinder_mesh{};       // unit cylinder (radius 1mm, half length 1mm), scaled by
+                                       // addOrientedCylinder
+    MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();
