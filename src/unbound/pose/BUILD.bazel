@@ -71,6 +71,28 @@ cc_library(
     ],
 )
 
+# The suit's two human arms holding what the current carrier holds (PLAN-held-weapon-poses):
+# grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
+# include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
+cc_library(
+    name = "human_arm",
+    hdrs = ["human_arm_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        ":weapon_parts",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # How a weapon is drawn (PLAN-extract-6-weapon-pose-split): posed parts, barrel and crossbow spin,
 # idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
 cc_library(
