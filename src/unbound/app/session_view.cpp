@@ -36,6 +36,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     if (!local.has_body) local.state.vitals.armor = 0;
 
     m_view.world_tick = world.tick;
+    m_view.constraint = effectiveConstraint(world);
     m_view.local = local;
     m_view.others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
     m_view.projectiles = std::make_shared<std::vector<ProjectileState> const>(world.projectiles);

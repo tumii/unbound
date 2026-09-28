@@ -197,6 +197,32 @@ cc_library(
     ],
 )
 
+# PLAN-trajectory-preview: a shell key that is either held or toggled (C and V).
+cc_library(
+    name = "hold_or_toggle",
+    hdrs = ["hold_or_toggle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# PLAN-trajectory-preview: the one place that decides what the frame previews (the own path tube,
+# the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
+# tools/scene_viewer both call it.
+cc_library(
+    name = "preview_overlays",
+    srcs = ["preview_overlays.cpp"],
+    hdrs = ["preview_overlays.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/preview",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/world",
+    ],
+)
+
 cc_test(
     name = "fov_input_test",
     srcs = ["fov_input_test.cc"],
@@ -977,6 +1003,8 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":hold_or_toggle",
+        ":preview_overlays",
         ":binding_resolve",
         ":config_menu",
         ":ego_context",

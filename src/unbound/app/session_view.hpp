@@ -36,6 +36,9 @@ namespace unbound {
 ///   `setRoster`/etc. call.
 struct SessionView {
     TickPoint world_tick = tickFromNanos(0);
+    /// The movement constraint the published world steps under (`effectiveConstraint` of the
+    /// world last passed to `setWorld`); the trajectory preview predicts with it.
+    MovementConstraint constraint;
     LocalPlayerView local;
     std::shared_ptr<std::vector<PlayerState> const> others =
         std::make_shared<std::vector<PlayerState> const>();
@@ -90,7 +93,8 @@ class SessionViewBuilder {
    public:
     /// \brief Splits `world` into the locally-controlled agent (`local_agent_id`, matched by id,
     ///   never the vector's front) and everyone else, and republishes the world-derived vectors
-    ///   (`others`/`projectiles`/`explosions`/`deployables`/`flags`) as fresh shared_ptrs.
+    ///   (`others`/`projectiles`/`explosions`/`deployables`/`flags`) as fresh shared_ptrs, and
+    ///   sets `SessionView::constraint` to `effectiveConstraint(world)`.
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
     ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
