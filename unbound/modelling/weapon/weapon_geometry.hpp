@@ -353,6 +353,189 @@ inline constexpr std::size_t k_weapon_part_max = 9;
     }
 }
 
+/// \brief Upper bound of `weaponMuzzles(t).size()` over every weapon.
+inline constexpr std::size_t k_weapon_muzzle_max = 2;
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief How far every muzzle of `type` sits behind the envelope's front face, in whole 10 mm
+///   steps: the smallest such value that keeps the held weapon out of its own body at level and
+///   upward aims on every suit (the clearance contract of `firingWeaponPose`); 0 for every weapon
+///   that already clears and for `k_none` and the zero-envelope arm items.
+[[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset([[maybe_unused]] weapon::WeaponType type) {
+    return 0 * mm;
+}
+
+/// \brief The largest `offset.up` among the `spins` parts of `parts` (0 when there is none): the
+///   height of a single-cluster chaingun's top barrel.
+[[nodiscard]] constexpr MilliMeterI32 topSpinningPartUp(std::span<WeaponPart const> parts) {
+    MilliMeterI32 top = 0 * mm;
+    for (WeaponPart const& part : parts) {
+        if (part.spins) top = std::max(top, part.offset.up);
+    }
+    return top;
+}
+
+/// \brief The large chaingun's cluster ring radius (a barrel's distance from its cluster's spin
+///   axis), rounded to whole mm; the `up` of both of its muzzles.
+inline constexpr MilliMeterI32 k_chaingun_l_ring_radius = 105 * mm;
+
+/// \brief True when every `spins` part of the large chaingun lies at a squared distance `ring²`
+///   from its `spin_axis_offset` with `(k_chaingun_l_ring_radius - 1)² < ring² <=
+///   (k_chaingun_l_ring_radius + 1)²` (integer mm).
+[[nodiscard]] constexpr bool chaingunLRingRadiusMatchesItsBarrels() {
+    I64 const radius = k_chaingun_l_ring_radius.numerical_value_in(mm);
+    for (WeaponPart const& part : k_chaingun_l_parts) {
+        if (!part.spins) continue;
+        I64 const right = (part.offset.right - part.spin_axis_offset.right).numerical_value_in(mm);
+        I64 const up = (part.offset.up - part.spin_axis_offset.up).numerical_value_in(mm);
+        I64 const ring_squared = (right * right) + (up * up);
+        if (ring_squared <= (radius - 1) * (radius - 1)) return false;
+        if (ring_squared > (radius + 1) * (radius + 1)) return false;
+    }
+    return true;
+}
+static_assert(chaingunLRingRadiusMatchesItsBarrels());
+
+/// \brief The muzzles of one weapon: the first `count` entries of `muzzles` are live.
+struct WeaponMuzzleSet {
+    std::array<FrameOffsetMm, k_weapon_muzzle_max> muzzles{};
+    std::size_t count = 1;
+};
+
+/// \brief `type`'s muzzle set as documented at `weaponMuzzles`.
+[[nodiscard]] constexpr WeaponMuzzleSet weaponMuzzleSet(weapon::WeaponType type) {
+    MilliMeterI32 const forward = -weaponMuzzleInset(type);
+    switch (type) {
+        case weapon::WeaponType::k_chaingun_s:
+            return {.muzzles = {{{.right = 0 * mm,
+                                  .forward = forward,
+                                  .up = topSpinningPartUp(k_chaingun_s_parts)}}},
+                    .count = 1};
+        case weapon::WeaponType::k_chaingun_m:
+            return {.muzzles = {{{.right = 0 * mm,
+                                  .forward = forward,
+                                  .up = topSpinningPartUp(k_chaingun_m_parts)}}},
+                    .count = 1};
+        case weapon::WeaponType::k_chaingun_l:
+            return {.muzzles = {{{.right = k_chaingun_l_left_axis.right,
+                                  .forward = forward,
+                                  .up = k_chaingun_l_ring_radius},
+                                 {.right = k_chaingun_l_right_axis.right,
+                                  .forward = forward,
+                                  .up = k_chaingun_l_ring_radius}}},
+                    .count = 2};
+        case weapon::WeaponType::k_shotgun: {
+            WeaponPart const& first = k_shotgun_parts[0];
+            WeaponPart const& second = k_shotgun_parts[1];
+            bool const first_is_left = first.offset.right < second.offset.right;
+            WeaponPart const& left = first_is_left ? first : second;
+            WeaponPart const& right = first_is_left ? second : first;
+            return {
+                .muzzles =
+                    {{{.right = left.offset.right, .forward = forward, .up = left.offset.up},
+                      {.right = right.offset.right, .forward = forward, .up = right.offset.up}}},
+                .count = 2};
+        }
+        default:
+            return {.muzzles = {{{.right = 0 * mm, .forward = forward, .up = 0 * mm}}}, .count = 1};
+    }
+}
+
+/// \brief `weaponMuzzleSet` of every `WeaponType`, indexed by its underlying value.
+inline constexpr std::array<WeaponMuzzleSet, static_cast<std::size_t>(weapon::WeaponType::k_count)>
+    k_weapon_muzzle_sets = [] {
+        std::array<WeaponMuzzleSet, static_cast<std::size_t>(weapon::WeaponType::k_count)> sets{};
+        for (std::size_t i = 0; i < sets.size(); ++i) {
+            sets[i] = weaponMuzzleSet(static_cast<weapon::WeaponType>(i));
+        }
+        return sets;
+    }();
+
+/// \brief True when every muzzle of `type` sits inside its model and its anchor is exact: each
+///   `forward <= 0`; for a chaingun `-forward < 2 *` its barrels' `half_extents.forward`; for any
+///   other weapon with a non-zero envelope `-forward < 2 * weaponBoxHalfExtents(type).forward`;
+///   `forward == 0` for a zero envelope; and every componentwise sum divides by the muzzle count.
+[[nodiscard]] constexpr bool weaponMuzzlesInsideTheModel(weapon::WeaponType type) {
+    WeaponMuzzleSet const& set = k_weapon_muzzle_sets[static_cast<std::size_t>(type)];
+    MilliMeterI32 model_length = 2 * weaponBoxHalfExtents(type).forward;
+    if (chaingunBarrelCount(type) > 0) {
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (part.spins) model_length = 2 * part.half_extents.forward;
+        }
+    }
+    I64 sum_right = 0;
+    I64 sum_forward = 0;
+    I64 sum_up = 0;
+    for (std::size_t i = 0; i < set.count; ++i) {
+        FrameOffsetMm const& muzzle = set.muzzles[i];
+        if (muzzle.forward > 0 * mm) return false;
+        if (model_length == 0 * mm && muzzle.forward != 0 * mm) return false;
+        if (model_length > 0 * mm && -muzzle.forward >= model_length) return false;
+        sum_right += muzzle.right.numerical_value_in(mm);
+        sum_forward += muzzle.forward.numerical_value_in(mm);
+        sum_up += muzzle.up.numerical_value_in(mm);
+    }
+    auto const count = static_cast<I64>(set.count);
+    return sum_right % count == 0 && sum_forward % count == 0 && sum_up % count == 0;
+}
+
+/// \brief `weaponMuzzlesInsideTheModel` holds for every `WeaponType`.
+[[nodiscard]] constexpr bool everyWeaponsMuzzlesInsideTheModel() {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        if (!weaponMuzzlesInsideTheModel(static_cast<weapon::WeaponType>(i))) return false;
+    }
+    return true;
+}
+static_assert(everyWeaponsMuzzlesInsideTheModel());
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief Where rounds leave `type`, in the weapon frame, relative to the envelope's front-face
+///   centre; one entry per barrel a round can leave from, in firing order.
+/// \detail Size 2 for `k_chaingun_l` ([0] left cluster, [1] right cluster) and `k_shotgun`
+///   ([0] left barrel, [1] right barrel); size 1 for every other weapon, including `k_none` and
+///   the zero-envelope arm items (whose single muzzle is all zero). Per entry:
+///   - `k_chaingun_s`/`k_chaingun_m`: `right == 0`, `up` = the largest `offset.up` among the
+///     weapon's `spins` parts (the ring's top barrel).
+///   - `k_chaingun_l`: `right` = its cluster's `spin_axis_offset.right` (entry 0 negative, entry 1
+///     positive, mirrored: equal `forward` and `up`, opposite `right`); `up` = that cluster's ring
+///     radius (distance of a barrel's `offset` from its `spin_axis_offset`) rounded to whole mm,
+///     i.e. `(up - 1)² < ring² <= (up + 1)²` in integer mm for every barrel.
+///   - `k_shotgun`: `right`/`up` = the `offset.right`/`offset.up` of the two `weaponParts` boxes,
+///     ordered by increasing `right`.
+///   - every other weapon: `right == up == 0`.
+///   `forward` is the same for all muzzles of one weapon, `<= 0` (the muzzle sits inside the
+///   model), and strictly inside the model: for a chaingun `-forward < 2 * ` its barrels'
+///   `half_extents.forward`; otherwise `-forward < 2 * weaponBoxHalfExtents(type).forward`.
+///   `forward == 0` for `k_none` and the zero-envelope arm items. Every size is at most
+///   `k_weapon_muzzle_max`.
+[[nodiscard]] constexpr std::span<FrameOffsetMm const> weaponMuzzles(weapon::WeaponType type) {
+    detail::WeaponMuzzleSet const& set =
+        detail::k_weapon_muzzle_sets[static_cast<std::size_t>(type)];
+    return std::span<FrameOffsetMm const>{set.muzzles.data(), set.count};
+}
+
+/// \brief The point of `type` placed on its suit firing position: the componentwise mean of
+///   `weaponMuzzles(type)` (exact in integer mm), the muzzle itself for a single-muzzle weapon.
+/// \detail For `k_chaingun_l` and `k_shotgun` `right == 0` (the two muzzles are mirrored).
+[[nodiscard]] constexpr FrameOffsetMm weaponMuzzleAnchor(weapon::WeaponType type) {
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+    FrameOffsetMm sum{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    for (FrameOffsetMm const& muzzle : muzzles) {
+        sum.right += muzzle.right;
+        sum.forward += muzzle.forward;
+        sum.up += muzzle.up;
+    }
+    auto const count = static_cast<I32>(muzzles.size());
+    return FrameOffsetMm{
+        .right = sum.right / count, .forward = sum.forward / count, .up = sum.up / count};
+}
+
 /// \brief Where a round leaves the weapon, relative to the envelope's front-face centre, in the
 ///   weapon frame.
 /// \detail For `k_chaingun_s/m/l`: `right == 0`, `forward == 0`, `up` = the largest `offset.up`
