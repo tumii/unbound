@@ -1,0 +1,25 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Headless previews over the simulation (PLAN-trajectory-preview): the path an agent takes if its
+# held keys stay unchanged, run through the real step() on a copy, and the marker laser's eye-ray
+# cast. Pure and SDL-free; never advances the session's world.
+cc_library(
+    name = "preview",
+    srcs = [
+        "marker_laser.cpp",
+        "trajectory.cpp",
+    ],
+    hdrs = [
+        "marker_laser.hpp",
+        "trajectory.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:suit",
+    ],
+)
