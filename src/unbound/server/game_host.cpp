@@ -359,7 +359,12 @@ bool GameHost::forceSpectate(std::uint64_t agent_id) {
     return true;
 }
 
-std::uint64_t GameHost::addBot(PlayerState bot) { return m_server.addAgent(std::move(bot)); }
+std::uint64_t GameHost::addBot(PlayerState bot) {
+    std::uint8_t const team = bot.team_id;
+    std::uint64_t const id = m_server.addAgent(std::move(bot));
+    if (team != 0) (void)m_server.assignTeam(id, team);
+    return id;
+}
 
 void GameHost::resetTeamsForNewMode() {
     for (Joiner& joiner : m_joiners) {

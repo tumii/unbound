@@ -452,8 +452,8 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world =
-        makeWorld(ego, slice, clampedTo(slice), map, rng, /*bot_count=*/0, /*bot_team=*/0, 0 * ns);
+    WorldState const world = makeWorld(ego, slice, clampedTo(slice), map, rng,
+                                       seedBotRoster(0, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].agent_id, k_ego_agent_id);
@@ -466,8 +466,8 @@ TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world =
-        makeWorld(ego, slice, clampedTo(slice), map, rng, /*bot_count=*/3, /*bot_team=*/0, 0 * ns);
+    WorldState const world = makeWorld(ego, slice, clampedTo(slice), map, rng,
+                                       seedBotRoster(3, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 bots
     EXPECT_EQ(world.agents[0].team_id, 0);
@@ -481,8 +481,8 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/5, /*team_id=*/0, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(5, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(bots.size(), 5u);
     std::vector<suit::SuitType> const expected = {suit::SuitType::k_light, suit::SuitType::k_medium,
@@ -499,8 +499,8 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/3, /*team_id=*/2, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(3, 2, k_ego_agent_id + 1), 0 * ns);
 
     for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
 }
@@ -527,8 +527,8 @@ TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/4, /*team_id=*/1, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(4, 1, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -553,8 +553,8 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/4, /*team_id=*/0, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(4, 0, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -576,8 +576,8 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/6, /*team_id=*/1, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(6, 1, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(bots.size(), 6u);
     for (std::size_t i = 0; i < bots.size(); ++i) {
@@ -604,8 +604,8 @@ TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, normalized(Vec3d{1.0, 1.0, 0.0})};
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/20, /*team_id=*/1, 0 * ns);
+    std::vector<PlayerState> const bots = spawnBots(
+        map, slice, clampedTo(slice), rng, seedBotRoster(20, 1, k_ego_agent_id + 1), 0 * ns);
 
     ASSERT_EQ(bots.size(), 20u);
     for (PlayerState const& bot : bots) {
@@ -625,7 +625,8 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/3, /*team_id=*/0, 333'000'000 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, seedBotRoster(3, 0, k_ego_agent_id + 1),
+                  333'000'000 * ns);
 
     ASSERT_EQ(bots.size(), 3u);
     for (PlayerState const& bot : bots)
