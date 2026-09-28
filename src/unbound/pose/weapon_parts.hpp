@@ -16,7 +16,7 @@
 // joint sizes, the grip inset, the melee blade's pivot height and
 // the drawn disc size. Constexpr only, no algorithm. Every weapon's envelope, parts, part-count
 // bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon;
-// idle positions in //unbound/modelling:suit.
+// carrier rests in //unbound/modelling:suit.
 namespace unbound {
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
