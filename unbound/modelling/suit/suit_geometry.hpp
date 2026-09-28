@@ -383,7 +383,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
             }},
-            .carrier_segment_lengths = {{230 * mm, 0 * mm, 0 * mm}},
+            .carrier_segment_lengths = {{280 * mm, 0 * mm, 0 * mm}},
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_medium,
@@ -417,7 +417,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
             }},
-            .carrier_segment_lengths = {{290 * mm, 320 * mm, 0 * mm}},
+            .carrier_segment_lengths = {{340 * mm, 350 * mm, 0 * mm}},
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_heavy,
@@ -451,7 +451,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
             }},
-            .carrier_segment_lengths = {{350 * mm, 380 * mm, 300 * mm}},
+            .carrier_segment_lengths = {{400 * mm, 410 * mm, 470 * mm}},
         },
     });
 
@@ -514,9 +514,13 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
 ///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the
-///   carrier segment lengths (light 230; medium 290, 320; heavy 350, 380, 300 mm) are a planner
-///   estimate (2026-09-28, PLAN-weapon-carrier-arms): the farthest attach point at the firing
-///   position within 90 % of the chain's length, plus 10 % slack.
+///   carrier segment lengths (light 280; medium 340, 350; heavy 400, 410, 470 mm) follow
+///   PLAN-weapon-carrier-arms' reach rule: every attach point of every weapon a carrier can hold,
+///   at rest and at the firing position for view pitches -45..+45 deg, within 90 % of the chain's
+///   length, each the smallest multiple of 10 mm that passes, the small pair shorter than the
+///   medium pair. The planner's estimate (light 230; medium 290, 320; heavy 350, 380, 300 mm)
+///   missed the short side arms on the small pair and the large arm, whose boxes sit farthest
+///   forward; the medium pairs grew only to stay longer than the small ones.
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),
