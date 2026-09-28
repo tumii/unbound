@@ -907,6 +907,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "ski_dish_test",
+    srcs = ["ski_dish_test.cc"],
+    deps = [
+        ":ski_dish",
+        ":ski_dish_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "primitives",
     srcs = ["primitives.cpp"],

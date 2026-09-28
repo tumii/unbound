@@ -1,0 +1,228 @@
+#include "src/unbound/render/ski_dish.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <optional>
+
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/ski_dish_tuning.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+// skiDishPose / skiDishSliceProfile (render/ski_dish.hpp \detail): every class of the pose's
+// \detail, stated as relations to the suit radius and the owning tuning constants.
+namespace unbound::render {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr double k_tol = 1e-9;
+
+double suitRadiusMm(suit::SuitType t) {
+    return static_cast<double>(suit::describe(t).radius.numerical_value_in(mm));
+}
+
+PlayerState skier(suit::SuitType suit_type, Vec3<double> ski_axis, std::int64_t z_mm = 0) {
+    PlayerState s;
+    s.suit_type = suit_type;
+    s.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, z_mm * mm};
+    s.body.skiing = true;
+    s.body.ski_axis = ski_axis;
+    return s;
+}
+
+double len(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+
+void expectUnitAndPerpendicular(SkiDishPose const& p) {
+    EXPECT_NEAR(len(p.up), 1.0, 1e-9);
+    EXPECT_NEAR(len(p.long_axis), 1.0, 1e-9);
+    EXPECT_NEAR(dot(p.up, p.long_axis), 0.0, 1e-9);
+}
+
+constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                      suit::SuitType::k_heavy};
+
+TEST(SkiDishPoseTest, NotSkiingHasNoDish) {
+    GameMap const map = flatFloor();
+    PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0});
+    s.body.skiing = false;
+    EXPECT_FALSE(skiDishPose(s, map).has_value());
+}
+
+TEST(SkiDishPoseTest, OmniSkiIsARoundDishOfTheOmniScaleTimesTheSuitRadius) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_suits) {
+        std::optional<SkiDishPose> const p = skiDishPose(skier(t, Vec3<double>{}), map);
+        ASSERT_TRUE(p.has_value());
+        double const r = suitRadiusMm(t);
+        EXPECT_NEAR(p->long_radius_mm, k_ski_dish_omni_radius_scale * r, k_tol);
+        EXPECT_NEAR(p->short_radius_mm, p->long_radius_mm, k_tol);
+        EXPECT_NEAR(p->height_mm, k_ski_dish_height_mm, k_tol);
+        expectUnitAndPerpendicular(*p);
+    }
+}
+
+TEST(SkiDishPoseTest, DirectionalSkiIsAnEllipseAlongTheProjectedAxis) {
+    GameMap const map = flatFloor();
+    double const s2 = std::sqrt(0.5);
+    for (suit::SuitType const t : k_suits) {
+        // A ski axis with an up component: the long axis is its projection into the dish plane.
+        std::optional<SkiDishPose> const p = skiDishPose(skier(t, Vec3<double>{s2, 0.0, s2}), map);
+        ASSERT_TRUE(p.has_value());
+        double const r = suitRadiusMm(t);
+        EXPECT_NEAR(p->long_radius_mm, k_ski_dish_long_radius_scale * r, k_tol);
+        EXPECT_NEAR(p->short_radius_mm, k_ski_dish_short_radius_scale * r, k_tol);
+        EXPECT_GT(p->long_radius_mm, p->short_radius_mm);
+        EXPECT_NEAR(p->long_axis.x, 1.0, 1e-9);
+        EXPECT_NEAR(p->long_axis.y, 0.0, 1e-9);
+        EXPECT_NEAR(p->long_axis.z, 0.0, 1e-9);
+        expectUnitAndPerpendicular(*p);
+    }
+}
+
+TEST(SkiDishPoseTest, TheBottomIsTheFeet) {
+    GameMap const map = flatFloor();
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{0.0, 1.0, 0.0}, 120), map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->bottom_mm.x, 0.0, k_tol);
+    EXPECT_NEAR(p->bottom_mm.y, 0.0, k_tol);
+    EXPECT_NEAR(p->bottom_mm.z, 120.0, k_tol);
+}
+
+TEST(SkiDishPoseTest, ASkiAxisParallelToUpIsTreatedAsOmni) {
+    GameMap const map = flatFloor();
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_heavy, Vec3<double>{0.0, 0.0, 1.0}), map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->long_radius_mm,
+                k_ski_dish_omni_radius_scale * suitRadiusMm(suit::SuitType::k_heavy), k_tol);
+    EXPECT_NEAR(p->short_radius_mm, p->long_radius_mm, k_tol);
+    expectUnitAndPerpendicular(*p);
+}
+
+TEST(SkiDishPoseTest, UpIsTheAttachNormalWhenSupportedByAFace) {
+    GameMap const map = flatFloor();
+    for (bool const wall : {false, true}) {
+        PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0}, 1500);
+        s.body.structure_supported = !wall;
+        s.body.wall_supported = wall;
+        s.body.attach_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
+        std::optional<SkiDishPose> const p = skiDishPose(s, map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->up.x, 1.0, 1e-9);
+        EXPECT_NEAR(p->up.y, 0.0, 1e-9);
+        EXPECT_NEAR(p->up.z, 0.0, 1e-9);
+        // The ski axis (world up) now lies in the dish plane: directional, long along +z.
+        EXPECT_NEAR(p->long_axis.z, 1.0, 1e-9);
+        EXPECT_GT(p->long_radius_mm, p->short_radius_mm);
+    }
+}
+
+// tiltedSlabWithSolidGapWall's layer 0 is a plane sloped along x with its analytic normal baked.
+TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    Vec3d const n = normalized(Vec3d{g.normal_x, g.normal_y, g.normal_z});
+    ASSERT_GT(std::abs(n.x), 0.01) << "fixture should be sloped";
+    auto const ground_z =
+        static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
+    auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
+    for (std::int64_t const above : {std::int64_t{0}, tol / 2, tol}) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + above), map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->up.x, n.x, 1e-6) << "above " << above;
+        EXPECT_NEAR(p->up.y, n.y, 1e-6) << "above " << above;
+        EXPECT_NEAR(p->up.z, n.z, 1e-6) << "above " << above;
+        expectUnitAndPerpendicular(*p);
+    }
+}
+
+TEST(SkiDishPoseTest, UpIsWorldUpWhenTheFeetAreBeyondToleranceAboveTheGround) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    auto const ground_z =
+        static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
+    auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + tol + 1000), map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->up.x, 0.0, 1e-9);
+    EXPECT_NEAR(p->up.y, 0.0, 1e-9);
+    EXPECT_NEAR(p->up.z, 1.0, 1e-9);
+}
+
+// -- skiDishSliceProfile ------------------------------------------------------
+
+SkiDishPose levelEllipse() {
+    SkiDishPose p;
+    p.up = Vec3d{0.0, 0.0, 1.0};
+    p.long_axis = Vec3d{1.0, 0.0, 0.0};
+    p.long_radius_mm = 3.0;
+    p.short_radius_mm = 1.0;
+    p.height_mm = 0.5;
+    return p;
+}
+
+TEST(SkiDishSliceProfileTest, AlongTheLongAxisIsTheLongRadiusAndAcrossIsTheShort) {
+    SkiDishPose const pose = levelEllipse();
+    EXPECT_NEAR(skiDishSliceProfile(pose, Vec3d{1.0, 0.0, 0.0}).half_width_mm, pose.long_radius_mm,
+                1e-9);
+    EXPECT_NEAR(skiDishSliceProfile(pose, Vec3d{-1.0, 0.0, 0.0}).half_width_mm, pose.long_radius_mm,
+                1e-9);
+    EXPECT_NEAR(skiDishSliceProfile(pose, Vec3d{0.0, 1.0, 0.0}).half_width_mm, pose.short_radius_mm,
+                1e-9);
+}
+
+TEST(SkiDishSliceProfileTest, AtFortyFiveDegreesIsTheEllipseRadiusBetweenThem) {
+    SkiDishPose const pose = levelEllipse();
+    double const s2 = std::sqrt(0.5);
+    double const w = skiDishSliceProfile(pose, Vec3d{s2, s2, 0.0}).half_width_mm;
+    double const a = pose.long_radius_mm;
+    double const b = pose.short_radius_mm;
+    EXPECT_NEAR(w, 1.0 / std::sqrt(0.5 / (a * a) + 0.5 / (b * b)), 1e-9);
+    EXPECT_GT(w, b);
+    EXPECT_LT(w, a);
+}
+
+TEST(SkiDishSliceProfileTest, ASliceParallelToUpGivesTheShortRadiusAndAUnitAxis) {
+    SkiDishPose pose;
+    pose.up = Vec3d{0.0, 1.0, 0.0};  // a dish on a wall facing +y
+    pose.long_axis = Vec3d{0.0, 0.0, 1.0};
+    pose.long_radius_mm = 3.0;
+    pose.short_radius_mm = 1.0;
+    pose.height_mm = 0.5;
+    SkiDishProfile const prof = skiDishSliceProfile(pose, Vec3d{0.0, 1.0, 0.0});
+    EXPECT_NEAR(prof.half_width_mm, pose.short_radius_mm, 1e-9);
+    EXPECT_NEAR(std::hypot(prof.up_along, prof.up_z), 1.0, 1e-9);
+    EXPECT_NEAR(prof.up_along, 1.0, 1e-9);
+}
+
+TEST(SkiDishSliceProfileTest, ALevelDishHasAVerticalAxisAndCarriesTheHeight) {
+    SkiDishPose const pose = levelEllipse();
+    SkiDishProfile const prof = skiDishSliceProfile(pose, Vec3d{0.6, 0.8, 0.0});
+    EXPECT_NEAR(prof.up_along, 0.0, 1e-9);
+    EXPECT_NEAR(prof.up_z, 1.0, 1e-9);
+    EXPECT_NEAR(prof.height_mm, pose.height_mm, 1e-12);
+}
+
+TEST(SkiDishSliceProfileTest, ASlopedDishLeansItsAxisTowardTheSlice) {
+    SkiDishPose pose = levelEllipse();
+    double const s2 = std::sqrt(0.5);
+    pose.up = Vec3d{s2, 0.0, s2};
+    pose.long_axis = Vec3d{0.0, 1.0, 0.0};
+    SkiDishProfile const prof = skiDishSliceProfile(pose, Vec3d{1.0, 0.0, 0.0});
+    EXPECT_NEAR(prof.up_along, s2, 1e-9);
+    EXPECT_NEAR(prof.up_z, s2, 1e-9);
+    // Across the long axis: the short radius.
+    EXPECT_NEAR(prof.half_width_mm, pose.short_radius_mm, 1e-9);
+}
+
+}  // namespace
+}  // namespace unbound::render
