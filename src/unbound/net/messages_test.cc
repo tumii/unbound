@@ -868,6 +868,36 @@ TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
 }
 
+// PLAN-server-commands: a /kick refusal is its own reason.
+TEST(MessagesTest, JoinRefusalKickedRoundTrips) {
+    std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_kicked);
+    ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
+    EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_kicked);
+}
+
+// PLAN-server-commands: TeamAssignedData's `forced` flag round trips both ways, a forced move to
+// the spectator sentinel is carried, and a forced byte other than 0/1 throws.
+TEST(MessagesTest, TeamAssignedRoundTripsTheForcedFlag) {
+    for (bool const forced : {false, true}) {
+        TeamAssignedData const decoded = decodeTeamAssigned(
+            encodeTeamAssigned(TeamAssignedData{.team_id = 2, .forced = forced}));
+        EXPECT_EQ(decoded.team_id, 2);
+        EXPECT_EQ(decoded.forced, forced);
+    }
+    TeamAssignedData const spec = decodeTeamAssigned(
+        encodeTeamAssigned(TeamAssignedData{.team_id = k_spectator_team, .forced = true}));
+    EXPECT_EQ(spec.team_id, k_spectator_team);
+    EXPECT_TRUE(spec.forced);
+}
+
+TEST(MessagesTest, TeamAssignedRejectsAForcedByteOtherThanZeroOrOne) {
+    std::vector<std::byte> datagram =
+        encodeTeamAssigned(TeamAssignedData{.team_id = 1, .forced = true});
+    ASSERT_GE(datagram.size(), 3u);  // type, team_id, forced
+    datagram[2] = std::byte{2};
+    EXPECT_THROW(decodeTeamAssigned(datagram), std::runtime_error);
+}
+
 // The suicide request carries nothing but its type -- who is asking is the
 // transport's PeerId.
 TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {

@@ -1,5 +1,8 @@
 #include "src/unbound/world/game_mode.hpp"
 
+#include <optional>
+#include <string_view>
+
 #include "gtest/gtest.h"
 
 namespace unbound {
@@ -59,6 +62,42 @@ TEST(GameModeTest, MaxTeamsCoversEveryPreset) {
     for (ModeKind kind : k_all_modes) {
         EXPECT_LE(rulesFor(kind).team_count, k_max_teams);
     }
+}
+
+// PLAN-server-commands: modeName / modeKindFromName.
+TEST(ModeNameTest, EveryKindRoundTripsThroughItsName) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        std::optional<ModeKind> const back = modeKindFromName(modeName(kind));
+        ASSERT_TRUE(back.has_value()) << modeName(kind);
+        EXPECT_EQ(*back, kind) << modeName(kind);
+    }
+}
+
+TEST(ModeNameTest, UnknownOrMiscasedNamesGiveNullopt) {
+    for (std::string_view const name : {"", "TDM", "dm", "slice-wars", "Roam", " roam"}) {
+        EXPECT_FALSE(modeKindFromName(name).has_value()) << "'" << name << "'";
+    }
+}
+
+TEST(ModeNameTest, NamesAreDistinctAndNonEmpty) {
+    for (std::size_t i = 0; i < k_all_mode_kinds.size(); ++i) {
+        EXPECT_FALSE(modeName(k_all_mode_kinds[i]).empty());
+        for (std::size_t j = i + 1; j < k_all_mode_kinds.size(); ++j) {
+            EXPECT_NE(modeName(k_all_mode_kinds[i]), modeName(k_all_mode_kinds[j]));
+        }
+    }
+}
+
+TEST(ModeNameTest, NamesAreTheDocumentedConfigTokens) {
+    EXPECT_EQ(modeName(ModeKind::k_roam), "roam");
+    EXPECT_EQ(modeName(ModeKind::k_duel), "duel");
+    EXPECT_EQ(modeName(ModeKind::k_shootout), "shootout");
+    EXPECT_EQ(modeName(ModeKind::k_arena), "arena");
+    EXPECT_EQ(modeName(ModeKind::k_tdm), "tdm");
+    EXPECT_EQ(modeName(ModeKind::k_ctf), "ctf");
+    EXPECT_EQ(modeName(ModeKind::k_control), "control");
+    EXPECT_EQ(modeName(ModeKind::k_roughball), "roughball");
+    EXPECT_EQ(modeName(ModeKind::k_slice_wars), "slice_wars");
 }
 
 }  // namespace
