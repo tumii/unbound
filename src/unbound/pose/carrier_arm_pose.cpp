@@ -1,8 +1,9 @@
 #include "src/unbound/pose/carrier_arm_pose.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
@@ -23,19 +24,6 @@ namespace {
 
 using Category = weapon::WeaponCategoryType;
 
-/// \brief The chain spec of one pair member with segments of `segment_length`: bends <= 160 deg
-///   at both hinges, a 170 deg root cone about world down, a 40 rad/s rate cap.
-ArmChainSpec carrierPairSpec(Length segment_length) {
-    double const deg_to_rad = std::numbers::pi_v<double> / 180.0;
-    return ArmChainSpec{
-        .segment_length = {segment_length, segment_length, segment_length},
-        .bend_max_rad = {160.0 * deg_to_rad, 160.0 * deg_to_rad},
-        .root_cone_half_angle_rad = 170.0 * deg_to_rad,
-        .rest_direction = Vec3<double>{0.0, 0.0, -1.0},
-        .max_rate_rad_s = 40.0,
-    };
-}
-
 /// \brief The drawn box of the first numbered slot whose carrier is `carrier`, if any.
 std::optional<WeaponBoxPose> carriedBox(
     PlayerState const& state,
@@ -51,20 +39,79 @@ std::optional<WeaponBoxPose> carriedBox(
     return std::nullopt;
 }
 
-/// \brief One pair member of `geometry` rooted at `root` reaching for `target`, seeded by the
-///   straight-down chain.
-CarrierArmPose pairMember(CarrierArmGeometry const& geometry, Category carrier, BodySide side,
-                          Vec3<Length> const& root, Vec3<Length> const& target) {
-    Length const length = MilliMeterF64{geometry.segment_length};
-    Vec3<double> const world_down{0.0, 0.0, -1.0};
-    ArmPosture const hint{{root, root + world_down * length, root + world_down * (2.0 * length),
-                           root + world_down * (3.0 * length)}};
-    ArmPosture const posture = solvePosture(carrierPairSpec(length), root, target, hint);
-    return CarrierArmPose{.carrier = carrier,
-                          .side = side,
-                          .joint = posture.joint,
-                          .segment_count = geometry.segment_count,
-                          .segment_radius = MilliMeterF64{geometry.segment_radius}};
+/// \brief The body-frame `(right, forward)` of world point `p` for `state` at `heading`.
+std::array<double, 2> planOf(PlayerState const& state, detail::HeadingBasis const& heading,
+                             Vec3<Length> const& p) {
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const rel = p - feet;
+    return {dot(rel, heading.right).numerical_value_in(mm),
+            dot(rel, heading.horizontal).numerical_value_in(mm)};
+}
+
+/// \brief The folded pair member of `carrierArmPoses`' documentation: a flat zigzag in the
+///   vertical plane `outward` beside `root`, along the heading.
+std::array<Vec3<Length>, 4> foldedPair(Vec3<Length> const& root,
+                                       detail::HeadingBasis const& heading,
+                                       Vec3<Length> const& outward, Length length, Length rise) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const length_mm = length.numerical_value_in(mm);
+    double const step_up_mm = rise.numerical_value_in(mm) * 0.5;
+    double const outward_mm = magnitude(outward).numerical_value_in(mm);
+    Length const step_up = step_up_mm * mm;
+    Length const along = std::sqrt(length_mm * length_mm - step_up_mm * step_up_mm) * mm;
+    Length const back = std::sqrt(length_mm * length_mm - outward_mm * outward_mm) * mm;
+    Vec3<Length> const joint_1 = root + outward - heading.horizontal * back;
+    Vec3<Length> const joint_2 = joint_1 + heading.horizontal * along + world_up * step_up;
+    Vec3<Length> const effector = joint_2 - heading.horizontal * along + world_up * step_up;
+    return {root, joint_1, joint_2, effector};
+}
+
+/// \brief One pair member reaching `target` from `root` on body side `side_sign` (+1 right, -1
+///   left) by the flank construction of `carrierArmPoses`' documentation.
+std::array<Vec3<Length>, 4> reachingPair(PlayerState const& state,
+                                         detail::HeadingBasis const& heading,
+                                         BodyProportions const& p, Vec3<Length> const& root,
+                                         Vec3<Length> const& target, Length length,
+                                         double side_sign) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    BodyLandmarks const land = bodyLandmarks(p);
+    double const back_face =
+        (land.backpack_forward - p.backpack_half.forward).numerical_value_in(mm);
+    double const front_face = p.chest_half.forward.numerical_value_in(mm);
+    double const target_forward = planOf(state, heading, target)[1];
+    double const toward_front =
+        std::clamp((target_forward - back_face) / (front_face - back_face), 0.0, 1.0);
+    double const outward_weight =
+        k_carrier_outward_weight_back +
+        (k_carrier_outward_weight_front - k_carrier_outward_weight_back) * toward_front;
+    Vec3<double> const to_target = normalized(target - root);
+    Vec3<double> const preferred = normalized(heading.right * (side_sign * outward_weight) +
+                                              to_target + world_up * k_carrier_lift_weight);
+    Length const reach_of_two = 2.0 * length;
+    auto const first_joint = [&](double t) {
+        return root + normalized(preferred * (1.0 - t) + to_target * t) * length;
+    };
+    double t = 0.0;
+    if (magnitude(target - first_joint(0.0)) > reach_of_two) {
+        double lo = 0.0;
+        double hi = 1.0;
+        for (int i = 0; i < 40; ++i) {
+            double const mid = (lo + hi) * 0.5;
+            if (magnitude(target - first_joint(mid)) > reach_of_two) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        t = hi;
+    }
+    Vec3<Length> const joint_1 = first_joint(t);
+    Vec3<Length> const middle = joint_1 + (target - joint_1) * 0.5;
+    std::array<double, 2> const middle_plan = planOf(state, heading, middle);
+    Vec3<double> const away = heading.right * middle_plan[0] + heading.horizontal * middle_plan[1];
+    Vec3<double> const hint = magnitude(away) < 1e-6 ? heading.right * side_sign : normalized(away);
+    TwoBonePosture const rest = solveTwoBone(joint_1, target, length, length, hint);
+    return {root, joint_1, rest.joint, rest.effector};
 }
 
 }  // namespace
@@ -72,28 +119,41 @@ CarrierArmPose pairMember(CarrierArmGeometry const& geometry, Category carrier, 
 CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    CarrierArms const& carriers = suitGeometry(state.suit_type).carriers;
+    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    CarrierArms const& carriers = geometry.carriers;
+    BodyProportions const& p = geometry.body_proportions;
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
         weaponBoxPoses(state, aim, now);
 
     CarrierArmPoses result;
-    auto const add_pair = [&](CarrierArmGeometry const& geometry, Category carrier) {
-        if (geometry.segment_count == 0) return;
-        Length const length = MilliMeterF64{geometry.segment_length};
+    auto const add_pair = [&](CarrierArmGeometry const& pair, Category carrier, double fold_sign) {
+        if (pair.segment_count == 0) return;
+        Length const length = MilliMeterF64{pair.segment_length};
+        Length const rise = MilliMeterF64{p.backpack_half.up * 2 / 3} * fold_sign;
         std::optional<WeaponBoxPose> const box = carriedBox(state, boxes, carrier);
         for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
             double const sign = side == BodySide::k_right ? 1.0 : -1.0;
             FrameOffsetMm const root_offset =
-                side == BodySide::k_right ? geometry.root : mirroredAcrossRight(geometry.root);
+                side == BodySide::k_right ? pair.root : mirroredAcrossRight(pair.root);
             Vec3<Length> const root = detail::bodyPoint(state, heading, root_offset);
-            Vec3<Length> const target =
-                box.has_value() ? box->center + box->right * (box->half_extents.x * sign)
-                                : root - heading.horizontal * length - world_up * length;
-            result.arms[result.count++] = pairMember(geometry, carrier, side, root, target);
+            std::array<Vec3<Length>, 4> const joints =
+                box.has_value()
+                    ? reachingPair(state, heading, p, root,
+                                   box->center + box->right * (box->half_extents.x * sign), length,
+                                   sign)
+                    : foldedPair(root, heading,
+                                 heading.right * (sign * MilliMeterF64{pair.segment_radius}),
+                                 length, rise);
+            result.arms[result.count++] =
+                CarrierArmPose{.carrier = carrier,
+                               .side = side,
+                               .joint = joints,
+                               .segment_count = pair.segment_count,
+                               .segment_radius = MilliMeterF64{pair.segment_radius}};
         }
     };
-    add_pair(carriers.small_pair, Category::k_small);
-    add_pair(carriers.medium_pair, Category::k_medium);
+    add_pair(carriers.small_pair, Category::k_small, -1.0);
+    add_pair(carriers.medium_pair, Category::k_medium, 1.0);
 
     CarrierArmGeometry const& large = carriers.large_arm;
     if (large.segment_count > 0) {

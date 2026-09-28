@@ -451,7 +451,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
             }},
-            .carrier_segment_lengths = {{400 * mm, 410 * mm, 470 * mm}},
+            .carrier_segment_lengths = {{400 * mm, 410 * mm, 450 * mm}},
         },
     });
 
@@ -514,13 +514,15 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
 ///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the
-///   carrier segment lengths (light 280; medium 340, 350; heavy 400, 410, 470 mm) follow
-///   PLAN-weapon-carrier-arms' reach rule: every attach point of every weapon a carrier can hold,
-///   at rest and at the firing position for view pitches -45..+45 deg, within 90 % of the chain's
-///   length, each the smallest multiple of 10 mm that passes, the small pair shorter than the
-///   medium pair. The planner's estimate (light 230; medium 290, 320; heavy 350, 380, 300 mm)
-///   missed the short side arms on the small pair and the large arm, whose boxes sit farthest
-///   forward; the medium pairs grew only to stay longer than the small ones.
+///   carrier segment lengths (light 280; medium 340, 350; heavy 400, 410, 450 mm) follow
+///   PLAN-weapon-carrier-arms' reach rule over each carrier's reach set (orchestrator decision
+///   2026-09-28: a carrier is sized for the weapons of its own class and the class directly
+///   below -- small pair: side arm and small; medium pair: small and medium; large arm: medium and
+///   large): every attach point, at rest and at the firing position for view pitches -45..+45 deg,
+///   within 90 % of the chain's length, each the smallest multiple of 10 mm that passes, the small
+///   pair shorter than the medium pair (medium 350 and heavy 410 are raised for that alone). A
+///   smaller weapon on a larger carrier may lie beyond that reach; `carrierArmPoses` then stretches
+///   toward it. The planner's estimate was light 230; medium 290, 320; heavy 350, 380, 300 mm.
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),
