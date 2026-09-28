@@ -331,6 +331,24 @@ cc_test(
 )
 
 cc_test(
+    name = "muzzle_alignment_smoke_test",
+    srcs = ["muzzle_alignment_smoke_test.cc"],
+    deps = [
+        "//unbound/modelling:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        ":sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_aim_test",
     srcs = ["weapon_aim_test.cc"],
     deps = [
