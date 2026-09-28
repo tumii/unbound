@@ -13,8 +13,8 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 
 ## Open points for the developer (O)
 
-- O1. folding-weapons: does the 200 mm strapped sword stub read as a folded blade, or as a white wrist plate (PLAYTEST 752)?
-- O2. ego-view-polish: the ski dish follows `body.skiing`, which is measured from the start-of-tick contact, while `grounded` is end-of-tick. So the dish drops for one tick on every landing, and on rolling terrain (raindance) it blinks while the skier hops over crests (art critic should-fix; coder probe in round 2). The plan forbids sim changes to skiing. Accept it ("the dish means skiing this tick"), or ask for a presentation flag (ski held and grounded at end of tick; wire and kernel-hash change) or a render-side hold of a few ticks?
+- O1. folding-weapons: does the 200 mm strapped sword stub read as a folded blade, or as a white wrist plate (PLAYTEST 752)? ANSWERED 2026-09-28: fine for now.
+- O2. ego-view-polish: the ski dish follows `body.skiing`, which is measured from the start-of-tick contact, while `grounded` is end-of-tick. So the dish drops for one tick on every landing, and on rolling terrain (raindance) it blinks while the skier hops over crests (art critic should-fix; coder probe in round 2). The plan forbids sim changes to skiing. Accept it ("the dish means skiing this tick"), or ask for a presentation flag (ski held and grounded at end of tick; wire and kernel-hash change) or a render-side hold of a few ticks? ANSWERED 2026-09-28: add visual hysteresis (render-side hold and fade); the start-of-tick/end-of-tick inconsistency gets a backlog item (developer's) to investigate.
 
 ## Plans
 
