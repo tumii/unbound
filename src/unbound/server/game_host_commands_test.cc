@@ -1,0 +1,544 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/match_event.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+
+// PLAN-server-commands: GameHost's command entry points over the loopback link -- the pending
+// command queue a joiner's chat fills, and kickAgent / forceTeam / forceSpectate / addBot /
+// resetTeamsForNewMode / commandPlayers as the session thread calls them between ticks.
+namespace unbound {
+namespace {
+
+// One test-side joiner: its endpoint, its reliable sub-stream and what it has heard.
+struct Peer {
+    Channel* link = nullptr;
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::uint64_t agent_id = k_unspawned_agent_id;
+    bool wants_body = true;  // answers an unspawned Welcome with a spawn request
+    std::vector<ChatLine> chat;
+    std::vector<TeamAssignedData> assigned;
+    std::vector<JoinRefusalReason> refusals;
+    std::vector<std::uint32_t> welcome_generations;
+};
+
+struct Rig {
+    LoopbackLink link;
+    GameHost host;
+    std::vector<MatchEventData> match_events;  // every tick's, accumulated
+
+    explicit Rig(WorldState initial)
+        : host(
+              makeFlatMap(), std::move(initial), &link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {}
+
+    void receive(Peer& peer) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : peer.link->receive()) {
+            try {
+                peer.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            switch (messageType(dg)) {
+                case MessageType::k_chat_line:
+                    peer.chat.push_back(decodeChatLine(dg));
+                    break;
+                case MessageType::k_team_assigned:
+                    peer.assigned.push_back(decodeTeamAssigned(dg));
+                    break;
+                case MessageType::k_join_refused:
+                    peer.refusals.push_back(decodeJoinRefused(dg));
+                    break;
+                case MessageType::k_welcome: {
+                    peer.welcome_generations.push_back(decodeWelcomeMapGeneration(dg));
+                    std::uint64_t const id = decodeWelcomeAgentId(dg);
+                    if (id != k_unspawned_agent_id) {
+                        peer.agent_id = id;
+                    } else if (peer.wants_body) {
+                        peer.link->send(encodeSpawnRequest(
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
+    // One host tick with every peer's outgoing drained first and its incoming read after.
+    void pump(std::vector<Peer*> const& peers, int ticks = 1) {
+        for (int t = 0; t < ticks; ++t) {
+            for (Peer* peer : peers) {
+                for (std::vector<std::byte>& out : peer->stream.drainOutgoing(++peer->now_ticks)) {
+                    peer->link->send(std::move(out));
+                }
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+            match_events.insert(match_events.end(), host.matchEvents().begin(),
+                                host.matchEvents().end());
+            link.advance();
+            for (Peer* peer : peers) receive(*peer);
+        }
+    }
+
+    // Hello -> spawned Welcome, optionally named and on a team.
+    void join(Peer& peer, std::vector<Peer*> const& everyone, std::string const& name = "",
+              std::optional<std::uint8_t> team = std::nullopt) {
+        peer.link->send(encodeHello());
+        for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
+        peer.wants_body = false;
+        if (!name.empty()) peer.link->send(encodePlayerInfo(PlayerInfoData{name, 1, 2, 3}));
+        if (team) {
+            peer.stream.send(
+                encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
+        }
+        pump(everyone, 6);
+    }
+
+    void say(Peer& peer, std::vector<Peer*> const& everyone, std::string const& text) {
+        peer.stream.send(encodeChat(ChatMessage{ChatScope::k_all, text}));
+        pump(everyone, 6);
+    }
+
+    std::optional<CommandPlayer> player(std::uint64_t id) const {
+        for (CommandPlayer const& p : host.commandPlayers()) {
+            if (p.agent_id == id) return p;
+        }
+        return std::nullopt;
+    }
+};
+
+bool heard(Peer const& peer, std::string const& text) {
+    return std::any_of(peer.chat.begin(), peer.chat.end(), [&](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text == text;
+    });
+}
+
+std::size_t countLeft(std::vector<MatchEventData> const& events, std::uint64_t id) {
+    return static_cast<std::size_t>(std::count_if(events.begin(), events.end(), [&](auto const& e) {
+        return e.kind == MatchEventKind::k_player_left && e.subject_agent == id;
+    }));
+}
+
+WorldState egoWorld() {
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    return initial;
+}
+
+constexpr std::uint64_t k_bot_id = 777;
+
+WorldState egoAndBotWorld() {
+    WorldState initial = egoWorld();
+    initial.agents.push_back(makeAgent(1500.0, 5000.0, k_bot_id, suit::SuitType::k_heavy));
+    return initial;
+}
+
+TEST(GameHostCommandsTest, AJoinersCommandIsQueuedOnceWithItsSender) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a});
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+
+    rig.say(a, {&a}, "/restart");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, a.agent_id);
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+    EXPECT_TRUE(rig.host.takePendingCommands().empty());
+    EXPECT_TRUE(heard(a, "restarting the match")) << "the private reply never reached the sender";
+}
+
+TEST(GameHostCommandsTest, ARefusedCommandQueuesNothing) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a});
+    rig.say(a, {&a}, "/kick nobody_by_this_name");
+    EXPECT_TRUE(rig.host.takePendingCommands().empty());
+    EXPECT_TRUE(heard(a, "no player matches 'nobody_by_this_name'"));
+}
+
+TEST(GameHostCommandsTest, CommandsAreQueuedInArrivalOrder) {
+    Rig rig(egoWorld());
+    rig.host.postLocalChat(ChatScope::k_all, "/restart");
+    rig.host.postLocalChat(ChatScope::k_all, "/mode tdm");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 2u);
+    EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+    ASSERT_TRUE(std::holds_alternative<SetModeCommand>(pending[1].command));
+    EXPECT_EQ(std::get<SetModeCommand>(pending[1].command).kind, ModeKind::k_tdm);
+}
+
+TEST(GameHostCommandsTest, KickingAJoinerRefusesItAndAnnouncesItsDeparture) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    rig.join(a, {&a, &b});
+    rig.join(b, {&a, &b});
+    ASSERT_EQ(rig.host.joinerCount(), 2u);
+    rig.match_events.clear();
+
+    EXPECT_TRUE(rig.host.kickAgent(a.agent_id));
+    rig.pump({&a, &b}, 3);
+    EXPECT_EQ(rig.host.joinerCount(), 1u);
+    ASSERT_FALSE(a.refusals.empty()) << "the kicked joiner was never told";
+    EXPECT_EQ(a.refusals.front(), JoinRefusalReason::k_kicked);
+    EXPECT_EQ(countLeft(rig.match_events, a.agent_id), 1u);
+    EXPECT_FALSE(hasAgent(rig.host.state(), a.agent_id));
+    EXPECT_TRUE(b.refusals.empty());
+    EXPECT_TRUE(hasAgent(rig.host.state(), b.agent_id));
+}
+
+TEST(GameHostCommandsTest, KickingABotRemovesItsBody) {
+    Rig rig(egoAndBotWorld());
+    ASSERT_TRUE(hasAgent(rig.host.state(), k_bot_id));
+    EXPECT_TRUE(rig.host.kickAgent(k_bot_id));
+    EXPECT_FALSE(hasAgent(rig.host.state(), k_bot_id));
+    EXPECT_TRUE(hasAgent(rig.host.state(), k_ego_agent_id));
+}
+
+TEST(GameHostCommandsTest, KickingTheEgoOrAnUnknownIdChangesNothing) {
+    Rig rig(egoAndBotWorld());
+    std::size_t const agents = rig.host.state().agents.size();
+    EXPECT_FALSE(rig.host.kickAgent(k_ego_agent_id));
+    EXPECT_FALSE(rig.host.kickAgent(424242));
+    EXPECT_EQ(rig.host.state().agents.size(), agents);
+    EXPECT_TRUE(hasAgent(rig.host.state(), k_ego_agent_id));
+}
+
+TEST(GameHostCommandsTest, ForceTeamMovesAJoinerAndTellsIt) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "alpha", 2);
+    ASSERT_EQ(rig.player(a.agent_id)->team, 2);
+    a.assigned.clear();
+
+    EXPECT_TRUE(rig.host.forceTeam(a.agent_id, 1));
+    rig.pump({&a}, 4);
+    EXPECT_EQ(rig.player(a.agent_id)->team, 1);
+    ASSERT_FALSE(a.assigned.empty());
+    EXPECT_EQ(a.assigned.back().team_id, 1);
+    EXPECT_TRUE(a.assigned.back().forced);
+    EXPECT_TRUE(heard(a, "you were moved to team 1"));
+}
+
+TEST(GameHostCommandsTest, ForceTeamRefusesABotAMissingTeamAndAnUnknownId) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "alpha", 2);
+    a.assigned.clear();
+    a.chat.clear();
+
+    EXPECT_FALSE(rig.host.forceTeam(k_bot_id, 1));
+    EXPECT_FALSE(rig.host.forceTeam(a.agent_id, 3));
+    EXPECT_FALSE(rig.host.forceTeam(424242, 1));
+    rig.pump({&a}, 4);
+    EXPECT_EQ(rig.player(a.agent_id)->team, 2);
+    EXPECT_TRUE(a.assigned.empty()) << "a refused move still sent a notice";
+    EXPECT_FALSE(heard(a, "you were moved to team 3"));
+}
+
+TEST(GameHostCommandsTest, ForceSpectateMovesAJoinerToSpectatorsAndTellsIt) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "alpha", 1);
+    a.assigned.clear();
+
+    EXPECT_TRUE(rig.host.forceSpectate(a.agent_id));
+    rig.pump({&a}, 4);
+    EXPECT_EQ(rig.player(a.agent_id)->team, k_spectator_team);
+    ASSERT_FALSE(a.assigned.empty());
+    EXPECT_EQ(a.assigned.back().team_id, k_spectator_team);
+    EXPECT_TRUE(a.assigned.back().forced);
+    EXPECT_TRUE(heard(a, "you were moved to spectators"));
+
+    EXPECT_FALSE(rig.host.forceSpectate(k_bot_id));
+    EXPECT_FALSE(rig.host.forceSpectate(424242));
+}
+
+TEST(GameHostCommandsTest, AddBotReturnsAFreshIdWithABody) {
+    Rig rig(egoAndBotWorld());
+    std::vector<std::uint64_t> before;
+    for (PlayerState const& p : rig.host.state().agents) before.push_back(p.agent_id);
+
+    std::uint64_t const id =
+        rig.host.addBot(makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_medium));
+    EXPECT_EQ(std::find(before.begin(), before.end(), id), before.end());
+    EXPECT_TRUE(hasAgent(rig.host.state(), id));
+    std::optional<CommandPlayer> const listed = rig.player(id);
+    ASSERT_TRUE(listed.has_value());
+    EXPECT_TRUE(listed->is_bot);
+}
+
+TEST(GameHostCommandsTest, AddBotTakesTheBotsOwnTeam) {
+    Rig rig(egoWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    PlayerState bot = makeAgent(3000.0, 5000.0, 0, suit::SuitType::k_light);
+    bot.team_id = 2;
+    std::uint64_t const id = rig.host.addBot(bot);
+    EXPECT_EQ(rig.player(id)->team, 2);
+}
+
+TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(rig.host.requestLocalTeam(1));
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "alpha", 2);
+
+    rig.host.changeMap("flat", makeFlatMap(), egoAndBotWorld());
+    std::uint32_t const changes_before = rig.host.matchState().mode_changes;
+    rig.host.resetTeamsForNewMode();
+    EXPECT_EQ(rig.host.matchState().mode_changes, changes_before + 1);
+    EXPECT_EQ(rig.player(a.agent_id)->team, k_spectator_team);
+    EXPECT_EQ(rig.host.localTeam(), k_spectator_team);
+    EXPECT_FALSE(hasAgent(rig.host.state(), a.agent_id));
+}
+
+TEST(GameHostCommandsTest, CommandPlayersListsHostJoinersAndBots) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "joiny");
+
+    std::vector<CommandPlayer> const players = rig.host.commandPlayers();
+    ASSERT_EQ(players.size(), 3u);
+    EXPECT_EQ(players[0].agent_id, k_ego_agent_id);
+    EXPECT_EQ(players[0].name, "hosty");
+    EXPECT_TRUE(players[0].is_host);
+    EXPECT_FALSE(players[0].is_bot);
+
+    std::optional<CommandPlayer> const joiner = rig.player(a.agent_id);
+    ASSERT_TRUE(joiner.has_value());
+    EXPECT_EQ(joiner->name, "joiny");
+    EXPECT_FALSE(joiner->is_bot);
+    EXPECT_FALSE(joiner->is_host);
+
+    std::optional<CommandPlayer> const bot = rig.player(k_bot_id);
+    ASSERT_TRUE(bot.has_value());
+    EXPECT_TRUE(bot->is_bot);
+    EXPECT_FALSE(bot->is_host);
+}
+
+TEST(GameHostCommandsTest, ADedicatedServerListsNoHost) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/false);
+    for (CommandPlayer const& p : rig.host.commandPlayers()) EXPECT_FALSE(p.is_host);
+}
+
+TEST(GameHostCommandsTest, AJoinerWithoutAnIdIsNotListed) {
+    Rig rig(egoWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    Peer a{&rig.link.client()};
+    a.wants_body = false;
+    a.link->send(encodeHello());
+    rig.pump({&a}, 6);
+    ASSERT_EQ(rig.host.joinerCount(), 1u);
+    EXPECT_EQ(rig.host.commandPlayers().size(), 1u);  // the host alone
+}
+
+TEST(GameHostCommandsTest, ASameMapChangeRaisesTheWelcomeGeneration) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a});
+    ASSERT_FALSE(a.welcome_generations.empty());
+    std::uint32_t const before =
+        *std::max_element(a.welcome_generations.begin(), a.welcome_generations.end());
+    a.welcome_generations.clear();
+
+    rig.host.changeMap("flat", makeFlatMap(), egoWorld());
+    rig.pump({&a}, 6);
+    ASSERT_FALSE(a.welcome_generations.empty()) << "no Welcome after the map change";
+    EXPECT_GT(*std::min_element(a.welcome_generations.begin(), a.welcome_generations.end()),
+              before);
+}
+
+// Two /bot spawn lines before the session thread drains the first: the second is parsed against
+// the roster plus the still-pending spawn, so together they cannot pass k_max_bots.
+TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
+    Rig rig(egoWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    rig.host.setCommandSessionFacts(30, false);
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    (void)rig.host.takeLocalChat();
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 1");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(std::get<SpawnBotsCommand>(pending[0].command).count, 2);
+    std::vector<ChatLine> const replies = rig.host.takeLocalChat();
+    ASSERT_EQ(replies.size(), 1u);
+    EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present)");
+}
+
+TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
+    Rig rig(egoWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    rig.host.setCommandSessionFacts(31, false);
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    EXPECT_TRUE(rig.host.takePendingCommands().empty());
+    rig.host.setCommandSessionFacts(30, true);
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    rig.host.postLocalChat(ChatScope::k_all, "/mode slice_wars");
+    EXPECT_EQ(rig.host.takePendingCommands().size(), 2u);
+}
+
+// --- Smoke: the plan's end-to-end scenario --------------------------------------------------
+
+// The test plays the session thread: it drains the queue and executes each command through the
+// same GameHost entry points the three thread mains use.
+TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
+    WorldState initial = egoWorld();
+    Rig rig(initial);
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    rig.host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+
+    std::vector<BotEntry> roster;
+    auto const spawn_bot = [&](std::uint8_t team, suit::SuitType suit) {
+        PlayerState bot =
+            makeAgent(1000.0 * static_cast<double>(roster.size() + 2), 5000.0, 0, suit);
+        bot.team_id = team;
+        std::uint64_t const id = rig.host.addBot(bot);
+        roster.push_back(BotEntry{id, team, suit});
+    };
+    for (BotEntry const& seeded : seedBotRoster(2, 2, 0)) spawn_bot(seeded.team, seeded.suit);
+    rig.host.setCommandSessionFacts(roster.size(), false);
+
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    std::vector<Peer*> const both = {&a, &b};
+    rig.join(a, both, "alpha", 2);
+    rig.join(b, both, "bravo", 1);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+
+    auto const drain_one = [&]() -> PendingCommand {
+        std::vector<PendingCommand> pending = rig.host.takePendingCommands();
+        EXPECT_EQ(pending.size(), 1u);
+        return pending.empty() ? PendingCommand{} : pending.front();
+    };
+
+    // 1. /bot spawn 1 2 m
+    rig.say(a, both, "/bot spawn 1 2 m");
+    PendingCommand const spawn = drain_one();
+    ASSERT_TRUE(std::holds_alternative<SpawnBotsCommand>(spawn.command));
+    SpawnBotsCommand const& bots = std::get<SpawnBotsCommand>(spawn.command);
+    for (int i = 0; i < bots.count; ++i) {
+        spawn_bot(bots.team, bots.suit.value_or(rotatedBotSuit(static_cast<std::size_t>(i))));
+    }
+    rig.host.setCommandSessionFacts(roster.size(), false);
+    rig.pump(both, 2);
+
+    std::size_t medium_on_one = 0;
+    for (BotEntry const& entry : roster) {
+        ASSERT_TRUE(hasAgent(rig.host.state(), entry.agent_id));
+        for (PlayerState const& p : rig.host.state().agents) {
+            if (p.agent_id == entry.agent_id && p.suit_type == suit::SuitType::k_medium &&
+                p.team_id == 1) {
+                ++medium_on_one;
+            }
+        }
+    }
+    EXPECT_EQ(roster.size(), 4u);
+    EXPECT_EQ(medium_on_one, 2u);
+    std::size_t listed_bots = 0;
+    for (CommandPlayer const& p : rig.host.commandPlayers()) listed_bots += p.is_bot ? 1 : 0;
+    EXPECT_EQ(listed_bots, 4u);
+
+    // 2. B: /team 1 alpha
+    a.assigned.clear();
+    rig.say(b, both, "/team 1 alpha");
+    PendingCommand const move = drain_one();
+    ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(move.command));
+    EXPECT_EQ(move.from_agent, b.agent_id);
+    MoveTeamCommand const& to_team = std::get<MoveTeamCommand>(move.command);
+    EXPECT_EQ(to_team.agent_id, a.agent_id);
+    EXPECT_TRUE(rig.host.forceTeam(to_team.agent_id, to_team.team));
+    rig.pump(both, 4);
+    EXPECT_EQ(rig.player(a.agent_id)->team, 1);
+    ASSERT_FALSE(a.assigned.empty());
+    EXPECT_TRUE(a.assigned.back().forced);
+    EXPECT_EQ(a.assigned.back().team_id, 1);
+
+    // 3. A: /restart -- rebuild the world from the roster and reload the same map. First give the
+    // scoreboard something to clear: the host's own death.
+    ASSERT_TRUE(rig.host.killLocal());
+    rig.pump(both, 2);
+    auto const any_nonzero_row = [&] {
+        std::vector<ScoreEntryData> const rows = rig.host.scores();
+        return std::any_of(rows.begin(), rows.end(), [](ScoreEntryData const& r) {
+            return r.kills != 0 || r.deaths != 0 || r.score != 0;
+        });
+    };
+    std::vector<ScoreEntryData> const before_restart = rig.host.scores();
+    ASSERT_TRUE(std::any_of(before_restart.begin(), before_restart.end(),
+                            [](ScoreEntryData const& r) { return r.deaths > 0; }))
+        << "test setup: the death was not recorded";
+    rig.say(a, both, "/restart");
+    ASSERT_TRUE(std::holds_alternative<RestartCommand>(drain_one().command));
+    WorldState rebuilt;
+    for (BotEntry const& entry : roster) {
+        PlayerState bot = makeAgent(1000.0 * static_cast<double>(entry.agent_id % 8 + 2), 5000.0,
+                                    entry.agent_id, entry.suit);
+        bot.team_id = entry.team;
+        rebuilt.agents.push_back(bot);
+    }
+    rig.host.changeMap("flat", makeFlatMap(), rebuilt);
+    for (ScoreEntryData const& row : rig.host.scores()) {
+        EXPECT_EQ(row.kills, 0) << row.agent_id;
+        EXPECT_EQ(row.deaths, 0) << row.agent_id;
+        EXPECT_EQ(row.score, 0) << row.agent_id;
+    }
+    for (BotEntry const& entry : roster) {
+        EXPECT_TRUE(hasAgent(rig.host.state(), entry.agent_id)) << "bot lost on restart";
+    }
+    rig.pump(both, 4);
+    EXPECT_FALSE(any_nonzero_row()) << "the restart kept a stat";
+    EXPECT_EQ(rig.player(a.agent_id)->team, 1) << "a restart keeps teams";
+
+    // 4. A: /kick bravo
+    rig.match_events.clear();
+    rig.say(a, both, "/kick bravo");
+    PendingCommand const kick = drain_one();
+    ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.command));
+    EXPECT_EQ(std::get<KickCommand>(kick.command).agent_id, b.agent_id);
+    EXPECT_TRUE(rig.host.kickAgent(b.agent_id));
+    rig.pump(both, 4);
+    ASSERT_FALSE(b.refusals.empty());
+    EXPECT_EQ(b.refusals.front(), JoinRefusalReason::k_kicked);
+    EXPECT_EQ(countLeft(rig.match_events, b.agent_id), 1u);
+    EXPECT_EQ(rig.host.joinerCount(), 1u);
+    EXPECT_TRUE(a.refusals.empty());
+}
+
+}  // namespace
+}  // namespace unbound

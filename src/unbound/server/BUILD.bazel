@@ -76,6 +76,38 @@ cc_test(
     ],
 )
 
+# The chat-command result types (PLAN-server-commands): the ServerCommand variant the parser
+# produces and the session thread executes, and the CommandPlayer view it resolves names over.
+cc_library(
+    name = "server_command",
+    hdrs = ["server_command.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
+    ],
+)
+
+# The session thread's bot roster: entries, caps, the suit rotation and the config seed.
+cc_library(
+    name = "bot_roster",
+    srcs = ["bot_roster.cpp"],
+    hdrs = ["bot_roster.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:suit"],
+)
+
+cc_test(
+    name = "bot_roster_test",
+    srcs = ["bot_roster_test.cc"],
+    deps = [
+        ":bot_roster",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # /-command parsing + execution over a map catalogue -- the seam every chat entry point (local,
 # host, dedicated) dispatches through before an ordinary line reaches GameServer::postChat.
 cc_library(
@@ -84,9 +116,13 @@ cc_library(
     hdrs = ["chat_commands.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bot_roster",
         ":game_server",
+        ":server_command",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
     ],
 )
 
@@ -94,9 +130,13 @@ cc_test(
     name = "chat_commands_test",
     srcs = ["chat_commands_test.cc"],
     deps = [
+        ":bot_roster",
         ":chat_commands",
         ":game_server",
+        ":server_command",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
         "@googletest//:gtest",
@@ -130,6 +170,7 @@ cc_library(
     deps = [
         ":chat_commands",
         ":game_server",
+        ":server_command",
         ":spawn_select",
         "//src/unbound/core",
         "//src/unbound/net",
@@ -143,6 +184,30 @@ cc_library(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//src/unbound/world:score_rules",
+    ],
+)
+
+# PLAN-server-commands: GameHost's command queue and kick/force/addBot entry points, plus the
+# plan's end-to-end smoke, over the loopback link.
+cc_test(
+    name = "game_host_commands_test",
+    srcs = ["game_host_commands_test.cc"],
+    deps = [
+        ":bot_roster",
+        ":game_host",
+        ":server_command",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

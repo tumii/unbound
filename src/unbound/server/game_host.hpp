@@ -19,6 +19,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -179,12 +180,65 @@ class GameHost {
     ///   silently dropped.
     void deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines);
 
-    /// \brief The map stem a `/map` command asked to switch to since the last call, cleared on
-    ///   read.
-    /// \detail Set by postLocalChat/handleDatagram's k_chat case when a command resolves a unique
-    ///   map; GameHost never loads it itself (map I/O belongs on the session thread) -- this is
-    ///   how that thread learns one is owed.
-    [[nodiscard]] std::optional<std::string> takePendingMapChange();
+    /// \brief Removes `agent_id` from the session.
+    /// \detail A joiner: sends it k_join_refused(k_kicked) three times, then releases it as a
+    ///   timeout does (k_player_left on the next tick, roster re-broadcast); true. A bot (in the
+    ///   world, owned by no joiner, not k_ego_agent_id): GameServer::removeAgent; true.
+    ///   k_ego_agent_id or an unknown id: false, nothing changes.
+    /// \pre Between ticks.
+    [[nodiscard]] bool kickAgent(std::uint64_t agent_id);
+
+    /// \brief Moves a human to `team` through GameServer::assignTeam (the body is removed on a
+    ///   change) and tells them: a joiner gets k_team_assigned{team, forced = true} on its
+    ///   reliable stream and the private line "you were moved to team <team>"; k_ego_agent_id
+    ///   gets the line.
+    /// \detail false, and nothing is sent, for a bot, an unknown id, or a team assignTeam refuses.
+    ///   k_ego_agent_id counts as a human only on a listen host (`configureServerInfo`'s
+    ///   `local_player_is_playing`).
+    /// \pre Between ticks.
+    [[nodiscard]] bool forceTeam(std::uint64_t agent_id, std::uint8_t team);
+
+    /// \brief forceTeam's twin for GameServer::assignSpectator: k_team_assigned{k_spectator_team,
+    ///   forced = true} and "you were moved to spectators". false for a bot or an unknown id.
+    /// \pre Between ticks.
+    [[nodiscard]] bool forceSpectate(std::uint64_t agent_id);
+
+    /// \brief Adds a bot body through GameServer::addAgent and returns its new id.
+    /// \detail A non-zero `bot.team_id` becomes the bot's team (GameServer::assignTeam, a first
+    ///   assignment, so the body stays); a team the mode lacks leaves it on team 0.
+    /// \pre Between ticks; `bot` placed by the caller (spawnBots).
+    std::uint64_t addBot(PlayerState bot);
+
+    /// \brief After a mode change: counts it (MatchStateData::mode_changes), then every joiner
+    ///   with an id and the host ego go to
+    ///   k_spectator_team (bodiless); every joiner's pending team and spawn reservation are
+    ///   cleared. No forced notice is sent (the clients react to the mode change itself).
+    /// \detail The ego is moved on a listen host only. The ego's own reservation is cleared too.
+    /// \pre Between ticks, after changeMap.
+    void resetTeamsForNewMode();
+
+    /// \brief Every command a chat line produced since the last call, in arrival order, cleared on
+    ///   read. Replaces takePendingMapChange.
+    /// \detail Each entry carries the agent whose chat line produced it. Queued by
+    ///   postLocalChat/handleDatagram's k_chat case after the sender's private reply went out;
+    ///   GameHost never executes one itself (map I/O and the bot roster belong on the session
+    ///   thread).
+    [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
+
+    /// \brief The targetable players: the host ego (listen host only, is_host), every joiner
+    ///   with an agent id (its identity name, else nameOf), and every other agent in the world
+    ///   (is_bot, nameOf), each with teamOf. Joiners without an id are absent.
+    /// \detail "Listen host" is `configureServerInfo`'s `local_player_is_playing == true`; the
+    ///   ego's name is nameOf(k_ego_agent_id). Order: the ego, then joiners in join order, then
+    ///   bots in world order.
+    [[nodiscard]] std::vector<CommandPlayer> commandPlayers() const;
+
+    /// \brief Sets what runChatCommand sees as context besides players and map names: the bot
+    ///   roster size and whether the active map hosts slice wars. Called by the session thread
+    ///   after every roster or map change. Both default to 0 / false. The bot count a chat line
+    ///   is parsed against is `bot_count` plus the count of every SpawnBotsCommand still
+    ///   waiting in takePendingCommands.
+    void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
     /// Handle everything queued on the client link (join / spawn / inputs).
     void poll();
@@ -325,9 +379,11 @@ class GameHost {
     void deliverChat(ChatLine const& line);
     // The one chat entry every path (postLocalChat, handleDatagram's k_chat) funnels through:
     // dispatches `text` via server/chat_commands.hpp's handleChatOrCommand, then either
-    // deliverChat's routing (an ordinary line) or deliverPrivateChat + latching map_to_load onto
-    // m_pending_map_change (a command's reply). A refused (whitespace-only) line is a no-op.
+    // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command onto
+    // m_pending_commands (a command's reply). A refused (whitespace-only) line is a no-op.
     void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
+    /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
+    [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
@@ -358,7 +414,7 @@ class GameHost {
     /// \brief `releaseJoiner` + erase for the joiner served on `peer`, if any -- the timeout
     ///   path's own two calls, by peer instead of by index. A no-op when `peer` holds no slot.
     /// \detail When the released joiner has an `agent_id`, that id is queued in
-    ///   `m_stale_takeover_left_agent_ids` (drained into a `k_player_left` on the very next
+    ///   `m_released_left_agent_ids` (drained into a `k_player_left` on the very next
     ///   `tick()`, since a match event can only be built there) and `m_roster_dirty` is set --
     ///   the same two effects the ordinary timeout release has, so a stale-uid takeover reads
     ///   "as if timed out" end to end, not just in the id/stats bookkeeping.
@@ -394,11 +450,12 @@ class GameHost {
     // only). ~5 Hz full, ~20 Hz lean at default cadence.
     static constexpr int k_full_snapshot_period = 4;
     std::vector<Joiner> m_joiners;
-    // Agent ids released by a stale-uid takeover (releaseJoinerByPeer) since the last tick() --
+    // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
+    // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary
     // timeout path's own (see releaseJoinerByPeer's own doc): the takeover happens during
     // poll(), before tick() builds that tick's match-event batch.
-    std::vector<std::uint64_t> m_stale_takeover_left_agent_ids;
+    std::vector<std::uint64_t> m_released_left_agent_ids;
     // Join metadata (see setLocalIdentity).
     PlayerInfoData m_local_identity;
     bool m_roster_dirty = false;
@@ -436,9 +493,10 @@ class GameHost {
     bool m_slice_view_allowed = true;
     // See setMapCatalog.
     std::vector<std::string> m_map_names;
-    // The map stem a /map command asked to switch to, owed to the session thread -- see
-    // takePendingMapChange.
-    std::optional<std::string> m_pending_map_change;
+    std::vector<PendingCommand> m_pending_commands;
+    std::size_t m_command_bot_count = 0;
+    bool m_map_hosts_slice_wars = false;
+    std::uint32_t m_mode_changes = 0;
 };
 
 }  // namespace unbound

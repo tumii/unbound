@@ -2306,15 +2306,18 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     EXPECT_TRUE(host.takeLocalChat().empty())
         << "the private reply must not also reach the local ego";
 
-    std::optional<std::string> const pending = host.takePendingMapChange();
-    ASSERT_TRUE(pending.has_value());
-    EXPECT_EQ(*pending, "cave");
-    EXPECT_FALSE(host.takePendingMapChange().has_value()) << "cleared on read";
+    std::vector<PendingCommand> const commands = host.takePendingCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].from_agent, joiner_id);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(commands[0].command));
+    std::string const pending = std::get<ChangeMapCommand>(commands[0].command).stem;
+    EXPECT_EQ(pending, "cave");
+    EXPECT_TRUE(host.takePendingCommands().empty()) << "cleared on read";
 
     // The session thread's own role (Design "Dispatch"): resolve and load the requested map, then
     // apply the change.
-    GameMap const cave = loadMap("maps/" + *pending + ".fpsmap");
-    host.changeMap(*pending, cave, WorldState{});
+    GameMap const cave = loadMap("maps/" + pending + ".fpsmap");
+    host.changeMap(pending, cave, WorldState{});
 
     EXPECT_EQ(host.serverInfo().map_name, "maps/cave.fpsmap");
     EXPECT_FALSE(hasAgent(host.state(), joiner_id))

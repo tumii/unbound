@@ -544,7 +544,8 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_join_refused);
     if (datagram.size() < 2) throw std::runtime_error("net message: truncated join refusal");
     std::uint8_t const reason = static_cast<std::uint8_t>(datagram[1]);
-    if (reason != static_cast<std::uint8_t>(JoinRefusalReason::k_server_full)) {
+    if (reason != static_cast<std::uint8_t>(JoinRefusalReason::k_server_full) &&
+        reason != static_cast<std::uint8_t>(JoinRefusalReason::k_kicked)) {
         throw std::runtime_error("net message: unknown join refusal reason");
     }
     return static_cast<JoinRefusalReason>(reason);
@@ -567,6 +568,7 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     for (std::size_t i = 0; i < zones; ++i) {
         payload.push_back(static_cast<std::byte>(state.zone_owners[i]));
     }
+    putU32le(payload, state.mode_changes);
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -601,6 +603,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
         }
         state.zone_owners.push_back(owner);
     }
+    state.mode_changes = getU32le(datagram, &pos);
     return state;
 }
 
@@ -645,15 +648,21 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
 std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(data.team_id));
+    payload.push_back(static_cast<std::byte>(data.forced ? 1 : 0));
     return withType(MessageType::k_team_assigned, std::move(payload));
 }
 
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_team_assigned);
-    if (datagram.size() < 1 + 1) throw std::runtime_error("net message: truncated team assignment");
+    if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated team assignment");
     TeamAssignedData data;
     data.team_id = static_cast<std::uint8_t>(datagram[1]);
-    if (data.team_id > k_max_teams) throw std::runtime_error("net message: bad team id");
+    if (data.team_id > k_max_teams && data.team_id != k_spectator_team) {
+        throw std::runtime_error("net message: bad team id");
+    }
+    auto const forced = static_cast<std::uint8_t>(datagram[2]);
+    if (forced > 1) throw std::runtime_error("net message: bad forced flag");
+    data.forced = forced == 1;
     return data;
 }
 
