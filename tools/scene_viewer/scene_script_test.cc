@@ -994,4 +994,56 @@ TEST(AimAtTargetForTickTest, EachAgentTracksItsOwnTarget) {
     EXPECT_EQ(aimAtTargetForTick(script, 2, 10), std::nullopt);
 }
 
+// -- PLAN-trajectory-preview: --predict / --laser ----------------------------------------
+
+TEST(ParseSceneArgsTest, PredictAndLaserDefaultOff) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).predict_agent.has_value());
+    EXPECT_FALSE(std::get<SceneScript>(result).laser);
+}
+
+TEST(ParseSceneArgsTest, PredictNamingAnExistingAgentIsAccepted) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "x=4000", "--predict", "1"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    EXPECT_EQ(std::get<SceneScript>(result).predict_agent, std::optional<int>{1});
+}
+
+TEST(ParseSceneArgsTest, PredictBeforeTheAgentItNamesIsAccepted) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--predict", "1", "--agent", "x=4000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    EXPECT_EQ(std::get<SceneScript>(result).predict_agent, std::optional<int>{1});
+}
+
+TEST(ParseSceneArgsTest, PredictNamingNoAgentIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "x=4000", "--predict", "2"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--predict: agent 2 does not exist");
+}
+
+TEST(ParseSceneArgsTest, NonIntegerPredictIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--predict", "x"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "invalid --predict 'x'");
+}
+
+TEST(ParseSceneArgsTest, RepeatedPredictIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--predict", "0", "--predict", "0"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--predict given twice");
+}
+
+TEST(ParseSceneArgsTest, LaserSetsLaserAndLeavesPredictUnset) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--laser"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).laser);
+    EXPECT_FALSE(std::get<SceneScript>(result).predict_agent.has_value());
+}
+
 }  // namespace
