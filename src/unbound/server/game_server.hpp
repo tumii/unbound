@@ -162,7 +162,12 @@ class GameServer {
     ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
-    ///   always clears the field of it (2026-09-07 developer finding, "to stop abuse").
+    ///   always clears the field of it (2026-09-07 developer finding, "to stop abuse"). The spawned
+    ///   pouch then starts at `armCapacity(state.suit_type, state.arm.item)` minus
+    ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
+    ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
+    ///   marker turrets (marker arm) keep their pouch slots across a respawn or arm switch, as the
+    ///   refill cap does while alive (PLAN-arm-aim-aids).
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every

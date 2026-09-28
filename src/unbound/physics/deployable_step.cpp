@@ -529,7 +529,9 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
     std::optional<std::uint64_t> const beam_agent = cast(markerAimDirection(next)).agent_id;
     if (beam_agent.has_value()) {
         for (PlayerState const& agent : agents) {
-            if (agent.agent_id == *beam_agent && hostileToDeployable(agent, turret)) {
+            if (agent.agent_id == *beam_agent && agent.vitals.armor > 0 &&
+                agent.vitals.spawn_hold_remaining_ns <= 0 * ns &&
+                hostileToDeployable(agent, turret)) {
                 next.marked_agent = beam_agent;
                 break;
             }

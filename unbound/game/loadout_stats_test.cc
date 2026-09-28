@@ -390,12 +390,13 @@ TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
     Loadout loadout =
         defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
-    for (ArmItem const item :
-         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
         setArmItem(loadout, item);
         LoadoutStats const stats = loadoutStats(loadout);
         EXPECT_EQ(stats.arm_can_handle_flag, armCanHandleFlag(item)) << armItemToken(item);
-        if (item == ArmItem::k_grenade || item == ArmItem::k_protector_turret) {
+        if (item == ArmItem::k_grenade || item == ArmItem::k_protector_turret ||
+            item == ArmItem::k_marker_turret) {
             EXPECT_TRUE(stats.arm_can_handle_flag) << armItemToken(item);
         } else {
             EXPECT_FALSE(stats.arm_can_handle_flag) << armItemToken(item);

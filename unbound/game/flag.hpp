@@ -117,11 +117,13 @@ inline constexpr double k_flag_impulse_scale = 0.1;
 ///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
 inline constexpr std::int64_t k_flag_conc_speed_mm_s = 8000;
 
-/// \brief Whether an arm holding `item` may grab, return or capture a flag: true for `k_grenade`
-///   and `k_protector_turret` (the normal arm, CSV "flag grabbing/retrieval is done with arm"),
-///   false for `k_weapon`, `k_grapple` and `k_flag` itself.
+/// \brief Whether an arm holding `item` may grab, return or capture a flag: true for
+///   `k_grenade`, `k_protector_turret` and `k_marker_turret` (the normal arm, CSV "flag
+///   grabbing/retrieval is done with arm"; a deployable still uses the utility arm, developer
+///   2026-09-28), false for `k_weapon`, `k_grapple` and `k_flag` itself.
 [[nodiscard]] constexpr bool armCanHandleFlag(ArmItem item) {
-    return item == ArmItem::k_grenade || item == ArmItem::k_protector_turret;
+    return item == ArmItem::k_grenade || item == ArmItem::k_protector_turret ||
+           item == ArmItem::k_marker_turret;
 }
 
 }  // namespace game

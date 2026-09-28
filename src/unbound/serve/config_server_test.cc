@@ -813,8 +813,9 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const response = httpRequest(port, "GET", "/loadout_tables");
         ASSERT_TRUE(response.has_value());
-        for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
-                                   ArmItem::k_weapon, ArmItem::k_grapple}) {
+        for (ArmItem const item :
+             {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+              ArmItem::k_weapon, ArmItem::k_grapple}) {
             std::string const token_key = "\"token\":\"" + std::string(armItemToken(item)) + "\"";
             std::size_t const pos = response->find(token_key);
             ASSERT_NE(pos, std::string::npos) << "missing arm item token: " << armItemToken(item);
