@@ -230,6 +230,37 @@ TEST(GameConfigTest, WindowModeRoundTripsThroughTheGraphicsDomainForEachValue) {
     }
 }
 
+// PLAN-suit-body-model: suit_model defaults to the primitive body, parses the capsule token and
+// rejects anything else like the other EnumFields.
+TEST(GameConfigTest, SuitModelDefaultsToBodyAndParsesCapsule) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(GameConfig{}.suit_model, "body");
+    EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "body");
+    EXPECT_EQ(parseGameConfig("suit_model = capsule\n", &warnings).suit_model, "capsule");
+    EXPECT_EQ(parseGameConfig("suit_model = body\n", &warnings).suit_model, "body");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, SuitModelUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("suit_model = capsules\n", &warnings);
+    EXPECT_EQ(config.suit_model, "body");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("suit_model"), std::string::npos);
+}
+
+TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"body", "capsule"}) {
+        GameConfig custom;
+        custom.suit_model = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.suit_model, token) << token;
+    }
+}
+
 TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");

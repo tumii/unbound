@@ -8,6 +8,7 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -417,6 +418,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
             script.fov_deg = *d;
+        } else if (flag == "--suit-model") {
+            std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
+            if (!model) return "unknown --suit-model '" + std::string(value) + "'";
+            script.suit_model = *model;
         } else if (flag == "--size") {
             std::size_t const x_pos = value.find('x');
             if (x_pos == std::string_view::npos)

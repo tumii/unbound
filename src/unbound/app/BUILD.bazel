@@ -886,6 +886,7 @@ cc_test(
     deps = [
         ":config_menu",
         "//src/unbound/config",
+        "//src/unbound/render:suit_model",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1019,6 +1020,7 @@ cc_binary(
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
         "//src/unbound/render:speed_unit",
+        "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
         "//src/unbound/serve",

@@ -1,0 +1,76 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/body_frame.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// A suit's static body (//unbound/modelling:suit `suitBody`) placed in world space at a player's
+// feet along the horizontal heading. Presentation only; no simulation code reads it.
+namespace unbound {
+
+/// \brief One body part in world space. Sphere: centre `a`. Capsule/cylinder: axis `a` to `b`.
+///   Box: `box` (centre, heading-frame basis, `half_extents` in the `WeaponBoxPose` convention
+///   x = right, y = up, z = forward). `radius` is zero for a box. A sphere's or box's `b` is the
+///   feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default (zero) for every
+///   shape but a box.
+struct BodyPartPose {
+    BodyPartKind kind = BodyPartKind::k_head;
+    BodySide side = BodySide::k_center;
+    BodyPartShape shape = BodyPartShape::k_sphere;
+    Vec3<Length> a{};
+    Vec3<Length> b{};
+    Length radius{};
+    WeaponBoxPose box{};
+};
+
+/// \brief `count` valid entries of `parts`, in `suitBody` order.
+struct BodyPartPoses {
+    std::array<BodyPartPose, k_body_part_max> parts{};
+    std::size_t count = 0;
+};
+
+/// \brief `state`'s static body in world space, facing the horizontal heading of `aim_dir`.
+/// \pre `aim_dir` unit; `state.suit_type` valid.
+/// \detail For each `suitBody(state.suit_type)` part, with `heading =
+/// detail::headingBasis(aim_dir)`:
+///   `a`/`b` are `detail::bodyPoint(state, heading, part.a / part.b)` (for a sphere or box `b` is
+///   `bodyPoint` of the zero offset, the feet), `radius` the part's own, `kind`/`side`/`shape`
+///   copied. A box gets `box.center = bodyPoint(part.a)`, `box.forward = heading.horizontal`,
+///   `box.right = heading.right`, `box.up = world up (0, 0, 1)`, `box.half_extents =
+///   weaponFrameVec(part.half_extents)`; every other shape leaves `box` default. `count ==
+///   k_body_part_max`. Pitch-invariant (only the heading matters; a near-vertical `aim_dir` takes
+///   `headingBasis`'s fallback and stays finite). Rigid: rotating the heading by an angle rotates
+///   every point about the vertical line through the feet by that angle; translating
+///   `body.position` translates every point.
+[[nodiscard]] inline BodyPartPoses bodyPartPoses(PlayerState const& state,
+                                                 Vec3<double> const& aim_dir) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    std::span<BodyPart const> const body = suitBody(state.suit_type);
+    BodyPartPoses poses;
+    for (BodyPart const& part : body) {
+        BodyPartPose& pose = poses.parts[poses.count];
+        pose.kind = part.kind;
+        pose.side = part.side;
+        pose.shape = part.shape;
+        pose.a = detail::bodyPoint(state, heading, part.a);
+        pose.b = detail::bodyPoint(state, heading, part.b);
+        pose.radius = MilliMeterF64{part.radius};
+        if (part.shape == BodyPartShape::k_box) {
+            pose.box = WeaponBoxPose{pose.a, heading.horizontal, heading.right, world_up,
+                                     weaponFrameVec(part.half_extents)};
+        }
+        ++poses.count;
+    }
+    return poses;
+}
+
+}  // namespace unbound

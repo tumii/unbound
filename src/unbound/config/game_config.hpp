@@ -48,6 +48,11 @@ struct GameConfig {
     // (non-networked) play -- otherwise the app ignores it with a printed
     // reason.
     std::string view_mode = "side";
+    // How suits are drawn: "body" (the primitive body: head, torso, backpack, two-segment arms
+    // and legs) or "capsule" (the low-fidelity option: the collision capsule). The tokens are
+    // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
+    // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
+    std::string suit_model = "body";
     // The window's display mode (config/window_mode.hpp's WindowMode, by token): "borderless"
     // (desktop-size, no title bar -- fills the screen with an instant alt-tab), "fullscreen"
     // (exclusive fullscreen at the display's own desktop resolution) or "windowed" (a plain,

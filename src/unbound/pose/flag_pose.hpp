@@ -34,10 +34,13 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 ///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
 ///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
 ///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
-///   less looking down.
+///   less looking down. Framing bands (`projectedPatchFraction` from `eyePoint(holder)`, aim +x,
+///   yaw 0, 90-degree horizontal FOV, 16:9): medium at pitch 0 within [0.04, 0.06]; medium at
+///   pitch +30 degrees >= 0.06 and at -30 degrees <= 0.03; light and heavy at pitch 0 within
+///   [0.03, 0.08].
 /// \detail Measured (and only valid) against `heldFlagPose`'s foot at the flag's own dedicated
 ///   carry hand, i.e. a holder with `arm_item == ArmItem::k_flag`
-///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind the right shoulder") --
+///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, behind the backpack, see its doc) --
 ///   `heldFlagPose`'s own `\pre`. Fed the pole foot of a DIFFERENT `arm_item`'s own hand instead
 ///   (e.g. the default-constructed `ArmItem::k_grenade` idle fold, well below and behind the
 ///   root rather than above it), these same weights place the patch two to three times closer to

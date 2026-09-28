@@ -227,6 +227,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::view_mode, {"side", "third", "first"}}},
+        {"suit_model", ConfigSection::k_graphics,
+         EnumField{&GameConfig::suit_model, {"body", "capsule"}}},
         {"window_mode", ConfigSection::k_graphics,
          EnumField{
              &GameConfig::window_mode,
