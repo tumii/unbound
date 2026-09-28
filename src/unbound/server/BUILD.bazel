@@ -37,6 +37,17 @@ cc_library(
     deps = ["//src/unbound/world:game_mode"],
 )
 
+cc_test(
+    name = "overtime_test",
+    srcs = ["overtime_test.cc"],
+    deps = [
+        ":overtime",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Team-aware spawn placement over the map's authored spawn zones -- the
 # algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
 # Reservation-based: the caller's own reservation table plus a configured
