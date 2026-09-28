@@ -462,6 +462,16 @@ TEST(EventLogLineForTest, RoundTaxonomyKindsReturnNullopt) {
     }
 }
 
+// PLAN-ctf-overtime: the banner announces overtime; the feed stays silent for every viewer.
+TEST(EventLogLineForTest, OvertimeReturnsNulloptForEveryViewer) {
+    EventActors const actors{"", "", 0, 0, ""};
+    MatchEventData const event = makeEvent(MatchEventKind::k_overtime, 0, 0, 0);
+    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_FALSE(eventLogLineFor(event, 5, team, actors, render::SpeedUnit::k_kmh).has_value())
+            << static_cast<int>(team);
+    }
+}
+
 // -- eventLogNumberedTeam ---------------------------------------------------------------------
 
 TEST(EventLogNumberedTeamTest, TrueOnlyInsideOneToKMaxTeamsInclusive) {

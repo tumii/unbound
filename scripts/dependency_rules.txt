@@ -212,6 +212,7 @@ render:hud -> render:hud_layout
 render:hud -> render:hud_row_geometry
 render:hud -> render:keycaps
 render:hud -> render:minimap_layout
+render:hud -> render:score_clock
 render:hud -> render:shield_regen
 render:hud -> render:view_tuning
 render:hud -> render:visuals

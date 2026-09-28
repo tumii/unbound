@@ -192,6 +192,10 @@ struct GameConfig {
     // config file means "keep the preset", the same zero-means-preset idiom as the other fields
     // above, which here happens to be the same number.
     int flag_return_s = 60;
+    // Minutes of CTF overtime (ModeRules::overtime_min for k_ctf only; every other mode keeps 0):
+    // -1 unlimited sudden death, 0 none (the match always ends at the time limit), N > 0 minutes.
+    // Always applied for ctf (no "0 keeps the preset": 0 is meaningful). Range -1..600.
+    int ctf_overtime_min = 5;
     // Test-bot count for local play/serving. 0 = no bots at all. Default 3
     // (today's light/medium/heavy trio); suits cycle past 3.
     int bots = 3;

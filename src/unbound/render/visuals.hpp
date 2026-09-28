@@ -627,6 +627,7 @@ enum class MatchBannerKind : std::uint8_t {
     k_up_next,
     k_eliminated,
     k_opponent_down,
+    k_overtime,
 };
 
 inline constexpr SDL_FColor k_banner_neutral_color{1.0f, 1.0f, 1.0f, 1.0f};
@@ -679,6 +680,8 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
 
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
 ///   viewer's business (someone else's promotion or elimination).
+/// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
+///   enemy team, teamless or spectating alike).
 [[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
                                                           MatchBannerViewer const& viewer) {
     bool const own_team = isNumberedTeam(viewer.team_id);
@@ -731,6 +734,8 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
         case MatchEventKind::k_flag_dropped:
             // Feed lines (ui/event_log.hpp), not centre banners.
             break;
+        case MatchEventKind::k_overtime:
+            return MatchBanner{MatchBannerKind::k_overtime, k_banner_alert_color, "OVERTIME"};
     }
     return MatchBanner{};
 }

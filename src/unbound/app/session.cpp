@@ -316,11 +316,13 @@ std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
 }
 
 /// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
-///   flag_return_s kept.
-ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured) {
+///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
+ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
+                                std::int32_t ctf_overtime_min) {
     ModeRules rules = rulesFor(kind);
     rules.friendly_fire = configured.friendly_fire;
     rules.flag_return_s = configured.flag_return_s;
+    if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
     return rules;
 }
 
@@ -369,6 +371,7 @@ struct HostCommandTarget {
     std::string& map_stem;
     ModeRules& mode_rules;
     ModeRules const& configured_rules;
+    std::int32_t ctf_overtime_min;
     MovementConstraint const& constraint;
     std::mt19937& bot_rng;
     NanosecondI64 spawn_hold;
@@ -431,7 +434,8 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 rebuildOnActiveMap(target);
                 outcome.world_rebuilt = true;
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules);
+                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
+                                                          target.ctf_overtime_min);
                 target.host.setModeRules(target.mode_rules);
                 rebuildOnActiveMap(target);
                 target.host.resetTeamsForNewMode();
@@ -475,8 +479,9 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
 
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
-                        double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                        int bot_team, bool upnp_enabled) {
+                        std::int32_t ctf_overtime_min, double respawn_delay_s,
+                        double spawn_reservation_distance_m, int bots, int bot_team,
+                        bool upnp_enabled) {
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
@@ -526,9 +531,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
-    HostCommandTarget command_target{host,     bot_roster, owned_map,        active_map,
-                                     map_stem, mode_rules, configured_rules, session_constraint,
-                                     bot_rng,  spawn_hold, "serve"};
+    HostCommandTarget command_target{
+        host,       bot_roster,       owned_map,        active_map,         map_stem,
+        mode_rules, configured_rules, ctf_overtime_min, session_constraint, bot_rng,
+        spawn_hold, "serve"};
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
@@ -680,6 +686,7 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     view.team_scores = state.team_scores;
     view.round_index = state.round_index;
     view.team_count = state.team_count;
+    view.overtime = state.overtime;
     view.queue = state.queue;
     view.zone_owners = state.zone_owners;
     view.events.assign(events.begin(), events.end());
@@ -700,6 +707,7 @@ MatchStateData matchStateFromServer(GameServer const& server) {
     data.team_count = server.modeRules().team_count;
     data.queue.assign(server.queue().begin(), server.queue().end());
     data.zone_owners = server.zoneOwners();
+    data.overtime = server.overtime();
     return data;
 }
 
@@ -1006,8 +1014,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                       LoopQueue* loop_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                      ModeRules mode_rules, double respawn_delay_s, int bots, int bot_team,
-                      app::TutorialChannels tutorial) {
+                      ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
+                      int bots, int bot_team, app::TutorialChannels tutorial) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -1231,7 +1239,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                     rebuild_local_world();
                 } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                    mode_rules = rulesForCommandedMode(command.kind, configured_rules);
+                    mode_rules =
+                        rulesForCommandedMode(command.kind, configured_rules, ctf_overtime_min);
                     server.setModeRules(mode_rules);
                     server.assignSpectator(k_ego_agent_id);
                     session_team = k_spectator_team;
@@ -1619,8 +1628,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team, bool upnp_enabled) {
+                   std::int32_t ctf_overtime_min, double respawn_delay_s,
+                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1678,10 +1687,18 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
-    HostCommandTarget command_target{
-        host,       bot_roster,       owned_map,          active_map, map_stem,
-        mode_rules, configured_rules, session_constraint, bot_rng,    bot_spawn_hold,
-        "net"};
+    HostCommandTarget command_target{host,
+                                     bot_roster,
+                                     owned_map,
+                                     active_map,
+                                     map_stem,
+                                     mode_rules,
+                                     configured_rules,
+                                     ctf_overtime_min,
+                                     session_constraint,
+                                     bot_rng,
+                                     bot_spawn_hold,
+                                     "net"};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     session_view.setSession(

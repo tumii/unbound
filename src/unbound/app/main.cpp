@@ -576,8 +576,9 @@ int main(int argc, char** argv) {
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                    unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
-            net.port, server_constraint, mode_rules, config.respawn_delay_s,
-            config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
+            net.port, server_constraint, mode_rules, config.ctf_overtime_min,
+            config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
+            config.bot_team, config.upnp != 0);
         return 0;  // unreachable
     }
 
@@ -783,8 +784,8 @@ int main(int argc, char** argv) {
                 unbound::runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, current_map_name, initial_state, active_slice,
-                local_identity, mode_rules, config.respawn_delay_s, effective_bots, config.bot_team,
-                tutorial_channels);
+                local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
+                effective_bots, config.bot_team, tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -793,9 +794,9 @@ int main(int argc, char** argv) {
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                        unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
-                net.port, server_constraint, mode_rules, config.respawn_delay_s,
-                config.spawn_reservation_distance_m, config.bots, config.bot_team,
-                config.upnp != 0);
+                net.port, server_constraint, mode_rules, config.ctf_overtime_min,
+                config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
+                config.bot_team, config.upnp != 0);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -2840,6 +2841,8 @@ int main(int argc, char** argv) {
             hud_match_view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
             hud_match_view.round_index = match.round_index;
             hud_match_view.round_based = match.round_based;
+            hud_match_view.overtime = match.overtime != unbound::OvertimeKind::k_none &&
+                                      match.phase == unbound::MatchPhase::k_live;
             hud_match_view.front_label.clear();
             if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
                 if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
@@ -2872,8 +2875,8 @@ int main(int argc, char** argv) {
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
             // The centre banner still lives here (out of PLAN-session-view's scope): the round-
-            // taxonomy kinds (0-4) it draws from are exactly the ones ui::announcementsFrom/
-            // ui::eventLogFrom skip.
+            // taxonomy kinds (0-4) and k_overtime it draws from are exactly the ones
+            // ui::announcementsFrom/ui::eventLogFrom skip.
             for (unbound::MatchEventTag const& tag : match.events) {
                 double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
                 unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
