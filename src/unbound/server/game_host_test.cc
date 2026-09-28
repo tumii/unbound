@@ -1667,6 +1667,42 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     EXPECT_EQ(state.team_scores[2], 0);
 }
 
+// PLAN-ctf-overtime smoke: a tied CTF clock running out is announced on k_match_state as sudden
+// death (what a joining client reads), alongside one k_overtime event; /restart clears it.
+TEST(GameHostTest, MatchStateAnnouncesSuddenDeathAfterATiedCtfClock) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.time_limit_s = 1;
+    rules.warmup_s = 0;
+    rules.overtime_min = 1;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    EXPECT_EQ(host.matchState().overtime, OvertimeKind::k_none);
+
+    int overtime_events = 0;
+    bool entered = false;
+    for (int t = 0; t < 400 && !entered; ++t) {
+        host.tick();
+        for (MatchEventData const& e : host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_overtime) ++overtime_events;
+        }
+        entered = host.matchState().overtime != OvertimeKind::k_none;
+    }
+    ASSERT_TRUE(entered);
+    EXPECT_EQ(host.matchState().overtime, OvertimeKind::k_sudden_death);
+    EXPECT_EQ(host.matchState().phase, MatchPhase::k_live);
+    EXPECT_EQ(overtime_events, 1);
+
+    host.setModeRules(rules);  // what /restart does to the rules
+    EXPECT_EQ(host.matchState().overtime, OvertimeKind::k_none);
+}
+
 // Anyone can send UDP to the host's port: a garbage datagram must be dropped,
 // not unwind the host's thread (messageType/decode throw on malformed input).
 TEST(GameHostTest, MalformedDatagramIsIgnored) {

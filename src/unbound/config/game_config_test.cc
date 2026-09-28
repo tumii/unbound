@@ -1509,6 +1509,66 @@ TEST(GameConfigTest, ModeRulesFromConfigFlagReturnSZeroKeepsThePresetNonZeroOver
     EXPECT_EQ(modeRulesFromConfig(config).flag_return_s, 45u);
 }
 
+// -- ctf_overtime_min (PLAN-ctf-overtime) ------------------------------------
+
+TEST(GameConfigTest, CtfOvertimeMinDefaultMatchesTheCtfPreset) {
+    EXPECT_EQ(GameConfig{}.ctf_overtime_min, rulesFor(ModeKind::k_ctf).overtime_min);
+}
+
+TEST(GameConfigTest, CtfOvertimeMinParsesMinusOneZeroAndMinutes) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("ctf_overtime_min = -1\n", &warnings).ctf_overtime_min, -1);
+    EXPECT_EQ(parseGameConfig("ctf_overtime_min = 0\n", &warnings).ctf_overtime_min, 0);
+    EXPECT_EQ(parseGameConfig("ctf_overtime_min = 3\n", &warnings).ctf_overtime_min, 3);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, CtfOvertimeMinOutOfRangeWarnsAndKeepsTheDefault) {
+    for (std::string const value : {"-2", "100000"}) {
+        std::vector<std::string> warnings;
+        GameConfig const config = parseGameConfig("ctf_overtime_min = " + value + "\n", &warnings);
+        EXPECT_EQ(config.ctf_overtime_min, GameConfig{}.ctf_overtime_min) << value;
+        ASSERT_EQ(warnings.size(), 1u) << value;
+        EXPECT_NE(warnings[0].find("ctf_overtime_min"), std::string::npos);
+    }
+}
+
+TEST(GameConfigTest, CtfOvertimeMinRoundTripsInTheServerDomainOnly) {
+    for (int const minutes : {-1, 0, 7}) {
+        GameConfig custom;
+        custom.ctf_overtime_min = minutes;
+        std::string const server_text = serializeGameConfigDomain(ConfigSection::k_server, custom);
+        DomainParseResult const round = parseGameConfigDomain(ConfigSection::k_server, server_text);
+        EXPECT_TRUE(round.ok());
+        EXPECT_TRUE(round.warnings.empty());
+        EXPECT_EQ(round.config.ctf_overtime_min, minutes) << server_text;
+    }
+    GameConfig custom;
+    custom.ctf_overtime_min = 7;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_server) continue;
+        EXPECT_EQ(serializeGameConfigDomain(domain, custom).find("ctf_overtime_min"),
+                  std::string::npos)
+            << configSectionName(domain);
+    }
+}
+
+TEST(GameConfigTest, ModeRulesFromConfigAppliesCtfOvertimeMinToCtfOnlyZeroIncluded) {
+    GameConfig config;
+    config.game_mode = "ctf";
+    for (int const minutes : {-1, 0, 7}) {
+        config.ctf_overtime_min = minutes;
+        EXPECT_EQ(modeRulesFromConfig(config).overtime_min, minutes);
+    }
+    for (std::string const mode : {"tdm", "roughball", "duel"}) {
+        config.game_mode = mode;
+        for (int const minutes : {-1, 7}) {
+            config.ctf_overtime_min = minutes;
+            EXPECT_EQ(modeRulesFromConfig(config).overtime_min, 0) << mode;
+        }
+    }
+}
+
 // -- tutorial_completed (PLAN-tutorial-map) ----------------------------------
 
 TEST(GameConfigTest, TutorialCompletedDefaultsToZero) {

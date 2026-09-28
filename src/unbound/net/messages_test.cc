@@ -536,6 +536,49 @@ TEST(MessagesTest, MatchStateDecodeRejectsAnInvalidZoneOwnerByte) {
     EXPECT_THROW(decodeMatchState(encodeMatchState(state)), std::runtime_error);
 }
 
+// PLAN-ctf-overtime: every OvertimeKind rides k_match_state beside the other fields.
+TEST(MessagesTest, MatchStateOvertimeRoundTripsEveryKind) {
+    for (OvertimeKind const kind :
+         {OvertimeKind::k_none, OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
+        MatchStateData state;
+        state.overtime = kind;
+        state.mode_changes = 3;
+        state.zone_owners = {1, 2};
+        MatchStateData const round = decodeMatchState(encodeMatchState(state));
+        EXPECT_EQ(round.overtime, kind);
+        EXPECT_EQ(round.mode_changes, 3u);
+        EXPECT_EQ(round.zone_owners, state.zone_owners);
+    }
+}
+
+// The overtime byte follows mode_changes, the last field, so it is the datagram's last byte.
+TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
+    MatchStateData state;
+    state.overtime = OvertimeKind::k_flag_held;
+    std::vector<std::byte> good = encodeMatchState(state);
+    ASSERT_EQ(decodeMatchState(good).overtime, OvertimeKind::k_flag_held);
+    ASSERT_EQ(good.back(), static_cast<std::byte>(OvertimeKind::k_flag_held))
+        << "test setup: the overtime byte must be the last one";
+    for (std::size_t const bad : {k_overtime_kind_count, std::size_t{255}}) {
+        std::vector<std::byte> msg = good;
+        msg.back() = static_cast<std::byte>(bad);
+        EXPECT_THROW(decodeMatchState(msg), std::runtime_error) << bad;
+    }
+}
+
+// k_overtime (13) round-trips with the kind being entered as its detail.
+TEST(MessagesTest, MatchEventOvertimeRoundTripsWithItsDetail) {
+    for (OvertimeKind const kind : {OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
+        MatchEventData const sent{MatchEventKind::k_overtime,     4, 0, 0, 0,
+                                  static_cast<std::uint8_t>(kind)};
+        MatchEventData const got = decodeMatchEvent(encodeMatchEvent(sent));
+        EXPECT_EQ(got.kind, MatchEventKind::k_overtime);
+        EXPECT_EQ(got.round_index, 4u);
+        EXPECT_EQ(got.winner_team, 0);
+        EXPECT_EQ(got.detail, static_cast<std::uint8_t>(kind));
+    }
+}
+
 TEST(MessagesTest, SimRulesRoundTrips) {
     std::vector<std::byte> const on = encodeSimRules(SimRulesData{MatchPhase::k_warmup, true});
     EXPECT_EQ(messageType(on), MessageType::k_sim_rules);
