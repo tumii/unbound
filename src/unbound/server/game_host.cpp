@@ -1,8 +1,10 @@
 #include "src/unbound/server/game_host.hpp"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -302,6 +304,74 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
         joiner->reliable.send(
             encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line}));
     }
+}
+
+bool GameHost::isBot(std::uint64_t agent_id) const {
+    if (agent_id == k_ego_agent_id) return false;
+    if (std::ranges::any_of(m_joiners,
+                            [&](Joiner const& joiner) { return joiner.agent_id == agent_id; })) {
+        return false;
+    }
+    return std::ranges::any_of(m_server.state().agents, [&](PlayerState const& agent) {
+        return agent.agent_id == agent_id;
+    });
+}
+
+bool GameHost::kickAgent(std::uint64_t agent_id) {
+    constexpr int k_kick_refusal_repeats = 3;
+    if (Joiner const* const joiner = joinerForAgent(agent_id)) {
+        PeerId const peer = joiner->peer;
+        std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
+        for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
+            m_link->sendTo(peer, refusal);
+        }
+        releaseJoinerByPeer(peer);
+        return true;
+    }
+    if (!isBot(agent_id)) return false;
+    m_server.removeAgent(agent_id);
+    return true;
+}
+
+bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
+    Joiner* const joiner = joinerForAgent(agent_id);
+    bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
+    if (joiner == nullptr && !is_local_ego) return false;
+    if (!m_server.assignTeam(agent_id, team)) return false;
+    if (joiner != nullptr) {
+        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team, true}));
+    }
+    std::array<std::string, 1> const line{"you were moved to team " + std::to_string(team)};
+    deliverPrivateChat(agent_id, line);
+    return true;
+}
+
+bool GameHost::forceSpectate(std::uint64_t agent_id) {
+    Joiner* const joiner = joinerForAgent(agent_id);
+    bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
+    if (joiner == nullptr && !is_local_ego) return false;
+    m_server.assignSpectator(agent_id);
+    if (joiner != nullptr) {
+        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{k_spectator_team, true}));
+    }
+    std::array<std::string, 1> const line{"you were moved to spectators"};
+    deliverPrivateChat(agent_id, line);
+    return true;
+}
+
+std::uint64_t GameHost::addBot(PlayerState bot) { return m_server.addAgent(std::move(bot)); }
+
+void GameHost::resetTeamsForNewMode() {
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id) m_server.assignSpectator(*joiner.agent_id);
+        joiner.pending_team.reset();
+        joiner.spawn_marker.reset();
+        joiner.last_spawn_request.reset();
+    }
+    if (m_local_player_is_playing) m_server.assignSpectator(k_ego_agent_id);
+    m_local_spawn_marker.reset();
+    m_local_last_spawn_request.reset();
+    m_spawn_markers_dirty = true;
 }
 
 std::vector<PendingCommand> GameHost::takePendingCommands() {
