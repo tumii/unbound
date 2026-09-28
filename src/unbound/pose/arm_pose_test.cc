@@ -1044,6 +1044,42 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForE
     }
 }
 
+// Held and settled, the arm weapon's box is exactly firingWeaponPose(k_arm) for the caller's aim,
+// an aim point off the view ray included.
+TEST(ArmWeaponBoxPoseTest, HeldArmWeaponIsTheArmFiringPoseForAnOffRayAimPoint) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
+        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        Vec3<double> const view{1.0, 0.0, 0.0};
+        WeaponAim const aim = weaponAim(
+            state, eyePoint(state) + Vec3<Length>{2500.0 * mm, -1200.0 * mm, 900.0 * mm}, view);
+        WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+        WeaponBoxPose const firing = firingWeaponPose(state, aim, InventorySlot::k_arm);
+        expectNearPoint(firing.center, box.center);
+        EXPECT_NEAR(dot(firing.forward, box.forward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(firing.right, box.right), 1.0, 1e-9);
+    }
+}
+
+// The grapple launcher points from its muzzle at an off-ray aim point (roundDirection), its
+// muzzle end still on grappleMuzzlePoint at the aim frame.
+TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        state.arm.item = ArmItem::k_grapple;
+        Vec3<double> const view{1.0, 0.0, 0.0};
+        WeaponAim const aim = weaponAim(
+            state, eyePoint(state) + Vec3<Length>{4000.0 * mm, 2000.0 * mm, 1000.0 * mm}, view);
+        WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+        Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
+        expectNearPoint(muzzle, box.center + box.forward * box.half_extents.z);
+        EXPECT_NEAR(dot(box.forward, roundDirection(muzzle, aim)), 1.0, 1e-12);
+        EXPECT_NEAR(dot(box.forward, normalized(aim.target - muzzle)), 1.0, 1e-12);
+    }
+}
+
 TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
