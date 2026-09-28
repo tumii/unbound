@@ -397,6 +397,7 @@ cc_library(
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
+        "//unbound/modelling:suit",
         "@imgui",
     ],
 )

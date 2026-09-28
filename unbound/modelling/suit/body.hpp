@@ -19,7 +19,8 @@ inline namespace modelling {
 ///   ends. `k_box`: centre `a`, `half_extents` along the body frame's axes.
 enum class BodyPartShape : U8 { k_sphere, k_capsule, k_cylinder, k_box };
 
-/// \brief What a body part is; renderers pick its tone by kind.
+/// \brief What a body part is; renderers pick its tone by kind. `k_visor` sits on the head's
+///   `+forward` side (it faces the heading).
 enum class BodyPartKind : U8 {
     k_head,
     k_visor,

@@ -18,8 +18,9 @@ namespace unbound {
 
 /// \brief One body part in world space. Sphere: centre `a`. Capsule/cylinder: axis `a` to `b`.
 ///   Box: `box` (centre, heading-frame basis, `half_extents` in the `WeaponBoxPose` convention
-///   x = right, y = up, z = forward). `radius` is zero for a box. Fields a shape does not use are
-///   default (zero).
+///   x = right, y = up, z = forward). `radius` is zero for a box. A sphere's or box's `b` is the
+///   feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default (zero) for every
+///   shape but a box.
 struct BodyPartPose {
     BodyPartKind kind = BodyPartKind::k_head;
     BodySide side = BodySide::k_center;

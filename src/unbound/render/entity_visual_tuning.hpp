@@ -6,6 +6,7 @@
 
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/modelling/suit/body.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
 // translucent shield shell, the skiing bottom-cap glow, the modelled thrusters, and
@@ -106,6 +107,39 @@ constexpr double k_arm_darken_scale = 0.8;
 // draw behind the torso, their tone further scaled by this so the two sides read apart
 // (engineering choice).
 constexpr double k_body_far_side_darken = 0.75;
+
+/// \brief The tone of a suit body part of `kind`, shared by both backends (PLAN-suit-body-model):
+///   `effect_color` for the visor (the artwork prompt's secondary colour, "thrusters and
+///   visor/eyes only"); `body_color` with its RGB scaled by `k_arm_darken_scale` (alpha kept) for
+///   the shoulder, elbow, hip and knee joints, the hands and the backpack; `body_color` for every
+///   other kind.
+[[nodiscard]] inline SDL_FColor bodyPartTone(unbound::BodyPartKind kind, SDL_FColor body_color,
+                                             SDL_FColor effect_color) {
+    switch (kind) {
+        case unbound::BodyPartKind::k_visor:
+            return effect_color;
+        case unbound::BodyPartKind::k_shoulder_joint:
+        case unbound::BodyPartKind::k_elbow_joint:
+        case unbound::BodyPartKind::k_hip_joint:
+        case unbound::BodyPartKind::k_knee_joint:
+        case unbound::BodyPartKind::k_hand:
+        case unbound::BodyPartKind::k_backpack:
+            return {static_cast<float>(body_color.r * k_arm_darken_scale),
+                    static_cast<float>(body_color.g * k_arm_darken_scale),
+                    static_cast<float>(body_color.b * k_arm_darken_scale), body_color.a};
+        case unbound::BodyPartKind::k_head:
+        case unbound::BodyPartKind::k_neck:
+        case unbound::BodyPartKind::k_chest:
+        case unbound::BodyPartKind::k_abdomen:
+        case unbound::BodyPartKind::k_upper_arm:
+        case unbound::BodyPartKind::k_forearm:
+        case unbound::BodyPartKind::k_thigh:
+        case unbound::BodyPartKind::k_shin:
+        case unbound::BodyPartKind::k_foot:
+            break;
+    }
+    return body_color;
+}
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
 // blade slabs behind the swing (the melee wedge's fan-of-spheres this replaced is gone). Segment

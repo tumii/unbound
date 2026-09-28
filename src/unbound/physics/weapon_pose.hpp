@@ -75,6 +75,8 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir) {
 /// \brief The heading-frame basis every idle position and body-frame point shares: `forward`
 ///   stands the box on end (world up), `right`/`up` come from `aim_dir`'s horizontal component,
 ///   `horizontal` is that component itself (the heading, before the `right`/`up` derivation).
+///   `right = cross(horizontal, world_up)` is the viewer's right when facing `horizontal`
+///   (facing +x, right is -y).
 struct HeadingBasis {
     Vec3<double> forward;
     Vec3<double> right;

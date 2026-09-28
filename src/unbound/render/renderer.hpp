@@ -189,9 +189,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
              SDL_FColor const& body_color, SDL_FColor const& effect_color);
 
-/// \brief Draws `state`'s suit on the slice: the primitive body (`suit_model == k_body`, default)
-/// or
-///   the collision capsule (`k_capsule`, exactly the pre-PLAN-suit-body-model fill).
+/// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
+///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
+///   fill).
 /// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
 ///   requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
