@@ -2948,6 +2948,20 @@ history of `docs/plans/PLAN-keymapping.md`)
   back when they pick a team. Leaving spectate is just picking a real team,
   after which the ordinary spawn flow works again.
 
+- **Chat commands: `/mode`, `/restart`, `/bot spawn`, `/kick`, `/spec`, `/team`** (landed
+  2026-09-28 `cf7e1cc`, PLAN-server-commands; design in git history of that plan; PLAYTEST §EG).
+  Everyone may run every command, in local play, on a listen host and on a dedicated server.
+  `runChatCommand` parses against a `CommandContext` snapshot and yields at most one
+  `ServerCommand` (`server/server_command.hpp`); `GameHost::takePendingCommands` hands them to
+  the session thread, which executes them between ticks (`kickAgent`, `forceTeam`,
+  `forceSpectate`, `addBot`, `resetTeamsForNewMode`). The bot roster (`server/bot_roster.hpp`,
+  ≤ 32, ≤ 16 per command) keeps each bot's id, suit and requested team and is respawned on every
+  rebuild (`/map`, `/restart`, `/mode`). `/mode` keeps only `friendly_fire` and `flag_return_s`
+  from the config and sends every human back to the team step (`mode_changes` counter). Wire:
+  `JoinRefusalReason::k_kicked`, `TeamAssignedData::forced`, `MatchStateData::mode_changes`.
+  Clients adopt a Welcome of a new map generation on the same map, so `/map <current>` and
+  `/restart` work without a reconnect. `world/game_mode.hpp` `modeName`/`modeKindFromName` is
+  the one name table (config uses it).
 - **Chat commands: `/map`** (landed 2026-09-15 `41111be`, PLAN-chat-commands;
   design in git history of `docs/plans/PLAN-chat-commands.md`; PLAYTEST §BT).
   A chat line starting with `/` is a server command answered privately to its
