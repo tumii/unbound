@@ -3403,10 +3403,14 @@ void captureHeldFlag(GameServer& server, std::uint64_t id) {
         << "test setup: the capture must bank one score";
 }
 
+double parkX(GameServer const& server, std::uint64_t id) {
+    return server.teamOf(id) == 1 ? 8000.0 : 12000.0;
+}
+
 void scoreOnce(GameServer& server, std::uint64_t id) {
     grabEnemyFlag(server, id);
     captureHeldFlag(server, id);
-    moveAgentTo(server, id, server.teamOf(id) == 1 ? 8000.0 : 12000.0);  // off the stands
+    moveAgentTo(server, id, parkX(server, id));
 }
 
 // Kills the carrier; its flag drops on that tick.
@@ -3446,13 +3450,15 @@ TickResult tickUntilOvertimeChangesOrMatchEnds(GameServer& server, int max_ticks
 
 std::int64_t nowNs(GameServer const& server) { return toNanos(server.state().tick); }
 
-// Regular clock runs out: generous budget over time_limit_s = 1.
-constexpr int k_regular_clock_budget_ticks = 400;
-// One minute of sudden death plus slack.
-constexpr int k_one_minute_budget_ticks = 7000;
+constexpr int k_ticks_per_second = static_cast<int>(1'000'000'000 / k_tick_ns);
+constexpr int k_regular_clock_budget_ticks = 4 * k_ticks_per_second;
+constexpr int k_one_minute_budget_ticks = 70 * k_ticks_per_second;
+constexpr std::int32_t k_timed_overtime_min = 1;
+constexpr std::int32_t k_unlimited_overtime_min = -1;
+constexpr std::int32_t k_no_overtime_min = 0;
 
 TEST(GameServerOvertimeTest, ATiedExpiryEntersTimedSuddenDeathWithOneEventAndItsOwnClock) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "no overtime before the clock runs out";
     std::uint32_t const round = server.roundIndex();
@@ -3470,13 +3476,15 @@ TEST(GameServerOvertimeTest, ATiedExpiryEntersTimedSuddenDeathWithOneEventAndIts
         << "a timed sudden death ends overtime_min minutes after it began";
 
     server.tick();
-    EXPECT_TRUE(server.matchEvents().empty() ||
-                server.matchEvents().back().kind != MatchEventKind::k_overtime)
-        << "the event is one-shot";
+    int overtime_events_next_tick = 0;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_overtime) ++overtime_events_next_tick;
+    }
+    EXPECT_EQ(overtime_events_next_tick, 0) << "the event is one-shot";
 }
 
 TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCounts) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
@@ -3490,7 +3498,7 @@ TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCount
 }
 
 TEST(GameServerOvertimeTest, ATimedSuddenDeathThatRunsOutTiedWithNoFlagCarriedEndsAsADraw) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.red);
     scoreOnce(server, m.blue);
@@ -3509,7 +3517,7 @@ TEST(GameServerOvertimeTest, ATimedSuddenDeathThatRunsOutTiedWithNoFlagCarriedEn
 }
 
 TEST(GameServerOvertimeTest, UnlimitedSuddenDeathHasNoClockAndEndsOnlyOnACapture) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_unlimited_overtime_min);
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
@@ -3526,7 +3534,7 @@ TEST(GameServerOvertimeTest, UnlimitedSuddenDeathHasNoClockAndEndsOnlyOnACapture
 }
 
 TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitOnATie) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/0);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_no_overtime_min);
     GameServer& server = *m.server;
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
@@ -3536,10 +3544,10 @@ TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitOnATie) {
 }
 
 TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitWithADecidingFlagCarried) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/0);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_no_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.blue);
-    grabEnemyFlag(server, m.red);  // 0:1, team 1 carrying: deciding under any non-zero overtime
+    grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
     EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
@@ -3549,7 +3557,7 @@ TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitWithADecidingFlagCarr
 
 // Criterion 6: 1:2, team 1 carries team 2's flag when the clock runs out.
 CtfOvertimeMatch startFlagHeldExtension() {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.red);
     scoreOnce(server, m.blue);
@@ -3604,12 +3612,12 @@ TEST(GameServerOvertimeTest, TheDecidingCarrierDroppingTheFlagEndsTheMatch) {
 }
 
 TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.red);
     scoreOnce(server, m.red);
     scoreOnce(server, m.blue);
-    grabEnemyFlag(server, m.red);  // 2:1, the leader carries
+    grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
     EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
@@ -3617,11 +3625,11 @@ TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
 }
 
 TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.blue);
     scoreOnce(server, m.blue);
-    grabEnemyFlag(server, m.red);  // 0:2, the team two behind carries
+    grabEnemyFlag(server, m.red);
     TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
     ASSERT_TRUE(r.changed);
     EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
@@ -3630,7 +3638,7 @@ TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
 
 // Criterion 8: a timed sudden death runs out tied while a flag is carried.
 CtfOvertimeMatch startExtensionAfterSpentSuddenDeath() {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     EXPECT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
@@ -3665,21 +3673,20 @@ TEST(GameServerOvertimeTest, ADropAfterASpentSuddenDeathEndsTheMatchWithoutANewS
 }
 
 TEST(GameServerOvertimeTest, OvertimeClearsOnTheNextMatchAndOnSetModeRules) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_unlimited_overtime_min);
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
     server.setModeRules(server.modeRules());
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/restart and /mode go through here";
 
-    // The fresh match can enter overtime again (the spent flag did not leak).
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 10));
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
 }
 
 TEST(GameServerOvertimeTest, OvertimeClearsOnResetWorld) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_unlimited_overtime_min);
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
@@ -3724,7 +3731,7 @@ TEST(GameServerOvertimeTest, RoundBasedModesNeverEnterOvertime) {
 
 // Smoke (plan): tie, sudden death, a capture from the flag fixtures, intermission one ahead.
 TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCapture) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
     scoreOnce(server, m.red);
     scoreOnce(server, m.blue);
