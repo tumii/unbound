@@ -288,7 +288,7 @@ longer exist):
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
   `TrailEntry`, `beamMuzzleFromFlight`). `entity_shader_uniforms.hpp`
   (`:entity_shader_uniforms`, leaf, no deps: the one C++ mirror of
-  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh`; `entity_renderer` has
+  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
@@ -362,7 +362,7 @@ The shell. `session.hpp` (the three per-role thread mains: local / host /
 joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
 both binaries), `launch.hpp` (child-process spawner for the panel),
-`ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge), `hold_or_toggle.hpp` (`:hold_or_toggle`, no deps: a shell key that is held or toggled), `preview_overlays.hpp` (`:preview_overlays`: `buildPreviewOverlays`, `PreviewOverlayCache`, `previewWorld` — the one place that decides what the trajectory tube and marker laser show; deps preview, physics, render:api),
+`ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge), `hold_or_toggle.hpp` (`:hold_or_toggle`, no deps: a shell key that is held or toggled), `view_cycle.hpp` (`:view_cycle`, header-only, no deps: `nextMouselookView`/`launchThirdPort`, the Z cycle over first person and the three third-person ports; PLAN-ego-view-polish), `preview_overlays.hpp` (`:preview_overlays`: `buildPreviewOverlays`, `PreviewOverlayCache`, `previewWorld` — the one place that decides what the trajectory tube and marker laser show; deps preview, physics, render:api),
 `loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `unbound/game/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),
 `mouse_sensitivity`, `view_policy` (pure no-slice rules: `forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`; also linked by `:server_main`), `window_mode_apply` (`applyWindowMode`: SDL window to borderless / fullscreen / windowed, PLAN-night3-fullscreen; its token leaf is `config/window_mode.hpp`, `:window_mode`, no deps), `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`, `round_ledger` (`RoundLedger`: rounds that ended, muzzle to end, for trail drawing; fed by every thread main through `SessionViewBuilder::observeRounds`); `hud_state` (`buildHudState`,

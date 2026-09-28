@@ -1,6 +1,6 @@
 # Run log 2026-09-28: ego-view-polish, folding-weapons, arm-aim-aids, utility-arm-rig
 
-Next: D3, O2
+Next: D5, O3
 
 The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Order from the plans: ego-view-polish ∥ folding-weapons, then arm-aim-aids (after ego-view: wire version, renderer entity block), then utility-arm-rig (after arm-aim-aids and folding-weapons). arm-aim-aids and utility-arm-rig name the High pair. Agents are briefed from the repo root with the worktree path.
 
@@ -8,10 +8,13 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 
 - D1. folding-weapons: `meleeBladeReachPose` stays public (the plan's non-goal "trail keeps the sim-range arc" needs it; reviewer: a cross-module `detail::` call would be worse).
 - D2. ego-view-polish: the mortar crosshair group is `kind:mortar` (the projectile's name), not the plan's `kind:mortar_shell`, which never parses.
+- D3. ego-view-polish: the round-1 terrain lift of the ski dish (not in the plan; reviewer G1) is kept, capped at rim height + 30 mm: the flat cap otherwise cuts concave terrain, and the clearance avoids z-fighting. Its original trigger (a "buried" frame) turned out to be a landing tick with no dish (O2).
+- D4. ego-view-polish: the art critic's "dish buried in terrain" blocker was closed without a code change for its cause. The frame was a landing tick (skiing=0, grounded=1); the drawn mesh and sampleGround agree to 0.1 mm. The critic re-judged from r2 frames and accepted.
 
 ## Open points for the developer (O)
 
 - O1. folding-weapons: does the 200 mm strapped sword stub read as a folded blade, or as a white wrist plate (PLAYTEST 752)?
+- O2. ego-view-polish: the ski dish follows `body.skiing`, which is measured from the start-of-tick contact, while `grounded` is end-of-tick. So the dish drops for one tick on every landing, and on rolling terrain (raindance) it blinks while the skier hops over crests (art critic should-fix; coder probe in round 2). The plan forbids sim changes to skiing. Accept it ("the dish means skiing this tick"), or ask for a presentation flag (ski held and grounded at end of tick; wire and kernel-hash change) or a render-side hold of a few ticks?
 
 ## Plans
 
@@ -24,6 +27,17 @@ MERGED `fbc98e0`, `bazel test //...` 240/240 on main.
 - PLAYTEST touched: new §EK, steps 750–753.
 - KEYS unchanged: no bindings.
 - MAP touched: modelling `:weapon` (folded/grip envelopes), pose `:weapon` (`meleeBladeReachPose`, `weaponOpenFraction`, fold argument). No header added, moved or deleted.
+- Plan file deleted. Worktree and branch removed. No journals.
+
+### PLAN-ego-view-polish
+
+Three third-person ports cycled with Z (plus four unbound direct keys), a translucent ski dish (round, or an ellipse along the steer axis, on the wire at v50), and a crosshair per projectile family. Two normal fix rounds: spectator view state, dependency rules and header gaps in round 1, plus a dish terrain lift; the lift cap, a dead field and the landing-tick diagnosis in round 2. Reviewer and art critic: mergeable. Main was merged into the branch once (folding-weapons).
+MERGED `5422e54`, `bazel test //...` 242/242 on main.
+- STATUS touched: "What works today", new "Third-person view ports, a ski dish, a crosshair per projectile family" entry.
+- ISSUES touched: new "Ego-view-polish leftovers"; "Trajectory-preview leftovers" (h) ski glow closed.
+- PLAYTEST touched: new §EL, steps 754–760.
+- KEYS touched: Z row, and a new row for the four direct view keys.
+- MAP touched: app `:view_cycle` (new header), render `:ski_dish`, `:ski_dish_tuning` (new headers), `buildSphericalCapMesh`. Changed headers need no MAP entry beyond these.
 - Plan file deleted. Worktree and branch removed. No journals.
 
 ## Points of attention
