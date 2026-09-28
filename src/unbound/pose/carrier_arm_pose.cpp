@@ -125,16 +125,18 @@ double chainDepthMm(std::array<Vec3<Length>, 6> const& joints,
     return depth;
 }
 
-/// \brief The reaching member of `carrierArmPoses`' documentation: `joints[1..5]` solved from
-///   the waypoint `joints[1]` onto `target` for each candidate stand-off direction in turn; the
-///   first candidate that clears `torso`, the width bound (when set) and `other_rests` is taken,
-///   else the one with the smallest `(max(0, torso-or-width violation), other-rest depth)`
-///   (lexicographic, earliest on ties).
-void reachWithCandidates(std::array<Vec3<Length>, 6>& joints, Vec3<Length> const& target,
-                         detail::HeadingBasis const& heading, double side_sign, Length length,
-                         std::span<WeaponBoxPose const> torso,
-                         std::span<WeaponBoxPose const> other_rests,
-                         std::optional<double> width_bound_mm, PlayerState const& state) {
+/// \brief The reaching member of `carrierArmPoses`' documentation: `joints` with `[2..5]` solved
+///   from the waypoint `joints[1]` onto `target` for each candidate stand-off direction in turn;
+///   the first candidate that clears `torso`, the width bound (when set) and `other_rests` is
+///   returned, else the one with the smallest `(max(0, torso-or-width violation), other-rest
+///   depth)` (lexicographic, earliest on ties). When the waypoint itself lies within
+///   `k_carrier_rest_margin_mm` of the inside of an `other_rests` box no candidate can clear, and
+///   the first candidate is returned without trying the others.
+std::array<Vec3<Length>, 6> reachWithCandidates(
+    std::array<Vec3<Length>, 6> const& joints, Vec3<Length> const& target,
+    detail::HeadingBasis const& heading, double side_sign, Length length,
+    std::span<WeaponBoxPose const> torso, std::span<WeaponBoxPose const> other_rests,
+    std::optional<double> width_bound_mm, PlayerState const& state) {
     std::array<Length, 4> const lengths{length, length, length, length};
     Vec3<Length> const chord = target - joints[1];
     Vec3<double> const along = magnitude(chord).numerical_value_in(mm) < 1e-9
@@ -149,11 +151,16 @@ void reachWithCandidates(std::array<Vec3<Length>, 6>& joints, Vec3<Length> const
     base = normalized(base);
     Vec3<double> const binormal = cross(along, base);
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    bool waypoint_blocked = false;
+    for (WeaponBoxPose const& box : other_rests) {
+        if (boxDepthMm(box, joints[1]) + k_carrier_rest_margin_mm > 0.0) waypoint_blocked = true;
+    }
+    std::size_t const candidates = waypoint_blocked ? 1 : k_carrier_hint_candidates;
     std::array<Vec3<Length>, 6> best = joints;
     double best_primary = 0.0;
     double best_secondary = 0.0;
     bool have_best = false;
-    for (std::size_t k = 0; k < k_carrier_hint_candidates; ++k) {
+    for (std::size_t k = 0; k < candidates; ++k) {
         double const step = static_cast<double>((k + 1) / 2) * (k % 2 == 1 ? 1.0 : -1.0);
         double const angle = step * 2.0 * std::numbers::pi_v<double> /
                              static_cast<double>(k_carrier_hint_candidates);
@@ -172,10 +179,7 @@ void reachWithCandidates(std::array<Vec3<Length>, 6>& joints, Vec3<Length> const
         }
         double const secondary =
             std::max(0.0, chainDepthMm(candidate, other_rests) + k_carrier_rest_margin_mm);
-        if (primary <= 0.0 && secondary <= 0.0) {
-            joints = candidate;
-            return;
-        }
+        if (primary <= 0.0 && secondary <= 0.0) return candidate;
         if (!have_best || primary < best_primary ||
             (primary == best_primary && secondary < best_secondary)) {
             best = candidate;
@@ -184,7 +188,7 @@ void reachWithCandidates(std::array<Vec3<Length>, 6>& joints, Vec3<Length> const
             have_best = true;
         }
     }
-    joints = best;
+    return best;
 }
 
 }  // namespace
@@ -252,7 +256,7 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                 Vec3<Length> const target =
                     box->center + box->forward * (box->half_extents.z * sign);
                 if (magnitude(target - joints[1]) <= 4.0 * length) {
-                    reachWithCandidates(
+                    joints = reachWithCandidates(
                         joints, target, heading, sign, length, torso, other_rests,
                         at_rest ? std::optional<double>{width_bound_mm} : std::nullopt, state);
                 }

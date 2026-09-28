@@ -13,6 +13,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
@@ -100,10 +101,15 @@ inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 1000.0 * mm;
 ///   can start.
 inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 
-/// \brief The share of the throw's `k_return` phase the forearm spends swinging from the release
-///   down into the follow-through: 0.3 of the 200 ms return, 60 ms, as long as the swing itself.
-///   Engineering (PLAN-utility-arm-rig fix round 1: the release moved to the end of `k_throw`).
+/// \brief The share of the throw's `k_return` phase (`k_arm_throw_return_ns`) the forearm spends
+///   swinging from the release down into the follow-through, chosen so the follow-through lasts as
+///   long as the swing itself (`k_arm_throw_swing_ns`). Engineering (PLAN-utility-arm-rig fix round
+///   1: the release moved to the end of `k_throw`).
 inline constexpr double k_arm_follow_through_share = 0.3;
+
+static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
+              "armPose puts the hand on throwOrigin at k_return progress 0; that is the tick the "
+              "projectile spawns only while the swing is a whole number of sim ticks");
 
 /// \brief The share of the throw's `k_return` phase by which the arm has swung back from the
 ///   follow-through to the fling-ready pose over the right shoulder (the rest of the phase takes
@@ -298,7 +304,9 @@ struct FlagReach {
 ///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
-///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends): placing ->
+///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends, which is the
+///     tick `k_return` progress is 0 because `k_arm_throw_swing_ns` is a whole number of sim ticks,
+///     static_asserted beside `k_arm_follow_through_share`): placing ->
 ///     `FK(k_hold_in_view)`; throwing -> `blend(FK(k_fling_ready), release, p)`, so the hand
 ///     reaches the release point as `p` reaches 1.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
@@ -474,9 +482,12 @@ struct FlagReach {
 ///   h.horizontal * cos e + up_w * sin e`, `up = -h.horizontal * sin e + up_w * cos e` (`up_w`
 ///   world up), `right = h.right`; `half_extents = (x, z, y)` along (right, up, forward) in the
 ///   `WeaponBoxPose` convention; `center = hand + forward * y - up * z`. So the hand holds the box
-///   by the centre of its top-rear edge, the box lies ahead of and below the hand, and its top face
-///   lies in the plane through the eye and the hand's sight line: from the first-person eye it is
-///   seen edge-on along its top, hanging below the hand. Pure.
+///   by the centre of its top-rear edge and its top face lies in the plane through the eye and the
+///   hand's sight line. Once the hand is in front of the eye (late in the windup, and at full
+///   windup) the box lies ahead of and below the hand and the first-person eye sees it edge-on
+///   along its top, hanging below the hand; early in the windup, while the hand is still behind
+///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
+///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame, near its top edge (26 to
 ///   27 degrees above the eye line on every suit); at every windup progress the eye is outside the

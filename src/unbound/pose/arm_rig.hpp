@@ -287,7 +287,9 @@ namespace detail {
 ///   the bottom-face centre line nearest the firing keyframe's hand. Pure.
 /// \detail The grip is within the arm's `l1 + l2` of its root, so `weaponArmPose` puts the
 ///   effector on it (1e-6 mm), for these held (firing) boxes at yaw 0 and pitches -45..+45 in
-///   15-degree steps (measured 2026-09-29): the arm-slot railgun on the light at every pitch, on
+///   15-degree steps, with the aim point on the view ray `k_view_aim_distance_mm` (1 km) from the
+///   eye (measured 2026-09-29; a nearer aim point turns the held box, e.g. the mortar at -30 misses
+///   by about 22 mm with a 10 m aim point): the arm-slot railgun on the light at every pitch, on
 ///   the medium and heavy at pitches >= -15 degrees; on the heavy's large arm (side -1) the
 ///   impalers L at every pitch, the mortar at >= -30, the disc, shuriken and grenade launchers L
 ///   at >= 0 and the chaingun L at >= +30 degrees. Lower aims leave the grip out of reach (the
