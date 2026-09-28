@@ -208,12 +208,14 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
 TEST(PreviewWorldTest, PutsTheEgoFirstThenTheOthersAtTheFramesTick) {
     std::vector<PlayerState> const others{agentAt(4, 3000), agentAt(2, 6000)};
     std::vector<DeployableState> const deployables(1);
+    std::vector<FlagState> const flags;
     PreviewFrame frame;
     frame.tick = tickFromNanos(7'000'000'000);
     frame.ego_has_body = true;
     frame.ego = agentAt(9, 0);
     frame.others = &others;
     frame.deployables = &deployables;
+    frame.flags = &flags;
     WorldState const world = previewWorld(frame);
     EXPECT_EQ(world.tick, frame.tick);
     ASSERT_EQ(world.agents.size(), 3u);
@@ -226,11 +228,13 @@ TEST(PreviewWorldTest, PutsTheEgoFirstThenTheOthersAtTheFramesTick) {
 TEST(PreviewWorldTest, LeavesTheEgoOutWithoutABody) {
     std::vector<PlayerState> const others{agentAt(4, 3000)};
     std::vector<DeployableState> const deployables;
+    std::vector<FlagState> const flags;
     PreviewFrame frame;
     frame.ego_has_body = false;
     frame.ego = agentAt(9, 0);
     frame.others = &others;
     frame.deployables = &deployables;
+    frame.flags = &flags;
     WorldState const world = previewWorld(frame);
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].agent_id, 4u);
@@ -243,6 +247,7 @@ struct CacheScene {
     GameMap map = flatFloor();
     std::vector<PlayerState> others{agentAt(1, 5000)};
     std::vector<DeployableState> deployables;
+    std::vector<FlagState> flags;
     PreviewFrame frame() const {
         PreviewFrame f;
         f.tick = tickFromNanos(2'000'000'000);
@@ -252,6 +257,7 @@ struct CacheScene {
         f.ego = agentAt(0, 0);
         f.others = &others;
         f.deployables = &deployables;
+        f.flags = &flags;
         f.effect_color = k_effect;
         return f;
     }

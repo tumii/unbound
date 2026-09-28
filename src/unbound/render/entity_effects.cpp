@@ -456,6 +456,22 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
     entity_renderer.addTranslucentSphere(at(tube.centers_mm.size() - 1), tube.radius_mm, color);
 }
 
+void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::GrappleAimOverlay const& aim) {
+    entity_renderer.addGhostShell(
+        unbound::render3d::Vec3{aim.origin_mm.x, aim.origin_mm.y, aim.origin_mm.z}, aim.range_mm,
+        SDL_FColor{aim.shell_color.r, aim.shell_color.g, aim.shell_color.b, aim.shell_color.a});
+    if (!aim.orb.has_value()) return;
+    unbound::render3d::Vec3 const center{aim.orb->center_mm.x, aim.orb->center_mm.y,
+                                         aim.orb->center_mm.z};
+    SDL_FColor const color{aim.orb->color.r, aim.orb->color.g, aim.orb->color.b, aim.orb->color.a};
+    if (aim.orb->opaque) {
+        entity_renderer.addSphere(center, aim.orb->radius_mm, color);
+    } else {
+        entity_renderer.addTranslucentSphere(center, aim.orb->radius_mm, color);
+    }
+}
+
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {

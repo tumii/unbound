@@ -7,6 +7,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -33,12 +34,14 @@ struct PreviewOverlayInputs {
     RenderColor effect_color;
 };
 
-/// \brief What the frame previews: tubes in draw order, the beam, and the lasered agent.
+/// \brief What the frame previews: tubes in draw order, the beam, the lasered agent and the
+///   grapple aim help.
 struct PreviewOverlays {
     std::vector<TrajectoryTube> tubes;
     std::optional<MarkerBeam> beam;
     /// The agent the laser ends on, if any (for the caller's cache key).
     std::optional<std::uint64_t> lasered_agent;
+    std::optional<GrappleAimOverlay> grapple_aim;
 };
 
 /// \brief What the frame previews.
@@ -57,6 +60,13 @@ struct PreviewOverlays {
 ///   effect_color's RGB at alpha 1. `lasered_agent` is the cast's agent id when tube (2) exists,
 ///   else empty. With laser_on false or no body: no beam, no second tube, lasered_agent empty.
 ///   A lasered agent equal to path_subject's id still gets its own tube.
+///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
+///   held.aim_target) has a value: origin_mm and range_mm from it (mm doubles), shell_color =
+///   k_grapple_line_color's RGB at k_grapple_aim_shell_alpha. Its orb, by the cast's outcome:
+///   k_attached, at hit.anchor with radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in
+///   k_grapple_line_color (alpha 1), opaque; k_ground, at hit.anchor with the same radius rule, in
+///   k_grapple_aim_ground_color, not opaque; k_miss, no orb. It is independent of show_path and
+///   laser_on.
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the
@@ -70,6 +80,7 @@ struct PreviewFrame {
     /// Every agent but the ego (SessionView::others).
     std::vector<PlayerState> const* others = nullptr;
     std::vector<DeployableState> const* deployables = nullptr;
+    std::vector<FlagState> const* flags = nullptr;
     PlayerControls held;
     bool show_path = false;
     bool laser_on = false;
@@ -78,8 +89,8 @@ struct PreviewFrame {
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
 ///   ego first when `frame.ego_has_body`, then `*frame.others` in order, `deployables =
-///   *frame.deployables`; every other field default.
-/// \pre `frame.others` and `frame.deployables` are non-null.
+///   *frame.deployables`, `flags = *frame.flags`; every other field default.
+/// \pre `frame.others`, `frame.deployables` and `frame.flags` are non-null.
 [[nodiscard]] WorldState previewWorld(PreviewFrame const& frame);
 
 /// \brief main.cpp's per-frame preview state: rebuilds each preview part only when its inputs
@@ -99,10 +110,12 @@ struct PreviewFrame {
 ///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
 ///   constraint, map) is assumed to change only with the tick. `pathBuilds()`/`laserBuilds()`
 ///   count the rebuilds since construction.
+///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
+///   (shown iff ego_has_body and the ego charges a grapple).
 class PreviewOverlayCache {
    public:
     /// \brief The overlays for `frame` (see the class \detail); valid until the next call.
-    /// \pre `frame.map`, `frame.others` and `frame.deployables` are non-null.
+    /// \pre `frame.map`, `frame.others`, `frame.deployables` and `frame.flags` are non-null.
     PreviewOverlays const& update(PreviewFrame const& frame);
     /// \brief Forgets every cached part (the next shown part is rebuilt); counters are kept.
     void reset();

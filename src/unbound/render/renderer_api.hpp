@@ -141,6 +141,23 @@ struct MarkerBeam {
     RenderColor color;
 };
 
+/// \brief The grapple aim help drawn this frame: the reach shell and, if the cast would hit
+///   something, the hit orb.
+struct GrappleAimOverlay {
+    /// \brief The hit orb: a sphere at `center_mm` of `radius_mm`, opaque or translucent.
+    struct Orb {
+        Vec3d center_mm;
+        double radius_mm = 0.0;
+        RenderColor color;
+        bool opaque = true;
+    };
+    Vec3d origin_mm;
+    double range_mm = 0.0;
+    /// k_grapple_line_color at k_grapple_aim_shell_alpha.
+    RenderColor shell_color;
+    std::optional<Orb> orb;
+};
+
 /// \brief Where a third-person camera sits relative to the body it frames.
 /// \detail The 3D renderer maps a rig onto updateThirdPersonCamera (render/view_cameras.hpp) as:
 ///   height_mm = suit::describe(framed.suit_type).height + height_above_head_mm, where `framed` is
@@ -266,6 +283,9 @@ struct FrameScene {
     // Only the 3D backend draws them, and only while the frame shows the world.
     std::vector<TrajectoryTube> trajectory_tubes;
     std::optional<MarkerBeam> marker_beam;
+    // The grapple aim help (PLAN-arm-aim-aids), owned like trajectory_tubes: the reach shell and
+    // hit orb while the ego charges a grapple. 3D only.
+    std::optional<GrappleAimOverlay> grapple_aim;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation
