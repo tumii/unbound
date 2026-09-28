@@ -497,3 +497,13 @@ Settings for all steps: `./play --host`, `graphics suit_model = body`, third per
 747. Heavy: carry the flag. Correct: the flag is held by the utility arm on the right of the pack without clipping the large arm or the mortar.
 748. Any suit steadying a two-handed gun, front view and first person: judge the strapped sword across the chest and at the lower left of the screen (ISSUES (c)).
 749. Light with the arm railgun (loadout screen, arm item weapon): run and jet. Correct: the idle railgun stays at or below head height and does not pass through the right leg (ISSUES (h)).
+
+## EK. Folding weapons (PLAN-folding-weapons, merged 2026-09-28 `fbc98e0`; part tables, fold math, folded and grip envelopes, open fraction, rests, spine grip, blade extension and a stepWorld reload smoke tested; photographed in `/tmp/unbound_sv/folding-weapons/`; never photographed: the 2D view, a remote agent)
+
+Settings for all steps: `./play --host`, `graphics suit_model = body`, third person (Z).
+
+750. Medium with impaler S and impaler M. Back view at rest: both impalers lie as thin rods along their spines, no limbs across. Press the impaler S slot: its limbs open while it comes to the hands, and the impaler M folds on its way back to the rest. Wrong: limbs sticking out at rest, or popping open in one frame.
+751. Hold fire with the impaler S until the magazine is empty, side view. Correct: the limbs fold in at the start of the reload, stay folded, and open again just before it ends. The right hand sits on the thin spine. Heavy with impaler L: the hands float about 25 cm below the spine (known, ISSUES "Held-weapon-poses leftovers" (c)).
+752. Light, draw the sword and swing. Correct: a short stub on the left forearm before the swing, the blade at full length early in the swing. Known: the cyan trail reaches full range while the blade is still short, and first person shows nothing until the full blade appears. Developer call: does the strapped stub read as a folded blade or as a white wrist plate?
+753. 2D (X twice), impaler S in hand, fire out the magazine. Correct: nothing changes compared with before; the 2D view shows the limbs as small stubs, open or folded (limb length was never shown in 2D). Wrong: a flickering or jumping limb stub during the reload.
+
