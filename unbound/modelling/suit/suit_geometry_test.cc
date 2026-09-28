@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <span>
 
 #include "unbound/common/enum.hpp"
@@ -435,6 +437,75 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndRests) {
     EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                              in.carrier_segment_lengths));
     EXPECT_EQ(g.rests, derivedCarrierRests(in.body_proportions));
+}
+
+// --- PLAN-utility-arm-rig: the arm, release offset, hang angle, hand-over and pair lengths ---
+
+TEST(UtilityArmGeometryTest, EverySuitHasTheShortShortLongSegmentsAndTheSharedRadius) {
+    EXPECT_EQ(k_utility_arm_segment_lengths[0], 250 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[1], 250 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[2], 500 * mm);
+    EXPECT_EQ(k_utility_arm_segment_radius, 35 * mm);
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_EQ(suitGeometry(t).arm.segment_lengths, k_utility_arm_segment_lengths)
+            << suit::name(t);
+        EXPECT_EQ(suitGeometry(t).arm.segment_radius, k_utility_arm_segment_radius)
+            << suit::name(t);
+    }
+}
+
+TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTwentyDegreeFlingEnd) {
+    double const tilt = 20.0 * std::numbers::pi / 180.0;
+    EXPECT_EQ(k_arm_release_offset.right.numerical_value_in(mm),
+              std::lround(500.0 * std::sin(tilt)));
+    EXPECT_EQ(k_arm_release_offset.forward, 500 * mm);
+    EXPECT_EQ(k_arm_release_offset.up.numerical_value_in(mm), std::lround(500.0 * std::cos(tilt)));
+}
+
+TEST(UtilityArmGeometryTest, IdleHangBackIsAMultipleOfFiveDegreesWithinAQuarterTurn) {
+    for (suit::SuitType const t : k_suits) {
+        auto const theta = suitGeometry(t).arm.idle_hang_back.numerical_value_in(deg);
+        EXPECT_GE(theta, 0) << suit::name(t);
+        EXPECT_LE(theta, 90) << suit::name(t);
+        EXPECT_EQ(theta % 5, 0) << suit::name(t);
+    }
+}
+
+TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        BodyProportions const& p = g.body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        FrameOffsetMm const expected{.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
+                                     .forward = land.backpack_forward,
+                                     .up = land.abdomen_center_up};
+        EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
+        EXPECT_EQ(g.handover, expected) << suit::name(t);
+    }
+}
+
+TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponArm) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        CarrierArms const& c = g.carriers;
+        for (CarrierArmGeometry const* pair : {&c.small_pair, &c.medium_pair}) {
+            if (pair->segment_count == 0) continue;
+            EXPECT_EQ(pair->segment_count, k_carrier_pair_segment_count) << suit::name(t);
+            EXPECT_EQ(pair->segment_length.numerical_value_in(mm) % 10, 0) << suit::name(t);
+            EXPECT_GE(pair->segment_length, 120 * mm) << suit::name(t);
+            EXPECT_GT(pair->segment_length,
+                      g.body_proportions.backpack_half.forward + 2 * pair->segment_radius)
+                << suit::name(t);
+        }
+        if (c.small_pair.segment_count > 0 && c.medium_pair.segment_count > 0) {
+            EXPECT_LT(c.small_pair.segment_length, c.medium_pair.segment_length) << suit::name(t);
+            EXPECT_LT(c.small_pair.segment_radius, c.medium_pair.segment_radius) << suit::name(t);
+        }
+        if (c.large_arm.segment_count > 0) {
+            EXPECT_EQ(c.large_arm.segment_length, k_utility_arm_segment_lengths[0]);
+            EXPECT_EQ(c.large_arm.segment_radius, k_utility_arm_segment_radius);
+        }
+    }
 }
 
 }  // namespace
