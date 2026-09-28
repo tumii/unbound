@@ -186,6 +186,30 @@ cc_library(
     ],
 )
 
+# PLAN-server-commands: GameHost's command queue and kick/force/addBot entry points, plus the
+# plan's end-to-end smoke, over the loopback link.
+cc_test(
+    name = "game_host_commands_test",
+    srcs = ["game_host_commands_test.cc"],
+    deps = [
+        ":bot_roster",
+        ":game_host",
+        ":server_command",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],

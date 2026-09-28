@@ -494,6 +494,29 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     }
 }
 
+// PLAN-server-commands: one body per roster entry, carrying that entry's own id, team and suit
+// (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
+TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
+    GameMap const map = makeFlatMap();
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+    std::vector<BotEntry> const roster = {
+        BotEntry{.agent_id = 40, .team = 1, .suit = suit::SuitType::k_heavy},
+        BotEntry{.agent_id = 7, .team = 2, .suit = suit::SuitType::k_heavy},
+        BotEntry{.agent_id = 91, .team = 2, .suit = suit::SuitType::k_medium},
+    };
+
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, clampedTo(slice), rng, roster, 0 * ns);
+
+    ASSERT_EQ(bots.size(), roster.size());
+    for (std::size_t i = 0; i < bots.size(); ++i) {
+        EXPECT_EQ(bots[i].agent_id, roster[i].agent_id);
+        EXPECT_EQ(bots[i].team_id, roster[i].team);
+        EXPECT_EQ(bots[i].suit_type, roster[i].suit);
+    }
+}
+
 TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     GameMap const map = makeFlatMap();
     Slice const slice;
