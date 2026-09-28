@@ -5,13 +5,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <tuple>
 #include <utility>
 
+#include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
 
@@ -76,7 +79,7 @@ TEST_P(ThirdPersonCameraZeroPositionPitchTest,
 
     render3d::Camera3D camera;
     updateThirdPersonCamera(&camera, ego, heading_yaw, view_pitch, /*position_pitch_rad=*/0.0,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     double const expected_x = ego.x - dolly_distance_mm * std::cos(heading_yaw);
     double const expected_y = ego.y - dolly_distance_mm * std::sin(heading_yaw);
@@ -109,11 +112,11 @@ TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTa
 
     render3d::Camera3D zero_pitch_camera;
     updateThirdPersonCamera(&zero_pitch_camera, ego, heading_yaw, view_pitch, 0.0,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     render3d::Camera3D raised_camera;
     updateThirdPersonCamera(&raised_camera, ego, heading_yaw, view_pitch, position_pitch_rad,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     EXPECT_GT(raised_camera.position.z, ego.z);
     EXPECT_GT(raised_camera.position.z, zero_pitch_camera.position.z);
@@ -142,7 +145,8 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
     GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
-    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0, map);
+    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0,
+                            k_third_height_mm, 0.0, map);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
 
@@ -331,6 +335,115 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
         ASSERT_FALSE(sp.behind);
         EXPECT_GE(sp.x, -1e-6);
         EXPECT_LE(sp.x, usable_width_px + 1e-6);
+    }
+}
+
+// -- updateThirdPersonCamera: height_mm and side_mm (PLAN-ego-view-polish) ------------------------
+
+// The pivot is the feet lifted height_mm; the eye is dolly_distance_mm behind along the heading
+// and side_mm along the heading's right (sin yaw, -cos yaw, 0); orientation (yaw, view_pitch).
+TEST(UpdateThirdPersonCameraTest, HeightAndSidePlaceTheEyeAboveAndBesideTheBackOffset) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Vec3 const ego{1000.0, -2000.0, 0.0};
+    for (double const heading_yaw : {0.0, 0.9, -2.3}) {
+        for (double const side_mm : {-800.0, 0.0, 800.0}) {
+            double const height_mm = 2300.0;
+            double const dolly_mm = 3000.0;
+            render3d::Camera3D camera;
+            updateThirdPersonCamera(&camera, ego, heading_yaw, -0.2, 0.0, dolly_mm, height_mm,
+                                    side_mm, map);
+            double const ex =
+                ego.x - dolly_mm * std::cos(heading_yaw) + side_mm * std::sin(heading_yaw);
+            double const ey =
+                ego.y - dolly_mm * std::sin(heading_yaw) - side_mm * std::cos(heading_yaw);
+            EXPECT_NEAR(camera.position.x, ex, 1e-6) << heading_yaw << " " << side_mm;
+            EXPECT_NEAR(camera.position.y, ey, 1e-6) << heading_yaw << " " << side_mm;
+            EXPECT_NEAR(camera.position.z, ego.z + height_mm, 1e-6);
+            EXPECT_DOUBLE_EQ(camera.yaw, heading_yaw);
+            EXPECT_DOUBLE_EQ(camera.pitch, -0.2);
+        }
+    }
+}
+
+namespace {
+
+struct PortRig {
+    double distance_mm;
+    double height_above_head_mm;
+    double side_mm;
+};
+
+PortRig defaultPort(int port) {
+    GameConfig const c{};
+    if (port == 1)
+        return {c.third_1_distance_m * 1000.0, c.third_1_height_m * 1000.0,
+                c.third_1_side_m * 1000.0};
+    if (port == 2)
+        return {c.third_2_distance_m * 1000.0, c.third_2_height_m * 1000.0,
+                c.third_2_side_m * 1000.0};
+    return {c.third_3_distance_m * 1000.0, c.third_3_height_m * 1000.0, c.third_3_side_m * 1000.0};
+}
+
+// Shortest distance from the ray origin + t*dir (t >= 0) to the segment [a, b], by sampling
+// finely then refining -- adequate for the metre-scale geometry here.
+double rayToSegmentDistance(render3d::Vec3 o, render3d::Vec3 d, render3d::Vec3 a,
+                            render3d::Vec3 b) {
+    double best = 1e300;
+    for (int i = 0; i <= 400; ++i) {
+        double const u = i / 400.0;
+        double const px = a.x + (b.x - a.x) * u;
+        double const py = a.y + (b.y - a.y) * u;
+        double const pz = a.z + (b.z - a.z) * u;
+        double const t = std::max(0.0, (px - o.x) * d.x + (py - o.y) * d.y + (pz - o.z) * d.z);
+        double const dx = o.x + d.x * t - px;
+        double const dy = o.y + d.y * t - py;
+        double const dz = o.z + d.z * t - pz;
+        best = std::min(best, std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+    return best;
+}
+
+}  // namespace
+
+// Acceptance criterion 3: for every suit and each default port (GameConfig{}), the camera's
+// centre ray at view pitch 0 and +45 deg misses the framed capsule; the body sits below centre
+// for port 1, right of it for port 2 and left of it for port 3. The rig maps onto the camera as
+// ThirdPersonRig's \detail states: height_mm = suit height + height_above_head_mm, distance at
+// the starting dolly scale of 1, side_mm unchanged.
+TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Vec3 const feet{0.0, 0.0, 0.0};
+    double const heading_yaw = 0.7;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const r = static_cast<double>(suit::describe(t).radius.numerical_value_in(mm));
+        double const h = static_cast<double>(suit::describe(t).height.numerical_value_in(mm));
+        render3d::Vec3 const seg_a{feet.x, feet.y, feet.z + r};
+        render3d::Vec3 const seg_b{feet.x, feet.y, feet.z + h - r};
+        render3d::Vec3 const centre{feet.x, feet.y, feet.z + h / 2.0};
+        for (int port = 1; port <= 3; ++port) {
+            PortRig const rig = defaultPort(port);
+            for (double const view_pitch : {0.0, std::acos(-1.0) / 4.0}) {
+                render3d::Camera3D camera;
+                updateThirdPersonCamera(&camera, feet, heading_yaw, view_pitch, 0.0,
+                                        rig.distance_mm, h + rig.height_above_head_mm, rig.side_mm,
+                                        map);
+                render3d::Vec3 const fwd{std::cos(view_pitch) * std::cos(heading_yaw),
+                                         std::cos(view_pitch) * std::sin(heading_yaw),
+                                         std::sin(view_pitch)};
+                EXPECT_GT(rayToSegmentDistance(camera.position, fwd, seg_a, seg_b), r)
+                    << "suit " << static_cast<int>(t) << " port " << port << " pitch "
+                    << view_pitch;
+                if (view_pitch != 0.0) continue;
+                double const to_x = centre.x - camera.position.x;
+                double const to_y = centre.y - camera.position.y;
+                double const to_z = centre.z - camera.position.z;
+                double const right = to_x * std::sin(heading_yaw) - to_y * std::cos(heading_yaw);
+                if (port == 1) EXPECT_LT(to_z, 0.0) << "suit " << static_cast<int>(t);
+                if (port == 2) EXPECT_GT(right, 0.0) << "suit " << static_cast<int>(t);
+                if (port == 3) EXPECT_LT(right, 0.0) << "suit " << static_cast<int>(t);
+            }
+        }
     }
 }
 

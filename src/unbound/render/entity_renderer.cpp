@@ -11,6 +11,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/primitives.hpp"
+#include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 
 namespace unbound::render3d {
@@ -25,6 +26,7 @@ constexpr int k_capsule_rings = 8;      // latitude bands per hemisphere cap
 constexpr int k_capsule_segments = 24;  // subdivisions around the z axis
 constexpr int k_sphere_rings = 16;      // latitude bands pole-to-pole
 constexpr int k_sphere_segments = 24;   // subdivisions around the z axis
+constexpr int k_dish_rings = 6;         // ski dish bands, pole to rim
 
 // Model-space radius of the shared sphere mesh (mm). Per-draw model matrices
 // scale it uniformly to the requested world radius -- uniform scale keeps
@@ -196,6 +198,9 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
                                            k_unit_cylinder_half_length_mm, k_capsule_segments));
     m_cylinder_side_mesh = m_cylinder_mesh;
     m_cylinder_side_mesh.num_indices = static_cast<std::uint32_t>(6 * k_capsule_segments);
+    m_dish_mesh =
+        append(buildSphericalCapMesh(static_cast<float>(unbound::render::k_ski_dish_mesh_height),
+                                     k_capsule_segments, k_dish_rings));
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
@@ -448,6 +453,19 @@ void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm,
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
     addDraw(&m_ghost_shell, m_sphere_mesh, model, model, color);
+}
+
+void EntityRenderer::addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up,
+                                        Vec3 const& long_axis, double long_radius_mm,
+                                        double short_radius_mm, double height_mm,
+                                        SDL_FColor const& color) {
+    if (long_radius_mm <= 0.0 || short_radius_mm <= 0.0 || height_mm <= 0.0) return;
+    Vec3 const short_axis = cross(up, long_axis);
+    OrientedBoxMatrices const matrices = orientedBoxMatrices(
+        bottom_mm,
+        Vec3{long_radius_mm, short_radius_mm, height_mm / unbound::render::k_ski_dish_mesh_height},
+        up, long_axis, short_axis);
+    addDraw(&m_ghost_shell, m_dish_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
 void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,

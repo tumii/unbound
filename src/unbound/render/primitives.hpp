@@ -86,4 +86,16 @@ struct MeshData {
 /// \pre `radius_mm > 0`, `half_length_mm > 0`, `segments >= 3` -- returns an empty mesh otherwise.
 [[nodiscard]] MeshData buildCylinder(float radius_mm, float half_length_mm, int segments);
 
+/// \brief The unit spherical cap: the lowest cut of a sphere, lowest point at the origin, rim a
+///   circle of radius 1 at z = `rim_height`, curved surface only (no lid), outward normals
+///   (pointing away from the sphere's centre, so the pole's normal is (0, 0, -1)), `segments`
+///   around and `rings` from the pole to the rim.
+/// \pre 0 < rim_height <= 1; segments >= 3; rings >= 1 -- returns an empty mesh otherwise.
+/// \detail Every vertex lies on the sphere through the rim with centre (0, 0, R),
+///   R = (1 + rim_height²) / (2 · rim_height), with 0 <= z <= rim_height; the pole vertex is the
+///   origin and the last ring is the rim (radius 1, z = rim_height). Closed form:
+///   `vertices = rings*segments + 1`, `triangles = segments*(2*rings - 1)`. Outward CCW winding.
+///   Pure.
+[[nodiscard]] MeshData buildSphericalCapMesh(float rim_height, int segments, int rings);
+
 }  // namespace unbound::render3d

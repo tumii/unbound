@@ -9,7 +9,7 @@
 #include "unbound/modelling/suit/body.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
-// translucent shield shell, the skiing bottom-cap glow, the modelled thrusters, and
+// translucent shield shell, the modelled thrusters, and
 // the projectile tracer streak. 3D-only knobs (values shared with the 2D path
 // live in render/visuals.hpp, referenced here). Data leaf, apart from the
 // submission code in entity_effects.cpp / main.cpp.
@@ -50,11 +50,6 @@ constexpr SDL_FColor k_overcharge_shell_color{static_cast<float>(k_overcharge_co
                                               static_cast<float>(k_overcharge_color[1]) / 255.0f,
                                               static_cast<float>(k_overcharge_color[2]) / 255.0f,
                                               k_overcharge_outline_alpha};
-
-// Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an
-// OPAQUE sphere, slightly inflated past the capsule radius, centered on the
-// capsule's bottom cap, in the agent's effect color, drawn only while skiing.
-constexpr double k_skiing_glow_inflate_scale = 1.02;  // just past the capsule surface
 
 // Modelled thrusters (PLAN-jetpack-blast.md Phase B): bodies + glowing outlets (always), cone
 // flames while jetting, a dash flash, and a backfire sphere from the shared ground-effect

@@ -19,6 +19,7 @@
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -117,14 +118,18 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor effect_color) {
-    if (!state.body.skiing) return;
-    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
-    unbound::render3d::Vec3 center = toRenderVec3(state.body.position);
-    center.z += static_cast<double>(dims.radius_mm);  // feet anchor -> bottom cap center
-    entity_renderer.addSphere(
-        center, static_cast<double>(dims.radius_mm) * k_skiing_glow_inflate_scale, effect_color);
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                unbound::PlayerState const& state, unbound::GameMap const& map,
+                SDL_FColor effect_color) {
+    std::optional<SkiDishPose> const pose = skiDishPose(state, map);
+    if (!pose.has_value()) return;
+    auto const to_render = [](unbound::Vec3d const& v) {
+        return unbound::render3d::Vec3{v.x, v.y, v.z};
+    };
+    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, k_ski_dish_alpha};
+    entity_renderer.addTranslucentDish(to_render(pose->bottom_mm), to_render(pose->up),
+                                       to_render(pose->long_axis), pose->long_radius_mm,
+                                       pose->short_radius_mm, pose->height_mm, color);
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
@@ -415,7 +420,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         // (entity_renderer.hpp's own doc), so its alpha is never blended -- route a genuinely
         // translucent leg through addOrientedCylinder's translucent twin instead (same
         // placement/validity rules, alpha-blended and depth-sorted with the other translucent
-        // draws), same convention as addThrusters' idle-outlet/addSkiingGlow shells. The attached
+        // draws), same convention as addThrusters' idle-outlet shells. The attached
         // (alpha == 1, opaque colour) and k_retracting (alpha == 1 too) legs keep calling
         // addOrientedCylinder exactly as before -- byte-identical.
         if (color.a < 1.0f) {

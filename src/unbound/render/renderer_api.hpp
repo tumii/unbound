@@ -141,6 +141,19 @@ struct MarkerBeam {
     RenderColor color;
 };
 
+/// \brief Where a third-person camera sits relative to the body it frames.
+/// \detail The 3D renderer maps a rig onto updateThirdPersonCamera (render/view_cameras.hpp) as:
+///   height_mm = suit::describe(framed.suit_type).height + height_above_head_mm, where `framed` is
+///   FrameScene::follow_state while follow_active and FrameScene::ego otherwise; dolly distance =
+///   distance_mm × the renderer's shared wheel dolly scale (every third-person wheel notch
+///   multiplies or divides it by k_chase_dolly_step, clamped to [k_third_dolly_scale_min,
+///   k_third_dolly_scale_max], starting at 1); side_mm = side_mm.
+struct ThirdPersonRig {
+    double distance_mm = 3000.0;          ///< back along the heading
+    double height_above_head_mm = 600.0;  ///< above the framed suit's head top (suit height)
+    double side_mm = 0.0;                 ///< + to the body's right, - to its left
+};
+
 /// \brief The whole SDL-free per-frame scene the renderer turns into pixels. The shell fills it
 ///   from the sim snapshots + its own view state each frame.
 struct FrameScene {
@@ -154,8 +167,8 @@ struct FrameScene {
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
-    /// Shield, overcharge and spawn shells, the skiing glow and status bars are capsule-shaped
-    /// in both modes.
+    /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in both
+    /// modes.
     render::SuitModel suit_model = render::SuitModel::k_body;
     bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
@@ -183,6 +196,10 @@ struct FrameScene {
     // `--camera top`, to lift the arm itself above geometry a purely
     // horizontal offset at the ordinary camera height could clip into.
     std::optional<double> third_person_camera_pitch;
+    /// The third-person placement this frame (every third-person camera, ego or spectator follow);
+    /// nullopt = the legacy placement (k_third_height_mm above the feet, no side offset, the
+    /// wheel's own distance) that tools/scene_viewer's front/side/back/top cameras use.
+    std::optional<ThirdPersonRig> third_person_rig;
     // The ego's aim point (world mm) its held weapons, arm and thrusters aim at this frame, when it
     // must differ from the backend's own last `aimWorldPosition` result -- nullopt keeps the
     // ordinary game behaviour (the mouse/crosshair point the controls carry). tools/scene_viewer is

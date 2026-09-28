@@ -217,6 +217,22 @@ struct CameraPlan {
     std::optional<double> camera_position_pitch;
 };
 
+// `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
+// converted to mm, the same values the game's own third-person ports start from.
+[[nodiscard]] unbound::ThirdPersonRig defaultThirdPortRig(int port) {
+    unbound::GameConfig const defaults{};
+    double const distance_m = port == 1   ? defaults.third_1_distance_m
+                              : port == 2 ? defaults.third_2_distance_m
+                                          : defaults.third_3_distance_m;
+    double const height_m = port == 1   ? defaults.third_1_height_m
+                            : port == 2 ? defaults.third_2_height_m
+                                        : defaults.third_3_height_m;
+    double const side_m = port == 1   ? defaults.third_1_side_m
+                          : port == 2 ? defaults.third_2_side_m
+                                      : defaults.third_3_side_m;
+    return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
+}
+
 [[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
     switch (camera) {
         case SceneCamera::k_front:
@@ -566,7 +582,9 @@ int main(int argc, char** argv) {
     double const wheel_y =
         -std::log(script.distance_mm / unbound::render::k_third_distance_default_mm) /
         std::log(unbound::render::k_chase_dolly_step);
-    renderer->onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
+    if (script.camera != unbound::tools::SceneCamera::k_third) {
+        renderer->onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
+    }
 
     CameraPlan const camera_plan = cameraPlanFor(script.camera);
 
@@ -598,6 +616,9 @@ int main(int argc, char** argv) {
                                       : std::optional<double>(camera_plan.fixed_yaw +
                                                               camera_plan.camera_yaw.value_or(0.0));
         scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
+        if (script.camera == unbound::tools::SceneCamera::k_third) {
+            scene_input.third_person_rig = defaultThirdPortRig(script.third_port);
+        }
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) {
             scene_input.ego = world.agents.front();
@@ -617,7 +638,7 @@ int main(int argc, char** argv) {
         }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
         // #00FFFF) -- round-1 art-critic finding: a flat white effect colour made the arm's
-        // hand (and every other effect_color accent -- thruster outlets, skiing glow, melee
+        // hand (and every other effect_color accent -- thruster outlets, ski dish, melee
         // trail) read as washed-out near-white instead of a distinct accent.
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
         scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};

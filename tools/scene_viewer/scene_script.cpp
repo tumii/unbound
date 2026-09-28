@@ -324,6 +324,7 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
 
 std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
     SceneScript script;
+    bool third_port_given = false;
     bool have_out = false;
     // PLAN-scene-trajectories: agents[0] (the ego) is assembled from these plus the existing
     // suit/loadout/weapons/arm-item/ego-team fields only after the whole argv has been scanned
@@ -427,6 +428,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return "invalid --predict '" + std::string(value) + "'";
             }
             script.predict_agent = static_cast<int>(*n);
+        } else if (flag == "--third-port") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 1 || *n > 3) return std::string("--third-port must be 1, 2 or 3");
+            script.third_port = static_cast<int>(*n);
+            third_port_given = true;
         } else if (flag == "--fov") {
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
@@ -578,6 +584,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         if (!validateLoadout(loadout)) {
             return "--weapons do not fit suit " + std::string(suit::displayName(script.suit));
         }
+    }
+    if (third_port_given && script.camera != SceneCamera::k_third) {
+        return std::string("--third-port needs --camera third");
     }
     if (script.verify_determinism && script.trace_path == "-") {
         return std::string(

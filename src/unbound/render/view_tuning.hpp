@@ -46,6 +46,10 @@ constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m
 constexpr double k_third_pitch_limit = 1.2;              // rad (~69 deg): camera tilt clamp
 constexpr double k_third_distance_default_mm = 5'000.0;  // 5 m behind the ego
 constexpr double k_third_height_mm = 1'400.0;  // camera height above the ego's feet anchor
+// The wheel's dolly scale on a third-person port rig's distance: the legacy wheel range relative
+// to the legacy default distance (0.4 .. 4.0).
+constexpr double k_third_dolly_scale_min = k_chase_distance_min_mm / k_third_distance_default_mm;
+constexpr double k_third_dolly_scale_max = k_chase_distance_max_mm / k_third_distance_default_mm;
 
 // Third-person aim: the CENTER crosshair ray -> first terrain hit (same
 // coarse raymarch step as the map picker -- terrain features are ~90 m wide,
