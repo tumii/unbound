@@ -103,15 +103,17 @@ struct SkiDishDraw {
 };
 
 /// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
-/// \detail Marks `state.agent_id`'s entry seen. Then:
-///   - `state.body.skiing` true: records (now, state.body.ski_axis) as the entry and returns
+/// \detail By case, for `state.agent_id`'s entry:
+///   - `state.body.skiing` true: the entry is created or overwritten with (now,
+///     state.body.ski_axis) and marked seen; returns
 ///     skiDishPose(state, map) at alpha k_ski_dish_alpha -- a dish appears on the first skiing
 ///     frame.
-///   - Not skiing, no entry: nullopt.
+///   - Not skiing, no entry: the entry stays absent; nullopt.
 ///   - Not skiing, entry with now earlier than its last_skiing (a clock reset): the entry is
-///     erased and nullopt returned.
+///     erased; nullopt.
 ///   - Not skiing, otherwise: a = skiDishHoldAlpha(now - last_skiing). When a is 0 the entry is
-///     erased and nullopt returned. Otherwise the pose is recomputed at the agent's current
+///     erased; nullopt. Otherwise the entry is marked seen (time and
+///     axis unchanged) and the pose is recomputed at the agent's current
 ///     position, as skiDishPose of a copy of `state` with body.skiing = true and body.ski_axis =
 ///     the entry's recorded axis (so it follows the body and the ground, shaped as when last
 ///     skiing), at alpha k_ski_dish_alpha · a.

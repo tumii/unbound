@@ -8,7 +8,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
-#include "src/unbound/render/ski_dish.hpp"  // IWYU pragma: export
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
 namespace unbound {
