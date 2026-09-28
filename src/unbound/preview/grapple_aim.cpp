@@ -8,7 +8,6 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/grapple.hpp"
-#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 

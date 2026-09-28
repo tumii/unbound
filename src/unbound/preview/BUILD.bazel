@@ -24,7 +24,6 @@ cc_library(
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
-        "//unbound/game:arm_item",
     ],
 )
 
