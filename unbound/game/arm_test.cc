@@ -2,10 +2,15 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
+
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/marker.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 
@@ -164,6 +169,75 @@ TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
     EXPECT_FALSE(armCarriesMines(
         ArmItem::k_grenade,
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse)));
+}
+
+// --- PLAN-arm-aim-aids: the marker turret arm item, and the per-unit slot cost of placed turrets
+// ---
+
+constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                             suit::SuitType::k_heavy};
+
+TEST(ArmCapacityTest, APlacedTurretCarriesTheSuitsGrenadesDividedByItsSlotCostRoundedDown) {
+    auto const marker_cost =
+        extension<weapon::Marker>(weapon::WeaponType::k_marker)->grenade_slots_per_unit;
+    auto const protector_cost =
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->grenade_slots_per_unit;
+    for (suit::SuitType const suit : k_suits) {
+        auto const grenades = suit::describe(suit).grenades;
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_marker_turret), grenades / marker_cost)
+            << static_cast<int>(suit);
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_protector_turret), grenades / protector_cost)
+            << static_cast<int>(suit);
+    }
+}
+
+// Criterion 2 as relations: every suit carries at least one marker and the heavier suit never
+// fewer; only the heavy suit carries a protector.
+TEST(ArmCapacityTest, EverySuitCarriesAMarkerAndOnlyTheHeavyAProtector) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_GE(armCapacity(suit, ArmItem::k_marker_turret), 1) << static_cast<int>(suit);
+    }
+    EXPECT_LE(armCapacity(suit::SuitType::k_light, ArmItem::k_marker_turret),
+              armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret));
+    EXPECT_LE(armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret),
+              armCapacity(suit::SuitType::k_heavy, ArmItem::k_marker_turret));
+    EXPECT_EQ(armCapacity(suit::SuitType::k_light, ArmItem::k_protector_turret), 0);
+    EXPECT_EQ(armCapacity(suit::SuitType::k_medium, ArmItem::k_protector_turret), 0);
+    EXPECT_GE(armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret), 1);
+}
+
+TEST(ArmReloadNsTest, TheMarkerRefillsOnItsOwnPouchReload) {
+    EXPECT_EQ(armReloadNs(ArmItem::k_marker_turret),
+              extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_reload);
+}
+
+TEST(ArmSpinupNsTest, TheMarkerSpinsUpLikeTheProtector) {
+    EXPECT_EQ(armSpinupNs(ArmItem::k_marker_turret), armSpinupNs(ArmItem::k_protector_turret));
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_marker_turret),
+              armFireCooldownNs(ArmItem::k_protector_turret));
+}
+
+TEST(ArmUsesThrowKeyTest, TheMarkerUsesTheThrowKey) {
+    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_marker_turret));
+}
+
+TEST(ArmItemNameTest, TheMarkerIsNamedMarker) {
+    EXPECT_EQ(armItemName(ArmItem::k_marker_turret), "Marker");
+}
+
+TEST(ArmItemTokenTest, MarkerRoundTripsThroughItsToken) {
+    EXPECT_EQ(armItemToken(ArmItem::k_marker_turret), "marker");
+    EXPECT_EQ(armItemFromToken("marker"), ArmItem::k_marker_turret);
+    for (std::size_t i = 0; i < k_arm_item_count; ++i) {
+        auto const item = static_cast<ArmItem>(i);
+        EXPECT_EQ(armItemFromToken(armItemToken(item)), item) << i;
+    }
+}
+
+TEST(ArmPlacesTest, TheMarkerPlacesWhateverTheArmWeapon) {
+    EXPECT_TRUE(armPlaces(ArmItem::k_marker_turret, weapon::WeaponType::k_marker));
+    EXPECT_TRUE(armPlaces(ArmItem::k_marker_turret, weapon::k_default_arm_throw));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_marker_turret, weapon::WeaponType::k_marker));
 }
 
 }  // namespace
