@@ -92,11 +92,11 @@ struct HudStateInput {
     /// Per-stat `bar` visibility (see `HudState::bar_stat_visible`); default all true. Copied
     /// through by `buildHudState` unchanged.
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
-    /// Count of the ego's own live placed mines this frame (see `HudState::live_owned_mines`);
-    /// the caller (main.cpp/session.cpp) counts `WorldState::deployables` for
-    /// `kind == DeployableKind::k_mine && owner == snapshot.agent_id && hitpoints > 0`. Copied
-    /// through by `buildHudState` unchanged.
-    std::uint8_t live_owned_mines = 0;
+    /// Count of the ego's own live placed items its arm pouch is tied to this frame (see
+    /// `HudState::live_owned_placed`); the caller counts `WorldState::deployables` with
+    /// `livePlacedCountForArm` (physics/deployable.hpp). Copied through by `buildHudState`
+    /// unchanged.
+    std::uint8_t live_owned_placed = 0;
     /// This frame's match view (see `HudState::match`); copied through by `buildHudState`
     /// unchanged. Non-owning, may be null.
     MatchHudView const* match = nullptr;
@@ -173,14 +173,14 @@ struct ShellHudInputs {
 /// \detail `snapshot = view.local.state` (buildHudState itself picks `followed` over it, per its
 ///   own doc); `timing = view.timing`; `projectile_count = view.projectiles->size()`; `ping =
 ///   view.ping`; `flags = view.flags.get()`; `local_team = view.local.server_team`;
-///   `live_owned_mines` counts `view.deployables` for `kind == DeployableKind::k_mine`,
-///   `hitpoints > 0`, and `owner` equal to the id of whichever agent the HUD is about to show --
-///   `shell.followed->agent_id` when spectating one, else `view.local.state.agent_id`
-///   (`physics::liveMineCountForOwner`) -- mirroring `buildHudState`'s own followed-wins snapshot
-///   swap, so the arm row's crossed-out pips always match whichever agent's bars are on screen.
-///   `hide_melee_slot`/`hide_arm_slot` are `view.tutorial.has_value() &&
-///   view.tutorial->hide_melee`/ `hide_arm` (false outside the tutorial). Every other field is the
-///   same-named `shell` field, copied through unchanged. Pure.
+///   `live_owned_placed` is `livePlacedCountForArm(*view.deployables, shown.agent_id,
+///   shown.arm.item, shown.arm.weapon)` (physics/deployable.hpp: live mines for a mine arm, live
+///   marker turrets for a marker arm, else 0) for whichever agent the HUD is about to show --
+///   `shown` = `*shell.followed` when spectating one, else `view.local.state` -- mirroring
+///   `buildHudState`'s own followed-wins snapshot swap, so the arm row's crossed-out pips always
+///   match whichever agent's bars are on screen. `hide_melee_slot`/`hide_arm_slot` are
+///   `view.tutorial.has_value() && view.tutorial->hide_melee`/ `hide_arm` (false outside the
+///   tutorial). Every other field is the same-named `shell` field, copied through unchanged. Pure.
 [[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 
 }  // namespace unbound::app

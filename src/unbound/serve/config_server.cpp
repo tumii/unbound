@@ -1355,12 +1355,16 @@ function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
 }
 
 // The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
-// verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the protector,
-// which is always exactly 1).
-// Mirrors physics/loadout_stats.hpp's LoadoutStats::arm_line rule verbatim: always "Arm: "
-// followed by one of the four items' own shape, per that field's own doc.
+// verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the placed
+// turrets, whose count is their arm item's own "capacity" for the suit): always "Arm: " followed
+// by one of the items' own shape, per that field's own doc.
 function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken) {
-  if (armItemToken === 'protector') return 'Arm: 1 x Protector turret';
+  if (armItemToken === 'protector' || armItemToken === 'marker') {
+    const info = loadoutArmItemInfo(armItemToken);
+    const count = info ? info.capacity[suit.token] : 0;
+    return 'Arm: ' + count + ' x ' +
+           (armItemToken === 'protector' ? 'Protector turret' : 'Marker turret');
+  }
   if (armItemToken === 'weapon') {
     if (armWeaponToken === 'railgun') return 'Arm: ' + suit.grenades + ' shots · Railgun';
     const weapon = armWeaponToken !== 'none' ? loadoutWeaponInfo(armWeaponToken) : null;
@@ -2106,13 +2110,23 @@ std::string loadoutTablesJson() {
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;
-    for (ArmItem const item :
-         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
         if (!first_arm_item) out << ",";
         first_arm_item = false;
         out << "{\"token\":" << jsonString(std::string(armItemToken(item)))
             << ",\"name\":" << jsonString(std::string(armItemName(item)))
-            << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false") << "}";
+            << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false")
+            << ",\"capacity\":{";
+        bool first_capacity = true;
+        for (suit::SuitType const suit :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            if (!first_capacity) out << ",";
+            first_capacity = false;
+            out << jsonString(std::string(suit::name(suit))) << ":"
+                << static_cast<int>(armCapacity(suit, item));
+        }
+        out << "}}";
     }
     out << "],\"chassis\":[";
     bool first_chassis = true;

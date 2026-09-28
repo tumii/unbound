@@ -2934,7 +2934,7 @@ int main(int argc, char** argv) {
         }
 
         // --- HUD snapshot for the backend's overlays ---
-        // Note: HudStateInput::live_owned_mines now always counts the LOCAL agent's own mines
+        // Note: HudStateInput::live_owned_placed now always counts the LOCAL agent's own mines
         // (hudStateInputFrom's own contract), not whichever agent the HUD ends up showing while
         // spectating -- a documented simplification from PLAN-session-view's own design (see the
         // coder's report).
