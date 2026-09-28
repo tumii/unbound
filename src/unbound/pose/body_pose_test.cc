@@ -103,7 +103,6 @@ TEST(BodyPartPosesTest, EveryPartIsItsBodyDataPlacedThroughBodyPoint) {
                     expectVecNear(detail::bodyPoint(state, heading, part.a), pose.a, tol);
                     bool const segment = part.shape == BodyPartShape::k_capsule ||
                                          part.shape == BodyPartShape::k_cylinder;
-                    // A sphere's or box's `b` is bodyPoint of the zero offset: the feet.
                     Vec3<Length> const expected_b =
                         segment ? detail::bodyPoint(state, heading, part.b) : feetOf(state);
                     expectVecNear(expected_b, pose.b, tol);
@@ -133,7 +132,6 @@ TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvent
                     expectDirNear(heading.horizontal, box.forward);
                     expectDirNear(heading.right, box.right);
                     expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, box.up);
-                    // x = right, y = up, z = forward.
                     EXPECT_QUANTITY_EQ(Length{MilliMeterF64{body[i].half_extents.right}},
                                        box.half_extents.x);
                     EXPECT_QUANTITY_EQ(Length{MilliMeterF64{body[i].half_extents.up}},
@@ -232,7 +230,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : k_suit_types) {
         WorldState world;
-        world.constraint = freeHeading();  // the free-roam movement mode
+        world.constraint = freeHeading();
         PlayerState agent;
         agent.suit_type = suit;
         agent.vitals.energy = suit::describe(suit).energy;
@@ -252,7 +250,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         PlayerState const& stepped = world.agents.front();
         Vec3<Length> const feet = feetOf(stepped);
         Length const moved = magnitude(Vec3<Length>{feet.x, feet.y, 0.0 * mm});
-        EXPECT_GT(moved, Length{100.0 * mm}) << suit::name(suit);  // it did run
+        EXPECT_GT(moved, Length{100.0 * mm}) << suit::name(suit);
 
         Vec3<double> const aim = aimDirFromViewAngles(stepped);
         detail::HeadingBasis const heading =
@@ -263,6 +261,10 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         for (std::size_t i = 0; i < poses.count; ++i) {
             expectVecNear(detail::bodyPoint(stepped, heading, body[i].a), poses.parts[i].a,
                           1e-6 * mm);
+            bool const segment = body[i].shape == BodyPartShape::k_capsule ||
+                                 body[i].shape == BodyPartShape::k_cylinder;
+            expectVecNear(segment ? detail::bodyPoint(stepped, heading, body[i].b) : feet,
+                          poses.parts[i].b, 1e-6 * mm);
             if (body[i].kind == BodyPartKind::k_foot) {
                 EXPECT_QUANTITY_NEAR(
                     feet.z, poses.parts[i].box.center.z - poses.parts[i].box.half_extents.y,
@@ -271,6 +273,31 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
             }
         }
         EXPECT_TRUE(stepped.body.grounded) << suit::name(suit);
+    }
+}
+
+TEST(HeadingBasisTest, RightIsTheViewersRightAndLevel) {
+    detail::HeadingBasis const east = detail::headingBasis(Vec3<double>{1.0, 0.0, 0.0});
+    expectDirNear(Vec3<double>{0.0, -1.0, 0.0}, east.right);
+    for (Vec3<double> const& aim : aimClasses()) {
+        detail::HeadingBasis const heading = detail::headingBasis(aim);
+        expectDirNear(cross(heading.horizontal, Vec3<double>{0.0, 0.0, 1.0}), heading.right);
+        EXPECT_NEAR(heading.right.z, 0.0, 1e-12);
+        EXPECT_NEAR(magnitude(heading.right), 1.0, 1e-12);
+    }
+}
+
+TEST(BodyPartPosesTest, RightSidePartsLandOnTheViewersRight) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suit_types) {
+        BodyPartPoses const poses = bodyPartPoses(statesFor(suit)[0], aim);
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (poses.parts[i].side == BodySide::k_right) {
+                EXPECT_LT(poses.parts[i].a.y, Length{0.0 * mm}) << suit::name(suit) << " " << i;
+            } else if (poses.parts[i].side == BodySide::k_left) {
+                EXPECT_GT(poses.parts[i].a.y, Length{0.0 * mm}) << suit::name(suit) << " " << i;
+            }
+        }
     }
 }
 

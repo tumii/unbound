@@ -409,6 +409,7 @@ cc_test(
         "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//src/unbound/physics:types",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -2,9 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -828,12 +830,13 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // 2026-09-15 decision (slight clipping accepted) and retargeted by PLAN-suit-body-model: the arm's
 // root now sits on the backpack top, inside the collision capsule, so the clearance is measured
 // against the drawn body instead. For every suit and every aim direction with a well-defined
-// horizontal component, every point along all three segments stays outside the body's head
-// sphere, chest box and abdomen box, each grown by `segment_radius -
+// horizontal component, every point along all three segments stays outside every body part
+// (spheres, capsules, cylinders taken as capsules, and boxes), each grown by `segment_radius -
 // k_arm_body_clip_tolerance_mm`, for every phase and progress. The backpack, the arm's own
-// mount, is exempt. A relation off the suit's own body data, never a pinned distance.
-TEST(ArmPoseTest,
-     EverySegmentPointStaysOutsideTheTorsoAndHeadForEveryThrowItemPhaseAndCardinalAim) {
+// mount, is exempt. arm_pose.hpp promises this only for the head, chest and abdomen; the wider
+// check follows the reviewer's round-1 finding. A relation off the suit's own body data, never a
+// pinned distance.
+TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
@@ -847,33 +850,40 @@ TEST(ArmPoseTest,
             static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm)) -
             k_arm_body_clip_tolerance_mm.numerical_value_in(mm);
         std::span<BodyPart const> const body = suitBody(suit);
-        auto const inside_body = [&](double right, double forward, double up) {
+        auto const as_mm = [](FrameOffsetMm o) {
+            return Vec3<double>{static_cast<double>(o.right.numerical_value_in(mm)),
+                                static_cast<double>(o.forward.numerical_value_in(mm)),
+                                static_cast<double>(o.up.numerical_value_in(mm))};
+        };
+        auto const clipped_part = [&](Vec3<double> const& q) -> std::optional<BodyPartKind> {
             for (BodyPart const& part : body) {
-                double const ar = static_cast<double>(part.a.right.numerical_value_in(mm));
-                double const af = static_cast<double>(part.a.forward.numerical_value_in(mm));
-                double const au = static_cast<double>(part.a.up.numerical_value_in(mm));
-                if (part.kind == BodyPartKind::k_head) {
-                    double const reach =
-                        static_cast<double>(part.radius.numerical_value_in(mm)) + grow_mm;
-                    double const dr = right - ar;
-                    double const df = forward - af;
-                    double const du = up - au;
-                    if (dr * dr + df * df + du * du < reach * reach) return true;
-                } else if (part.kind == BodyPartKind::k_chest ||
-                           part.kind == BodyPartKind::k_abdomen) {
-                    double const hr =
-                        static_cast<double>(part.half_extents.right.numerical_value_in(mm));
-                    double const hf =
-                        static_cast<double>(part.half_extents.forward.numerical_value_in(mm));
-                    double const hu =
-                        static_cast<double>(part.half_extents.up.numerical_value_in(mm));
-                    if (std::abs(right - ar) < hr + grow_mm &&
-                        std::abs(forward - af) < hf + grow_mm && std::abs(up - au) < hu + grow_mm) {
-                        return true;
+                if (part.kind == BodyPartKind::k_backpack) continue;
+                Vec3<double> const a = as_mm(part.a);
+                double const reach =
+                    static_cast<double>(part.radius.numerical_value_in(mm)) + grow_mm;
+                switch (part.shape) {
+                    case BodyPartShape::k_sphere:
+                        if (magnitude(q - a) < reach) return part.kind;
+                        break;
+                    case BodyPartShape::k_capsule:
+                    case BodyPartShape::k_cylinder: {
+                        Vec3<double> const ab = as_mm(part.b) - a;
+                        double const s = std::clamp(dot(q - a, ab) / dot(ab, ab), 0.0, 1.0);
+                        if (magnitude(q - (a + ab * s)) < reach) return part.kind;
+                        break;
+                    }
+                    case BodyPartShape::k_box: {
+                        Vec3<double> const h = as_mm(part.half_extents);
+                        if (std::abs(q.x - a.x) < h.x + grow_mm &&
+                            std::abs(q.y - a.y) < h.y + grow_mm &&
+                            std::abs(q.z - a.z) < h.z + grow_mm) {
+                            return part.kind;
+                        }
+                        break;
                     }
                 }
             }
-            return false;
+            return std::nullopt;
         };
         for (Vec3<double> const& aim : k_cardinal_aims) {
             detail::HeadingBasis const heading = detail::headingBasis(aim);
@@ -917,11 +927,13 @@ TEST(ArmPoseTest,
                             Vec3<double> const p{on_segment.x.numerical_value_in(mm),
                                                  on_segment.y.numerical_value_in(mm),
                                                  on_segment.z.numerical_value_in(mm)};
-                            EXPECT_FALSE(
-                                inside_body(dot(p, heading.right), dot(p, heading.horizontal), p.z))
-                                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
-                                << ") phase=" << static_cast<int>(motion.phase) << " t=" << t
-                                << " item=" << static_cast<int>(item);
+                            std::optional<BodyPartKind> const clipped = clipped_part(Vec3<double>{
+                                dot(p, heading.right), dot(p, heading.horizontal), p.z});
+                            EXPECT_FALSE(clipped.has_value())
+                                << "part=" << (clipped ? static_cast<int>(*clipped) : -1)
+                                << " suit=" << static_cast<int>(suit) << " aim=(" << aim.x << ","
+                                << aim.y << ") phase=" << static_cast<int>(motion.phase)
+                                << " t=" << t << " item=" << static_cast<int>(item);
                         }
                     }
                 }
