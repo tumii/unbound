@@ -208,7 +208,8 @@ TEST(ApplyTutorialGatesTest, AllGatesFalseLeavesOnlyFovLevelsSurviving) {
             action == InputAction::k_fov_hold_in || action == InputAction::k_fov_hold_out ||
             action == InputAction::k_fov_step_in || action == InputAction::k_fov_step_out ||
             action == InputAction::k_fov_set_min || action == InputAction::k_fov_set_max ||
-            action == InputAction::k_fov_reset;
+            action == InputAction::k_fov_reset || action == InputAction::k_trajectory_preview ||
+            action == InputAction::k_marker_laser;
         EXPECT_EQ(result[i], is_fov) << "action index " << i;
     }
 }

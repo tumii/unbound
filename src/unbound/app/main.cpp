@@ -424,6 +424,10 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_fov_min, action_binding(unbound::InputAction::k_fov_set_min));
         resolveAction(config.bind_fov_max, action_binding(unbound::InputAction::k_fov_set_max));
         resolveAction(config.bind_fov_reset, action_binding(unbound::InputAction::k_fov_reset));
+        resolveAction(config.bind_trajectory_preview,
+                      action_binding(unbound::InputAction::k_trajectory_preview));
+        resolveAction(config.bind_marker_laser,
+                      action_binding(unbound::InputAction::k_marker_laser));
         // View toggle and the remaining app-level (non-gameplay) bindings stay
         // key-down-edge driven directly in the SDL event loop, so keyboard-only
         // via resolveBinding.
