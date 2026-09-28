@@ -921,7 +921,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
-                             initial_state, slice, identity, duel,
+                             initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
@@ -959,7 +959,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
-                             initial_state, slice, identity, duel,
+                             initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
@@ -1000,7 +1000,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                           &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
                           identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel,
+                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
@@ -1041,7 +1041,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
-                             initial_state, slice, identity, duel,
+                             initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
@@ -1087,7 +1087,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                           &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
                           identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel,
+                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
@@ -1135,11 +1135,12 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     PlayerIdentity const identity;
 
     {
-        std::jthread physics(
-            runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-            &sound_queue, &loop_queue, &map, std::string("test"), spawn_a, slice, identity, duel,
-            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1198,7 +1199,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
                           &chat_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
                           ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel,
+                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
