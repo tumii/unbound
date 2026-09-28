@@ -12,7 +12,7 @@
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The geometric facts of every weapon, in integer mm and whole degrees: the box envelope, the
-// solids it is built from, the chaingun barrel and crossbow limb counts, the muzzle offset and the
+// solids it is built from, the chaingun barrel and crossbow limb counts, the muzzles and the
 // grapple launcher's envelope. Every offset here is in the weapon frame (the box's own
 // right/forward/up). Constexpr data and lookups only.
 namespace unbound {
@@ -534,22 +534,6 @@ inline namespace modelling {
     auto const count = static_cast<I32>(muzzles.size());
     return FrameOffsetMm{
         .right = sum.right / count, .forward = sum.forward / count, .up = sum.up / count};
-}
-
-/// \brief Where a round leaves the weapon, relative to the envelope's front-face centre, in the
-///   weapon frame.
-/// \detail For `k_chaingun_s/m/l`: `right == 0`, `forward == 0`, `up` = the largest `offset.up`
-///   among that weapon's `spins` parts (> 0). For s and m, whose single cluster sits on the
-///   envelope axis, that is the top of the barrel ring; for l, whose two clusters sit left and
-///   right of the axis, it is the height of the topmost barrels, centred between the clusters.
-///   All zero for every other weapon.
-[[nodiscard]] constexpr FrameOffsetMm weaponMuzzleOffset(weapon::WeaponType type) {
-    FrameOffsetMm muzzle{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
-    if (chaingunBarrelCount(type) == 0) return muzzle;
-    for (WeaponPart const& part : weaponParts(type)) {
-        if (part.spins) muzzle.up = std::max(muzzle.up, part.offset.up);
-    }
-    return muzzle;
 }
 
 /// \brief The grapple launcher's own envelope (half extents, weapon frame); it has no slot row.

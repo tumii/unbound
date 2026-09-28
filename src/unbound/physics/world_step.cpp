@@ -231,8 +231,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             AgentAction* const fire = &fire_action;
             if (std::optional<Vec3Point<ExactLength>> const aim_target =
                     decidingAimTarget(input, i, agent)) {
-                fire->basis = fireLaunchBasis(agent, *aim_target, constraint);
                 fire->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
+                fire->basis = fireLaunchBasis(agent, *aim_target, fire->first_projectile_id);
             }
             // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every
             // weapon but the shotgun's 6) from the action's basis -- each its own id (consecutive
@@ -242,7 +242,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint8_t const pellets =
                 weapon::describe(agent.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-                ProjectileState const fired = spawnFromBasis(agent, *fire, pellet, constraint);
+                ProjectileState const fired = spawnFromBasis(agent, *fire, pellet);
                 if (events_out != nullptr) {
                     events_out->fires.push_back(FireEvent{fire->tick, fired.owner, fired.id,
                                                           fired.weapon, fired.position,
@@ -307,11 +307,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 continue;
             }
             if (aim_target.has_value()) {
-                thrown_action->basis = throwLaunchBasis(agent, *aim_target, constraint);
+                thrown_action->basis = throwLaunchBasis(agent, *aim_target);
                 thrown_action->first_projectile_id =
                     (agent.agent_id << 32) | agent.projectiles_spawned;
             }
-            ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0, constraint);
+            ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0);
             agent.projectiles_spawned =
                 std::max<std::uint64_t>(agent.projectiles_spawned,
                                         (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1);

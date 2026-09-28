@@ -165,8 +165,8 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 
 // Root-cause regression for "the boss only shoots forwards, even if the player is behind him":
 // bossInput used to compute `aim_target` only to derive `view_yaw`, never writing it into
-// `input.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually launch a
-// shot's direction from -- so every shot flew toward the struct default (the world origin)
+// `input.controls.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually
+// launch a shot's direction from -- so every shot flew toward the struct default (the world origin)
 // regardless of the real target. Pinned at every stage, not just the volley, since the bug was in
 // the aim computation shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {

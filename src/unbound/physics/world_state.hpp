@@ -182,8 +182,9 @@ struct WorldStepTiming {
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a
-///   `k_fire` takes `fireLaunchBasis` of the post-step agent toward it and `first_projectile_id =
-///   (agent_id << 32) | projectiles_spawned`, and spawns `pellets` rounds with `spawnFromBasis`
+///   `k_fire` takes `first_projectile_id = (agent_id << 32) | projectiles_spawned` and then
+///   `fireLaunchBasis` of the post-step agent toward it with that id (so the barrel of a two-muzzle
+///   weapon follows the spawn count), and spawns `pellets` rounds with `spawnFromBasis`
 ///   (FireEvent tick = the action's tick); a projectile `k_arm_throw` takes `throwLaunchBasis` and
 ///   the next id; a flag `k_arm_throw` takes `flagThrowLaunchBasis` (no projectile id: the flag
 ///   round's id is `flagProjectileId`); a placement `k_arm_throw` takes `placementLaunchBasis` with

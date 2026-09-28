@@ -232,7 +232,7 @@ TEST(ChaingunBarrelDrawRadiusTest, EveryChainGunSizesSpinningBarrelsShareThisRad
     EXPECT_TRUE(found_a_spinning_part);
 }
 
-void expectMuzzleOffsetIsTheTopOfTheBarrelRing(weapon::WeaponType type) {
+void expectSingleMuzzleIsTheTopOfTheBarrelRing(weapon::WeaponType type) {
     MilliMeterI32 max_up = 0 * mm;
     bool found_a_spinning_part = false;
     for (WeaponPart const& part : weaponParts(type)) {
@@ -241,26 +241,58 @@ void expectMuzzleOffsetIsTheTopOfTheBarrelRing(weapon::WeaponType type) {
         if (part.offset.up > max_up) max_up = part.offset.up;
     }
     ASSERT_TRUE(found_a_spinning_part) << static_cast<int>(type);
-    EXPECT_EQ(weaponMuzzleOffset(type),
-              (FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = max_up}));
-    EXPECT_GT(weaponMuzzleOffset(type).up, 0 * mm);
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+    ASSERT_EQ(muzzles.size(), 1u) << static_cast<int>(type);
+    EXPECT_EQ(muzzles[0].right, 0 * mm);
+    EXPECT_EQ(muzzles[0].up, max_up);
+    EXPECT_GT(muzzles[0].up, 0 * mm);
+    EXPECT_LE(muzzles[0].forward, 0 * mm);
 }
 
-TEST(WeaponMuzzleOffsetTest, ChaingunsLeaveAtTheTopOfTheirBarrelRing) {
-    expectMuzzleOffsetIsTheTopOfTheBarrelRing(weapon::WeaponType::k_chaingun_s);
-    expectMuzzleOffsetIsTheTopOfTheBarrelRing(weapon::WeaponType::k_chaingun_m);
-    expectMuzzleOffsetIsTheTopOfTheBarrelRing(weapon::WeaponType::k_chaingun_l);
+TEST(WeaponMuzzlesTest, SmallAndMediumChaingunsLeaveAtTheTopOfTheirBarrelRing) {
+    expectSingleMuzzleIsTheTopOfTheBarrelRing(weapon::WeaponType::k_chaingun_s);
+    expectSingleMuzzleIsTheTopOfTheBarrelRing(weapon::WeaponType::k_chaingun_m);
 }
 
-TEST(WeaponMuzzleOffsetTest, IsZeroForEveryNonChaingunWeapon) {
-    FrameOffsetMm const zero{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+TEST(WeaponMuzzlesTest, LargeChaingunLeavesAtTheRingTopOfEachClusterMirrored) {
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(weapon::WeaponType::k_chaingun_l);
+    ASSERT_EQ(muzzles.size(), 2u);
+    EXPECT_LT(muzzles[0].right, 0 * mm);
+    EXPECT_EQ(muzzles[1].right, -muzzles[0].right);
+    EXPECT_EQ(muzzles[0].up, muzzles[1].up);
+    EXPECT_EQ(muzzles[0].forward, muzzles[1].forward);
+    EXPECT_LE(muzzles[0].forward, 0 * mm);
+    std::int64_t const up = muzzles[0].up.numerical_value_in(mm);
+    for (WeaponPart const& part : weaponParts(weapon::WeaponType::k_chaingun_l)) {
+        if (!part.spins) continue;
+        FrameOffsetMm const& muzzle =
+            part.spin_axis_offset.right < 0 * mm ? muzzles[0] : muzzles[1];
+        EXPECT_EQ(muzzle.right, part.spin_axis_offset.right);
+        std::int64_t const dr =
+            (part.offset.right - part.spin_axis_offset.right).numerical_value_in(mm);
+        std::int64_t const du = (part.offset.up - part.spin_axis_offset.up).numerical_value_in(mm);
+        std::int64_t const ring_squared = dr * dr + du * du;
+        EXPECT_LT((up - 1) * (up - 1), ring_squared);
+        EXPECT_LE(ring_squared, (up + 1) * (up + 1));
+    }
+}
+
+TEST(WeaponMuzzlesTest, EveryOtherSingleMuzzleWeaponLeavesOnTheEnvelopeAxis) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         if (type == weapon::WeaponType::k_chaingun_s || type == weapon::WeaponType::k_chaingun_m ||
-            type == weapon::WeaponType::k_chaingun_l) {
+            type == weapon::WeaponType::k_chaingun_l || type == weapon::WeaponType::k_shotgun) {
             continue;
         }
-        EXPECT_EQ(weaponMuzzleOffset(type), zero) << static_cast<int>(type);
+        std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+        ASSERT_EQ(muzzles.size(), 1u) << static_cast<int>(type);
+        EXPECT_EQ(muzzles[0].right, 0 * mm) << static_cast<int>(type);
+        EXPECT_EQ(muzzles[0].up, 0 * mm) << static_cast<int>(type);
+        EXPECT_LE(muzzles[0].forward, 0 * mm) << static_cast<int>(type);
+        if (weaponBoxHalfExtents(type).forward == 0 * mm) {
+            EXPECT_EQ(muzzles[0].forward, 0 * mm) << static_cast<int>(type);
+        }
+        EXPECT_EQ(weaponMuzzleAnchor(type), muzzles[0]) << static_cast<int>(type);
     }
 }
 

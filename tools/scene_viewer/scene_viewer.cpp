@@ -598,7 +598,16 @@ int main(int argc, char** argv) {
                                                               camera_plan.camera_yaw.value_or(0.0));
         scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         scene_input.ego_has_body = !world.agents.empty();
-        if (!world.agents.empty()) scene_input.ego = world.agents.front();
+        if (!world.agents.empty()) {
+            scene_input.ego = world.agents.front();
+            if (std::optional<unbound::Vec3Point<unbound::ExactLength>> const aim =
+                    scene_input.ego.look.aim_target) {
+                scene_input.ego_aim_point =
+                    unbound::Vec3d{static_cast<double>(unbound::toMillimeters(aim->x)),
+                                   static_cast<double>(unbound::toMillimeters(aim->y)),
+                                   static_cast<double>(unbound::toMillimeters(aim->z))};
+            }
+        }
         // Every scripted agent past the ego (PLAN-scene-trajectories' --agent) draws as a bot body
         // -- no roster entry, so each falls back to the bot default tint + bot name for its suit
         // (FrameSceneInput::bots' own doc). Empty for every pre-plan single-agent scene.

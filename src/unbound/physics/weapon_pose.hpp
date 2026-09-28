@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
@@ -17,10 +19,12 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The weapon geometry the simulation reads: the eye point, the firing points a round, grapple cast
-// or thrown item leaves from (the suit's firing positions in //unbound/modelling:suit, rigid in
-// the aim frame), the held weapon box aligned to its firing point, and the melee swing frame.
-// Pure, and a function of state (plus a caller-supplied aim direction) alone -- no camera state,
+// The weapon geometry the simulation reads: the eye point, the aim model (an aim frame from the
+// eye toward the aim point, and the direction a round flies toward that point), the firing points
+// a round, grapple cast or thrown item leaves from (the suit's firing positions in
+// //unbound/modelling:suit, rigid in the aim frame), the held weapon box pointing from its firing
+// point to the aim point with its muzzles on the drawn barrels, and the melee swing frame.
+// Pure, and a function of state (plus a caller-supplied aim) alone -- no camera state,
 // no render types -- so the sim and both renderers compute the identical pose from the identical
 // inputs. How a weapon is drawn (parts, spin, idle positions, switch blends, the melee blade)
 // lives in pose/weapon_motion.hpp.
@@ -61,14 +65,16 @@ struct AimBasis {
 
 /// \brief Builds `aim_dir`'s `AimBasis`.
 /// \pre `aim_dir` is a unit vector.
-/// \detail Falls back to world +x for `right` when `aim_dir` is within
-///   `k_weapon_pose_near_vertical_dot` of vertical (`cross(aim_dir, world_up)` would otherwise be
-///   too short to normalize).
+/// \detail When `|aim_dir.z| > k_weapon_pose_near_vertical_dot` (`cross(aim_dir, world_up)` would
+///   otherwise be too short to normalize) `right` falls back to world +x made orthogonal to
+///   `aim_dir` (`normalize(x - aim_dir * aim_dir.x)`), which is exactly world +x for the vertical
+///   aims `(0, 0, +-1)`. The basis is orthonormal for every unit `aim_dir`.
 inline AimBasis aimBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const world_x{1.0, 0.0, 0.0};
     bool const near_vertical = std::abs(aim_dir.z) > k_weapon_pose_near_vertical_dot;
-    Vec3<double> const right =
-        near_vertical ? Vec3<double>{1.0, 0.0, 0.0} : normalized(cross(aim_dir, world_up));
+    Vec3<double> const right = near_vertical ? normalized(world_x - aim_dir * aim_dir.x)
+                                             : normalized(cross(aim_dir, world_up));
     Vec3<double> const up = cross(right, aim_dir);
     return {aim_dir, right, up};
 }
@@ -173,6 +179,71 @@ inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
                                   std::llround(point.z.numerical_value_in(mm)) * mm};
 }
 
+/// \brief `point` as a sim length vector (the same three components, exact).
+[[nodiscard]] inline Vec3<Length> toLength(Vec3Point<ExactLength> const& point) {
+    return Vec3<Length>{point.x, point.y, point.z};
+}
+
+/// \brief An agent's aim for posing and firing: `frame` is the unit direction the suit's firing
+///   positions are rigid in, `target` the world point rounds converge on.
+struct WeaponAim {
+    Vec3<double> frame;
+    Vec3<Length> target;
+};
+
+/// \brief The aim of `state` toward `target` with view direction `view_dir`.
+/// \pre `view_dir` is a unit vector.
+/// \detail `target` is stored as given. `frame = normalize(target - eyePoint(state))` when that
+///   distance exceeds `k_degenerate_aim_from_spawn_mm`, else `view_dir` exactly. So `frame` is
+///   always unit; it does not depend on `view_dir` for any target farther than that threshold
+///   (including targets behind the view); for a target on the eye ray ahead of the eye it equals
+///   `view_dir` up to rounding. Translating the body and the target by the same vector leaves
+///   `frame` unchanged.
+[[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
+                                         Vec3<double> const& view_dir) {
+    Vec3<Length> const eye_to_target = target - eyePoint(state);
+    if (magnitude(eye_to_target) > k_degenerate_aim_from_spawn_mm) {
+        return WeaponAim{normalized(eye_to_target), target};
+    }
+    return WeaponAim{view_dir, target};
+}
+
+/// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
+///   aimDirFromViewAngles(state))` -- the aim every viewer poses a remote agent with.
+[[nodiscard]] inline WeaponAim weaponAimOf(PlayerState const& state) {
+    return weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
+                     aimDirFromViewAngles(state));
+}
+
+/// \brief The direction a round leaving `spawn` flies for `aim` (before any pellet pattern).
+/// \detail `normalize(aim.target - spawn)` when `|aim.target - spawn| >
+///   k_degenerate_aim_from_spawn_mm` and `dot(aim.target - spawn, aim.frame) > 0`; otherwise
+///   `aim.frame` (too close, or behind the spawn along the frame, or exactly perpendicular to it).
+///   Always unit. In the first case the ray from `spawn` along the result passes through
+///   `aim.target`.
+/// \pre `aim.frame` is a unit vector.
+[[nodiscard]] inline Vec3<double> roundDirection(Vec3<Length> const& spawn, WeaponAim const& aim) {
+    Vec3<Length> const spawn_to_target = aim.target - spawn;
+    if (magnitude(spawn_to_target) > k_degenerate_aim_from_spawn_mm &&
+        dot(spawn_to_target, aim.frame) > 0.0 * mm) {
+        return normalized(spawn_to_target);
+    }
+    return aim.frame;
+}
+
+/// \brief Which of `weaponMuzzles(weapon)` a shot leaves from, given the author's spawn count
+///   before the shot: `(spawned_before / p) % weaponMuzzles(weapon).size()` with
+///   `p = max(1, weapon::describe(weapon).firing.pellets)`.
+/// \detail Always below `weaponMuzzles(weapon).size()`; 0 for every single-muzzle weapon. Two
+///   consecutive shots of a two-muzzle weapon (the second's `spawned_before` = the first's plus
+///   `p`) get different indices.
+[[nodiscard]] inline std::size_t muzzleIndexForShot(weapon::WeaponType weapon,
+                                                    std::uint64_t spawned_before) {
+    std::uint64_t const pellets =
+        std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
+    return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
+}
+
 /// \brief The firing mount of the weapon in `slot`: `FiringMount::k_right_shoulder` for
 ///   `InventorySlot::k_arm` whatever it holds, otherwise
 ///   `firingMount(weapon::describe(weapons[slot]).category)` (//unbound/modelling:suit). Keys on
@@ -189,13 +260,11 @@ inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
 ///   `eyePoint(state) + b.right * o.right + b.up * o.up + b.forward * o.forward`, with
 ///   `b = detail::aimBasis(aim_dir)` and `o = firingOffset(state.suit_type, mount)`.
 /// \pre `aim_dir` is a unit vector; `mount != FiringMount::k_count`; `state.suit_type` valid.
-/// \detail Rigid in the aim frame: `|firingPoint - eyePoint| == |o|` for every aim whose basis is
-///   orthonormal, i.e. every aim with `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` and the
-///   exactly vertical aims `(0, 0, +-1)`; translating `state.body.position` translates the result
-///   by the same vector; for a level aim along world +x the result is
-///   `eye + (o.forward, -o.right, o.up)`. Near-vertical aims use `aimBasis`' world +x fallback for
-///   `right`; strictly inside the near-vertical band (`k_weapon_pose_near_vertical_dot <
-///   |aim_dir.z| < 1`) that basis is not orthonormal and the result is finite but not rigid.
+/// \detail Rigid in the aim frame: `|firingPoint - eyePoint| == |o|` for every unit aim (the
+///   basis is orthonormal everywhere, near-vertical aims included, see `detail::aimBasis`);
+///   translating `state.body.position` translates the result by the same vector; for a level aim
+///   along world +x the result is `eye + (o.forward, -o.right, o.up)`; for the vertical aims
+///   `(0, 0, +-1)` `right` is world +x.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
     detail::AimBasis const basis = detail::aimBasis(aim_dir);
@@ -204,48 +273,68 @@ inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
            basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
 }
 
-/// \brief The box of the weapon in `slot` held at its firing mount, aligned to the firing
-///   point: `forward = aim_dir`, `right`/`up` from `detail::aimBasis(aim_dir)`,
-///   `half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon))`, and `center` such that
-///   `center + forward * half_extents.z + right * m.right + up * m.up + forward * m.forward ==
-///   firingPoint(state, aim_dir, firingMountForSlot(slot, state.loadout.weapons))` with
-///   `m = weaponMuzzleOffset(weapon)` -- the weapon's own muzzle sits exactly on the firing
-///   point. Clipping with the firer's capsule is accepted (developer 2026-09-27).
-/// \pre `aim_dir` unit; `slot < k_inventory_slot_count`; `state.loadout.weapons[slot]` is not
+/// \brief The box of the weapon in `slot` held at its firing position for `aim`.
+/// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.loadout.weapons[slot]` is not
 ///   `k_none` (for `k_none` the result is finite with zero half extents).
-[[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state,
-                                                    Vec3<double> const& aim_dir,
+/// \detail With `w` the weapon, `F = firingPoint(state, aim.frame, firingMountForSlot(slot,
+///   state.loadout.weapons))`, `a = weaponMuzzleAnchor(w)`:
+///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward)`'s;
+///     `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`;
+///   - `center + forward * half_extents.z + right * a.right + up * a.up + forward * a.forward
+///     == F` (the anchor sits on the firing position).
+///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
+///   round of `muzzlePoint` flies exactly along `forward`.
+///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit, every
+///   weapon whose category fires from `k_hand` or `k_left_shoulder` (melee excluded) held in a
+///   numbered slot, and the railgun held in `InventorySlot::k_arm`, at every view pitch in
+///   [0, +45] degrees with the target on the view ray at least 10 m from the eye
+///   (`aim = weaponAim(state, eye + view * d, view)`), no point of any part of
+///   `weaponPartPoses(pose, w, spin)` at any `spin` lies strictly inside any part of
+///   `bodyPartPoses(state, aim.frame)` (spheres; capsules, with cylinders taken as capsules of
+///   the same radius; boxes as oriented boxes).
+[[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    Vec3<Length> const firing =
+        firingPoint(state, aim.frame, firingMountForSlot(slot, state.loadout.weapons));
+    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
     Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
-    FrameOffsetMm const muzzle_offset = weaponMuzzleOffset(weapon);
-    Vec3<Length> const point =
-        firingPoint(state, aim_dir, firingMountForSlot(slot, state.loadout.weapons));
-    Vec3<Length> const center = point - basis.right * MilliMeterF64{muzzle_offset.right} -
-                                basis.up * MilliMeterF64{muzzle_offset.up} -
-                                basis.forward * MilliMeterF64{muzzle_offset.forward} -
-                                basis.forward * half_extents.z;
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
+    Vec3<Length> const center =
+        firing - basis.right * MilliMeterF64{anchor.right} - basis.up * MilliMeterF64{anchor.up} -
+        basis.forward * MilliMeterF64{anchor.forward} - basis.forward * half_extents.z;
     return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
 }
 
-/// \brief `firingWeaponPose(state, aim_dir, state.slots.current)` -- the equipped weapon at its
+/// \brief `firingWeaponPose(state, aim, state.slots.current)` -- the equipped weapon at its
 ///   firing position, unaffected by any swap in flight.
 /// \pre as `firingWeaponPose` with `slot = state.slots.current`.
-[[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
-                                                  Vec3<double> const& aim_dir) {
-    return firingWeaponPose(state, aim_dir, static_cast<InventorySlot>(state.slots.current));
+[[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {
+    return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.slots.current));
 }
 
-/// \brief Where a fired round spawns: exactly
-///   `firingPoint(state, aim_dir, firingMountForSlot(current slot, state.loadout.weapons))`.
-///   Independent of which weapon is held: two projectile weapons sharing a mount give the same
-///   point for the same state and aim.
-/// \pre as `heldWeaponPose`; the current weapon fires rounds (not melee category, not `k_none`).
-[[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
-                                              Vec3<double> const& aim_dir) {
+/// \brief Where the current weapon's shot with spawn count `spawned_before` leaves: with `b =
+///   heldWeaponPose(state, aim)`, `m = weaponMuzzles(w)[muzzleIndexForShot(w, spawned_before)]`
+///   and `a = weaponMuzzleAnchor(w)`: `b.center + b.forward * b.half_extents.z + b.right *
+///   m.right + b.up * m.up + b.forward * m.forward` -- a point of the drawn box, computed as
+///   `firingPoint(...) + b.right * (m.right - a.right) + b.up * (m.up - a.up) + b.forward *
+///   (m.forward - a.forward)`.
+/// \detail For a single-muzzle weapon this is exactly the firing position of the current slot's
+///   mount for every `spawned_before`. For chaingun L and shotgun two consecutive shots leave
+///   points `|m1 - m0|` apart along `b.right`.
+/// \pre as `heldWeaponPose`; the current weapon fires rounds (not melee, not `k_none`).
+[[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state, WeaponAim const& aim,
+                                              std::uint64_t spawned_before) {
     auto const slot = static_cast<InventorySlot>(state.slots.current);
-    return firingPoint(state, aim_dir, firingMountForSlot(slot, state.loadout.weapons));
+    weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    Vec3<Length> const firing =
+        firingPoint(state, aim.frame, firingMountForSlot(slot, state.loadout.weapons));
+    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
+    FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
+    return firing + basis.right * MilliMeterF64{muzzle.right - anchor.right} +
+           basis.up * MilliMeterF64{muzzle.up - anchor.up} +
+           basis.forward * MilliMeterF64{muzzle.forward - anchor.forward};
 }
 
 /// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`

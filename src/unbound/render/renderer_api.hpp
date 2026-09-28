@@ -168,6 +168,12 @@ struct FrameScene {
     // `--camera top`, to lift the arm itself above geometry a purely
     // horizontal offset at the ordinary camera height could clip into.
     std::optional<double> third_person_camera_pitch;
+    // The ego's aim point (world mm) its held weapons, arm and thrusters aim at this frame, when it
+    // must differ from the backend's own last `aimWorldPosition` result -- nullopt keeps the
+    // ordinary game behaviour (the mouse/crosshair point the controls carry). tools/scene_viewer is
+    // the one caller that sets this: it never calls `aimWorldPosition`, and its ego aims at the
+    // scripted aim point instead.
+    std::optional<Vec3d> ego_aim_point;
 
     // Spectator follow camera: a spectator has no body of its own, so the
     // third/first-person cameras frame `follow_state` (one of `agents`)

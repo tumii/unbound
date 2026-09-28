@@ -40,6 +40,14 @@ namespace {
                      static_cast<Uint8>(c.b * 255.0f), 255};
 }
 [[nodiscard]] double mmD(ExactLength v) { return static_cast<double>(toMillimeters(v)); }
+/// \brief `aim_world_point` (render mm) as the sim aim point the controls carry: each component
+///   rounded to the nearest whole mm (input/keymap.cpp's own rounding of the same point), as a
+///   sim length vector.
+[[nodiscard]] Vec3<Length> roundedAimPoint(Vec3d const& aim_world_point) {
+    return Vec3<Length>{static_cast<double>(std::llround(aim_world_point.x)) * mm,
+                        static_cast<double>(std::llround(aim_world_point.y)) * mm,
+                        static_cast<double>(std::llround(aim_world_point.z)) * mm};
+}
 [[nodiscard]] Vec3i toTrailVec3i(Vec3Point<ExactLength> const& p) {
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
@@ -147,15 +155,16 @@ class Renderer2d final : public Renderer {
                      m_width, m_height);
         updateTrails(s);
 
-        // This frame's mouse-aim direction, the same source the ego's held weapon (below) and the
-        // minimap heading override (HudState::viewer_heading_yaw_override, just below) both read --
-        // only while the ego itself is the overview's viewer row (a followed remote has no aim
-        // direction to read and keeps its velocity-derived heading regardless of this override).
-        std::optional<Vec3<double>> const ego_aim_dir =
-            (playing && s.ego_has_body && !s.follow_active)
-                ? std::optional<Vec3<double>>(weaponAimDirFromWorldPoint(
-                      snapshot, s.slice, screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y)))
-                : std::nullopt;
+        // This frame's mouse aim (the aim point under the cursor, rounded to mm the way the
+        // controls carry it, seen from the eye): the same source the ego's held weapon (below) and
+        // the minimap heading override (HudState::viewer_heading_yaw_override, just below) both
+        // read -- only while the ego itself is the overview's viewer row (a followed remote has no
+        // aim to read and keeps its velocity-derived heading regardless of this override).
+        WeaponAim const ego_aim = weaponAim(snapshot,
+                                            roundedAimPoint(s.ego_aim_point.value_or(screenToWorld(
+                                                m_camera, s.slice, s.mouse_x, s.mouse_y))),
+                                            aimDirFromViewAngles(snapshot));
+        bool const ego_aims = playing && s.ego_has_body && !s.follow_active;
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
@@ -181,9 +190,8 @@ class Renderer2d final : public Renderer {
         // itself is the overview's viewer row -- a followed remote has no aim direction to read and
         // keeps the velocity-derived heading regardless of this override.
         hud_for_layout.viewer_heading_yaw_override =
-            ego_aim_dir.has_value()
-                ? std::optional<double>(std::atan2(ego_aim_dir->y, ego_aim_dir->x))
-                : std::nullopt;
+            ego_aims ? std::optional<double>(std::atan2(ego_aim.frame.y, ego_aim.frame.x))
+                     : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard)
@@ -215,24 +223,21 @@ class Renderer2d final : public Renderer {
                           player_effect_color);
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
-            // read for them, so their held weapon aims along their own authoritative view angles
-            // (PlayerState::look.view_yaw/view_pitch, physics/weapon_pose.hpp's
-            // aimDirFromViewAngles) -- the same source the 3D backend uses for a remote's weapon
-            // boxes.
+            // read for them, so their held weapon aims at their own replicated aim point
+            // (PlayerState::look, physics/weapon_pose.hpp's weaponAimOf) -- the same source the 3D
+            // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
-                drawPlayer(m_renderer, m_camera, s.slice, agent.state,
-                           aimDirFromViewAngles(agent.state), tickFromNanos(s.snapshot_ns),
+                drawPlayer(m_renderer, m_camera, s.slice, agent.state, weaponAimOf(agent.state),
+                           tickFromNanos(s.snapshot_ns),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
             // aims at this frame's mouse-derived world point -- the same source
-            // PlayerInputState::aim_target is built from -- so it tracks the mouse instead of
+            // PlayerControls::aim_target is built from -- so it tracks the mouse instead of
             // trailing the movement heading.
             if (s.ego_has_body) {
-                Vec3d const ego_aim_world = screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y);
-                drawPlayer(m_renderer, m_camera, s.slice, snapshot,
-                           weaponAimDirFromWorldPoint(snapshot, s.slice, ego_aim_world),
+                drawPlayer(m_renderer, m_camera, s.slice, snapshot, ego_aim,
                            tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
                            player_effect_color, s.suit_model);
             }

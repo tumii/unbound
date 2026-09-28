@@ -125,8 +125,7 @@ class Joiner {
             if (self == nullptr || a.first_projectile_id == 0) continue;
             std::size_t const rounds = roundsSpawnedBy(*self, a);
             for (std::size_t i = 0; i < rounds; ++i) {
-                ProjectileState const spawn =
-                    spawnFromBasis(*self, a, i, MovementConstraint(m_client.state().slice));
+                ProjectileState const spawn = spawnFromBasis(*self, a, i);
                 predicted[spawn.id] = PredictedSpawn{spawn.position, spawn.velocity, spawn.weapon};
             }
         }
