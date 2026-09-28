@@ -33,7 +33,8 @@ Two mechanisms exist:
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
 | Attach (elemental) | `bind_attach` | unbound |
-| First ↔ third person | `bind_toggle_view` | Z |
+| View cycle: first person → each enabled third-person port (graphics `third_1..3_enabled`) → first person; a following spectator cycles the same | `bind_toggle_view` | Z |
+| Straight to first person / third-person port 1, 2, 3 (works on a disabled port; same tutorial gate as Z) | `bind_view_first`, `bind_view_third_1` … `bind_view_third_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | X |
 | Weapon slot 1-4 (the n-th *occupied* weapon position of the current loadout, positions 1–4 in order, empty positions skipped; a position holds any weapon the suit's capacity allows) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
