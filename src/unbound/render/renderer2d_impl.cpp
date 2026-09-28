@@ -215,10 +215,9 @@ class Renderer2d final : public Renderer {
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
-                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns),
+                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns), m_ski_dish_hold,
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
-                           agent.name.c_str(), toFColor(agent.effect_color), s.suit_model,
-                           &m_ski_dish_hold);
+                           agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
             // aims at this frame's mouse-derived world point -- the same source
@@ -226,8 +225,8 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
-                           player_effect_color, s.suit_model, &m_ski_dish_hold);
+                           tickFromNanos(s.snapshot_ns), m_ski_dish_hold, player_color,
+                           s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             for (auto const& [id, entries] : m_projectile_trails) {

@@ -38,6 +38,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_flash.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"

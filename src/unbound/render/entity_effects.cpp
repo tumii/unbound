@@ -123,14 +123,14 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 unbound::TickPoint now, SDL_FColor effect_color) {
     std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
     if (!draw.has_value()) return;
-    SkiDishPose const* const pose = &draw->pose;
+    SkiDishPose const& pose = draw->pose;
     auto const to_render = [](unbound::Vec3d const& v) {
         return unbound::render3d::Vec3{v.x, v.y, v.z};
     };
     SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, draw->alpha};
-    entity_renderer.addTranslucentDish(to_render(pose->bottom_mm), to_render(pose->up),
-                                       to_render(pose->long_axis), pose->long_radius_mm,
-                                       pose->short_radius_mm, pose->height_mm, color);
+    entity_renderer.addTranslucentDish(to_render(pose.bottom_mm), to_render(pose.up),
+                                       to_render(pose.long_axis), pose.long_radius_mm,
+                                       pose.short_radius_mm, pose.height_mm, color);
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,

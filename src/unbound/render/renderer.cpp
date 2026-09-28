@@ -1445,8 +1445,8 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
-                render::SuitModel suit_model, render::SkiDishHold* ski_dish_hold) {
+                render::SkiDishHold& ski_dish_hold, SDL_FColor const& color, char const* name,
+                SDL_FColor const& effect_color, render::SuitModel suit_model) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1511,13 +1511,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color);
             break;
     }
-    std::optional<render::SkiDishDraw> dish;
-    if (ski_dish_hold != nullptr) {
-        dish = render::resolveSkiDish(*ski_dish_hold, state, map, now);
-    } else if (std::optional<render::SkiDishPose> const pose = render::skiDishPose(state, map)) {
-        dish = render::SkiDishDraw{*pose, render::k_ski_dish_alpha};
-    }
-    if (dish.has_value()) {
+    if (std::optional<render::SkiDishDraw> const dish =
+            render::resolveSkiDish(ski_dish_hold, state, map, now)) {
         drawSkiDishProfile(renderer, camera, s, base_z,
                            render::skiDishSliceProfile(dish->pose, slice.direction), effect_color,
                            dish->alpha);
