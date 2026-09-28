@@ -187,7 +187,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.fire_held = true;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.intents.aim_target =
+        in.controls.aim_target =
             Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
         return in;
     };
@@ -410,7 +410,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         in.intents.fire_pressed = press;
         in.intents.fire_held = press;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.intents.aim_target = turret.center;
+        in.controls.aim_target = turret.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
@@ -682,7 +682,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.select_slot = mortar_slot;
-        in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+        in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
         bool const press = (t == press_tick);  // the first tick the switch gate admits -- one click
         in.intents.fire_held = press;
         in.intents.fire_pressed = press;
@@ -982,7 +982,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.throw_held = t >= 51 && t <= 110;
-        in.intents.aim_target =
+        in.controls.aim_target =
             Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
                                                                    // well clear of the
                                                                    // grab radius once

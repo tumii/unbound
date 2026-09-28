@@ -140,14 +140,14 @@ PlayerInputState busyInput(int t, PlayerState const& author, std::vector<std::ui
         in.intents.select_slot = slots[static_cast<std::size_t>(t / 50) % slots.size()];
     }
     in.controls.view_pitch = static_cast<std::int16_t>((t % 13) * 100);
-    in.intents.aim_target =
+    in.controls.aim_target =
         aim_override.value_or(pointAt(toMillimeters(author.body.position.x) + 8000, 0, 1500));
     if (arm_only) {
         PlayerInputState quiet;
         quiet.controls = in.controls;
         quiet.controls.jet_held = false;
         quiet.intents.throw_held = in.intents.throw_held;
-        quiet.intents.aim_target = in.intents.aim_target;
+        quiet.controls.aim_target = *in.controls.aim_target;
         return quiet;
     }
     return in;
@@ -466,7 +466,7 @@ WeaponType firstMagazineWeapon() {
 
 PlayerInputState aimUp() {
     PlayerInputState in;
-    in.intents.aim_target = pointAt(500, 0, 8000);  // steeply up: nothing to hit for a while
+    in.controls.aim_target = pointAt(500, 0, 8000);  // steeply up: nothing to hit for a while
     return in;
 }
 
@@ -1074,7 +1074,7 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
     // Aim straight at the muzzle the normal shot left from.
     PlayerInputState fire;
     fire.intents.fire_pressed = true;
-    fire.intents.aim_target = normal.basis.origin;
+    fire.controls.aim_target = normal.basis.origin;
     Decided const d = decide(w0, fire, map);
     std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
     ASSERT_TRUE(shot.has_value());
@@ -1230,9 +1230,9 @@ TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
     w0.agents.push_back(agentAt(k_bystander, suit::SuitType::k_heavy, 3000));
     PlayerInputState hold;
     hold.intents.throw_held = true;
-    hold.intents.aim_target = pointAt(3000, 0, 900);
+    hold.controls.aim_target = pointAt(3000, 0, 900);
     PlayerInputState release;
-    release.intents.aim_target = hold.intents.aim_target;
+    release.controls.aim_target = *hold.controls.aim_target;
 
     // The decide path: commit on the press, cast on the next tick's release.
     Decided const first = decide(w0, hold, map);
@@ -1598,11 +1598,11 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
     // Both on the default slice line (the x axis), the light ahead of the heavy. Level aim along
     // +x at a far point, so the aim direction is +x to well below a micrometre.
     PlayerInputState heavy_in;
-    heavy_in.intents.aim_target = pointAt(100'000'000, 0, 2000);
+    heavy_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
     heavy_in.intents.fire_held = true;
     heavy_in.intents.fire_pressed = true;
     PlayerInputState light_in = heavy_in;
-    light_in.intents.aim_target = pointAt(100'000'000, 0, 2000);
+    light_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
     Vec3<double> const aim{1.0, 0.0, 0.0};
 
     PlayerInputState heavy_switch = heavy_in;

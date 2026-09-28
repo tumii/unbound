@@ -1215,23 +1215,27 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      TickPoint spawn_tick, MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
     PlayerState author = state;
-    author.look = AgentLook{input.controls.view_yaw, input.controls.view_pitch};
+    author.look =
+        AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
     AgentAction action;
     action.kind = ActionKind::k_fire;
     action.tick = spawn_tick;
     action.slot = author.slots.current;
-    action.basis = fireLaunchBasis(author, input.intents.aim_target, constraint);
+    action.basis =
+        fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target), constraint);
     return spawnFromBasis(author, action, pellet_index, constraint);
 }
 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       TickPoint spawn_tick, MovementConstraint const& constraint) {
     PlayerState author = state;
-    author.look = AgentLook{input.controls.view_yaw, input.controls.view_pitch};
+    author.look =
+        AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
     AgentAction action;
     action.kind = ActionKind::k_arm_throw;
     action.tick = spawn_tick;
-    action.basis = throwLaunchBasis(author, input.intents.aim_target, constraint);
+    action.basis =
+        throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target), constraint);
     return spawnFromBasis(author, action, 0, constraint);
 }
 

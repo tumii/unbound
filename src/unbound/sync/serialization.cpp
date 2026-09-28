@@ -398,6 +398,20 @@ Slice getSlice(Reader& r) {
     return s;
 }
 
+/// \brief Writes an optional aim point: a presence byte (0 = none, 1 = present), then the point in
+///   the `putPoint` layout when present.
+void putOptionalPoint(Bytes& b, std::optional<Vec3Point<ExactLength>> const& point) {
+    putBool(b, point.has_value());
+    if (point.has_value()) putPoint(b, *point);
+}
+/// \brief Reads what `putOptionalPoint` wrote; throws on a presence byte other than 0/1.
+std::optional<Vec3Point<ExactLength>> getOptionalPoint(Reader& r, char const* what) {
+    std::uint8_t const present = r.u8();
+    if (present > 1) throw std::runtime_error(std::string("deserialize: bad ") + what + " flag");
+    if (present == 0) return std::nullopt;
+    return getPoint(r);
+}
+
 void putControls(Bytes& b, PlayerControls const& controls) {
     putTick(b, controls.tick);
     putBool(b, controls.move_left);
@@ -410,6 +424,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putBool(b, controls.attach_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
+    putOptionalPoint(b, controls.aim_target);
 }
 PlayerControls getControls(Reader& r) {
     PlayerControls controls;
@@ -424,11 +439,12 @@ PlayerControls getControls(Reader& r) {
     controls.attach_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
+    controls.aim_target = getOptionalPoint(r, "aim_target");
     return controls;
 }
 
-/// \brief Reads PlayerControls from the wire; throws on a thrust_z outside {-1, 0, 1} or a
-///   view_pitch outside the view-pitch range.
+/// \brief Reads PlayerControls from the wire; throws on a thrust_z outside {-1, 0, 1}, a
+///   view_pitch outside the view-pitch range or an aim-target presence byte other than 0/1.
 PlayerControls getCheckedControls(Reader& r) {
     PlayerControls controls;
     controls.tick = getTick(r);
@@ -445,6 +461,7 @@ PlayerControls getCheckedControls(Reader& r) {
     controls.attach_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
+    controls.aim_target = getOptionalPoint(r, "aim_target");
     return controls;
 }
 
@@ -458,7 +475,6 @@ void putIntents(Bytes& b, PlayerIntents const& intents) {
     putBool(b, intents.throw_held);
     putBool(b, intents.select_slot.has_value());
     putU8(b, intents.select_slot.value_or(0));
-    putPoint(b, intents.aim_target);
 }
 /// \brief Reads PlayerIntents; throws on a select-slot presence byte other than 0/1 or a present
 ///   slot at/past k_inventory_slot_count.
@@ -475,7 +491,6 @@ PlayerIntents getIntents(Reader& r) {
     if (has_select > 1) throw std::runtime_error("deserialize: bad select_slot flag");
     std::uint8_t const select = checkedInventorySlot(r);
     if (has_select == 1) intents.select_slot = select;
-    intents.aim_target = getPoint(r);
     return intents;
 }
 
@@ -701,11 +716,13 @@ AgentMelee getMelee(Reader& r) {
 void putLook(Bytes& b, AgentLook const& look) {
     putU16(b, look.view_yaw);
     putI16(b, look.view_pitch);
+    putOptionalPoint(b, look.aim_target);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
     look.view_yaw = r.u16();
     look.view_pitch = checkedViewPitch(r, "view_pitch");
+    look.aim_target = getOptionalPoint(r, "aim_target");
     return look;
 }
 

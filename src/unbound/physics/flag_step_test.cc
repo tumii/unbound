@@ -751,11 +751,11 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);  // level, world +x
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.intents.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
+    input.controls.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
 
     WorldStepEvents events;
     launchFlag(&next, next.agents[0],
-               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
+               flagThrowLaunchBasis(next.agents[0], *input.controls.aim_target), &events);
 
     ASSERT_EQ(next.flags.size(), 1u);
     FlagState const& thrown = next.flags[0];
@@ -795,10 +795,10 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.intents.aim_target = roundedToMm(origin);  // exactly the origin
+    input.controls.aim_target = roundedToMm(origin);  // exactly the origin
 
     launchFlag(&next, next.agents[0],
-               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
+               flagThrowLaunchBasis(next.agents[0], *input.controls.aim_target), nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
     double const launch_speed = flagThrowSpeed().numerical_value_in(mm / s);
@@ -820,10 +820,10 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     next.flags = {};  // inconsistent: nothing is actually held
 
     PlayerInputState input;
-    input.intents.aim_target = pointAt(1000.0, 0.0, 0.0);
+    input.controls.aim_target = pointAt(1000.0, 0.0, 0.0);
     WorldStepEvents events;
     launchFlag(&next, next.agents[0],
-               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
+               flagThrowLaunchBasis(next.agents[0], *input.controls.aim_target), &events);
 
     EXPECT_TRUE(next.flags.empty());
     EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
@@ -1242,7 +1242,7 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
     WorldInput input;
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.controls.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     // Reach spin-up (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s) well before releasing.
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
@@ -1289,7 +1289,7 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
     WorldInput input;
     PlayerInputState held;
     held.intents.throw_held = true;
-    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.controls.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);  // past spin-up
 
@@ -1738,7 +1738,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     Vec3<double> const throw_view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const throw_origin = throwOrigin(agent, throw_view_dir);
     PlayerInputState player_input;
-    player_input.intents.aim_target =
+    player_input.controls.aim_target =
         roundedToMm(throw_origin + Vec3<Length>{300.0 * mm, 0.0 * mm, -5000.0 * mm});
     WorldInput input;
     input.agent_inputs = {player_input};
@@ -1889,9 +1889,9 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
         ++grabbed;
 
         PlayerInputState input;
-        input.intents.aim_target = pointAt(5000.0, 0.0, 2000.0);
+        input.controls.aim_target = pointAt(5000.0, 0.0, 2000.0);
         launchFlag(&next, next.agents[0],
-                   flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
+                   flagThrowLaunchBasis(next.agents[0], *input.controls.aim_target), nullptr);
 
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying) << d.name;
         EXPECT_EQ(next.agents[0].arm.weapon, d.type) << d.name;
@@ -2531,7 +2531,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     world.agents = {agent};
 
     PlayerInputState player_input;
-    player_input.intents.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
+    player_input.controls.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
     WorldInput input;
     input.agent_inputs = {player_input};
 

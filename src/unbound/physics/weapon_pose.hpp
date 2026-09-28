@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -151,6 +152,25 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 [[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
+}
+
+/// \brief Below this distance an aim point is too close to the point it is measured from to
+///   define a direction.
+inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
+
+/// \brief How far along the view an agent without an aim point aims (1 km).
+inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
+
+/// \brief `aim_target` if present, else `eyePoint(state) + aimDirFromViewAngles(state) *
+///   k_view_aim_distance_mm`, rounded to whole mm per axis.
+[[nodiscard]] inline Vec3Point<ExactLength> effectiveAimTarget(
+    PlayerState const& state, std::optional<Vec3Point<ExactLength>> const& aim_target) {
+    if (aim_target.has_value()) return *aim_target;
+    Vec3<Length> const point =
+        eyePoint(state) + aimDirFromViewAngles(state) * k_view_aim_distance_mm;
+    return Vec3Point<ExactLength>{std::llround(point.x.numerical_value_in(mm)) * mm,
+                                  std::llround(point.y.numerical_value_in(mm)) * mm,
+                                  std::llround(point.z.numerical_value_in(mm)) * mm};
 }
 
 /// \brief The firing mount of the weapon in `slot`: `FiringMount::k_right_shoulder` for

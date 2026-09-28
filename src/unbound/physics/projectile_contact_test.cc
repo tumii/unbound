@@ -559,7 +559,7 @@ WorldState impalerDuel() {
 PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters aim_height) {
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    in.intents.aim_target =
+    in.controls.aim_target =
         target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
     in.intents.fire_held = fire;
     in.intents.fire_pressed = fire;

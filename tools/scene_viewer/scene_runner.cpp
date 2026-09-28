@@ -13,6 +13,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -133,9 +134,10 @@ Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view
                                     std::int16_t view_pitch) {
     double const yaw = yawFromQuantum(view_yaw);
     double const pitch = pitchFromQuantum(view_pitch);
-    double const fx = static_cast<double>(toMillimeters(agent.body.position.x));
-    double const fy = static_cast<double>(toMillimeters(agent.body.position.y));
-    double const fz = static_cast<double>(toMillimeters(agent.body.position.z));
+    Vec3<Length> const eye = eyePoint(agent);
+    double const fx = eye.x.numerical_value_in(mm);
+    double const fy = eye.y.numerical_value_in(mm);
+    double const fz = eye.z.numerical_value_in(mm);
     double const dx = std::cos(pitch) * std::cos(yaw);
     double const dy = std::cos(pitch) * std::sin(yaw);
     double const dz = std::sin(pitch);
@@ -293,9 +295,9 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             double const pitch = std::atan2(dz, std::hypot(dx, dy));
             input.controls.view_yaw = yawToQuantum(yaw);
             input.controls.view_pitch = pitchToQuantum(pitch);
-            input.intents.aim_target = point;
+            input.controls.aim_target = point;
         } else {
-            input.intents.aim_target =
+            input.controls.aim_target =
                 aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);
         }
         world_input.agent_inputs.push_back(input);

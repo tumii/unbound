@@ -59,16 +59,16 @@ TEST(LatchedInputBufferTest, NonButtonFieldsAreLatestWins) {
     LatchedInputBuffer buffer;
     PlayerInputState first = idle();
     first.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    first.intents.aim_target = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    first.controls.aim_target = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
     buffer.publish(first);
     PlayerInputState second = idle();
     second.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    second.intents.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    second.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
     buffer.publish(second);
 
     PlayerInputState const out = buffer.consume();
     EXPECT_EQ(out.intents.select_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
-    EXPECT_EQ(toMillimeters(out.intents.aim_target.x), 2000);
+    EXPECT_EQ(toMillimeters(out.controls.aim_target->x), 2000);
 }
 
 }  // namespace

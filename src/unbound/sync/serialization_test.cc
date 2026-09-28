@@ -347,7 +347,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.intents.fire_held = true;
     ego.intents.fire_pressed = true;
     ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    ego.intents.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
+    ego.controls.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
     ego.controls.view_yaw = 40000;    // arbitrary heading past the half circle
     ego.controls.view_pitch = -5000;  // arbitrary negative (downward) pitch
     original.agent_inputs.push_back(ego);
@@ -377,9 +377,9 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.intents.fire_held, b.intents.fire_held);
         EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
         EXPECT_EQ(a.intents.select_slot, b.intents.select_slot);
-        EXPECT_EQ(toMillimeters(a.intents.aim_target.x), toMillimeters(b.intents.aim_target.x));
-        EXPECT_EQ(toMillimeters(a.intents.aim_target.y), toMillimeters(b.intents.aim_target.y));
-        EXPECT_EQ(toMillimeters(a.intents.aim_target.z), toMillimeters(b.intents.aim_target.z));
+        EXPECT_EQ(toMillimeters(a.controls.aim_target->x), toMillimeters(b.controls.aim_target->x));
+        EXPECT_EQ(toMillimeters(a.controls.aim_target->y), toMillimeters(b.controls.aim_target->y));
+        EXPECT_EQ(toMillimeters(a.controls.aim_target->z), toMillimeters(b.controls.aim_target->z));
         EXPECT_EQ(a.controls.view_yaw, b.controls.view_yaw);
         EXPECT_EQ(a.controls.view_pitch, b.controls.view_pitch);
     }
@@ -401,7 +401,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     in.controls.ski_held = true;
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
-    in.intents.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
     in.intents.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
@@ -421,9 +421,9 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(out.controls.ski_held, in.controls.ski_held);
     EXPECT_EQ(out.controls.attach_held, in.controls.attach_held);
     EXPECT_EQ(out.intents.dash_pressed, in.intents.dash_pressed);
-    EXPECT_EQ(toMillimeters(out.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
-    EXPECT_EQ(toMillimeters(out.intents.aim_target.y), toMillimeters(in.intents.aim_target.y));
-    EXPECT_EQ(toMillimeters(out.intents.aim_target.z), toMillimeters(in.intents.aim_target.z));
+    EXPECT_EQ(toMillimeters(out.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
+    EXPECT_EQ(toMillimeters(out.controls.aim_target->y), toMillimeters(in.controls.aim_target->y));
+    EXPECT_EQ(toMillimeters(out.controls.aim_target->z), toMillimeters(in.controls.aim_target->z));
     EXPECT_EQ(out.intents.fire_held, in.intents.fire_held);
     EXPECT_EQ(out.intents.fire_pressed, in.intents.fire_pressed);
     EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
