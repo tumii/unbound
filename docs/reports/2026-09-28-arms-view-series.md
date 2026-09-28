@@ -60,4 +60,15 @@ MERGED `3854e1d`, `bazel test //...` 242/242 on main.
 - MAP touched: render `:ski_dish` (hold types). No header added or moved.
 - No plan file. Worktree and branch removed. No journals.
 
+### PLAN-arm-aim-aids
+
+Grapple aim help (reach shell and exact hit orb) and the marker turret: a 100 m laser that marks the nearest visible enemy, with a team path tube; turrets cost grenade slots per unit; live placed items hold their pouch slot across respawns. High pair. One normal fix round plus a contract-only round, which does not count against the budget: marker placement judged as a mine, marks on spawn-held enemies, markers piling up across respawns, the viewer's grapple orb, and the tube tinting the enemy. Reviewer_high and art critic: mergeable.
+MERGED `f6414c0`, `bazel test //...` 244/244 on main.
+- STATUS touched: new "Grapple aim help and the marker turret" entry; the mines paragraph (respawn pouch).
+- ISSUES touched: new "Arm-aim-aids leftovers".
+- PLAYTEST touched: new §EM, steps 761–765.
+- KEYS unchanged: no new binding (F for the grapple charge and marker placement is the existing throw key).
+- MAP touched: common `marker.hpp`, physics `laser_ray.hpp`, `stepMarker`/`turnYawLimited`, preview `grapple_aim.hpp`. Other changed headers need no MAP entry.
+- Plan file deleted. Worktree and branch removed. No journals.
+
 ## Points of attention

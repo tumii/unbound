@@ -74,7 +74,7 @@ modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
   `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
   per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`, `grapple.hpp`
-  (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`),
+  (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`), `marker.hpp` (`weapon::Marker`, the marker turret),
   `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`, and since PLAN-extract-1 (2026-09-27, moved from physics `:types`) `slot.hpp` (`InventorySlot`), `weapon_table.hpp` (the constexpr weapon catalogue), `melee_table.hpp` (the melee spec), `projectile_properties.hpp` (constexpr physics/yield table per projectile kind); `suit/` (`:suit`): `suit_type.hpp`
   (`suit::SuitType`), `suit_description.hpp` (`SuitDescription`, `WeaponCapacity`), `suits.hpp`
   (`k_suits`, `describe`, `name`, `displayName`, `suitFromName`, `weaponPositionCount`). Include the narrowest header (the enum
@@ -154,7 +154,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 ### physics
 `deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
-`stepDeployableShield`; implementation in `:sim`);
+`stepDeployableShield`, `stepMarker`, `turnYawLimited`; implementation in `:sim`); `laser_ray.hpp` (`:sim`: `castLaserRay`, `k_marker_laser_solid_step_mm`, the one eye-ray cast the marker turret and the V laser share);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration; `step(prev, AgentInput, now, ...) -> AgentStep`),
@@ -266,7 +266,7 @@ Depends on `physics:types`, `core`,
 never depend on pose.
 
 ### preview
-`src/unbound/preview` (`:preview`, headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it; PLAN-trajectory-preview): `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed held controls, `inferHeldControls` for an agent whose input is unknown), `marker_laser.hpp` (`castMarkerLaser`: first agent capsule or solid along the eye ray). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`; `render:entity_effects -> render:api` is an allowed edge since this plan.
+`src/unbound/preview` (`:preview`, headless, pure, SDL-free; `grapple_aim.hpp` (`previewGrappleAim`: the exact cast a grapple release would make, PLAN-arm-aim-aids); deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it; PLAN-trajectory-preview): `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed held controls, `inferHeldControls` for an agent whose input is unknown), `marker_laser.hpp` (`castMarkerLaser`: first agent capsule or solid along the eye ray). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`; `render:entity_effects -> render:api` is an allowed edge since this plan.
 
 ### render
 One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
