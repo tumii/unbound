@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <numbers>
 #include <optional>
-#include <vector>
 
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -115,91 +114,6 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
                                         length_mm * 0.5, color);
 }
 
-/// \brief A solid of the own suit a thruster flame must not pass through: a sphere (`a == b`), a
-///   capsule `a`-`b` swept by `radius`, or an oriented box (`is_box`).
-struct FlameObstacle {
-    unbound::Vec3<double> a;
-    unbound::Vec3<double> b;
-    double radius = 0.0;
-    bool is_box = false;
-    unbound::WeaponBoxPose box{};
-};
-
-/// \brief `v` in mm as plain doubles.
-unbound::Vec3<double> toMmVec3(unbound::Vec3<unbound::Length> const& v) {
-    return {v.x.numerical_value_in(unbound::mm), v.y.numerical_value_in(unbound::mm),
-            v.z.numerical_value_in(unbound::mm)};
-}
-
-/// \brief Whether `p` (mm) lies inside `obstacle`. A cylinder part is treated as a capsule.
-bool insideFlameObstacle(FlameObstacle const& obstacle, unbound::Vec3<double> const& p) {
-    if (obstacle.is_box) {
-        unbound::Vec3<double> const rel = p - toMmVec3(obstacle.box.center);
-        unbound::Vec3<double> const half = toMmVec3(obstacle.box.half_extents);
-        return std::abs(unbound::dot(rel, obstacle.box.right)) <= half.x &&
-               std::abs(unbound::dot(rel, obstacle.box.up)) <= half.y &&
-               std::abs(unbound::dot(rel, obstacle.box.forward)) <= half.z;
-    }
-    unbound::Vec3<double> const ab = obstacle.b - obstacle.a;
-    double const ab_len_sq = unbound::dot(ab, ab);
-    double const s =
-        ab_len_sq > 1e-9 ? std::clamp(unbound::dot(p - obstacle.a, ab) / ab_len_sq, 0.0, 1.0) : 0.0;
-    unbound::Vec3<double> const d = p - (obstacle.a + ab * s);
-    return unbound::dot(d, d) <= obstacle.radius * obstacle.radius;
-}
-
-/// \brief The own-suit solids thruster flames stop at: every `bodyPartPoses(state, aim_dir)` part
-///   and the utility arm's three segments (`armPose(state, aim_dir, now)`, radius
-///   `segment_radius`).
-std::vector<FlameObstacle> flameObstacles(unbound::PlayerState const& state,
-                                          unbound::Vec3<double> const& aim_dir,
-                                          unbound::TickPoint now) {
-    std::vector<FlameObstacle> obstacles;
-    unbound::BodyPartPoses const poses = unbound::bodyPartPoses(state, aim_dir);
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        unbound::BodyPartPose const& part = poses.parts[i];
-        FlameObstacle obstacle;
-        obstacle.a = toMmVec3(part.a);
-        obstacle.b = part.shape == unbound::BodyPartShape::k_sphere ? obstacle.a : toMmVec3(part.b);
-        obstacle.radius = part.radius.numerical_value_in(unbound::mm);
-        obstacle.is_box = part.shape == unbound::BodyPartShape::k_box;
-        obstacle.box = part.box;
-        obstacles.push_back(obstacle);
-    }
-    unbound::ArmPose const arm = unbound::armPose(state, aim_dir, now);
-    double const arm_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
-    std::array<unbound::Vec3<unbound::Length>, 4> const joints = {arm.root, arm.joint_1,
-                                                                  arm.joint_2, arm.hand};
-    for (std::size_t i = 0; i + 1 < joints.size(); ++i) {
-        FlameObstacle obstacle;
-        obstacle.a = toMmVec3(joints[i]);
-        obstacle.b = toMmVec3(joints[i + 1]);
-        obstacle.radius = arm_radius_mm;
-        obstacles.push_back(obstacle);
-    }
-    return obstacles;
-}
-
-/// \brief How far from `outlet` along `e` a flame may reach before it enters one of `obstacles`.
-/// \detail Samples every `k_thruster_flame_clip_step_mm` from `start_mm` up to `max_mm`; obstacles
-///   that already contain the sample at `start_mm` (the part the thruster is mounted in) are
-///   ignored. Returns the first sample distance inside another obstacle, or `max_mm`.
-double flameReach(std::vector<FlameObstacle> const& obstacles, unbound::Vec3<double> const& outlet,
-                  unbound::Vec3<double> const& e, double start_mm, double max_mm) {
-    unbound::Vec3<double> const start = outlet + e * start_mm;
-    std::vector<bool> ignored(obstacles.size());
-    for (std::size_t i = 0; i < obstacles.size(); ++i) {
-        ignored[i] = insideFlameObstacle(obstacles[i], start);
-    }
-    for (double d = start_mm; d < max_mm; d += k_thruster_flame_clip_step_mm) {
-        unbound::Vec3<double> const p = outlet + e * d;
-        for (std::size_t i = 0; i < obstacles.size(); ++i) {
-            if (!ignored[i] && insideFlameObstacle(obstacles[i], p)) return d;
-        }
-    }
-    return max_mm;
-}
-
 }  // namespace
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
@@ -231,8 +145,6 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     unbound::detail::HeadingBasis const heading = unbound::detail::headingBasis(forward);
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
-    std::vector<FlameObstacle> const obstacles =
-        state.body.jetting ? flameObstacles(state, forward, now) : std::vector<FlameObstacle>{};
 
     for (unbound::ThrusterGeometry const& spec : unbound::suitThrusters(state.suit_type)) {
         unbound::render3d::Vec3 const center_render =
@@ -270,14 +182,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                                     k_thruster_dash_flame_alpha)
                         : withAlpha(effect_color, k_thruster_flame_alpha);
 
-        double const flame_base_offset_mm = k_thruster_flame_base_offset_scale * thruster_radius_mm;
-        double const flame_length_mm = flameReach(obstacles, outlet_center, e, flame_base_offset_mm,
-                                                  k_thruster_flame_length_mm);
-        bool const draws_flame =
-            flame_length_mm - flame_base_offset_mm >= k_thruster_flame_min_visible_mm;
-        unbound::Vec3<double> const flame_apex = outlet_center + e * flame_length_mm;
+        unbound::Vec3<double> const flame_apex = outlet_center + e * k_thruster_flame_length_mm;
         unbound::Vec3<double> const flame_base_axis_point =
-            outlet_center + e * flame_base_offset_mm;
+            outlet_center + e * (k_thruster_flame_base_offset_scale * thruster_radius_mm);
 
         unbound::Vec3<double> ring_u{};
         unbound::Vec3<double> ring_v{};
@@ -288,7 +195,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             ring_v = unbound::cross(e, ring_u);
         }
 
-        for (int i = 0; draws_flame && i < spec.flames; ++i) {
+        for (int i = 0; i < spec.flames; ++i) {
             unbound::Vec3<double> base_center = flame_base_axis_point;
             if (spec.flames > 1) {
                 double const theta =

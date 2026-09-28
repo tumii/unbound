@@ -833,9 +833,8 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // horizontal component, every point along all three segments stays outside every body part
 // (spheres, capsules, cylinders taken as capsules, and boxes), each grown by `segment_radius -
 // k_arm_body_clip_tolerance_mm`, for every phase and progress. The backpack, the arm's own
-// mount, is exempt. arm_pose.hpp promises this only for the head, chest and abdomen; the wider
-// check follows the reviewer's round-1 finding. A relation off the suit's own body data, never a
-// pinned distance.
+// mount, is exempt, as arm_pose.hpp documents (every suitBody part except the backpack). A
+// relation off the suit's own body data, never a pinned distance.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
