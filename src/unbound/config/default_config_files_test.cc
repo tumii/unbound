@@ -148,5 +148,59 @@ TEST(DefaultConfigFileTest, InputDomainSchemaDefaultsRoundTripEmptyBindingsWithN
     EXPECT_TRUE(result.config.bind_weapon_slot_arm.primary.empty());
 }
 
+// PLAN-ego-view-polish: the shipped graphics file sets the twelve third-person port keys to the
+// schema defaults (parsed over a base with every port scrambled), and the input file carries the
+// four direct view bindings empty.
+TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameConfig) {
+    GameConfig scrambled;
+    for (bool GameConfig::* m : {&GameConfig::third_1_enabled, &GameConfig::third_2_enabled,
+                                 &GameConfig::third_3_enabled}) {
+        scrambled.*m = !(GameConfig{}.*m);
+    }
+    for (double GameConfig::* m : {&GameConfig::third_1_distance_m, &GameConfig::third_1_height_m,
+                                   &GameConfig::third_1_side_m, &GameConfig::third_2_distance_m,
+                                   &GameConfig::third_2_height_m, &GameConfig::third_2_side_m,
+                                   &GameConfig::third_3_distance_m, &GameConfig::third_3_height_m,
+                                   &GameConfig::third_3_side_m}) {
+        scrambled.*m = GameConfig{}.*m + 0.125;
+    }
+    DomainParseResult const graphics = parseGameConfigDomain(
+        ConfigSection::k_graphics, readFile(defaultCfgPath(ConfigSection::k_graphics)), scrambled);
+    ASSERT_TRUE(graphics.ok());
+    GameConfig const d{};
+    EXPECT_EQ(graphics.config.third_1_enabled, d.third_1_enabled);
+    EXPECT_EQ(graphics.config.third_2_enabled, d.third_2_enabled);
+    EXPECT_EQ(graphics.config.third_3_enabled, d.third_3_enabled);
+    EXPECT_DOUBLE_EQ(graphics.config.third_1_distance_m, d.third_1_distance_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_1_height_m, d.third_1_height_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_1_side_m, d.third_1_side_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_2_distance_m, d.third_2_distance_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_2_height_m, d.third_2_height_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_2_side_m, d.third_2_side_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_3_distance_m, d.third_3_distance_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_3_height_m, d.third_3_height_m);
+    EXPECT_DOUBLE_EQ(graphics.config.third_3_side_m, d.third_3_side_m);
+
+    GameConfig bound;
+    for (GameConfig::Binding GameConfig::* m :
+         {&GameConfig::bind_view_first, &GameConfig::bind_view_third_1,
+          &GameConfig::bind_view_third_2, &GameConfig::bind_view_third_3}) {
+        (bound.*m).primary = "F9";
+    }
+    std::string const input_text = readFile(defaultCfgPath(ConfigSection::k_input));
+    for (std::string const key :
+         {"bind_view_first", "bind_view_third_1", "bind_view_third_2", "bind_view_third_3"}) {
+        EXPECT_NE(input_text.find(key), std::string::npos) << key;
+    }
+    DomainParseResult const input =
+        parseGameConfigDomain(ConfigSection::k_input, input_text, bound);
+    ASSERT_TRUE(input.ok());
+    EXPECT_TRUE(input.config.bind_view_first.primary.empty());
+    EXPECT_TRUE(input.config.bind_view_third_1.primary.empty());
+    EXPECT_TRUE(input.config.bind_view_third_2.primary.empty());
+    EXPECT_TRUE(input.config.bind_view_third_3.primary.empty());
+    EXPECT_EQ(d.bind_view_first.primary, input.config.bind_view_first.primary);
+}
+
 }  // namespace
 }  // namespace unbound
