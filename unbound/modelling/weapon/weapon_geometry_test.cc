@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -123,12 +124,13 @@ TEST(WeaponPartsTest, PartCountsMatchTheDesignTable) {
     EXPECT_EQ(weaponParts(weapon::WeaponType::k_chaingun_l).size(), 9u);
 }
 
-TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusItsOwnLimbCount) {
+TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
           weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
           weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l}) {
-        EXPECT_EQ(weaponParts(type).size(), crossbowLimbCount(type) + 1u) << static_cast<int>(type);
+        EXPECT_EQ(weaponParts(type).size(), (2u * crossbowLimbCount(type)) + 1u)
+            << static_cast<int>(type);
     }
     EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_s), 2);
     EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_m), 4);
@@ -414,13 +416,13 @@ TEST(WeaponPartsTest, CrossbowLimbsFitTheEnvelopeAtEveryRoll) {
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
             ++limbs;
-            double const s = asMm(part.half_extents.right);
+            double const s = std::abs(asMm(part.offset.right)) + asMm(part.half_extents.right);
             double const rt = asMm(part.offset.up) + asMm(part.half_extents.up);
             double const reach = std::sqrt((s * s) + (rt * rt));
             EXPECT_LE(reach, asMm(envelope.right)) << weapon::name(type);
             EXPECT_LE(reach, asMm(envelope.up)) << weapon::name(type);
         }
-        EXPECT_EQ(limbs, crossbowLimbCount(type)) << weapon::name(type);
+        EXPECT_EQ(limbs, 2 * crossbowLimbCount(type)) << weapon::name(type);
     }
 }
 
@@ -537,6 +539,131 @@ TEST(WeaponMuzzleAnchorTest, MirroredPairsAnchorOnTheCentreLine) {
         EXPECT_EQ(muzzles[0].right, -muzzles[1].right) << static_cast<int>(type);
         EXPECT_EQ(weaponMuzzleAnchor(type).right, 0 * mm) << static_cast<int>(type);
         EXPECT_EQ(weaponMuzzleAnchor(type).forward, muzzles[0].forward) << static_cast<int>(type);
+    }
+}
+
+// --- folding weapons (PLAN-folding-weapons) ---
+
+weapon::WeaponType typeAt(std::size_t i) { return static_cast<weapon::WeaponType>(i); }
+
+constexpr std::size_t k_type_count = static_cast<std::size_t>(weapon::WeaponType::k_count);
+
+TEST(WeaponPartsTest, OnlyImpalerHalfLimbsFoldAndTheSpineDoesNot) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        for (std::size_t p = 0; p < parts.size(); ++p) {
+            bool const should_fold = isImpaler(type) && p > 0;
+            EXPECT_EQ(parts[p].folds, should_fold) << weapon::name(type) << " part " << p;
+        }
+    }
+}
+
+TEST(WeaponPartsTest, ImpalerHalfLimbsComeInMirroredPairsHingedOnTheCentreLine) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (!isImpaler(type)) continue;
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        ASSERT_EQ(parts.size() % 2, 1u) << weapon::name(type);
+        for (std::size_t p = 1; p + 1 < parts.size(); p += 2) {
+            WeaponPart const& a = parts[p];
+            WeaponPart const& b = parts[p + 1];
+            SCOPED_TRACE(std::string(weapon::name(type)) + " pair " + std::to_string(p));
+            EXPECT_EQ(a.offset, mirroredAcrossRight(b.offset));
+            EXPECT_NE(a.offset.right, 0 * mm);
+            EXPECT_EQ(a.half_extents, b.half_extents);
+            EXPECT_EQ(a.roll, b.roll);
+            // The hinge (0, f, r) is the inner end: |offset.right| equals half_extents.right.
+            EXPECT_EQ(a.offset.right < 0 * mm ? -a.offset.right : a.offset.right,
+                      a.half_extents.right);
+        }
+    }
+}
+
+// weaponParts' \detail: folded back from its hinge, a half-limb stays within the spine's length.
+TEST(WeaponPartsTest, EveryHalfLimbFoldsBackWithinTheSpinesLength) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (!isImpaler(type)) continue;
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        MilliMeterI32 const spine = parts[0].half_extents.forward;
+        for (WeaponPart const& part : parts) {
+            if (!part.folds) continue;
+            EXPECT_GE(part.offset.forward - (2 * part.half_extents.right), -spine)
+                << weapon::name(type);
+            EXPECT_LE(part.offset.forward, spine) << weapon::name(type);
+        }
+    }
+}
+
+TEST(WeaponFoldedHalfExtentsTest, NeverLargerThanTheBoxOnAnyAxis) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        FrameOffsetMm const folded = weaponFoldedHalfExtents(typeAt(i));
+        FrameOffsetMm const box = weaponBoxHalfExtents(typeAt(i));
+        EXPECT_LE(folded.right, box.right) << weapon::name(typeAt(i));
+        EXPECT_LE(folded.forward, box.forward) << weapon::name(typeAt(i));
+        EXPECT_LE(folded.up, box.up) << weapon::name(typeAt(i));
+    }
+}
+
+TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (isImpaler(type) || type == weapon::WeaponType::k_melee ||
+            type == weapon::WeaponType::k_shock_lance) {
+            continue;
+        }
+        EXPECT_EQ(weaponFoldedHalfExtents(type), weaponBoxHalfExtents(type)) << weapon::name(type);
+    }
+}
+
+TEST(WeaponFoldedHalfExtentsTest, MeleeWeaponsAreStrappedAtTheFoldedLength) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+        EXPECT_EQ(weaponFoldedHalfExtents(type).forward * 2, k_melee_folded_length)
+            << weapon::name(type);
+    }
+}
+
+// `(R, spine.forward, R)` with R the smallest integer mm >= spine.right whose square is >= (r +
+// t)^2 + w^2 for every folding part: R satisfies the rule and R - 1 does not.
+TEST(WeaponFoldedHalfExtentsTest, ImpalerRadiusIsTheSmallestWholeMmThatHoldsEveryFoldedHalf) {
+    auto const holds = [](std::span<WeaponPart const> parts, std::int64_t radius) {
+        if (radius < parts[0].half_extents.right.numerical_value_in(mm)) return false;
+        if (radius < parts[0].half_extents.up.numerical_value_in(mm)) return false;
+        for (WeaponPart const& part : parts) {
+            if (!part.folds) continue;
+            std::int64_t const rt = std::abs(part.offset.up.numerical_value_in(mm)) +
+                                    part.half_extents.up.numerical_value_in(mm);
+            std::int64_t const w = part.half_extents.forward.numerical_value_in(mm);
+            if (radius * radius < (rt * rt) + (w * w)) return false;
+        }
+        return true;
+    };
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (!isImpaler(type)) continue;
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        FrameOffsetMm const folded = weaponFoldedHalfExtents(type);
+        std::int64_t const radius = folded.right.numerical_value_in(mm);
+        EXPECT_EQ(folded.up, folded.right) << weapon::name(type);
+        EXPECT_EQ(folded.forward, parts[0].half_extents.forward) << weapon::name(type);
+        EXPECT_TRUE(holds(parts, radius)) << weapon::name(type);
+        EXPECT_FALSE(holds(parts, radius - 1)) << weapon::name(type);
+    }
+}
+
+TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersAndTheBoxOtherwise) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (isImpaler(type)) {
+            WeaponPart const& spine = weaponParts(type)[0];
+            EXPECT_EQ(spine.offset, (FrameOffsetMm{0 * mm, 0 * mm, 0 * mm})) << weapon::name(type);
+            EXPECT_EQ(weaponGripHalfExtents(type), spine.half_extents) << weapon::name(type);
+        } else {
+            EXPECT_EQ(weaponGripHalfExtents(type), weaponBoxHalfExtents(type))
+                << weapon::name(type);
+        }
     }
 }
 

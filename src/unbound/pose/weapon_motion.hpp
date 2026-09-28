@@ -34,6 +34,14 @@
 // heldWeaponPose), which stays in physics because the muzzle reads the same firing point. Pure, a
 // function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {
+/// \brief How much of a magazine reload folds the impaler, at each end: it folds in over the first
+///   this fraction and out over the last.
+inline constexpr double k_fold_reload_fraction = 0.2;
+
+/// \brief How much of the swing the drawn melee blade takes to extend from
+///   `k_melee_folded_length` to its full reach.
+inline constexpr double k_melee_extend_fraction = 0.2;
+
 /// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
 ///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
 struct WeaponPartPose {
@@ -48,23 +56,35 @@ struct WeaponPartPoses {
 };
 
 /// \brief The parts of `type` (//unbound/modelling:weapon `weaponParts`) placed in `envelope`'s
-///   frame: each part's centre is `envelope.center + right*o.x + up*o.y + forward*o.z` with `o`
-///   the part's `weaponFrameVec(offset)` rotated by `roll = part.roll (in radians) +
-///   (part.spins ? spin_rad : 0)` about the line through `weaponFrameVec(spin_axis_offset)`
-///   parallel to `forward` (right-hand rule) -- the same offset-rotation shape
-///   every part used before PLAN-impaler, just fed the more general `roll` angle instead of the
-///   bare spin angle (a roll-free, non-spinning part has `roll == 0`, an identity rotation, so
-///   every pre-existing box/shotgun part is unaffected). PLAN-impaler additionally rolls the
-///   returned pose's own `right`/`up` basis by that same `roll` (`right' = right*cos(roll) +
-///   up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`) -- a cylinder's shape is unaffected by
-///   this (its `half_extents.x == .y`), so a chaingun barrel's pose is unchanged; a non-cylinder
-///   part (a crossbow limb) is rolled visibly, matching its own rotated position. `forward` is the
-///   envelope's; `half_extents` is the part's own `weaponFrameVec(half_extents)`. When
-///   `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
+///   frame, spinning parts rolled by `spin_rad`, folding parts folded by `fold` (clamped to [0, 1];
+///   0 open, 1 folded).
+/// \detail Non-folding parts, for every `fold`: each part's centre is `envelope.center + right*o.x
+///   + up*o.y + forward*o.z` with `o` the part's `weaponFrameVec(offset)` rotated by `roll =
+///   part.roll (in radians) + (part.spins ? spin_rad : 0)` about the line through
+///   `weaponFrameVec(spin_axis_offset)` parallel to `forward` (right-hand rule); the returned
+///   pose's `right`/`up` basis is the envelope's rolled by that same `roll` (`right' =
+///   right*cos(roll) + up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`; a cylinder's shape is
+///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
+///   part's own `weaponFrameVec(half_extents)`.
+///
+///   A folding part (`folds == true`) with `offset (σ s, f, r)`, `σ = ±1`, `s =
+///   half_extents.right`, `α = fold * π / 2`, in the unrolled weapon frame: hinge `H = (0, f, r)`,
+///   long axis `a = σ*right*cos α - forward*sin α`, width axis `b = forward*cos α + σ*right*sin α`,
+///   centre `H + a*s`; the pose has `right = a`, `forward = b`, `up` the envelope's `up`, and
+///   `half_extents = (s, half_extents.up, half_extents.forward)` along (right, up, forward). Then
+///   the centre and all three axes are rolled by `roll` about the spin axis exactly as a
+///   non-folding part. So at `fold = 0` the two halves of a limb (centres `±s` along the rolled bar
+///   axis) together cover the whole bar; at `fold = 1` each half's `right` is `-envelope.forward`
+///   and it lies back from its hinge; the hinge (`centre - right*s`) never moves with `fold`. The
+///   returned axes are unit and mutually orthogonal; the minus half-limb's basis (`σ = -1`) is
+///   left-handed (`up == -cross(right, forward)`), every other part's matches the envelope's.
+///
+///   When `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
 ///   `count` equals `weaponParts(type).size()` or 1.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
-                                                     weapon::WeaponType type, double spin_rad) {
+                                                     weapon::WeaponType type, double spin_rad,
+                                                     double fold) {
     WeaponPartPoses result;
     std::span<WeaponPart const> const parts = weaponParts(type);
     if (parts.empty()) {
@@ -73,6 +93,9 @@ struct WeaponPartPoses {
         return result;
     }
 
+    double const fold_angle = std::clamp(fold, 0.0, 1.0) * std::numbers::pi_v<double> / 2.0;
+    double const cos_fold = std::cos(fold_angle);
+    double const sin_fold = std::sin(fold_angle);
     std::size_t const n = std::min(parts.size(), k_weapon_part_max);
     for (std::size_t i = 0; i < n; ++i) {
         WeaponPart const& part = parts[i];
@@ -81,8 +104,28 @@ struct WeaponPartPoses {
         double const roll = roll_rad + (part.spins ? spin_rad : 0.0);
         double const cos_roll = std::cos(roll);
         double const sin_roll = std::sin(roll);
+        auto const rolled = [&](Vec3<double> const& v) {
+            return Vec3<double>{v.x * cos_roll - v.y * sin_roll, v.x * sin_roll + v.y * cos_roll,
+                                v.z};
+        };
+        auto const to_world = [&](Vec3<double> const& v) {
+            return envelope.right * v.x + envelope.up * v.y + envelope.forward * v.z;
+        };
         Vec3<Length> const spin_axis = weaponFrameVec(part.spin_axis_offset);
-        Vec3<Length> const rel = weaponFrameVec(part.offset) - spin_axis;
+        Vec3<Length> offset = weaponFrameVec(part.offset);
+        Vec3<double> local_right{1.0, 0.0, 0.0};
+        Vec3<double> local_forward{0.0, 0.0, 1.0};
+        Vec3<Length> half_extents = weaponFrameVec(part.half_extents);
+        if (part.folds) {
+            double const side = offset.x < 0.0 * mm ? -1.0 : 1.0;
+            Length const span = half_extents.x;
+            local_right = Vec3<double>{side * cos_fold, 0.0, -sin_fold};
+            local_forward = Vec3<double>{side * sin_fold, 0.0, cos_fold};
+            Vec3<Length> const hinge{0.0 * mm, offset.y, offset.z};
+            offset = hinge + local_right * span;
+            half_extents = Vec3<Length>{span, half_extents.y, half_extents.z};
+        }
+        Vec3<Length> const rel = offset - spin_axis;
         Length const rx = rel.x * cos_roll - rel.y * sin_roll;
         Length const ry = rel.x * sin_roll + rel.y * cos_roll;
         Vec3<Length> const local_offset = spin_axis + Vec3<Length>{rx, ry, rel.z};
@@ -90,11 +133,11 @@ struct WeaponPartPoses {
         Vec3<Length> const center = envelope.center + envelope.right * local_offset.x +
                                     envelope.up * local_offset.y +
                                     envelope.forward * local_offset.z;
-        Vec3<double> const right_rolled = envelope.right * cos_roll + envelope.up * sin_roll;
-        Vec3<double> const up_rolled = envelope.up * cos_roll - envelope.right * sin_roll;
+        Vec3<double> const forward = to_world(rolled(local_forward));
+        Vec3<double> const right = to_world(rolled(local_right));
+        Vec3<double> const up = to_world(rolled(Vec3<double>{0.0, 1.0, 0.0}));
         result.parts[i] =
-            WeaponPartPose{part.shape, WeaponBoxPose{center, envelope.forward, right_rolled,
-                                                     up_rolled, weaponFrameVec(part.half_extents)}};
+            WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
     }
     result.count = n;
     return result;
@@ -164,6 +207,44 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
+/// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
+/// \detail With `t = slotSwitchProgress(state, now)`: the current slot `t * reloadOpen`; the
+///   just-left previous slot (`previous != current`, `t < 1`) `1 - t`; any other slot 0.
+///   `reloadOpen` is 1 unless `magazine_reload_remaining[slot] > 0` and `R =
+///   magazineReload(weapon) > 0`; then with `e = R - remaining` and `k = k_fold_reload_fraction`:
+///   `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <= (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to
+///   [0, 1]. So a reloading slot that is not current is 0 like any resting slot. Defined for every
+///   weapon, `k_none` included; only folding parts show it. Pure.
+/// \pre `slot < k_inventory_slot_count`; `now >= *state.slots.switched_at` when set.
+[[nodiscard]] inline double weaponOpenFraction(PlayerState const& state, TickPoint now,
+                                               InventorySlot slot) {
+    auto const i = static_cast<std::size_t>(slot);
+    double const t = slotSwitchProgress(state, now);
+    if (i == state.slots.current) {
+        double reload_open = 1.0;
+        std::int64_t const total_ns = toNanos(magazineReload(state.loadout.weapons[i]));
+        std::int64_t const remaining_ns = toNanos(state.slots.magazine_reload_remaining[i]);
+        if (remaining_ns > 0 && total_ns > 0) {
+            double const total = static_cast<double>(total_ns);
+            double const elapsed = total - static_cast<double>(remaining_ns);
+            double const edge = k_fold_reload_fraction * total;
+            if (elapsed < edge) {
+                reload_open = 1.0 - (elapsed / edge);
+            } else if (elapsed <= total - edge) {
+                reload_open = 0.0;
+            } else {
+                reload_open = (elapsed - (total - edge)) / edge;
+            }
+            reload_open = std::clamp(reload_open, 0.0, 1.0);
+        }
+        return t * reload_open;
+    }
+    if (state.slots.previous != state.slots.current && i == state.slots.previous && t < 1.0) {
+        return 1.0 - t;
+    }
+    return 0.0;
+}
+
 /// \brief The gap between a strapped sidearm or sword box and the arm's `arm_radius` (the upper
 ///   arm's and elbow's radius; the forearm capsule's own radius is `arm_radius*9/10`, so the box
 ///   sits `arm_radius/10` plus this gap off the forearm's surface).
@@ -175,7 +256,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   left forearm, `k_small`/`k_medium` upright behind the backpack on the right/left, `k_large`
 ///   lying back over the left shoulder, muzzle backward. Any other class (`k_arm`, `k_none`,
 ///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
-///   `weaponBoxHalfExtents` of the slot's weapon.
+///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
+///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
 ///   k_inventory_slot_count`.
@@ -224,7 +306,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
                                                   TickPoint now, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
+    Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     SuitGeometry const& geometry = suitGeometry(state.suit_type);
@@ -321,7 +403,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The sword at swing `progress` in [0, 1]: from the left hand to the reach tip.
+/// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
+///   reach tip (the swept arc the melee trail draws).
 /// \pre `progress` in [0, 1].
 /// \detail `tip = pivot + meleeSwingDirection(swing_yaw, swing_pitch, h - 2*h*progress) *
 ///   meleeOf(w).range` (pivot and `h` as before: `eyePoint - (0, 0,
@@ -331,9 +414,9 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `weaponBoxHalfExtents` of the melee slot's occupant (PLAN-night8-shock-lance: the shock lance
 ///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
 ///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
-///   `right = cross(forward, up)`. The tip is exactly where the old blade's tip was, for every
-///   progress, so the drawn reach still equals the sim's `resolveMeleeHits` range.
-[[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
+///   `right = cross(forward, up)`. The tip is on the sim's `resolveMeleeHits` range for every
+///   progress.
+[[nodiscard]] inline WeaponBoxPose meleeBladeReachPose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
@@ -358,6 +441,30 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     Vec3<Length> const half_extents{silhouette.x, silhouette.y, magnitude(tip - rear) * 0.5};
     Vec3<Length> const center = rear + (tip - rear) * 0.5;
     return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+/// \brief The drawn sword at swing `progress` in [0, 1]: `meleeBladeReachPose(state, progress)`
+///   extending out of its strap over the first `k_melee_extend_fraction` of the swing.
+/// \pre `progress` in [0, 1].
+/// \detail With `P = meleeBladeReachPose(state, progress)`, `rear = P.center - P.forward *
+///   P.half_extents.z` (the left hand, `meleeHandPoint`) and `full = 2 * P.half_extents.z`: the
+///   blade length is `l = lerp(k_melee_folded_length, full, min(1, progress /
+///   k_melee_extend_fraction))`, `center = rear + P.forward * l/2`, `half_extents.z = l/2`;
+///   `forward`, `right`, `up`, `half_extents.x`/`.y` are `P`'s. So at progress 0 the blade is
+///   `k_melee_folded_length` long from the hand, its length is non-decreasing in progress while
+///   `full` is, and at `progress >= k_melee_extend_fraction` the result is exactly `P` (tip on the
+///   sim's `resolveMeleeHits` range).
+[[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
+    WeaponBoxPose pose = meleeBladeReachPose(state, progress);
+    double const extension = std::min(1.0, progress / k_melee_extend_fraction);
+    if (extension >= 1.0) return pose;
+    Length const full = pose.half_extents.z * 2.0;
+    Vec3<Length> const rear = pose.center - pose.forward * pose.half_extents.z;
+    Length const folded = MilliMeterF64{k_melee_folded_length};
+    Length const blade = folded + (full - folded) * extension;
+    pose.center = rear + pose.forward * (blade * 0.5);
+    pose.half_extents.z = blade * 0.5;
+    return pose;
 }
 
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a

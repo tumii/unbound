@@ -6,8 +6,8 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 
 // The fading trail of slabs a melee swing leaves behind, pure and SDL-free: a function of state
-// alone (like physics/weapon_pose.hpp's meleeBladePose it draws from), so a joined client draws a
-// remote swing's trail identically. See docs/plans/PLAN-weapon-models-2.md's "Melee swing"
+// alone (like pose/weapon_motion.hpp's meleeBladeReachPose it draws from), so a joined client draws
+// a remote swing's trail identically. See docs/plans/PLAN-weapon-models-2.md's "Melee swing"
 // section.
 namespace unbound::render {
 
@@ -20,9 +20,9 @@ struct MeleeTrailSlab {
 
 /// \brief The fading trail of `state`'s melee swing, per the "Melee swing" section: empty when
 ///   `meleeSwingProgress(state)` is `nullopt`; otherwise up to `k_melee_trail_segment_count`
-///   slabs at yaws `q_i = progress * i / N`, `i = 1..N`, each `meleeBladePose(state, q_i)` with
-///   `half_extents.x = k_melee_trail_half_thickness_mm`, alpha `k_melee_trail_alpha * max(0, 1 -
-///   age / k_melee_trail_window_ns)`, `age = (progress - q_i) * swing + max(0, elapsed - swing)`
+///   slabs at yaws `q_i = progress * i / N`, `i = 1..N`, each `meleeBladeReachPose(state, q_i)`
+///   with `half_extents.x = k_melee_trail_half_thickness_mm`, alpha `k_melee_trail_alpha * max(0, 1
+///   - age / k_melee_trail_window_ns)`, `age = (progress - q_i) * swing + max(0, elapsed - swing)`
 ///   (`swing`/`elapsed` from `meleeOf` of the melee slot's weapon). Slabs whose alpha would be
 ///   0 are omitted. Alphas are non-increasing from the newest slab (`i = N`) to the oldest
 ///   (`i = 1`).
