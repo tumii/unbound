@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-weapon-carrier-arms, playtest step 4: a light charges and throws a grenade (throw_hold
-# 600ms), third person, at 300, 640 and 700ms. Correct: the utility arm is roughly as long as the
-# suit's own arm, and the grenade leaves beside the head, 100 mm outside the capsule, not from
-# 60 cm to the right. Wrong: the arm longer than the human arm, the grenade spawning far out to the
-# right or inside the body. Run `bazel build //tools/scene_viewer` first; this only runs the
-# already-built binary.
+# PLAN-utility-arm-rig: a light charges and throws a grenade (throw_hold 600ms), third person, at
+# 300, 640 and 700ms. Correct: the utility arm (250/250/500 mm) pulls back over the right shoulder
+# while charging, and the grenade leaves from the tip of its forearm, above and ahead of the head
+# on the right. Wrong: the grenade spawning away from the arm's tip or inside the body. Run `bazel
+# build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

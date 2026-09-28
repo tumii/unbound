@@ -524,6 +524,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 weapons[i] = weapon;
             }
             script.weapons = weapons;
+        } else if (flag == "--flag-ahead") {
+            auto const d = parseF64(std::string(value));
+            if (!d || *d <= 0.0) return "invalid --flag-ahead '" + std::string(value) + "'";
+            script.flag_ahead_mm = *d;
         } else if (flag == "--box") {
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";

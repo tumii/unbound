@@ -356,5 +356,157 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
     }
 }
 
+// --- PLAN-utility-arm-rig criterion 6: the hang angle (level aim, yaw 0) ---
+
+// `box` grown by `grow_mm` on every half extent.
+WeaponBoxPose grown(WeaponBoxPose box, double grow_mm) {
+    box.half_extents = box.half_extents + Vec3<Length>{grow_mm * mm, grow_mm * mm, grow_mm * mm};
+    return box;
+}
+
+// Separating-axis test of two oriented boxes: true when their interiors overlap.
+bool boxesOverlap(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    std::array<P3, 3> const ax = {dirOf(a.right), dirOf(a.up), dirOf(a.forward)};
+    std::array<P3, 3> const bx = {dirOf(b.right), dirOf(b.up), dirOf(b.forward)};
+    std::array<double, 3> const ah = {a.half_extents.x.numerical_value_in(mm),
+                                      a.half_extents.y.numerical_value_in(mm),
+                                      a.half_extents.z.numerical_value_in(mm)};
+    std::array<double, 3> const bh = {b.half_extents.x.numerical_value_in(mm),
+                                      b.half_extents.y.numerical_value_in(mm),
+                                      b.half_extents.z.numerical_value_in(mm)};
+    P3 const d = mmOf(b.center) - mmOf(a.center);
+    auto const separated = [&](P3 axis) {
+        double const len = length3(axis);
+        if (len < 1e-9) return false;
+        axis = axis * (1.0 / len);
+        double ra = 0.0;
+        double rb = 0.0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            ra += ah[i] * std::abs(dot3(ax[i], axis));
+            rb += bh[i] * std::abs(dot3(bx[i], axis));
+        }
+        return std::abs(dot3(d, axis)) >= ra + rb;
+    };
+    auto const crossed = [](P3 u, P3 v) {
+        return P3{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+    };
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (separated(ax[i]) || separated(bx[i])) return false;
+        for (std::size_t j = 0; j < 3; ++j) {
+            if (separated(crossed(ax[i], bx[j]))) return false;
+        }
+    }
+    return true;
+}
+
+// Distance (mm) from `p` to the solid box `b` (0 inside).
+double distanceToBox(WeaponBoxPose const& b, P3 p) {
+    P3 const rel = p - mmOf(b.center);
+    auto const out = [](double along, double half) {
+        return std::max(0.0, std::abs(along) - half);
+    };
+    double const x = out(dot3(rel, dirOf(b.right)), b.half_extents.x.numerical_value_in(mm));
+    double const y = out(dot3(rel, dirOf(b.up)), b.half_extents.y.numerical_value_in(mm));
+    double const z = out(dot3(rel, dirOf(b.forward)), b.half_extents.z.numerical_value_in(mm));
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+// Every rest box of `suit` at level aim, yaw 0: each weapon `carrierClass` can put on the small
+// rest (side arm, small) and on the medium rest (side arm, small, medium), resting.
+std::vector<std::pair<std::string, WeaponBoxPose>> restBoxes(suit::SuitType suit) {
+    std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
+    for (Category const carrier : {Category::k_small, Category::k_medium}) {
+        if (carriersOf(suit, carrier) == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            Category const own = weapon::category(type);
+            if (own != Category::k_side_arm && own != Category::k_small &&
+                !(own == Category::k_medium && carrier == Category::k_medium)) {
+                continue;
+            }
+            Held const h = heldBy(suit, type, carrier);
+            if (carrierClass(suit, h.weapons, h.slot) != carrier) continue;
+            PlayerState state = holding(suit, h, 0.0, 0.0);
+            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.slots.previous = state.slots.current;
+            Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
+            WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+            boxes.emplace_back(std::string(weapon::name(type)) + " on the " +
+                                   (carrier == Category::k_small ? "small" : "medium") + " rest",
+                               idleWeaponPose(state, aim, k_now, h.slot));
+        }
+    }
+    return boxes;
+}
+
+// The hanging boxes of `suit`: the railgun on the utility arm, and on a suit with a large carrier
+// every large weapon on the large arm.
+std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
+    std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
+    boxes.emplace_back(
+        "railgun",
+        hangingWeaponPose(state, frame, 1.0,
+                          weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun))));
+    if (carriersOf(suit, Category::k_large) > 0) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            if (weapon::category(type) != Category::k_large) continue;
+            boxes.emplace_back(
+                weapon::name(type),
+                hangingWeaponPose(state, frame, -1.0, weaponFrameVec(weaponBoxHalfExtents(type))));
+        }
+    }
+    return boxes;
+}
+
+TEST(HangAngleClearanceTest, TheIdleForearmGrownByItsRadiusPlusTwentyMmEntersNoRestBox) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
+        ArmPose const arm =
+            armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
+        ASSERT_EQ(arm.segment_count, 3);
+        double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
+        for (auto const& [name, rest] : restBoxes(suit)) {
+            for (int k = 0; k <= 100; ++k) {
+                P3 const p = mmOf(arm.joint[2] + (arm.joint[3] - arm.joint[2]) * (k / 100.0));
+                EXPECT_GE(distanceToBox(rest, p), clearance)
+                    << suit::name(suit) << " " << name << " sample " << k;
+            }
+        }
+    }
+}
+
+TEST(HangAngleClearanceTest, HangingWeaponsGrownByTenMmMeetNoRestBoxGrownByTenMm) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<std::pair<std::string, WeaponBoxPose>> const rests = restBoxes(suit);
+        ASSERT_FALSE(rests.empty());
+        for (auto const& [hanging_name, hanging] : hangingBoxes(suit)) {
+            for (auto const& [rest_name, rest] : rests) {
+                EXPECT_FALSE(boxesOverlap(grown(hanging, 10.0), grown(rest, 10.0)))
+                    << suit::name(suit) << " hanging " << hanging_name << " vs " << rest_name;
+            }
+        }
+    }
+}
+
+TEST(HangAngleClearanceTest, HangingWeaponsHaveNoPointInsideTheBody) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
+        for (auto const& [name, hanging] : hangingBoxes(suit)) {
+            std::optional<std::pair<double, std::string>> const clash =
+                deepestClash(hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
+            EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "
+                                            << clash->second << ", " << clash->first << " mm deep";
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -263,6 +263,11 @@ struct SceneScript {
     /// a team-1 ego (`flagHighlights` rule (b): the viewer's own off-stand flag). No effect
     /// without `--flags`.
     bool flag_dropped = false;
+    /// `--flag-ahead <mm>` (PLAN-utility-arm-rig): seeds one team-2 `k_home` flag on a stand this
+    /// many mm straight ahead of the ego's spawn (its default +x facing, view_yaw 0), the ego not
+    /// carrying it -- an ego of another team reaches for it within grab radius + 1 m and grabs it
+    /// within the grab radius. Independent of `--flags`. `nullopt` (the default) seeds nothing.
+    std::optional<double> flag_ahead_mm;
     /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
     /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for
@@ -314,7 +319,8 @@ struct SceneScript {
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
-///   `--third-port <1|2|3>` (see `SceneScript::third_port`),
+///   `--third-port <1|2|3>` (see `SceneScript::third_port`), `--flag-ahead <mm>` (a positive
+///   number, else `"invalid --flag-ahead '<v>'"`),
 ///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
 ///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always

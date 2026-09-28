@@ -3,19 +3,24 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <numbers>
+#include <optional>
+#include <span>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm.hpp"
 
-// PLAN-flag: pose/flag_pose.hpp's carried-flag geometry (heldFlagPose). The standing pose
-// (flagPoseAt) is tested next to its header in physics/flag_standing_pose_test.cc.
+// pose/flag_pose.hpp's carried-flag geometry (heldFlagPose, PLAN-utility-arm-rig) and the patch
+// projection. The standing pose (flagPoseAt) is tested next to its header in
+// physics/flag_standing_pose_test.cc.
 namespace unbound {
 namespace {
 
@@ -32,123 +37,183 @@ double magnitude3(Vec3<double> const& v) { return std::sqrt(v.x * v.x + v.y * v.
 
 // --- heldFlagPose ---
 
-// heldFlagPose's own doc (PLAN-flag-physics, draft ctf-stuff "attach pole ... to the arm"): at
-// idle (no charge, no cooldown) the pole's foot equals the throwing arm's own hand exactly.
-TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
+// A carrier of a flag: `holder` carries `flag` (k_carried, holder id), arm item k_flag.
+struct Carrier {
     PlayerState holder;
-    holder.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
-    holder.suit_type = suit::SuitType::k_medium;
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level, world +x
+    FlagState flag;
+};
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
-
-    EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
+Carrier makeCarrier(suit::SuitType suit) {
+    Carrier carrier;
+    carrier.holder.suit_type = suit;
+    carrier.holder.agent_id = 4;
+    carrier.holder.arm.item = ArmItem::k_flag;
+    carrier.holder.body.position = Vec3Point<ExactLength>{500 * mm, -250 * mm, 0 * mm};
+    carrier.flag.phase = FlagPhase::k_carried;
+    carrier.flag.holder = 4;
+    return carrier;
 }
 
-// The lean is computed in the YAW-ONLY frame (draft ctf-stuff "decouple from view port"): two
-// holders identical except view_pitch must lean identically, even though their own
-// aimDirFromViewAngles differ.
-TEST(HeldFlagPoseTest, LeanDirectionIsIndependentOfViewPitch) {
-    PlayerState level;
-    PlayerState pitched = level;
-    pitched.look.view_pitch = 8000;
-
-    Vec3<double> const level_aim = aimDirFromViewAngles(level);
-    Vec3<double> const pitched_aim = aimDirFromViewAngles(pitched);
-    ASSERT_NE(level_aim.z, pitched_aim.z) << "the two holders must actually aim differently";
-
-    FlagPose const level_pose = heldFlagPose(level, level_aim, k_now);
-    FlagPose const pitched_pose = heldFlagPose(pitched, pitched_aim, k_now);
-
-    Vec3<double> const level_lean = normalized(level_pose.pole_top - level_pose.pole_bottom);
-    Vec3<double> const pitched_lean = normalized(pitched_pose.pole_top - pitched_pose.pole_bottom);
-    EXPECT_NEAR(level_lean.x, pitched_lean.x, 1e-9);
-    EXPECT_NEAR(level_lean.y, pitched_lean.y, 1e-9);
-    EXPECT_NEAR(level_lean.z, pitched_lean.z, 1e-9);
-}
-
-// Windup pulls the foot straight back from the hand, along the holder's own horizontal heading,
-// scaled by the windup progress -- draft ctf-stuff "while charging the throw, flag should move
-// back".
-TEST(HeldFlagPoseTest, WindupPullsTheFootBackFromTheHandByThePullbackTimesProgress) {
-    PlayerState holder;
-    holder.arm.charge_ns = k_arm_spinup_ns / 2;
+// heldFlagPose's own doc: the pole hangs from the arm's effector, gripped there
+// (flagGripPoint(result) == the effector).
+TEST(HeldFlagPoseTest, GripIsTheArmsEffector) {
+    Carrier const carrier = makeCarrier(suit::SuitType::k_medium);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
-    Vec3<double> const offset{pose.pole_bottom.x - hand.x.numerical_value_in(mm),
-                              pose.pole_bottom.y - hand.y.numerical_value_in(mm),
-                              pose.pole_bottom.z - hand.z.numerical_value_in(mm)};
-    EXPECT_NEAR(magnitude3(offset), toMillimetersF64(k_flag_charge_pullback_mm) * 0.5, 1.0);
+    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    ArmPose const arm = armPose(carrier.holder, along(carrier.holder, aim_dir), k_now,
+                                std::span<FlagState const>(&carrier.flag, 1));
+    Vec3<Length> const hand = arm.joint[arm.segment_count];
+    Vec3<double> const grip = flagGripPoint(pose);
+
+    EXPECT_NEAR(grip.x, hand.x.numerical_value_in(mm), 1e-9);
+    EXPECT_NEAR(grip.y, hand.y.numerical_value_in(mm), 1e-9);
+    EXPECT_NEAR(grip.z, hand.z.numerical_value_in(mm), 1e-9);
 }
 
-// No charge, no cooldown: no pullback at all.
-TEST(HeldFlagPoseTest, NoChargeMeansNoPullback) {
-    PlayerState holder;
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
-    EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
-}
-
-// A positive cooldown (throw/return phase) is not a windup: no pullback either, even though
-// arm.cooldown_remaining is positive.
-TEST(HeldFlagPoseTest, CooldownPhasesHaveNoPullback) {
-    PlayerState holder;
-    holder.arm.item = ArmItem::k_flag;
-    holder.arm.cooldown_remaining = armFireCooldownNs(holder.arm.item) / 2;
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
-    EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
-    EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
-}
-
-TEST(HeldFlagPoseTest, PoleSpansExactlyThePoleHeightFromBottomToTop) {
-    PlayerState holder;
+TEST(HeldFlagPoseTest, PoleIsVerticalAndSpansExactlyThePoleHeight) {
+    Carrier const carrier = makeCarrier(suit::SuitType::k_light);
     Vec3<double> const aim_dir{0.0, 1.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
 
-    double const dx = pose.pole_top.x - pose.pole_bottom.x;
-    double const dy = pose.pole_top.y - pose.pole_bottom.y;
-    double const dz = pose.pole_top.z - pose.pole_bottom.z;
-    EXPECT_NEAR(std::sqrt(dx * dx + dy * dy + dz * dz), toMillimetersF64(k_flag_pole_height_mm),
+    EXPECT_NEAR(pose.pole_top.x, pose.pole_bottom.x, 1e-9);
+    EXPECT_NEAR(pose.pole_top.y, pose.pole_bottom.y, 1e-9);
+    EXPECT_NEAR(pose.pole_top.z - pose.pole_bottom.z, toMillimetersF64(k_flag_pole_height_mm),
                 1e-6);
-    EXPECT_GT(dz, 0.0) << "the pole leans upward from the shoulder";
 }
 
-TEST(HeldFlagPoseTest, TbarAxisIsTheYawOnlyFramesHorizontalRightUnitAndPerpendicularToItsForward) {
-    PlayerState holder;  // default view_yaw == 0, i.e. yaw_forward == world +x
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level aim, consistent with the default view_yaw
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+TEST(HeldFlagPoseTest, TbarAxisIsTheHeadingsHorizontalRight) {
+    Carrier const carrier = makeCarrier(suit::SuitType::k_heavy);
+    Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.5, 0.3});
+    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+    Vec3<double> const right = detail::headingBasis(aim_dir).right;
 
     EXPECT_NEAR(magnitude3(pose.tbar_axis), 1.0, 1e-9);
-    EXPECT_NEAR(pose.tbar_axis.z, 0.0, 1e-9) << "the T-bar stays horizontal";
-    EXPECT_NEAR(dot(pose.tbar_axis, aim_dir), 0.0, 1e-9)
-        << "the T-bar is perpendicular to the yaw-only frame's own forward";
+    EXPECT_NEAR(pose.tbar_axis.x, right.x, 1e-12);
+    EXPECT_NEAR(pose.tbar_axis.y, right.y, 1e-12);
+    EXPECT_NEAR(pose.tbar_axis.z, 0.0, 1e-12) << "the T-bar stays horizontal";
 }
 
-// The patch is centered on the pole (fix (a)): its center carries no offset along tbar_axis
-// relative to pole_top, only the half-patch drop along world up.
+// The patch is centered on the pole: its center carries no offset along tbar_axis relative to
+// pole_top, only the half-patch drop along world up.
 TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
-    PlayerState holder;
+    Carrier const carrier = makeCarrier(suit::SuitType::k_medium);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
+    FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
 
     Vec3<double> const pole_to_patch{pose.patch_center.x - pose.pole_top.x,
                                      pose.patch_center.y - pose.pole_top.y,
                                      pose.patch_center.z - pose.pole_top.z};
     EXPECT_NEAR(dot(pole_to_patch, pose.tbar_axis), 0.0, 1e-9);
     EXPECT_NEAR(pole_to_patch.z, -toMillimetersF64(k_flag_patch_mm) / 2.0, 1e-6);
+}
+
+void expectSameFlagPose(FlagPose const& expected, FlagPose const& actual, double tol_mm) {
+    auto const near = [tol_mm](Vec3<double> const& e, Vec3<double> const& a, char const* what) {
+        EXPECT_NEAR(e.x, a.x, tol_mm) << what;
+        EXPECT_NEAR(e.y, a.y, tol_mm) << what;
+        EXPECT_NEAR(e.z, a.z, tol_mm) << what;
+    };
+    near(expected.pole_bottom, actual.pole_bottom, "pole_bottom");
+    near(expected.pole_top, actual.pole_top, "pole_top");
+    near(expected.tbar_axis, actual.tbar_axis, "tbar_axis");
+    near(expected.patch_center, actual.patch_center, "patch_center");
+    near(expected.patch_normal, actual.patch_normal, "patch_normal");
+}
+
+Carrier pullingIn(suit::SuitType suit, std::int64_t grabbed_ns_ago) {
+    Carrier carrier = makeCarrier(suit);
+    carrier.flag.grabbed_at = k_now - grabbed_ns_ago * ns;
+    carrier.flag.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+    return carrier;
+}
+
+Vec3<double> grabbedFromMm(FlagState const& flag) {
+    Vec3<Length> const p = toLength(flag.grabbed_from);
+    return Vec3<double>{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                        p.z.numerical_value_in(mm)};
+}
+
+// During the pull-in the pole hangs from flagPullInGrip, vertical.
+TEST(HeldFlagPoseTest, DuringThePullInTheGripIsThePullInGrip) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Carrier const carrier = pullingIn(suit, toNanos(k_flag_pull_in_ns) / 3);
+        Vec3<double> const aim_dir = normalized(Vec3<double>{0.4, -1.0, 0.2});
+
+        FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+        std::optional<Vec3<Length>> const expected =
+            flagPullInGrip(carrier.holder, along(carrier.holder, aim_dir), k_now, carrier.flag);
+        ASSERT_TRUE(expected.has_value());
+        Vec3<double> const grip = flagGripPoint(pose);
+        EXPECT_NEAR(grip.x, expected->x.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.y, expected->y.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.z, expected->z.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(pose.pole_top.x, pose.pole_bottom.x, 1e-9);
+        EXPECT_NEAR(pose.pole_top.y, pose.pole_bottom.y, 1e-9);
+    }
+}
+
+// At and before the grab tick the carried flag is drawn exactly as it stood at grabbed_from.
+TEST(HeldFlagPoseTest, AtAndBeforeTheGrabThePoseIsTheStandingPoseAtGrabbedFrom) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (std::int64_t const ago : {std::int64_t{0}, std::int64_t{-10'000'000}}) {
+            Carrier const carrier = pullingIn(suit, ago);
+            Vec3<double> const aim_dir = normalized(Vec3<double>{-0.3, 1.0, -0.1});
+            SCOPED_TRACE(ago);
+            expectSameFlagPose(flagPoseAt(grabbedFromMm(carrier.flag)),
+                               heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now), 1e-9);
+        }
+    }
+}
+
+// The pull-in reaches the carry pose without a jump: the pose just before k_flag_pull_in_ns is the
+// pose at it (a carry, grip on the arm's hand, T-bar along the heading's right), and consecutive
+// samples through the pull-in move the grip by a bounded step.
+TEST(HeldFlagPoseTest, ThePullInEndsInTheCarryPoseWithoutAJump) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Vec3<double> const aim_dir{0.0, -1.0, 0.0};
+        std::int64_t const end = toNanos(k_flag_pull_in_ns);
+        Carrier const at_end = pullingIn(suit, end);
+        FlagPose const carry = heldFlagPose(at_end.holder, at_end.flag, aim_dir, k_now);
+        Carrier const plain = makeCarrier(suit);
+        expectSameFlagPose(heldFlagPose(plain.holder, plain.flag, aim_dir, k_now), carry, 1e-6);
+        Carrier const just_before = pullingIn(suit, end - 1);
+        expectSameFlagPose(
+            carry, heldFlagPose(just_before.holder, just_before.flag, aim_dir, k_now), 0.01);
+
+        Vec3<double> const start = flagGripPoint(flagPoseAt(grabbedFromMm(at_end.flag)));
+        double const span = magnitude3(flagGripPoint(carry) - start);
+        Vec3<double> previous = start;
+        for (int i = 1; i <= 50; ++i) {
+            Carrier const c = pullingIn(suit, end * i / 50);
+            Vec3<double> const grip = flagGripPoint(heldFlagPose(c.holder, c.flag, aim_dir, k_now));
+            EXPECT_LE(magnitude3(grip - previous), span / 50.0 + 1e-6) << "i " << i;
+            previous = grip;
+        }
+    }
+}
+
+// --- flagGripPoint ---
+
+// The grip lies on the pole, the patch height plus the grip gap below the pole top, for a
+// standing pole and for a tilted one.
+TEST(FlagGripPointTest, IsThePatchPlusTheGripGapDownThePoleFromItsTop) {
+    double const below =
+        toMillimetersF64(k_flag_patch_mm) + toMillimetersF64(k_flag_grip_below_patch_mm);
+    FlagPose standing = flagPoseAt(Vec3<double>{300.0, -200.0, 50.0});
+    FlagPose tilted = standing;
+    tilted.pole_bottom = Vec3<double>{tilted.pole_top.x + 800.0, tilted.pole_top.y - 300.0,
+                                      tilted.pole_top.z - 2000.0};
+    for (FlagPose const& pose : {standing, tilted}) {
+        Vec3<double> const grip = flagGripPoint(pose);
+        Vec3<double> const down = normalized(pose.pole_bottom - pose.pole_top);
+        Vec3<double> const from_top = grip - pose.pole_top;
+        EXPECT_NEAR(dot(from_top, down), below, 1e-9);
+        EXPECT_NEAR(magnitude3(from_top - down * dot(from_top, down)), 0.0, 1e-9);
+    }
 }
 
 // --- projectedPatchFraction (PLAN-weapon-presentation) ---
@@ -182,66 +247,24 @@ TEST(ProjectedPatchFractionTest, PatchEntirelyBehindTheCameraYieldsZero) {
     EXPECT_DOUBLE_EQ(fraction, 0.0);
 }
 
-// Design "Flag framing": the retuned lean weights hit ~5% (+-1%) of a level, 90-degree, 16:9 frame
-// on the medium suit -- the plan's own pinned acceptance number (Numbers table), not an incidental
-// implementation detail.
-TEST(ProjectedPatchFractionTest,
-     MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
-    PlayerState holder;
-    holder.suit_type = suit::SuitType::k_medium;
-    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const eye_length = eyePoint(holder);
-    Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
-                              eye_length.y.numerical_value_in(mm),
-                              eye_length.z.numerical_value_in(mm)};
-
-    double const fraction = projectedPatchFraction(pose, eye_mm, 0.0, 0.0, 90.0, 16.0 / 9.0);
-    EXPECT_GE(fraction, 0.04);
-    EXPECT_LE(fraction, 0.06);
-}
-
-// "pitch +30 -> >= 0.06" / "pitch -30 -> <= 0.03": the pose never depends on pitch, so this is the
-// camera sweeping over the fixed patch computed above -- more of it comes into frame looking up,
-// less looking down.
-TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
-    PlayerState holder;
-    holder.suit_type = suit::SuitType::k_medium;
-    holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const eye_length = eyePoint(holder);
-    Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
-                              eye_length.y.numerical_value_in(mm),
-                              eye_length.z.numerical_value_in(mm)};
-    double const thirty_deg_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
-
-    double const up_fraction =
-        projectedPatchFraction(pose, eye_mm, 0.0, thirty_deg_rad, 90.0, 16.0 / 9.0);
-    double const down_fraction =
-        projectedPatchFraction(pose, eye_mm, 0.0, -thirty_deg_rad, 90.0, 16.0 / 9.0);
-    EXPECT_GE(up_fraction, 0.06);
-    EXPECT_LE(down_fraction, 0.03);
-}
-
-// Design "Flag framing": "light and heavy within 0.03-0.08 at pitch 0" -- the same level/90/16:9
-// frame as the medium's own pinned figure, on the two other suits.
-TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPitch) {
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    for (suit::SuitType suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
-        PlayerState holder;
-        holder.suit_type = suit;
-        holder.arm.item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
-        FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-        Vec3<Length> const eye_length = eyePoint(holder);
+// PLAN-utility-arm-rig criterion 10: the carried idle flag (behind the head, patch above the
+// hand) covers none of a 90-degree, 16:9 first-person frame at pitches -45..+45 degrees, on
+// every suit.
+TEST(ProjectedPatchFractionTest, TheCarriedIdleFlagIsOutOfTheFirstPersonFrame) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Carrier const carrier = makeCarrier(suit);
+        Vec3<Length> const eye_length = eyePoint(carrier.holder);
         Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
                                   eye_length.y.numerical_value_in(mm),
                                   eye_length.z.numerical_value_in(mm)};
-
-        double const fraction = projectedPatchFraction(pose, eye_mm, 0.0, 0.0, 90.0, 16.0 / 9.0);
-        EXPECT_GE(fraction, 0.03) << static_cast<int>(suit);
-        EXPECT_LE(fraction, 0.08) << static_cast<int>(suit);
+        for (double pitch_deg = -45.0; pitch_deg <= 45.0; pitch_deg += 15.0) {
+            double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
+            FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag,
+                                               aimDirFromYawPitch(0.0, pitch_rad), k_now);
+            EXPECT_EQ(projectedPatchFraction(pose, eye_mm, 0.0, pitch_rad, 90.0, 16.0 / 9.0), 0.0)
+                << static_cast<int>(suit) << " pitch " << pitch_deg;
+        }
     }
 }
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# PLAN-weapon-carrier-arms, playtest step 2: a heavy switches to the chaingun S (switch:2, the
-# small carrier) and holds fire, seen from the side at 50, 100 and 300ms. Correct: the small pair
-# carries the gun from behind the back to the hands (50, 100ms mid-switch; the box may pass through
-# the torso, the path around it is a follow-up), then lets go and lies folded flat against the pack
-# while the human arms fire it (300ms). Wrong: the arms still reaching for the gun at 300ms, or
-# folded arms hanging below the pack or poking into the torso. Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# PLAN-utility-arm-rig: a heavy switches to the chaingun S (switch:2, the small pair) and holds
+# fire, seen from the side at 50, 100 and 300ms. Correct: in the first half of the switch the small
+# pair carries the gun from its rest to the hand-over pose upright beside the right flank at waist
+# height, where the right hand catches it; in the second half the hand brings it to the firing
+# position while the pair folds flat against the pack (300ms: folded, the human arms fire it).
+# Wrong: the pair still reaching for the gun at 300ms, the hand closing on air at half the switch,
+# folded arms poking into the torso. Run `bazel build //tools/scene_viewer` first; this only runs
+# the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

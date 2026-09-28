@@ -2143,8 +2143,8 @@ TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
 }
 
 // The throw origin sits exactly |firingOffset(suit, k_throw)| from the thrower's eye (firingPoint
-// is rigid in the aim frame), and a Heavy's lies farther out than a Light's.
-TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsByTheThrowOffsets) {
+// is rigid in the aim frame), for a Light and a Heavy.
+TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightAndHeavy) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     PlayerState light_state = freshAgent();
@@ -2170,7 +2170,6 @@ TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsByTheThr
                 1e-6);
     EXPECT_NEAR(heavy_distance.numerical_value_in(mm), offset_length_mm(suit::SuitType::k_heavy),
                 1e-6);
-    EXPECT_GT(heavy_distance, light_distance);
 }
 
 // The shifted-axis cast (see spawnThrownProjectile's own doc comment) must

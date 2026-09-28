@@ -26,6 +26,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/body_pose.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
@@ -485,6 +486,22 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                                     reachOf(hc.suit) * k_steady_reach_fraction);
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
+            }
+            // A pair-carried gun is caught at the hand-over pose at half the switch: the grip
+            // target is its grip there, the steadying hand still waits at the ready wrist.
+            weapon::WeaponCategoryType const carrier =
+                carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
+            if (carrier == weapon::WeaponCategoryType::k_small ||
+                carrier == weapon::WeaponCategoryType::k_medium) {
+                if (done.hold == HandHold::k_grip) {
+                    expectReachingFor(
+                        hc.suit, arm,
+                        rightGripPoint(detail::loweredBox(handoverWeaponPose(state, aim, hc.slot),
+                                                          detail::handRadius(hc.suit))));
+                } else {
+                    expectReachingFor(hc.suit, arm, ready_wrist);
+                }
+                continue;
             }
             expectReachingFor(hc.suit, arm, ready_wrist + (full_target - ready_wrist) * 0.5);
         }

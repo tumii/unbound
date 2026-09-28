@@ -13,35 +13,14 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the arm's
-// joint sizes, the grip inset, the melee blade's pivot height and
-// the drawn disc size. Constexpr only, no algorithm. Every weapon's envelope, parts, part-count
-// bound, crossbow limb count and the grapple launcher's box live in //unbound/modelling:weapon;
-// carrier rests in //unbound/modelling:suit.
+// joint sizes, the melee blade's pivot height and the drawn disc size. Constexpr only, no
+// algorithm. Every weapon's envelope, parts, part-count bound, crossbow limb count and the grapple
+// launcher's box live in //unbound/modelling:weapon; carrier rests in //unbound/modelling:suit.
 namespace unbound {
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
-
-/// \brief How far forward of a held box's own rear face the arm's hand grips it (`arm_pose.hpp`'s
-///   `armWeaponBoxPose`/the grapple's own held grip) -- PLAN-weapon-presentation "Railgun held by
-///   the arm". Zero (the hand sits exactly on the box's own rear face): fix round 2 (art critic,
-///   `railgun_idle_side_heavy`) found the original 150mm inset left the box's own tail extending
-///   150mm PAST the hand back through the forearm segment, poking through it -- a positive inset
-///   pulls the grip forward of the rear face, which only reads correctly if something (a real
-///   hand mesh) fills the gap behind it; the arm has no such mesh, so the rear face itself must
-///   be at the hand.
-inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
-
-/// \brief Where the utility arm holds its arm-slot weapon while it is idle (not drawn), as a
-///   fraction of the box's length (`2 * half_extents.z`) forward of its rear face: the idle grip
-///   inset is `k_arm_idle_grip_fraction * 2 * half_extents.z` (`armWeaponBoxPose`,
-///   `detail::idleArmWeaponDrop`). Source: developer 2026-09-28, "the railgun need not be gripped
-///   at its end"; the value is the smallest multiple of 1/20 for which the light suit's idle
-///   railgun top stays at or below `idleArmWeaponTopZ` with the derived utility arm
-///   (PLAN-weapon-carrier-arms), applied to every suit and weapon alike. The drawn (firing) hold
-///   keeps `k_arm_grip_inset_mm`.
-inline constexpr double k_arm_idle_grip_fraction = 0.2;
 
 /// \brief The drawn radius of a `k_disc` or the shuriken (a kinetic disc) launched by `weapon`:
 /// disc s/m/l
@@ -97,12 +76,6 @@ inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 ///   each of the two segment cylinders' end nearest the elbow to this sphere's own surface, same
 ///   as the root's own single trimmed segment.
 inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius_scale;
-
-/// \brief `armPose`'s own clearance above the feet and below the head for `hand`, `joint_1` and
-///   `joint_2` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
-///   the feet, into the ground): the floor is `feet.z + this`, the ceiling is
-///   `feet.z + suit::describe(suit).height - this`.
-inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
 /// \brief How far a point on an arm segment may sit inside the suit's body (every `suitBody` part
 ///   except the backpack the arm is mounted on, grown by `segment_radius`) before `armPose` is

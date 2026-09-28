@@ -154,6 +154,28 @@ TEST(ParseSceneArgsTest, ThirdPortOutsideOneToThreeIsAnError) {
     }
 }
 
+// PLAN-utility-arm-rig: --flag-ahead <mm> takes a positive number; absent it is nullopt.
+TEST(ParseSceneArgsTest, FlagAheadParsesAPositiveDistance) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--flag-ahead", "2200"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    ASSERT_TRUE(std::get<SceneScript>(result).flag_ahead_mm.has_value());
+    EXPECT_EQ(*std::get<SceneScript>(result).flag_ahead_mm, 2200.0);
+
+    std::variant<SceneScript, std::string> const absent = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(absent));
+    EXPECT_FALSE(std::get<SceneScript>(absent).flag_ahead_mm.has_value());
+}
+
+TEST(ParseSceneArgsTest, FlagAheadThatIsNotAPositiveNumberIsAnError) {
+    for (std::string_view const bad : {"0", "-500", "x"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--flag-ahead", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result), "invalid --flag-ahead '" + std::string(bad) + "'");
+    }
+}
+
 TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--camera", "sideways"});

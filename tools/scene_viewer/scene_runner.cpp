@@ -218,6 +218,19 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         }
     }
 
+    if (script.flag_ahead_mm.has_value()) {
+        PlayerState const& ego = world.agents[0];
+        Vec3Point<ExactLength> const stand_point{
+            ego.body.position.x + exactLengthFromMm(std::llround(*script.flag_ahead_mm)),
+            ego.body.position.y, ego.body.position.z};
+        FlagState ahead_flag;
+        ahead_flag.team_id = 2;
+        ahead_flag.phase = FlagPhase::k_home;
+        ahead_flag.stand = stand_point;
+        ahead_flag.position = stand_point;
+        world.flags.push_back(ahead_flag);
+    }
+
     if (script.box_ahead_mm.has_value()) {
         PlayerState const& ego = world.agents[0];
         StructurePrimitive box;

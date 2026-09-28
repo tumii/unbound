@@ -24,6 +24,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
@@ -272,9 +273,10 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor body_color,
+            unbound::WeaponAim const& aim, unbound::TickPoint now,
+            std::span<unbound::FlagState const> flags, SDL_FColor body_color,
             SDL_FColor effect_color) {
-    unbound::ArmPose const pose = unbound::armPose(state, aim, now);
+    unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm =
@@ -285,26 +287,30 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     bool const hand_holds_something = state.arm.item == unbound::ArmItem::k_weapon ||
                                       state.arm.item == unbound::ArmItem::k_grapple ||
-                                      state.arm.item == unbound::ArmItem::k_flag;
+                                      state.arm.item == unbound::ArmItem::k_flag ||
+                                      unbound::armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
-    unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
-    unbound::render3d::Vec3 const joint_1 = toRenderVec3(pose.joint_1);
-    unbound::render3d::Vec3 const joint_2 = toRenderVec3(pose.joint_2);
-    unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
+    for (std::size_t i = 0; i < pose.segment_count; ++i) {
+        unbound::render3d::Vec3 const start = toRenderVec3(pose.joint[i]);
+        unbound::render3d::Vec3 const end = toRenderVec3(pose.joint[i + 1]);
+        double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
+        bool const last = i + 1 == pose.segment_count;
+        entity_renderer.addSphere(start, start_radius_mm, darkened);
+        addArmSegment(entity_renderer, start, end, start_radius_mm, last ? 0.0 : joint_radius_mm,
+                      segment_radius_mm, darkened);
+    }
+    entity_renderer.addSphere(toRenderVec3(pose.joint[pose.segment_count]), hand_radius_mm,
+                              hand_color);
+}
 
-    entity_renderer.addSphere(root, root_joint_radius_mm, darkened);
-    entity_renderer.addSphere(joint_1, joint_radius_mm, darkened);
-    entity_renderer.addSphere(joint_2, joint_radius_mm, darkened);
-
-    addArmSegment(entity_renderer, root, joint_1, root_joint_radius_mm, joint_radius_mm,
-                  segment_radius_mm, darkened);
-    addArmSegment(entity_renderer, joint_1, joint_2, joint_radius_mm, joint_radius_mm,
-                  segment_radius_mm, darkened);
-    addArmSegment(entity_renderer, joint_2, hand, joint_radius_mm, 0.0, segment_radius_mm,
-                  darkened);
-
-    entity_renderer.addSphere(hand, hand_radius_mm, hand_color);
+void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
+                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now) {
+    std::optional<unbound::WeaponBoxPose> const pose = unbound::heldPlaceablePose(state, aim, now);
+    if (!pose.has_value()) return;
+    addWeaponPart(entity_renderer, unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, *pose},
+                  deployableColor(1.0));
 }
 
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,

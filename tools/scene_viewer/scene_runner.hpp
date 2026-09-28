@@ -95,7 +95,9 @@ struct SceneSetup {
 ///   `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a
 ///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
 ///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
-///   left, `return_remaining_ns` 42s; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
+///   left, `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a
+///   stand that many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the
+///   ego not carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
 ///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
 ///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
 ///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores

@@ -1908,6 +1908,51 @@ TEST(SerializationTest, FlagReturnRemainingNegativeThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN-utility-arm-rig (format 53): a flag's grabbed_at (u8 presence 0/1, then the tick) and
+// grabbed_from ride the wire; a presence byte other than 0 or 1 is rejected.
+TEST(SerializationTest, FlagGrabFieldsRoundTripWithAndWithoutGrabbedAt) {
+    EXPECT_GE(k_snapshot_format_version, 53);
+    WorldState world = makeVariedWorld();
+    FlagState grabbed = makeFlagBeta();
+    grabbed.grabbed_at = tickFromNanos(7'650'000'000);
+    grabbed.grabbed_from = Vec3Point<ExactLength>{-1234 * mm, 5678 * mm, 90 * mm};
+    FlagState never = makeFlagAlpha();
+    never.grabbed_at = std::nullopt;
+    world.flags = {grabbed, never};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+
+    ASSERT_EQ(restored.flags.size(), 2u);
+    ASSERT_TRUE(restored.flags[0].grabbed_at.has_value());
+    EXPECT_EQ(*restored.flags[0].grabbed_at, *grabbed.grabbed_at);
+    EXPECT_EQ(toMillimeters(restored.flags[0].grabbed_from.x), -1234);
+    EXPECT_EQ(toMillimeters(restored.flags[0].grabbed_from.y), 5678);
+    EXPECT_EQ(toMillimeters(restored.flags[0].grabbed_from.z), 90);
+    EXPECT_FALSE(restored.flags[1].grabbed_at.has_value());
+}
+
+TEST(SerializationTest, FlagGrabbedAtPresenceByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    FlagState flag = makeFlagAlpha();
+    flag.grabbed_at = std::nullopt;
+    world.flags = {flag};
+    std::vector<std::byte> const absent = serializeWorldState(world);
+    flag.grabbed_at = tickFromNanos(10'000'000);
+    world.flags = {flag};
+    std::vector<std::byte> const present = serializeWorldState(world);
+
+    // The encodings agree up to the presence byte, the first byte where they differ (0 vs 1).
+    std::size_t first_diff = 0;
+    while (first_diff < absent.size() && absent[first_diff] == present[first_diff]) ++first_diff;
+    ASSERT_LT(first_diff, absent.size());
+    ASSERT_EQ(absent[first_diff], std::byte{0});
+    ASSERT_EQ(present[first_diff], std::byte{1});
+
+    std::vector<std::byte> forged = absent;
+    forged[first_diff] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(forged), std::runtime_error);
+}
+
 // PLAN-flag-as-projectile (format 44): a flying flag and its flag projectile round-trip, and so
 // does `launches`; a k_flag_throw projectile whose id is not a flag id is rejected.
 namespace {

@@ -2606,5 +2606,98 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     EXPECT_EQ(world.flags[1].holder, 1u);
 }
 
+// --- PLAN-utility-arm-rig: the grab fields (grabbed_at, grabbed_from) ---
+
+void expectSamePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    EXPECT_EQ(toMillimeters(a.x), toMillimeters(b.x));
+    EXPECT_EQ(toMillimeters(a.y), toMillimeters(b.y));
+    EXPECT_EQ(toMillimeters(a.z), toMillimeters(b.z));
+}
+
+// A GRAB stamps the tick being built and where the flag was before the grab: a dropped enemy flag
+// away from its stand, so `position` and `stand` differ.
+TEST(ResolveFlagTouchesGrabFieldsTest, AGrabSetsTheTickAndThePreGrabPosition) {
+    WorldState next;
+    next.tick = tickFromNanos(4'560'000'000);
+    PlayerState enemy = agentAt(1, 300.0, -200.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm.item = ArmItem::k_grenade;
+    next.agents = {enemy};
+    FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(300.0, -150.0, 0.0);
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    ASSERT_TRUE(next.flags[0].grabbed_at.has_value());
+    EXPECT_EQ(*next.flags[0].grabbed_at, next.tick);
+    expectSamePoint(flag.position, next.flags[0].grabbed_from);
+}
+
+TEST(ResolveFlagTouchesGrabFieldsTest, AReturnLeavesTheGrabFieldsUnchanged) {
+    WorldState next;
+    next.tick = tickFromNanos(9'000'000'000);
+    PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
+    agent.team_id = 1;
+    agent.arm.item = ArmItem::k_grenade;
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(0.0, 0.0, 0.0);
+    flag.grabbed_at = tickFromNanos(1'230'000'000);
+    flag.grabbed_from = pointAt(111.0, 222.0, 333.0);
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(next.flags[0].grabbed_at, flag.grabbed_at);
+    expectSamePoint(flag.grabbed_from, next.flags[0].grabbed_from);
+}
+
+TEST(ResolveFlagTouchesGrabFieldsTest, ACaptureLeavesTheGrabFieldsUnchanged) {
+    WorldState next;
+    next.tick = tickFromNanos(9'000'000'000);
+    PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
+    carrier.team_id = 1;
+    carrier.arm.item = ArmItem::k_flag;
+    carrier.arm.items_ready = 1;
+    next.agents = {carrier};
+    FlagState enemy_flag = homeFlag(2, 5000.0, 5000.0, 0.0);
+    enemy_flag.phase = FlagPhase::k_carried;
+    enemy_flag.holder = 4;
+    enemy_flag.grabbed_at = tickFromNanos(2'000'000'000);
+    enemy_flag.grabbed_from = pointAt(5000.0, 5000.0, 0.0);
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0), enemy_flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    ASSERT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
+    EXPECT_EQ(next.flags[1].grabbed_at, enemy_flag.grabbed_at);
+    expectSamePoint(enemy_flag.grabbed_from, next.flags[1].grabbed_from);
+}
+
+TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchLeavesThemUnsetAndAHomeFlagNeverGrabbedHasNone) {
+    WorldState next;
+    next.tick = tickFromNanos(3'000'000'000);
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm.item = ArmItem::k_grenade;
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 20000.0, 0.0, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_FALSE(next.flags[0].grabbed_at.has_value());
+}
+
 }  // namespace
 }  // namespace unbound
