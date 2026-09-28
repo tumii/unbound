@@ -161,6 +161,22 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Carrier arms, back and forearm rests, a human-sized utility arm** (landed 2026-09-28
+`b26d6ba`, PLAN-weapon-carrier-arms; design in git history of that plan plus run log
+`docs/reports/2026-09-28-weapon-holding.md` D2–D6; PLAYTEST §EJ)
+- `modelling:suit` `CarrierArms`/`CarrierRests` replace the idle mounts: a thin small pair and a
+  medium pair (3 segments) on the pack's sides, one large arm (2 segments) on its top left,
+  present per the suit's capacity. Small and medium weapons rest upright behind the pack, muzzle
+  up, top faces toward each other; the large weapon lies back over the left shoulder; the
+  sidearm and the sword are strapped along the right / left forearm (sword pointing back).
+- `pose:carrier_arm` `carrierArmPoses`: pairs hold a resting gun at its bottom and muzzle end,
+  carry it to the hands during a switch, let go and fold flat once it is held (developer
+  decision), and take it back on a switch away; the large arm never lets go. Drawn in 3D for
+  every agent and view (`addCarrierArms`); the 2D view does not draw them.
+- Utility arm derived from the body: segments 190/240/270 mm, radius 4/5 of the human arm, root
+  right of centre on the heavy; the throw release point moved in (grenades spawn 18/40/60 cm
+  lower; kernel hash changed); the idle arm-slot weapon is gripped 1/5 along its box.
+
 **Weapons held in the hands, fired by their carrier, pivoting at the shoulders** (landed
 2026-09-28 `89b8fdd`, PLAN-held-weapon-poses; design in git history of that plan; PLAYTEST §EI)
 - `//unbound/game:loadout` `carrierClass`: each carried weapon rides one of the suit's carriers
