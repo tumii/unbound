@@ -175,7 +175,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   sign, on the wire since snapshot v50), tilted to the ground, a structure face or a wall;
   replaces the opaque ski glow in 3D and 2D (2D: a slice profile). It is lifted out of the
   terrain at 17 sample points by up to rim height + 30 mm (a deviation from the plan, reviewer
-  G1). It follows `body.skiing`, so it drops for one tick on each landing (open point O2).
+  G1). It follows `body.skiing` (start-of-tick contact, so false on landing ticks), with a render-side hold of 100 ms plus a 50 ms fade per agent (`3854e1d`), so it does not blink.
 - Default crosshairs: disc, shuriken (box + dot), impaler (box + centre line), bolt (impaler EX),
   grenade/thumper ladder, mortar (`kind:mortar`, longer, thicker ladder), railgun, default.
 

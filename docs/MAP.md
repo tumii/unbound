@@ -288,7 +288,7 @@ longer exist):
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
   `TrailEntry`, `beamMuzzleFromFlight`). `entity_shader_uniforms.hpp`
   (`:entity_shader_uniforms`, leaf, no deps: the one C++ mirror of
-  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
+  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; `SkiDishHold`/`resolveSkiDish`/`pruneSkiDishHold`, the per-agent hold-and-fade memory each backend owns; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
