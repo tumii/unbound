@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-flag: the flag carried in first person -- the team-2 patch snapped into a pose top-right of
-# the view (heldFlagPose), the pole hanging down from it, the arm row reading "Flag" with one full
-# pip. Wrong: the patch hides the crosshair or sits anywhere but the upper-right quadrant, the pole
-# not vertical, no patch at all. Run `bazel build //tools/scene_viewer` first; this only runs the
-# already-built binary.
+# PLAN-utility-arm-rig: the flag carried in first person -- the utility arm holds it up behind the
+# head (segments 1-2 straight up, the forearm straight back), upright, gripped 100 mm below the
+# cloth, so nothing of the flag shows in the view; the arm row reads "Flag" with one full pip.
+# Wrong: the patch or the pole anywhere in the view. Run `bazel build //tools/scene_viewer` first;
+# this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

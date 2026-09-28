@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-rail-idle-and-crosshair (re-shot; was PLAN-arm-alternatives fix round 1's "back stack"
-# framing, stale since PLAN-weapon-presentation moved the arm-slot weapon's idle box off the
-# k_back mount onto the hand-attached arm-chain pose): the railgun idling behind the right
-# shoulder when the arm slot is NOT equipped -- no --do at all, so current_slot stays melee (0)
-# and the railgun never leaves its idle pose. Its own tip is now capped at
-# idleArmWeaponTopZ (the same box's own top z held level, aiming straight forward) instead of
-# towering over the head, so the highest point sits a bit above the shoulder line, never above
-# the helmet. Companion: arm_j_railgun_idle_side.sh (same pose, side camera -- confirms the box
-# sits behind the shoulder, not poking out to the side). Wrong: the cylinder missing entirely,
-# its tip above the helmet, or buried inside the back/shoulder geometry. Run
+# PLAN-utility-arm-rig: the arm-slot railgun idling while the arm slot is NOT equipped (no --do,
+# the melee slot stays current): it hangs down and back from the two-segment weapon arm (up from
+# the pack top, then straight back), gripped at the rear end of its bottom face, top face away from
+# the pack, at the suit's idle hang angle. Companion: arm_j_railgun_idle_side.sh. Wrong: a gap
+# between the arm's end and the railgun, the railgun buried in the back or above the helmet. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
