@@ -331,6 +331,23 @@ cc_test(
 )
 
 cc_test(
+    name = "weapon_aim_test",
+    srcs = ["weapon_aim_test.cc"],
+    deps = [
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/game:loadout",
+        "//unbound/common:weapon",
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [

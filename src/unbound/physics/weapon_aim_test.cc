@@ -1,0 +1,471 @@
+// The aim model of physics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
+// roundDirection, muzzleIndexForShot, the firing pose built on them, muzzlePoint for two-muzzle
+// weapons) and the launch bases of physics/action_gate.hpp that place spawns on it
+// (PLAN-weapon-muzzle-alignment).
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <string>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+using weapon::WeaponType;
+
+// Exact modulo double rounding across a unit conversion.
+constexpr MilliMeterF64 k_tol = 1e-6 * mm;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+double const k_quarter_pi = std::numbers::pi_v<double> / 4.0;
+// Close enough to vertical to fall into aimBasis' near-vertical band, still a valid view pitch.
+double const k_near_vertical = std::numbers::pi_v<double> / 2.0 - 0.001;
+
+PlayerState agent(suit::SuitType suit, double yaw, double pitch) {
+    PlayerState state;
+    state.agent_id = 3;
+    state.suit_type = suit;
+    state.loadout.weapons = defaultLoadout(suit).weapons;
+    state.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 400 * mm};
+    state.body.velocity = Vec3<ExactSpeed>{1500 * (mm / s), -200 * (mm / s), 300 * (mm / s)};
+    state.look.view_yaw = yawToQuantum(yaw);
+    state.look.view_pitch = pitchToQuantum(pitch);
+    return state;
+}
+
+void holdIn(PlayerState& state, InventorySlot slot, WeaponType w) {
+    state.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+    state.slots.current = static_cast<std::uint8_t>(slot);
+}
+
+Vec3Point<ExactLength> roundedPoint(Vec3<Length> const& p) {
+    return Vec3Point<ExactLength>{std::llround(p.x.numerical_value_in(mm)) * mm,
+                                  std::llround(p.y.numerical_value_in(mm)) * mm,
+                                  std::llround(p.z.numerical_value_in(mm)) * mm};
+}
+
+void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual,
+                     MilliMeterF64 tol = k_tol) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, tol);
+}
+
+void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual, double tol = 1e-12) {
+    EXPECT_NEAR(expected.x, actual.x, tol);
+    EXPECT_NEAR(expected.y, actual.y, tol);
+    EXPECT_NEAR(expected.z, actual.z, tol);
+}
+
+void expectDirEq(Vec3<double> const& expected, Vec3<double> const& actual) {
+    EXPECT_EQ(expected.x, actual.x);
+    EXPECT_EQ(expected.y, actual.y);
+    EXPECT_EQ(expected.z, actual.z);
+}
+
+// Distance from `point` to the ray from `origin` along unit `dir`.
+Length distanceFromLine(Vec3<Length> const& origin, Vec3<double> const& dir,
+                        Vec3<Length> const& point) {
+    Vec3<Length> const d = point - origin;
+    return magnitude(d - dir * dot(d, dir));
+}
+
+// --- effectiveAimTarget ---
+
+TEST(EffectiveAimTargetTest, APresentAimPointIsReturnedUnchanged) {
+    PlayerState const state = agent(suit::SuitType::k_medium, 0.4, 0.2);
+    Vec3Point<ExactLength> const point{-3 * mm, 123'456 * mm, -789 * mm};
+    Vec3Point<ExactLength> const got = effectiveAimTarget(state, point);
+    EXPECT_EQ(got.x, point.x);
+    EXPECT_EQ(got.y, point.y);
+    EXPECT_EQ(got.z, point.z);
+}
+
+TEST(EffectiveAimTargetTest, WithoutAnAimPointItLiesOnTheViewRayFromTheEyeAtTheViewDistance) {
+    for (double const pitch : {0.0, k_quarter_pi, -k_quarter_pi}) {
+        PlayerState const state = agent(suit::SuitType::k_light, 2.3, pitch);
+        Vec3<Length> const target = toLength(effectiveAimTarget(state, std::nullopt));
+        Vec3<Length> const eye = eyePoint(state);
+        Vec3<double> const view = aimDirFromViewAngles(state);
+        SCOPED_TRACE(pitch);
+        EXPECT_QUANTITY_NEAR(k_view_aim_distance_mm, magnitude(target - eye), 1.0 * mm);
+        EXPECT_QUANTITY_NEAR(0.0 * mm, distanceFromLine(eye, view, target), 1.0 * mm);
+        EXPECT_GT(dot(target - eye, view), 0.0 * mm);
+    }
+}
+
+// --- weaponAim ---
+
+TEST(WeaponAimTest, AFarTargetAimsTheFrameFromTheEyeAndKeepsTheTarget) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.0, 0.0);
+    Vec3<Length> const target =
+        eyePoint(state) + Vec3<Length>{20'000.0 * mm, -3000.0 * mm, 800.0 * mm};
+    Vec3<double> const view{1.0, 0.0, 0.0};
+    WeaponAim const aim = weaponAim(state, target, view);
+    expectDirNear(normalized(target - eyePoint(state)), aim.frame);
+    EXPECT_NEAR(magnitude(aim.frame), 1.0, 1e-12);
+    expectPointNear(target, aim.target);
+}
+
+TEST(WeaponAimTest, ATargetBehindTheEyeStillDefinesTheFrameIndependentOfTheView) {
+    PlayerState const state = agent(suit::SuitType::k_medium, 0.0, 0.0);
+    Vec3<Length> const target = eyePoint(state) + Vec3<Length>{-4000.0 * mm, 500.0 * mm, 0.0 * mm};
+    WeaponAim const a = weaponAim(state, target, Vec3<double>{1.0, 0.0, 0.0});
+    WeaponAim const b = weaponAim(state, target, Vec3<double>{0.0, 1.0, 0.0});
+    expectDirNear(normalized(target - eyePoint(state)), a.frame);
+    expectDirEq(a.frame, b.frame);
+}
+
+TEST(WeaponAimTest, ATargetWithinOrExactlyAtTheThresholdOfTheEyeUsesTheViewExactly) {
+    PlayerState const state = agent(suit::SuitType::k_light, 0.0, 0.0);
+    Vec3<double> const view = normalized(Vec3<double>{0.3, -0.4, 0.5});
+    Vec3<Length> const eye = eyePoint(state);
+    for (Vec3<Length> const& offset :
+         {Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<Length>{3.0 * mm, 0.0 * mm, 0.0 * mm},
+          Vec3<Length>{0.0 * mm, 0.0 * mm, k_degenerate_aim_from_spawn_mm}}) {
+        WeaponAim const aim = weaponAim(state, eye + offset, view);
+        expectDirEq(view, aim.frame);
+    }
+}
+
+TEST(WeaponAimTest, JustBeyondTheThresholdTheFrameIsTheEyeToTargetDirection) {
+    PlayerState const state = agent(suit::SuitType::k_light, 0.0, 0.0);
+    Vec3<double> const view{1.0, 0.0, 0.0};
+    Vec3<Length> const target =
+        eyePoint(state) +
+        Vec3<Length>{0.0 * mm, 0.0 * mm, k_degenerate_aim_from_spawn_mm + 0.5 * mm};
+    WeaponAim const aim = weaponAim(state, target, view);
+    expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, aim.frame);
+}
+
+TEST(WeaponAimTest, ATargetOnTheEyeRayAimsAlongTheView) {
+    for (double const pitch : {0.0, k_quarter_pi, -k_quarter_pi}) {
+        PlayerState const state = agent(suit::SuitType::k_medium, 1.1, pitch);
+        Vec3<double> const view = aimDirFromViewAngles(state);
+        for (MilliMeterF64 const d : {2000.0 * mm, 10'000.0 * mm, k_view_aim_distance_mm}) {
+            WeaponAim const aim = weaponAim(state, eyePoint(state) + view * d, view);
+            expectDirNear(view, aim.frame, 1e-9);
+        }
+    }
+}
+
+TEST(WeaponAimTest, TranslatingBodyAndTargetTogetherLeavesTheFrameUnchanged) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.0, 0.0);
+    Vec3<double> const view{1.0, 0.0, 0.0};
+    Vec3<Length> const target =
+        eyePoint(state) + Vec3<Length>{7000.0 * mm, 2500.0 * mm, -900.0 * mm};
+    PlayerState moved = state;
+    moved.body.position = Vec3Point<ExactLength>{state.body.position.x + 40'000 * mm,
+                                                 state.body.position.y - 13'000 * mm,
+                                                 state.body.position.z + 6000 * mm};
+    Vec3<Length> const shift{40'000.0 * mm, -13'000.0 * mm, 6000.0 * mm};
+    expectDirNear(weaponAim(state, target, view).frame,
+                  weaponAim(moved, target + shift, view).frame, 1e-9);
+}
+
+// --- weaponAimOf ---
+
+TEST(WeaponAimOfTest, IsTheAimOfTheLooksEffectiveTargetWithAndWithoutAnAimPoint) {
+    PlayerState state = agent(suit::SuitType::k_medium, -0.8, 0.3);
+    for (std::optional<Vec3Point<ExactLength>> const point :
+         {std::optional<Vec3Point<ExactLength>>{},
+          std::optional<Vec3Point<ExactLength>>{
+              Vec3Point<ExactLength>{9000 * mm, 4000 * mm, 2000 * mm}}}) {
+        state.look.aim_target = point;
+        WeaponAim const expected = weaponAim(state, toLength(effectiveAimTarget(state, point)),
+                                             aimDirFromViewAngles(state));
+        WeaponAim const got = weaponAimOf(state);
+        expectDirEq(expected.frame, got.frame);
+        expectPointNear(expected.target, got.target, 0.0 * mm);
+    }
+}
+
+// --- roundDirection ---
+
+TEST(RoundDirectionTest, ATargetAheadOfTheSpawnIsHitByTheRay) {
+    WeaponAim const aim{Vec3<double>{1.0, 0.0, 0.0},
+                        Vec3<Length>{5000.0 * mm, 1200.0 * mm, -300.0 * mm}};
+    Vec3<Length> const spawn{300.0 * mm, -200.0 * mm, 100.0 * mm};
+    Vec3<double> const dir = roundDirection(spawn, aim);
+    EXPECT_NEAR(magnitude(dir), 1.0, 1e-12);
+    expectDirNear(normalized(aim.target - spawn), dir);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, distanceFromLine(spawn, dir, aim.target), k_tol);
+}
+
+TEST(RoundDirectionTest, ATargetWithinTheThresholdOfTheSpawnFliesAlongTheFrame) {
+    Vec3<double> const frame = normalized(Vec3<double>{0.6, 0.0, 0.8});
+    Vec3<Length> const spawn{300.0 * mm, -200.0 * mm, 100.0 * mm};
+    for (MilliMeterF64 const d : {0.0 * mm, 2.0 * mm, k_degenerate_aim_from_spawn_mm}) {
+        WeaponAim const aim{frame, spawn + frame * d};
+        expectDirEq(frame, roundDirection(spawn, aim));
+    }
+}
+
+TEST(RoundDirectionTest, ATargetBehindTheSpawnAlongTheFrameFliesAlongTheFrame) {
+    Vec3<double> const frame{0.0, 1.0, 0.0};
+    Vec3<Length> const spawn{0.0 * mm, 1000.0 * mm, 0.0 * mm};
+    WeaponAim const aim{frame, Vec3<Length>{200.0 * mm, 400.0 * mm, 50.0 * mm}};
+    expectDirEq(frame, roundDirection(spawn, aim));
+}
+
+TEST(RoundDirectionTest, ATargetExactlyPerpendicularToTheFrameFliesAlongTheFrame) {
+    Vec3<double> const frame{1.0, 0.0, 0.0};
+    Vec3<Length> const spawn{100.0 * mm, 0.0 * mm, 0.0 * mm};
+    WeaponAim const aim{frame, Vec3<Length>{100.0 * mm, 3000.0 * mm, 0.0 * mm}};
+    expectDirEq(frame, roundDirection(spawn, aim));
+}
+
+// --- muzzleIndexForShot ---
+
+TEST(MuzzleIndexForShotTest, IsZeroForEverySingleMuzzleWeapon) {
+    for (std::size_t i = 0; i < toUnderlying(WeaponType::k_count); ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        if (weaponMuzzles(w).size() != 1) continue;
+        for (std::uint64_t const n : {0ULL, 1ULL, 2ULL, 7ULL, 12345ULL}) {
+            EXPECT_EQ(muzzleIndexForShot(w, n), 0u) << static_cast<int>(w) << " " << n;
+        }
+    }
+}
+
+TEST(MuzzleIndexForShotTest, ConsecutiveShotsOfATwoMuzzleWeaponAlternateAndStayInRange) {
+    for (WeaponType const w : {WeaponType::k_chaingun_l, WeaponType::k_shotgun}) {
+        std::uint64_t const p = std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+        for (std::uint64_t shot = 0; shot < 6; ++shot) {
+            std::uint64_t const n = shot * p;
+            std::size_t const a = muzzleIndexForShot(w, n);
+            std::size_t const b = muzzleIndexForShot(w, n + p);
+            EXPECT_LT(a, weaponMuzzles(w).size());
+            EXPECT_LT(b, weaponMuzzles(w).size());
+            EXPECT_NE(a, b) << static_cast<int>(w) << " shot " << shot;
+        }
+        EXPECT_LT(muzzleIndexForShot(w, 0), weaponMuzzles(w).size());
+    }
+}
+
+// --- firingWeaponPose / heldWeaponPose over suits, mounts, pitches and targets ---
+
+struct HeldCase {
+    InventorySlot slot;
+    WeaponType weapon;
+};
+
+// One weapon per firing mount: the hand, the left shoulder, and the arm slot's right shoulder,
+// plus both two-muzzle weapons.
+constexpr std::array<HeldCase, 5> k_held_cases{{
+    {InventorySlot::k_weapon_1, WeaponType::k_pistol},
+    {InventorySlot::k_weapon_1, WeaponType::k_shotgun},
+    {InventorySlot::k_weapon_4, WeaponType::k_mortar},
+    {InventorySlot::k_weapon_4, WeaponType::k_chaingun_l},
+    {InventorySlot::k_arm, WeaponType::k_railgun},
+}};
+
+void expectOrthonormal(WeaponBoxPose const& pose) {
+    EXPECT_NEAR(magnitude(pose.forward), 1.0, 1e-9);
+    EXPECT_NEAR(magnitude(pose.right), 1.0, 1e-9);
+    EXPECT_NEAR(magnitude(pose.up), 1.0, 1e-9);
+    EXPECT_NEAR(dot(pose.forward, pose.right), 0.0, 1e-9);
+    EXPECT_NEAR(dot(pose.forward, pose.up), 0.0, 1e-9);
+    EXPECT_NEAR(dot(pose.right, pose.up), 0.0, 1e-9);
+}
+
+TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEverySuitMountAndAim) {
+    std::array<double, 5> const pitches{0.0, k_quarter_pi, -k_quarter_pi, k_near_vertical,
+                                        -k_near_vertical};
+    for (suit::SuitType const suit : k_suits) {
+        for (HeldCase const& c : k_held_cases) {
+            for (double const pitch : pitches) {
+                // 2 m and 1 km on the view ray, and a degenerate target on the eye itself.
+                for (int const target_kind : {0, 1, 2}) {
+                    PlayerState state = agent(suit, 0.9, pitch);
+                    holdIn(state, c.slot, c.weapon);
+                    Vec3<double> const view = aimDirFromViewAngles(state);
+                    Vec3<Length> const eye = eyePoint(state);
+                    Vec3<Length> target = eye;
+                    if (target_kind == 0) target = eye + view * (2000.0 * mm);
+                    if (target_kind == 1) target = eye + view * (1'000'000.0 * mm);
+                    WeaponAim const aim = weaponAim(state, target, view);
+                    WeaponBoxPose const pose = firingWeaponPose(state, aim, c.slot);
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                                 std::string(weapon::name(c.weapon)) + " pitch " +
+                                 std::to_string(pitch) + " target " + std::to_string(target_kind));
+                    expectOrthonormal(pose);
+                    Vec3<Length> const firing = firingPoint(
+                        state, aim.frame, firingMountForSlot(c.slot, state.loadout.weapons));
+                    expectDirNear(roundDirection(firing, aim), pose.forward, 1e-12);
+                    FrameOffsetMm const a = weaponMuzzleAnchor(c.weapon);
+                    Vec3<Length> const anchor = pose.center + pose.forward * pose.half_extents.z +
+                                                pose.right * MilliMeterF64{a.right} +
+                                                pose.up * MilliMeterF64{a.up} +
+                                                pose.forward * MilliMeterF64{a.forward};
+                    expectPointNear(firing, anchor);
+                    Vec3<Length> const extents = weaponFrameVec(weaponBoxHalfExtents(c.weapon));
+                    expectPointNear(extents, pose.half_extents, 0.0 * mm);
+                    WeaponBoxPose const held = heldWeaponPose(state, aim);
+                    expectPointNear(pose.center, held.center, 0.0 * mm);
+                    expectDirEq(pose.forward, held.forward);
+                }
+            }
+        }
+    }
+}
+
+TEST(FiringWeaponPoseTest, AnEmptySlotIsFiniteWithZeroExtentsAtAnyAim) {
+    for (double const pitch : {0.0, k_near_vertical}) {
+        PlayerState state = agent(suit::SuitType::k_medium, 0.3, pitch);
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+            WeaponType::k_none;
+        WeaponBoxPose const pose =
+            firingWeaponPose(state, weaponAimOf(state), InventorySlot::k_weapon_4);
+        expectPointNear(Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, pose.half_extents, 0.0 * mm);
+        EXPECT_TRUE(std::isfinite(pose.center.x.numerical_value_in(mm)));
+        EXPECT_TRUE(std::isfinite(pose.center.y.numerical_value_in(mm)));
+        EXPECT_TRUE(std::isfinite(pose.center.z.numerical_value_in(mm)));
+        expectOrthonormal(pose);
+    }
+}
+
+// --- muzzlePoint for two-muzzle weapons ---
+
+TEST(MuzzlePointTest, ConsecutiveShotsOfATwoMuzzleWeaponLeaveTheMuzzleSpacingApartAlongRight) {
+    for (suit::SuitType const suit : k_suits) {
+        for (WeaponType const w : {WeaponType::k_chaingun_l, WeaponType::k_shotgun}) {
+            for (double const pitch : {0.0, k_quarter_pi, -k_quarter_pi}) {
+                PlayerState state = agent(suit, -1.2, pitch);
+                holdIn(state, InventorySlot::k_weapon_4, w);
+                WeaponAim const aim = weaponAimOf(state);
+                WeaponBoxPose const box = heldWeaponPose(state, aim);
+                std::uint64_t const p =
+                    std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+                Vec3<Length> const first = muzzlePoint(state, aim, 4 * p);
+                Vec3<Length> const second = muzzlePoint(state, aim, 5 * p);
+                FrameOffsetMm const m0 = weaponMuzzles(w)[muzzleIndexForShot(w, 4 * p)];
+                FrameOffsetMm const m1 = weaponMuzzles(w)[muzzleIndexForShot(w, 5 * p)];
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
+                expectPointNear(first + box.right * MilliMeterF64{m1.right - m0.right}, second);
+                EXPECT_QUANTITY_NEAR(
+                    MilliMeterF64{m1.right - m0.right} * (m1.right > m0.right ? 1.0 : -1.0),
+                    magnitude(second - first), k_tol);
+                // Both are points of the one drawn box: the box does not move between shots.
+                for (std::uint64_t const n : {4 * p, 5 * p}) {
+                    FrameOffsetMm const m = weaponMuzzles(w)[muzzleIndexForShot(w, n)];
+                    Vec3<Length> const drawn = box.center + box.forward * box.half_extents.z +
+                                               box.right * MilliMeterF64{m.right} +
+                                               box.up * MilliMeterF64{m.up} +
+                                               box.forward * MilliMeterF64{m.forward};
+                    expectPointNear(drawn, muzzlePoint(state, aim, n));
+                }
+            }
+        }
+    }
+}
+
+// --- launch bases ---
+
+TEST(FireLaunchBasisTest, OriginIsTheShotsMuzzleAndTheOtherFieldsAreTheAuthorsOwn) {
+    for (suit::SuitType const suit : k_suits) {
+        for (WeaponType const w :
+             {WeaponType::k_pistol, WeaponType::k_chaingun_l, WeaponType::k_shotgun}) {
+            for (double const pitch : {0.0, k_quarter_pi, -k_quarter_pi}) {
+                PlayerState state = agent(suit, 0.5, pitch);
+                holdIn(state, InventorySlot::k_weapon_4, w);
+                Vec3<double> const view = aimDirFromViewAngles(state);
+                Vec3Point<ExactLength> const target =
+                    roundedPoint(eyePoint(state) + view * (20'000.0 * mm) +
+                                 Vec3<Length>{0.0 * mm, 0.0 * mm, 1500.0 * mm});
+                std::uint64_t const p =
+                    std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+                for (std::uint64_t const low : {6 * p, 7 * p}) {
+                    std::uint64_t const id = (state.agent_id << 32) | low;
+                    LaunchBasis const basis = fireLaunchBasis(state, target, id);
+                    WeaponAim const aim = weaponAim(state, toLength(target), view);
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                                 std::string(weapon::name(w)) + " low " + std::to_string(low));
+                    expectPointNear(muzzlePoint(state, aim, low), toLength(basis.origin), 1.0 * mm);
+                    EXPECT_EQ(basis.aim_target.x, target.x);
+                    EXPECT_EQ(basis.aim_target.y, target.y);
+                    EXPECT_EQ(basis.aim_target.z, target.z);
+                    EXPECT_EQ(basis.yaw, state.look.view_yaw);
+                    EXPECT_EQ(basis.pitch, state.look.view_pitch);
+                    EXPECT_EQ(basis.shooter_velocity.x, state.body.velocity.x);
+                    EXPECT_EQ(basis.shooter_velocity.y, state.body.velocity.y);
+                    EXPECT_EQ(basis.shooter_velocity.z, state.body.velocity.z);
+                }
+            }
+        }
+    }
+}
+
+TEST(FireLaunchBasisTest, ATwoMuzzleWeaponsEvenAndOddShotsLeaveDifferentBarrels) {
+    for (WeaponType const w : {WeaponType::k_chaingun_l, WeaponType::k_shotgun}) {
+        PlayerState state = agent(suit::SuitType::k_heavy, 0.0, 0.0);
+        holdIn(state, InventorySlot::k_weapon_4, w);
+        Vec3Point<ExactLength> const target = effectiveAimTarget(state, std::nullopt);
+        std::uint64_t const p = std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+        LaunchBasis const a = fireLaunchBasis(state, target, (state.agent_id << 32) | (2 * p));
+        LaunchBasis const b = fireLaunchBasis(state, target, (state.agent_id << 32) | (3 * p));
+        EXPECT_GT(magnitude(toLength(a.origin) - toLength(b.origin)), 1.0 * mm)
+            << static_cast<int>(w);
+    }
+}
+
+struct OriginCase {
+    std::string name;
+    LaunchBasis (*basis)(PlayerState const&, Vec3Point<ExactLength>);
+    Vec3<Length> (*origin)(PlayerState const&, Vec3<double> const&);
+};
+
+TEST(ThrowAndCastLaunchBasisTest, OriginIsTheThrowOrGrappleOriginAtTheAimFrame) {
+    std::array<OriginCase, 3> const cases{{
+        {"throw", &throwLaunchBasis, &throwOrigin},
+        {"flag throw", &flagThrowLaunchBasis, &throwOrigin},
+        {"grapple", &grappleLaunchBasis, &grappleMuzzlePoint},
+    }};
+    for (OriginCase const& c : cases) {
+        for (suit::SuitType const suit : k_suits) {
+            for (double const pitch : {0.0, k_quarter_pi, -k_quarter_pi}) {
+                PlayerState const state = agent(suit, 2.0, pitch);
+                Vec3<double> const view = aimDirFromViewAngles(state);
+                for (MilliMeterF64 const d : {2000.0 * mm, 30'000.0 * mm}) {
+                    // Off the view ray, so the aim frame differs from the view.
+                    Vec3Point<ExactLength> const target = roundedPoint(
+                        eyePoint(state) + view * d + Vec3<Length>{0.0 * mm, 0.0 * mm, 600.0 * mm});
+                    LaunchBasis const basis = c.basis(state, target);
+                    WeaponAim const aim = weaponAim(state, toLength(target), view);
+                    SCOPED_TRACE(c.name + " " + std::string(suit::name(suit)) + " pitch " +
+                                 std::to_string(pitch));
+                    expectPointNear(c.origin(state, aim.frame), toLength(basis.origin), 1.0 * mm);
+                    EXPECT_EQ(basis.aim_target.x, target.x);
+                    EXPECT_EQ(basis.aim_target.y, target.y);
+                    EXPECT_EQ(basis.aim_target.z, target.z);
+                    EXPECT_EQ(basis.yaw, state.look.view_yaw);
+                    EXPECT_EQ(basis.pitch, state.look.view_pitch);
+                    EXPECT_EQ(basis.shooter_velocity.x, state.body.velocity.x);
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
