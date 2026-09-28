@@ -279,13 +279,15 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   arm slot, or `weapon::k_default_arm_throw` for an empty one) and `arm_item =
 ///   armItemForWeapon(arm_weapon)`; `weapons[k_arm]` stays occupied only while that item is
 ///   `k_weapon` (emptied otherwise). Sets `arm.items_ready` to `armCapacity(loadout.suit,
-///   arm_item)` (a full pouch; GameServer::resetAgent, which every spawn goes through, then
-///   trims it by the owner's live placed mines or marker turrets), and zeros
-///   `arm.refill_remaining_ns`. Used by the local respawn flow (main thread), the session
-///   threads' world composition, and the host's server-side spawn factory. Delegates to
-///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
-///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited from
-///   a previous life.
+///   arm_item)` (a full pouch), and zeros
+///   `arm.refill_remaining_ns`. Every respawn into a world that can still hold the agent's placed
+///   items goes through GameServer::resetAgent, which trims the pouch by the owner's live placed
+///   mines or marker turrets; the other paths (the offline local respawn, `makeWorld`, bots)
+///   start in worlds where the agent owns nothing, so the full pouch stands. Used by the local
+///   respawn flow (main thread), the session threads' world composition, and the host's server-side
+///   spawn factory. Delegates to `makeSpawnStateOnSurface` below, so it carries the same guarantee:
+///   `last_damage` and `last_shield_block` (physics/state.hpp) start unset on every fresh spawn,
+///   never inherited from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
 ///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
