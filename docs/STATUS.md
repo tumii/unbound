@@ -161,6 +161,23 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Weapons held in the hands, fired by their carrier, pivoting at the shoulders** (landed
+2026-09-28 `89b8fdd`, PLAN-held-weapon-poses; design in git history of that plan; PLAYTEST §EI)
+- `//unbound/game:loadout` `carrierClass`: each carried weapon rides one of the suit's carriers
+  (sidearm, small, medium, large; melee; arm), largest first, smallest fit. Rounds leave the
+  carrier's mount (fire-by-carrier): a medium weapon on the heavy's large carrier fires from the
+  left shoulder. New `FiringMount::k_sidearm`: the right hand stretched forward.
+- `firingPoint` turns every non-throw mount about the line through both shoulder joints (level
+  aim unchanged); `k_throw` stays eye-rigid. Kernel hash changed. Insets re-derived under the
+  pivot (chaingun S/M/L 70/200/250, disc S/M 80/180, shuriken S/M 60/160, grenade launcher
+  S/M 20/110 mm); the clearance contract ranges over carriers and excludes the holding arm parts.
+- `pose:human_arm` `humanArmPoses` (two-bone IK, `solveTwoBone`): right hand on the grip (rear
+  third of the bottom face, wrist one hand radius below), left hand steadying under the left edge
+  or ready, left arm stretched along the aim for large and arm weapons, left hand on the sword
+  while swinging, linear blend during a switch. `posedBodyPartPoses` draws them in 3D and 2D
+  third person; first person draws the ego's elbows, forearms and hands (body model only). The
+  sword runs from the left hand to the unchanged reach tip.
+
 **Trajectory tube (C) and marker laser (V)** (landed 2026-09-28 `c70d6c4`,
 PLAN-trajectory-preview; design in git history of that plan; PLAYTEST §EH)
 - Holding C shows the ego's next 2 s as a translucent tube of capsule radius along the capsule
