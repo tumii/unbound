@@ -1490,6 +1490,26 @@ TEST(WeaponPartPosesFoldTest, TheHingeStaysPutAndTheAxesStayOrthonormalAtEveryFo
     }
 }
 
+// weaponPartPoses' \detail: the minus half-limb's basis is left-handed, every other part's
+// matches the envelope's handedness.
+TEST(WeaponPartPosesFoldTest, OnlyTheMinusHalfLimbHasALeftHandedBasis) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        double const envelope_hand = dot(envelope.up, cross(envelope.right, envelope.forward));
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        for (double const fold : {0.0, 0.5, 1.0}) {
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.3, fold);
+            for (std::size_t i = 0; i < posed.count; ++i) {
+                WeaponBoxPose const& p = posed.parts[i].pose;
+                bool const minus = parts[i].folds && parts[i].offset.right < 0 * mm;
+                double const hand = dot(p.up, cross(p.right, p.forward));
+                EXPECT_NEAR(hand, minus ? -1.0 : envelope_hand, 1e-9)
+                    << weapon::name(type) << " part " << i << " fold " << fold;
+            }
+        }
+    }
+}
+
 TEST(WeaponPartPosesFoldTest, TheFoldIsClampedToZeroToOne) {
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
