@@ -1269,6 +1269,14 @@ class Renderer3d final : public Renderer {
                 }
             }
 
+            for (TrajectoryTube const& tube : s.trajectory_tubes) {
+                render::addTrajectoryTube(*m_entity, tube);
+            }
+            if (s.marker_beam.has_value()) {
+                render::addMarkerBeam(*m_entity, *s.marker_beam, cam.position,
+                                      grapple_line_viewport_px_per_radian);
+            }
+
             drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }

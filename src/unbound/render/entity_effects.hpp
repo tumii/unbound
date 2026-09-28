@@ -7,6 +7,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
 namespace unbound {
@@ -151,6 +152,23 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
+
+/// \brief Draws `tube`: a translucent cylinder of `tube.radius_mm` per consecutive centre pair
+///   farther apart than 1 mm (a closer pair is skipped and the rest of the polyline still drawn),
+///   and a translucent sphere of the same radius at the first and at the last centre, all in
+///   `tube.color` with its alpha; nothing for fewer than 2 centres.
+void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::TrajectoryTube const& tube);
+
+/// \brief Draws `beam` as one opaque cylinder in `beam.color` with addGrappleLine's screen-space
+///   width rule: the near end (`start_mm`) is pushed along the beam to
+///   `k_grapple_line_min_camera_distance_mm` from the camera (never past the beam's midpoint), and
+///   the radius gives `k_marker_beam_target_px` full width on screen at that pushed end's camera
+///   distance, floored at `k_grapple_line_min_radius_mm`; nothing when start and end coincide.
+/// \pre `viewport_px_per_radian > 0`.
+void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
+                   double viewport_px_per_radian);
 
 /// \brief Adds `state`'s suit body facing `aim_dir`'s heading. `k_capsule`: the suit's capsule
 ///   mesh in `body_color` (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet,

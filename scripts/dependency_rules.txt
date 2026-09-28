@@ -176,6 +176,9 @@ render:compass_layout -> core
 render:disc_pose -> core
 render:disc_pose -> physics
 
+# PLAN-trajectory-preview: addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and
+# MarkerBeam (render:api is below every 3D member; it depends on none of them).
+render:entity_effects -> render:api
 render:entity_effects -> physics
 render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
