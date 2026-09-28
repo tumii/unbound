@@ -145,7 +145,7 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
     EXPECT_QUANTITY_NEAR(eyeHeightMm(suit::SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
                          k_tol);
     for (double const progress : {0.0, 0.5, 1.0}) {
-        WeaponBoxPose const blade = meleeBladePose(state, progress);
+        WeaponBoxPose const blade = meleeBladeReachPose(state, progress);
         Vec3<Length> const tip = blade.center + blade.forward * blade.half_extents.z;
         Vec3<Length> const rear = blade.center - blade.forward * blade.half_extents.z;
         Vec3<Length> const expected_tip =
@@ -278,7 +278,7 @@ TEST(MeleeBladePoseTest, RunsFromTheLeftHandToTheReachTipWithAnOrthonormalBasisA
             Vec3<Length> const pivot =
                 eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
             for (double const progress : {0.0, 0.5, 1.0}) {
-                WeaponBoxPose const blade = meleeBladePose(state, progress);
+                WeaponBoxPose const blade = meleeBladeReachPose(state, progress);
                 Vec3<Length> const tip = blade.center + blade.forward * blade.half_extents.z;
                 Vec3<Length> const rear = blade.center - blade.forward * blade.half_extents.z;
                 Vec3<Length> const expected_tip =
@@ -1124,7 +1124,7 @@ TEST(IdleWeaponPoseTest, EveryCarrierClassHasAnOrthonormalBasisAndTheWeaponsHalf
                     WeaponBoxPose const pose =
                         idleWeaponPose(state, along(state, aimAt(yaw, pitch)), k_now, c.slot);
                     expectOrthonormal(pose);
-                    expectNear(weaponFrameVec(weaponBoxHalfExtents(w)), pose.half_extents);
+                    expectNear(weaponFrameVec(weaponFoldedHalfExtents(w)), pose.half_extents);
                 }
             }
         }

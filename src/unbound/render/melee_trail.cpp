@@ -34,7 +34,7 @@ std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state) {
             k_melee_trail_alpha * std::max(0.0, 1.0 - age_ns / k_melee_trail_window_ns);
         if (alpha <= 0.0) continue;
 
-        unbound::WeaponBoxPose pose = unbound::meleeBladePose(state, q);
+        unbound::WeaponBoxPose pose = unbound::meleeBladeReachPose(state, q);
         pose.half_extents.x = k_melee_trail_half_thickness_mm * unbound::mm;
         slabs.push_back(MeleeTrailSlab{pose, static_cast<float>(alpha)});
     }
