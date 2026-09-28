@@ -347,3 +347,33 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-weapon-carrier-arms: carrierArmPoses (structure, targets, fold, determinism), the reach
+# criterion, and the medium default-loadout stepWorld smoke.
+cc_test(
+    name = "carrier_arm_pose_test",
+    size = "medium",
+    srcs = ["carrier_arm_pose_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        ":carrier_arm",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
