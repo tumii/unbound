@@ -500,3 +500,14 @@ render:entity_effects -> pose
 # discRenderRadiusMm/k_disc_half_thickness_fraction (pose/weapon_parts.hpp).
 render:disc_pose -> pose
 render:melee_trail -> pose
+
+# PLAN-ego-view-polish: the ski dish pose leaf (render -> physics:types, world, common:suit) and
+# its tuning data leaf, used by both backends' entity drawing.
+render:backend_2d -> render:ski_dish
+render:entity_effects -> render:ski_dish
+render:entity_renderer -> render:ski_dish_tuning
+render:ski_dish -> common
+render:ski_dish -> core
+render:ski_dish -> physics
+render:ski_dish -> render:ski_dish_tuning
+render:ski_dish -> world
