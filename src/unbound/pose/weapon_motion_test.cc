@@ -165,12 +165,14 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToT
     }
     // Left end at progress 0, right end at 1: the tip's direction from the pivot sweeps from +h
     // to -h about the latched yaw (0 here).
-    Vec3<double> const start_dir = normalized(
-        meleeBladePose(state, 0.0).center +
-        meleeBladePose(state, 0.0).forward * meleeBladePose(state, 0.0).half_extents.z - pivot);
-    Vec3<double> const end_dir = normalized(
-        meleeBladePose(state, 1.0).center +
-        meleeBladePose(state, 1.0).forward * meleeBladePose(state, 1.0).half_extents.z - pivot);
+    Vec3<double> const start_dir = normalized(meleeBladeReachPose(state, 0.0).center +
+                                              meleeBladeReachPose(state, 0.0).forward *
+                                                  meleeBladeReachPose(state, 0.0).half_extents.z -
+                                              pivot);
+    Vec3<double> const end_dir = normalized(meleeBladeReachPose(state, 1.0).center +
+                                            meleeBladeReachPose(state, 1.0).forward *
+                                                meleeBladeReachPose(state, 1.0).half_extents.z -
+                                            pivot);
     EXPECT_NEAR(start_dir.y, std::sin(half_angle), 1e-9);
     EXPECT_NEAR(end_dir.y, std::sin(-half_angle), 1e-9);
 }
@@ -1343,6 +1345,374 @@ TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
                 }
             }
         }
+    }
+}
+
+// --- PLAN-folding-weapons ---
+
+constexpr std::array<weapon::WeaponType, 6> k_impalers = {
+    weapon::WeaponType::k_impaler_s,    weapon::WeaponType::k_impaler_m,
+    weapon::WeaponType::k_impaler_l,    weapon::WeaponType::k_impaler_ex_s,
+    weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l};
+
+void expectPoseNear(WeaponBoxPose const& expected, WeaponBoxPose const& actual) {
+    expectNear(expected.center, actual.center);
+    expectNear(expected.half_extents, actual.half_extents);
+    for (auto const& [e, a] :
+         {std::pair{expected.forward, actual.forward}, std::pair{expected.right, actual.right},
+          std::pair{expected.up, actual.up}}) {
+        EXPECT_NEAR(e.x, a.x, 1e-9);
+        EXPECT_NEAR(e.y, a.y, 1e-9);
+        EXPECT_NEAR(e.z, a.z, 1e-9);
+    }
+}
+
+// A tilted, off-origin envelope with an orthonormal basis, so the fold is checked in a frame that
+// is not the world's.
+WeaponBoxPose tiltedEnvelope(weapon::WeaponType type) {
+    Vec3<double> const forward = normalized(Vec3<double>{1.0, 2.0, 0.5});
+    Vec3<double> const right = normalized(cross(forward, Vec3<double>{0.0, 0.0, 1.0}));
+    return WeaponBoxPose{Vec3<Length>{300.0 * mm, -120.0 * mm, 1400.0 * mm}, forward, right,
+                         cross(right, forward), weaponFrameVec(weaponFoldedHalfExtents(type))};
+}
+
+Vec3<Length> hingeOf(WeaponBoxPose const& pose) {
+    return pose.center - pose.right * pose.half_extents.x;
+}
+
+TEST(WeaponPartPosesFoldTest, NonFoldingWeaponsIgnoreTheFold) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
+          weapon::WeaponType::k_chaingun_l, weapon::WeaponType::k_railgun}) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        for (double const spin : {0.0, 0.7}) {
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
+            for (double const fold : {0.5, 1.0}) {
+                WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, fold);
+                ASSERT_EQ(open.count, folded.count) << weapon::name(type);
+                for (std::size_t i = 0; i < open.count; ++i) {
+                    SCOPED_TRACE(std::string(weapon::name(type)) + " part " + std::to_string(i));
+                    EXPECT_EQ(open.parts[i].shape, folded.parts[i].shape);
+                    expectPoseNear(open.parts[i].pose, folded.parts[i].pose);
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesFoldTest, TheSpineOfAnImpalerIgnoresTheFold) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.3, 0.0);
+        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.3, 1.0);
+        SCOPED_TRACE(weapon::name(type));
+        expectPoseNear(open.parts[0].pose, folded.parts[0].pose);
+    }
+}
+
+TEST(WeaponPartPosesFoldTest, CountEqualsThePartTableAtEveryFold) {
+    for (weapon::WeaponType const type : k_impalers) {
+        for (double const fold : {0.0, 0.5, 1.0}) {
+            EXPECT_EQ(weaponPartPoses(tiltedEnvelope(type), type, 0.0, fold).count,
+                      weaponParts(type).size())
+                << weapon::name(type);
+        }
+    }
+    // An empty table is one box equal to the envelope whatever the fold.
+    WeaponBoxPose const envelope = tiltedEnvelope(weapon::WeaponType::k_pistol);
+    WeaponPartPoses const one = weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 1.0);
+    ASSERT_EQ(one.count, 1u);
+    expectPoseNear(envelope, one.parts[0].pose);
+}
+
+// At fold 0 the two halves of a limb share the hinge, point their `right` in opposite directions
+// and have centres `s` either side of it, so together they span one bar of length 4s.
+TEST(WeaponPartPosesFoldTest, OpenHalvesOfEachLimbMeetAtTheHingeAndSpanTheBar) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        for (double const spin : {0.0, 0.3, 1.0}) {
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 0.0);
+            for (std::size_t i = 1; i + 1 < posed.count; i += 2) {
+                SCOPED_TRACE(std::string(weapon::name(type)) + " spin " + std::to_string(spin) +
+                             " pair " + std::to_string(i));
+                WeaponBoxPose const& a = posed.parts[i].pose;
+                WeaponBoxPose const& b = posed.parts[i + 1].pose;
+                expectNear(hingeOf(a), hingeOf(b));
+                EXPECT_NEAR(dot(a.right, b.right), -1.0, 1e-9);
+                expectNear(hingeOf(a) + a.right * a.half_extents.x, a.center);
+                expectNear(a.center - a.right * (2.0 * a.half_extents.x), b.center);
+                // The bar lies across the weapon, perpendicular to the envelope's forward.
+                EXPECT_NEAR(dot(a.right, envelope.forward), 0.0, 1e-9);
+                EXPECT_NEAR(dot(a.forward, envelope.forward), 1.0, 1e-9);
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesFoldTest, FullyFoldedHalvesLieBackAlongTheWeaponFromTheirHinge) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        for (double const spin : {0.0, 0.3, 1.0}) {
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
+            WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, 1.0);
+            std::span<WeaponPart const> const parts = weaponParts(type);
+            for (std::size_t i = 0; i < folded.count; ++i) {
+                if (!parts[i].folds) continue;
+                SCOPED_TRACE(std::string(weapon::name(type)) + " spin " + std::to_string(spin) +
+                             " part " + std::to_string(i));
+                WeaponBoxPose const& pose = folded.parts[i].pose;
+                EXPECT_NEAR(pose.right.x, -envelope.forward.x, 1e-9);
+                EXPECT_NEAR(pose.right.y, -envelope.forward.y, 1e-9);
+                EXPECT_NEAR(pose.right.z, -envelope.forward.z, 1e-9);
+                Vec3<Length> const hinge = hingeOf(open.parts[i].pose);
+                expectNear(hinge - envelope.forward * pose.half_extents.x, pose.center);
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesFoldTest, TheHingeStaysPutAndTheAxesStayOrthonormalAtEveryFold) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        for (double const spin : {0.0, 1.0}) {
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
+            for (double const fold : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, fold);
+                for (std::size_t i = 0; i < posed.count; ++i) {
+                    SCOPED_TRACE(std::string(weapon::name(type)) + " fold " + std::to_string(fold) +
+                                 " part " + std::to_string(i));
+                    expectOrthonormal(posed.parts[i].pose);
+                    expectNear(open.parts[i].pose.half_extents, posed.parts[i].pose.half_extents);
+                    expectNear(hingeOf(open.parts[i].pose), hingeOf(posed.parts[i].pose));
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesFoldTest, TheFoldIsClampedToZeroToOne) {
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.4, 0.0);
+        WeaponPartPoses const below = weaponPartPoses(envelope, type, 0.4, -0.5);
+        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.4, 1.0);
+        WeaponPartPoses const above = weaponPartPoses(envelope, type, 0.4, 1.7);
+        for (std::size_t i = 0; i < open.count; ++i) {
+            SCOPED_TRACE(std::string(weapon::name(type)) + " part " + std::to_string(i));
+            expectPoseNear(open.parts[i].pose, below.parts[i].pose);
+            expectPoseNear(folded.parts[i].pose, above.parts[i].pose);
+        }
+    }
+}
+
+// weaponFoldedHalfExtents' \brief: every folded part lies inside the folded envelope at every roll.
+TEST(WeaponPartPosesFoldTest, EveryFoldedPartLiesInsideTheFoldedEnvelopeAtEverySpin) {
+    constexpr int k_spins = 12;
+    for (weapon::WeaponType const type : k_impalers) {
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        Vec3<Length> const bound = envelope.half_extents;
+        for (int step = 0; step < k_spins; ++step) {
+            double const spin = 2.0 * std::numbers::pi_v<double> * step / k_spins;
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 1.0);
+            for (std::size_t i = 0; i < posed.count; ++i) {
+                WeaponBoxPose const& p = posed.parts[i].pose;
+                for (double const sx : {-1.0, 1.0}) {
+                    for (double const sy : {-1.0, 1.0}) {
+                        for (double const sz : {-1.0, 1.0}) {
+                            Vec3<Length> const rel = p.center + p.right * (sx * p.half_extents.x) +
+                                                     p.up * (sy * p.half_extents.y) +
+                                                     p.forward * (sz * p.half_extents.z) -
+                                                     envelope.center;
+                            SCOPED_TRACE(std::string(weapon::name(type)) + " spin " +
+                                         std::to_string(step) + " part " + std::to_string(i));
+                            EXPECT_LE(abs(dot(rel, envelope.right)), bound.x + k_tol);
+                            EXPECT_LE(abs(dot(rel, envelope.up)), bound.y + k_tol);
+                            EXPECT_LE(abs(dot(rel, envelope.forward)), bound.z + k_tol);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- weaponOpenFraction ---
+
+constexpr InventorySlot k_from = InventorySlot::k_weapon_1;
+constexpr InventorySlot k_to = InventorySlot::k_weapon_2;
+
+// A light holding a pistol in position 1 and an impaler S in position 2, `current` drawn.
+PlayerState openState(InventorySlot current) {
+    PlayerState state = makeState(suit::SuitType::k_light);
+    state.loadout.weapons[static_cast<std::size_t>(k_from)] = weapon::WeaponType::k_pistol;
+    state.loadout.weapons[static_cast<std::size_t>(k_to)] = weapon::WeaponType::k_impaler_s;
+    state.slots.current = static_cast<std::uint8_t>(current);
+    state.slots.previous = state.slots.current;
+    return state;
+}
+
+TEST(WeaponOpenFractionTest, WithoutASwitchOnlyTheCurrentSlotIsOpen) {
+    PlayerState const state = openState(k_from);
+    EXPECT_EQ(weaponOpenFraction(state, k_now, k_from), 1.0);
+    EXPECT_EQ(weaponOpenFraction(state, k_now, k_to), 0.0);
+    EXPECT_EQ(weaponOpenFraction(state, k_now, InventorySlot::k_melee), 0.0);
+}
+
+TEST(WeaponOpenFractionTest, DuringASwitchTheCurrentOpensAsThePreviousFolds) {
+    PlayerState state = openState(k_to);
+    state.slots.previous = static_cast<std::uint8_t>(k_from);
+    state.slots.switched_at = k_now;
+    NanosecondI64 const duration = suit::describe(state.suit_type).slot_switch_duration;
+    for (auto const& [at, t] : {std::pair{k_now, 0.0}, std::pair{k_now + duration / 2, 0.5},
+                                std::pair{k_now + duration, 1.0}}) {
+        SCOPED_TRACE(t);
+        EXPECT_NEAR(weaponOpenFraction(state, at, k_to), t, 1e-9);
+        EXPECT_NEAR(weaponOpenFraction(state, at, k_from), 1.0 - t, 1e-9);
+        EXPECT_EQ(weaponOpenFraction(state, at, InventorySlot::k_melee), 0.0);
+    }
+}
+
+// The current slot reloading with `elapsed_fraction` of its reload done.
+PlayerState reloadingAt(double elapsed_fraction) {
+    PlayerState state = openState(k_to);
+    NanosecondI64 const total = magazineReload(weapon::WeaponType::k_impaler_s);
+    auto const elapsed = static_cast<std::int64_t>(
+        std::llround(static_cast<double>(toNanos(total)) * elapsed_fraction));
+    state.slots.magazine_reload_remaining[static_cast<std::size_t>(k_to)] =
+        total - NanosecondI64{elapsed * ns};
+    return state;
+}
+
+TEST(WeaponOpenFractionTest, AReloadFoldsInAtTheStartStaysFoldedAndOpensAtTheEnd) {
+    ASSERT_GT(magazineReload(weapon::WeaponType::k_impaler_s), 0 * ns);
+    double const k = k_fold_reload_fraction;
+    // Just started: still open; half the fold-in edge: half open.
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.0), k_now, k_to), 1.0, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(k / 2.0), k_now, k_to), 0.5, 1e-6);
+    // The folded middle, both of its boundaries included.
+    for (double const e : {k, 0.5, 1.0 - k}) {
+        EXPECT_NEAR(weaponOpenFraction(reloadingAt(e), k_now, k_to), 0.0, 1e-6) << e;
+    }
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(1.0 - (k / 2.0)), k_now, k_to), 0.5, 1e-6);
+    EXPECT_NEAR(weaponOpenFraction(reloadingAt(0.999999), k_now, k_to), 1.0, 1e-4);
+}
+
+TEST(WeaponOpenFractionTest, IsNonIncreasingThenNonDecreasingThroughAReloadAndStaysInRange) {
+    double previous = 2.0;
+    bool opening = false;
+    for (int step = 0; step <= 100; ++step) {
+        double const f = weaponOpenFraction(reloadingAt(step / 100.0), k_now, k_to);
+        EXPECT_GE(f, 0.0);
+        EXPECT_LE(f, 1.0);
+        if (f > previous + 1e-12) opening = true;
+        if (opening) {
+            EXPECT_GE(f + 1e-12, previous) << step;
+        }
+        previous = f;
+    }
+    EXPECT_TRUE(opening);
+}
+
+TEST(WeaponOpenFractionTest, AReloadScalesTheSwitchProgress) {
+    PlayerState state = reloadingAt(k_fold_reload_fraction / 2.0);
+    state.slots.previous = static_cast<std::uint8_t>(k_from);
+    state.slots.switched_at = k_now;
+    NanosecondI64 const duration = suit::describe(state.suit_type).slot_switch_duration;
+    EXPECT_NEAR(weaponOpenFraction(state, k_now + duration / 2, k_to), 0.25, 1e-6);
+}
+
+TEST(WeaponOpenFractionTest, AReloadingHolsteredSlotIsFolded) {
+    PlayerState state = reloadingAt(1.0 - (k_fold_reload_fraction / 2.0));
+    state.slots.current = static_cast<std::uint8_t>(k_from);
+    state.slots.previous = state.slots.current;
+    EXPECT_EQ(weaponOpenFraction(state, k_now, k_to), 0.0);
+}
+
+TEST(WeaponOpenFractionTest, AWeaponWithoutAMagazineReloadIgnoresTheReloadTimer) {
+    weapon::WeaponType no_reload = weapon::WeaponType::k_none;
+    for (std::size_t i = 1; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (magazineReload(type) == 0 * ns &&
+            weapon::category(type) == weapon::WeaponCategoryType::k_side_arm) {
+            no_reload = type;
+            break;
+        }
+    }
+    if (no_reload == weapon::WeaponType::k_none) GTEST_SKIP() << "no side arm without a reload";
+    PlayerState state = openState(k_from);
+    state.loadout.weapons[static_cast<std::size_t>(k_from)] = no_reload;
+    state.slots.magazine_reload_remaining[static_cast<std::size_t>(k_from)] = 500'000'000 * ns;
+    EXPECT_EQ(weaponOpenFraction(state, k_now, k_from), 1.0) << weapon::name(no_reload);
+}
+
+// --- idleWeaponPose: folded rests ---
+
+TEST(IdleWeaponPoseTest, AnImpalerAtRestUsesItsFoldedEnvelopeForEverySuitAndSize) {
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const type : k_impalers) {
+            PlayerState state = makeState(suit);
+            InventorySlot const slot =
+                weapon::category(type) == weapon::WeaponCategoryType::k_small
+                    ? InventorySlot::k_weapon_2
+                : weapon::category(type) == weapon::WeaponCategoryType::k_medium
+                    ? InventorySlot::k_weapon_3
+                    : InventorySlot::k_weapon_4;
+            state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
+            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.slots.previous = state.slots.current;
+            WeaponBoxPose const pose =
+                idleWeaponPose(state, along(state, aimAt(30.0, 10.0)), k_now, slot);
+            SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(type)));
+            expectNear(weaponFrameVec(weaponFoldedHalfExtents(type)), pose.half_extents);
+            expectOrthonormal(pose);
+        }
+    }
+}
+
+// --- meleeBladePose: the extending blade ---
+
+PlayerState swingingLight() {
+    PlayerState state = makeState(suit::SuitType::k_light);
+    state.melee.swing_yaw = 0;
+    return state;
+}
+
+Length bladeLength(WeaponBoxPose const& pose) { return pose.half_extents.z * 2.0; }
+
+TEST(MeleeBladePoseTest, StartsAtTheFoldedLengthFromTheHandAlongTheReachPose) {
+    PlayerState const state = swingingLight();
+    WeaponBoxPose const blade = meleeBladePose(state, 0.0);
+    WeaponBoxPose const reach = meleeBladeReachPose(state, 0.0);
+    EXPECT_QUANTITY_NEAR(bladeLength(blade), MilliMeterF64{k_melee_folded_length}, k_tol);
+    expectNear(reach.center - reach.forward * reach.half_extents.z,
+               blade.center - blade.forward * blade.half_extents.z);
+    EXPECT_NEAR(dot(blade.forward, reach.forward), 1.0, 1e-12);
+    EXPECT_NEAR(dot(blade.right, reach.right), 1.0, 1e-12);
+    EXPECT_NEAR(dot(blade.up, reach.up), 1.0, 1e-12);
+    EXPECT_QUANTITY_NEAR(blade.half_extents.x, reach.half_extents.x, k_tol);
+    EXPECT_QUANTITY_NEAR(blade.half_extents.y, reach.half_extents.y, k_tol);
+}
+
+TEST(MeleeBladePoseTest, FromTheExtendFractionOnItIsTheReachPose) {
+    PlayerState const state = swingingLight();
+    for (double const progress : {k_melee_extend_fraction, 0.5, 1.0}) {
+        SCOPED_TRACE(progress);
+        expectPoseNear(meleeBladeReachPose(state, progress), meleeBladePose(state, progress));
+    }
+}
+
+TEST(MeleeBladePoseTest, LengthNeverShrinksAndTheRearStaysOnTheHand) {
+    PlayerState const state = swingingLight();
+    Length previous = 0.0 * mm;
+    for (int step = 0; step <= 40; ++step) {
+        double const progress = step / 40.0;
+        WeaponBoxPose const blade = meleeBladePose(state, progress);
+        WeaponBoxPose const reach = meleeBladeReachPose(state, progress);
+        EXPECT_GE(bladeLength(blade) + k_tol, previous) << progress;
+        EXPECT_LE(bladeLength(blade), bladeLength(reach) + k_tol) << progress;
+        expectNear(reach.center - reach.forward * reach.half_extents.z,
+                   blade.center - blade.forward * blade.half_extents.z);
+        previous = bladeLength(blade);
     }
 }
 
