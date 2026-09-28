@@ -169,6 +169,12 @@ void publishTiming(WorldStepTiming const& step_timing, SessionViewBuilder* sessi
     session_view->setTiming(timing);
 }
 
+/// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
+///   server is full" for k_server_full.
+char const* joinRefusalText(JoinRefusalReason reason) {
+    return reason == JoinRefusalReason::k_kicked ? "kicked by the server" : "the server is full";
+}
+
 /// \brief The local-play command targets: the ego (is_host) and every other agent in the world
 ///   as a bot, each with its server name and team.
 std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
@@ -1834,11 +1840,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 } else if (messageType(datagram) == MessageType::k_sim_rules) {
                     adopt_sim_rules(datagram);
                 } else if (messageType(datagram) == MessageType::k_join_refused) {
-                    // The host declined us (server full): retrying would just
+                    // The host declined us (server full, or kicked): retrying would just
                     // spin, so say why and give the port back.
-                    (void)decodeJoinRefused(datagram);
-                    std::printf("[net] %s:%u refused the join -- the server is full\n",
-                                host_address.c_str(), port);
+                    std::printf("[net] %s:%u refused the join -- %s\n", host_address.c_str(), port,
+                                joinRefusalText(decodeJoinRefused(datagram)));
                     return;
                 }
             } catch (std::exception const&) {
@@ -2314,9 +2319,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Refused mid-session (a reconnect into a now-full
                         // server): the session is over, so stop rather than
                         // re-Hello forever.
-                        (void)decodeJoinRefused(datagram);
-                        std::printf("[net] %s:%u refused the rejoin -- the server is full\n",
-                                    host_address.c_str(), port);
+                        std::printf("[net] %s:%u ended the session -- %s\n", host_address.c_str(),
+                                    port, joinRefusalText(decodeJoinRefused(datagram)));
                         return;
                     default:
                         break;  // client never receives hello/input/spawn_request

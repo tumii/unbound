@@ -86,6 +86,7 @@ enum class MessageType : std::uint8_t {
 ///   client must be able to say why rather than sit in a silent connect loop.
 enum class JoinRefusalReason : std::uint8_t {
     k_server_full = 1,  ///< max_players reached
+    k_kicked = 2,       ///< a /kick removed this client
 };
 
 /// \brief A client's requested spawn: which loadout (suit + per-slot weapons), where on the
@@ -270,10 +271,14 @@ struct TeamRequestData {
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
 };
 
-/// \brief The server's answer to an auto-join request: the team it put the requester on.
-/// \detail Sent only for k_auto_team (a manual pick already knows its team). Reliable one-shot.
+/// \brief The team the server put a joiner on. `forced` is false for the answer to its own
+///   auto-join request (k_auto_team; a manual pick already knows its team), true when a /team or
+///   /spec command moved it (team_id is then k_spectator_team for /spec). Reliable one-shot.
+/// \detail Wire layout: type byte, u8 team_id, u8 forced (0 or 1; any other value throws on
+/// decode).
 struct TeamAssignedData {
     std::uint8_t team_id = 0;
+    bool forced = false;
 };
 
 /// Encoders for the message set above -- each builds one complete, tagged
@@ -483,8 +488,8 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_team_assigned datagram.
-/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, or team_id >
-/// k_max_teams.
+/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a team_id that
+/// is neither in [0, k_max_teams] nor k_spectator_team, or a forced byte other than 0 or 1.
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);

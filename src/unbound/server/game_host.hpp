@@ -180,6 +180,40 @@ class GameHost {
     ///   silently dropped.
     void deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines);
 
+    /// \brief Removes `agent_id` from the session.
+    /// \detail A joiner: sends it k_join_refused(k_kicked) three times, then releases it as a
+    ///   timeout does (k_player_left on the next tick, roster re-broadcast); true. A bot (in the
+    ///   world, owned by no joiner, not k_ego_agent_id): GameServer::removeAgent; true.
+    ///   k_ego_agent_id or an unknown id: false, nothing changes.
+    /// \pre Between ticks.
+    [[nodiscard]] bool kickAgent(std::uint64_t agent_id);
+
+    /// \brief Moves a human to `team` through GameServer::assignTeam (the body is removed on a
+    ///   change) and tells them: a joiner gets k_team_assigned{team, forced = true} on its
+    ///   reliable stream and the private line "you were moved to team <team>"; k_ego_agent_id
+    ///   gets the line.
+    /// \detail false, and nothing is sent, for a bot, an unknown id, or a team assignTeam refuses.
+    ///   k_ego_agent_id counts as a human only on a listen host (`configureServerInfo`'s
+    ///   `local_player_is_playing`).
+    /// \pre Between ticks.
+    [[nodiscard]] bool forceTeam(std::uint64_t agent_id, std::uint8_t team);
+
+    /// \brief forceTeam's twin for GameServer::assignSpectator: k_team_assigned{k_spectator_team,
+    ///   forced = true} and "you were moved to spectators". false for a bot or an unknown id.
+    /// \pre Between ticks.
+    [[nodiscard]] bool forceSpectate(std::uint64_t agent_id);
+
+    /// \brief Adds a bot body through GameServer::addAgent and returns its new id.
+    /// \pre Between ticks; `bot` placed by the caller (spawnBots).
+    std::uint64_t addBot(PlayerState bot);
+
+    /// \brief After a mode change: every joiner with an id and the host ego go to
+    ///   k_spectator_team (bodiless); every joiner's pending team and spawn reservation are
+    ///   cleared. No forced notice is sent (the clients react to the mode change itself).
+    /// \detail The ego is moved on a listen host only. The ego's own reservation is cleared too.
+    /// \pre Between ticks, after changeMap.
+    void resetTeamsForNewMode();
+
     /// \brief Every command a chat line produced since the last call, in arrival order, cleared on
     ///   read. Replaces takePendingMapChange.
     /// \detail Each entry carries the agent whose chat line produced it. Queued by
@@ -344,6 +378,8 @@ class GameHost {
     // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command onto
     // m_pending_commands (a command's reply). A refused (whitespace-only) line is a no-op.
     void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
+    /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
+    [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
