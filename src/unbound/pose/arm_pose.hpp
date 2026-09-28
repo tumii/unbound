@@ -100,6 +100,17 @@ inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 1000.0 * mm;
 ///   can start.
 inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 
+/// \brief The share of the throw's `k_return` phase the forearm spends swinging from the release
+///   down into the follow-through: 0.3 of the 200 ms return, 60 ms, as long as the swing itself.
+///   Engineering (PLAN-utility-arm-rig fix round 1: the release moved to the end of `k_throw`).
+inline constexpr double k_arm_follow_through_share = 0.3;
+
+/// \brief The share of the throw's `k_return` phase by which the arm has swung back from the
+///   follow-through to the fling-ready pose over the right shoulder (the rest of the phase takes
+///   it to idle). Engineering, as `k_arm_follow_through_share`; passing the fling-ready pose keeps
+///   segment 3 out of the head (criterion 5).
+inline constexpr double k_arm_return_fling_share = 0.65;
+
 // unbound::detail rather than a nested pose detail: the helper names are shared with the other
 // unbound::detail helpers, and a second nested detail namespace would make detail:: ambiguous.
 namespace detail {
@@ -183,6 +194,38 @@ struct FlagReach {
 
 }  // namespace detail
 
+/// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
+///   pulling it in. Engaged iff `flag.phase == k_carried`, `flag.holder == state.agent_id`,
+///   `state.arm.item == k_flag`, `armMotion(state).phase == k_idle`, `flag.grabbed_at` is set and
+///   `now - grabbed_at < k_flag_pull_in_ns` (a `now` before `grabbed_at` counts as the start, so a
+///   frame drawn just before the grab tick shows the flag where it stood). With `s =
+///   clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
+///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
+///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe (`armForward` from the arm root,
+///   `armPose`'s `FK(k_flag_carry)[3]`), the result is `G0 + (G1 - G0) * s`: the flag travels
+///   straight from where it was to the carry grip. Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
+                                                                WeaponAim const& aim, TickPoint now,
+                                                                FlagState const& flag) {
+    if (flag.phase != FlagPhase::k_carried || flag.holder != state.agent_id) return std::nullopt;
+    if (state.arm.item != ArmItem::k_flag || !flag.grabbed_at.has_value()) return std::nullopt;
+    if (armMotion(state).phase != ArmPhase::k_idle) return std::nullopt;
+    NanosecondI64 const elapsed = now - *flag.grabbed_at;
+    if (!(elapsed < k_flag_pull_in_ns)) return std::nullopt;
+    double const share = std::clamp(
+        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
+        0.0, 1.0);
+    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
+    Vec3<Length> const root =
+        detail::bodyPoint(state, heading, suitGeometry(state.suit_type).arm.root);
+    Vec3<Length> const carry_hand = armForward(
+        root, aim.frame, armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
+        detail::armSegmentLengths(state.suit_type), 3)[3];
+    Vec3<Length> const start = detail::standingFlagGrip(flag.grabbed_from);
+    return start + (carry_hand - start) * share;
+}
+
 /// \brief The arm-held weapon box. `k_weapon` (half extents `e =
 ///   weaponFrameVec(weaponBoxHalfExtents(arm-slot weapon))`, `t = slotSwitchProgress(state,
 ///   now)`): the arm slot current -> `firingWeaponPose(state, aim, k_arm)` when `t == 1`, else
@@ -244,17 +287,20 @@ struct FlagReach {
 ///   state.arm.weapon)`; `reach(G, hint) = detail::armReachJoints(R, G, lengths, hint)` (segments 1
 ///   and 2 in line; the hand on `G` within 1e-6 mm whenever `|G - R| <= l1 + l2 + l3`, else
 ///   straight toward it):
-///   - `k_idle`, item `k_flag`: while the agent carries a flag of `flags` (`phase == k_carried`,
-///     `holder == state.agent_id`, the first such) whose `grabbed_at` is set and `0 <= now -
-///     grabbed_at < k_flag_pull_in_ns`: `blend(reach(G0, world up), FK(k_flag_carry), (now -
-///     grabbed_at) / k_flag_pull_in_ns)` with `G0 = flagGripPoint(flagPoseAt(grabbed_from))`
-///     (so exactly that reach pose at `now == grabbed_at`); otherwise exactly `FK(k_flag_carry)`.
+///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
+///     k_carried`, `holder == state.agent_id`), while `flagPullInGrip(state, aim, now, flag)` is
+///     set: `reach(that grip, world up)` (the hand on the travelling flag when it is within reach,
+///     straight toward it otherwise; at the end of the pull-in the grip is `FK(k_flag_carry)`'s
+///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm); otherwise exactly
+///     `FK(k_flag_carry)`.
 ///   - `k_idle`, `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(FK(k_idle),
 ///     reach(G, world up), w)` with `G = flagGripPoint(flagPoseAt(f.position))` of the reached
 ///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
-///   - `k_throw`: placing -> `FK(k_hold_in_view)`; throwing -> `blend(release, follow, p)`.
+///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends): placing ->
+///     `FK(k_hold_in_view)`; throwing -> `blend(FK(k_fling_ready), release, p)`, so the hand
+///     reaches the release point as `p` reaches 1.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm (`|throwOrigin - R|` is at most `|eye - R| +
 ///     |firingOffset(suit, k_throw)|`, under 850 mm on every suit, so within `l1 + l2 + l3` for
@@ -263,8 +309,12 @@ struct FlagReach {
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
 ///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30
 ///     degrees lower.
-///   - `k_return`: `via(from, FK(k_idle), p)`, `from` = `FK(k_hold_in_view)` when placing,
-///     `follow` otherwise.
+///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
+///     k_arm_follow_through_share`, `b = k_arm_return_fling_share`: `blend(release, follow, p / a)`
+///     for `p < a` (so at `p = 0`, the tick the projectile spawns at `throwOrigin`, the hand is on
+///     it, and at `p = a` the pose is exactly `follow`), `blend(follow, FK(k_fling_ready), (p - a)
+///     / (b - a))` for `a <= p < b`, `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))`
+///     from `p = b` on.
 ///   `via(A, B, t)` passes through the fling-ready pose: `blend(A, FK(k_fling_ready), 2t)` for `t <
 ///   1/2`, `blend(FK(k_fling_ready), B, 2t - 1)` from `t = 1/2` on -- the arm swings back over the
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
@@ -276,6 +326,10 @@ struct FlagReach {
 ///   smallest `d` (lower index on ties); `w = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm
 ///   - d) / k_flag_reach_lead_mm, 0, 1)`; no candidate gives exactly `FK(k_idle)`. Pure,
 ///   deterministic.
+///   Body clearance (PLAN-utility-arm-rig criterion 5, checked 2026-09-29 at every 1 % of every
+///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
+///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
+///   backpack (the arm's mount), each grown by `segment_radius`, on every suit.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags) {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -350,16 +404,10 @@ struct FlagReach {
             if (state.arm.item == ArmItem::k_flag) {
                 joints = forward_pose(ArmKeyframe::k_flag_carry);
                 FlagState const* const carried = detail::carriedFlag(state, flags);
-                if (carried != nullptr && carried->grabbed_at.has_value()) {
-                    NanosecondI64 const elapsed = now - *carried->grabbed_at;
-                    if (elapsed >= 0 * ns && elapsed < k_flag_pull_in_ns) {
-                        double const share = static_cast<double>(toNanos(elapsed)) /
-                                             static_cast<double>(toNanos(k_flag_pull_in_ns));
-                        std::array<Vec3<Length>, 4> const reach = detail::armReachJoints(
-                            root, detail::standingFlagGrip(carried->grabbed_from), lengths,
-                            world_up);
-                        joints = blend(reach, joints, share);
-                    }
+                if (carried == nullptr) break;
+                std::optional<Vec3<Length>> const grip = flagPullInGrip(state, aim, now, *carried);
+                if (grip.has_value()) {
+                    joints = detail::armReachJoints(root, *grip, lengths, world_up);
                 }
                 break;
             }
@@ -389,28 +437,53 @@ struct FlagReach {
                 joints = forward_pose(ArmKeyframe::k_hold_in_view);
                 break;
             }
-            std::array<Vec3<Length>, 4> const release = release_pose();
-            joints = blend(release, follow_pose(release), motion.progress);
+            joints =
+                blend(forward_pose(ArmKeyframe::k_fling_ready), release_pose(), motion.progress);
             break;
         }
         case ArmPhase::k_return: {
-            std::array<Vec3<Length>, 4> const from =
-                placing ? forward_pose(ArmKeyframe::k_hold_in_view) : follow_pose(release_pose());
-            joints = blend_via_fling(from, forward_pose(ArmKeyframe::k_idle), motion.progress);
+            if (placing) {
+                joints = blend_via_fling(forward_pose(ArmKeyframe::k_hold_in_view),
+                                         forward_pose(ArmKeyframe::k_idle), motion.progress);
+                break;
+            }
+            double const p = motion.progress;
+            std::array<Vec3<Length>, 4> const release = release_pose();
+            std::array<Vec3<Length>, 4> const follow = follow_pose(release);
+            std::array<Vec3<Length>, 4> const fling = forward_pose(ArmKeyframe::k_fling_ready);
+            double const follow_end = k_arm_follow_through_share;
+            double const fling_end = k_arm_return_fling_share;
+            joints = p < follow_end ? blend(release, follow, p / follow_end)
+                     : p < fling_end
+                         ? blend(follow, fling, (p - follow_end) / (fling_end - follow_end))
+                         : blend(fling, forward_pose(ArmKeyframe::k_idle),
+                                 (p - fling_end) / (1.0 - fling_end));
             break;
         }
     }
     return ArmPose{.joint = joints, .segment_count = 3, .segment_radius = segment_radius};
 }
 
-/// \brief The deployable hanging from the hand while it is charged for placing: engaged iff
+/// \brief The deployable held into view from the hand while it is charged for placing: engaged iff
 ///   `armPlaces(state.arm.item, state.arm.weapon)` and `armMotion(state).phase == k_windup`
 ///   (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
-///   state.arm.item))` (the deployable's own half extents, `z` vertical) and `h =
-///   detail::headingBasis(aim.frame)`: `forward = h.horizontal`, `right = h.right`, `up` world up,
-///   `half_extents = (x, z, y)` along (right, up, forward) in the `WeaponBoxPose` convention,
-///   `center = hand - up * z` with `hand = armPose(state, aim, now, {}).joint[3]`: the top face's
-///   centre is on the hand ("grabbed at top, hanging there"). Pure.
+///   state.arm.item))` (the deployable's own half extents, `z` vertical), `h =
+///   detail::headingBasis(aim.frame)`, `hand = armPose(state, aim, now, {}).joint[3]` and `e` the
+///   elevation of `hand - eyePoint(state)` in the heading's vertical plane (`atan2` of its world-z
+///   component over its `h.horizontal` component): the box is pitched up by `e`, `forward =
+///   h.horizontal * cos e + up_w * sin e`, `up = -h.horizontal * sin e + up_w * cos e` (`up_w`
+///   world up), `right = h.right`; `half_extents = (x, z, y)` along (right, up, forward) in the
+///   `WeaponBoxPose` convention; `center = hand + forward * y - up * z`. So the hand holds the box
+///   by the centre of its top-rear edge, the box lies ahead of and below the hand, and its top face
+///   lies in the plane through the eye and the hand's sight line: from the first-person eye it is
+///   seen edge-on along its top, hanging below the hand. Pure.
+/// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
+///   windup): the hand projects inside the 90 x 16:9 first-person frame, near its top edge (26 to
+///   27 degrees above the eye line on every suit); at every windup progress the eye is outside the
+///   box and no point of the box lies inside the suit's posed body (`posedBodyPartPoses`, at least
+///   180 mm clear), for the protector, the marker and the ground mine on every suit. The ground
+///   mine then covers at most about a fifth of the frame; the 1 m protector covers most of it
+///   (accepted by the plan).
 /// \pre `aim.frame` unit.
 [[nodiscard]] inline std::optional<WeaponBoxPose> heldPlaceablePose(PlayerState const& state,
                                                                     WeaponAim const& aim,
@@ -422,8 +495,15 @@ struct FlagReach {
     Vec3<ExactLength> const extents = deployableHalfExtents(armPlacedKind(state.arm.item));
     Vec3<Length> const half_extents{extents.x, extents.z, extents.y};
     Vec3<Length> const hand = armPose(state, aim, now, {}).joint[3];
-    return WeaponBoxPose{hand - world_up * half_extents.y, heading.horizontal, heading.right,
-                         world_up, half_extents};
+    Vec3<Length> const sight = hand - eyePoint(state);
+    double const elevation = std::atan2(sight.z.numerical_value_in(mm),
+                                        dot(sight, heading.horizontal).numerical_value_in(mm));
+    Vec3<double> const forward =
+        heading.horizontal * std::cos(elevation) + world_up * std::sin(elevation);
+    Vec3<double> const up =
+        heading.horizontal * -std::sin(elevation) + world_up * std::cos(elevation);
+    return WeaponBoxPose{hand + forward * half_extents.z - up * half_extents.y, forward,
+                         heading.right, up, half_extents};
 }
 
 }  // namespace unbound
