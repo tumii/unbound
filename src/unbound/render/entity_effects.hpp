@@ -7,6 +7,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
 namespace unbound {
@@ -151,6 +152,34 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
+
+/// \brief Draws `tube` as one even translucent capsule tube: per consecutive centre pair farther
+///   apart than 1 mm, an UNCAPPED translucent cylinder wall of `tube.radius_mm`
+///   (`EntityRenderer::addTranslucentOrientedTube`; a closer pair is skipped and the rest of the
+///   polyline still drawn), and a translucent sphere of the same radius at the first and at the
+///   last centre only, all in `tube.color` with its alpha. No flat cap is drawn between segments.
+///   Nothing for fewer than 2 centres.
+void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::TrajectoryTube const& tube);
+
+/// \brief Draws `beam` as an unbroken chain of opaque cylinders in `beam.color` from `start_mm` to
+///   `end_mm`, every point at least `k_marker_beam_target_px` wide on screen; nothing when start
+///   and end coincide.
+/// \detail When `start_mm` is closer than `k_grapple_line_min_camera_distance_mm` to the camera,
+///   the drawn beam starts `min(k_grapple_line_min_camera_distance_mm, length / 2)` along the
+///   beam from `start_mm` (addGrappleLine's first-person rule); otherwise at `start_mm`. From
+///   there, consecutive segments each span `max(k_grapple_line_min_camera_distance_mm,
+///   k_marker_beam_segment_distance_fraction * max(d_near, k_grapple_line_min_camera_distance_mm))`
+///   (d_near = the segment start's camera distance), clipped to the end; the
+///   `k_marker_beam_max_segments`-th segment runs to `end_mm`. Each segment's radius is
+///   `max(k_grapple_line_min_radius_mm, d_far * half_angle)` with d_far the larger camera distance
+///   of its two ends (floored at k_grapple_line_min_camera_distance_mm) and `half_angle =
+///   k_marker_beam_target_px / 2 / viewport_px_per_radian`; the distance to a segment is largest
+///   at one of its ends, so no point of the beam is drawn thinner than the target.
+/// \pre `viewport_px_per_radian > 0`.
+void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
+                   double viewport_px_per_radian);
 
 /// \brief Adds `state`'s suit body facing `aim_dir`'s heading. `k_capsule`: the suit's capsule
 ///   mesh in `body_color` (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet,

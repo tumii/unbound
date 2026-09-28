@@ -126,6 +126,21 @@ struct MatchHudView {
     std::vector<FlagStatusView> flags;
 };
 
+/// \brief A predicted path drawn as a translucent tube: consecutive centres (mm, world) joined
+///   by cylinders of `radius_mm`, both ends capped by spheres, in `color` (alpha is used).
+struct TrajectoryTube {
+    std::vector<Vec3d> centers_mm;
+    double radius_mm = 0.0;
+    RenderColor color;
+};
+
+/// \brief The marker laser: a straight beam from `start_mm` to `end_mm` (mm, world) in `color`.
+struct MarkerBeam {
+    Vec3d start_mm;
+    Vec3d end_mm;
+    RenderColor color;
+};
+
 /// \brief The whole SDL-free per-frame scene the renderer turns into pixels. The shell fills it
 ///   from the sim snapshots + its own view state each frame.
 struct FrameScene {
@@ -228,6 +243,12 @@ struct FrameScene {
     // like spawn_markers -- buildFrameScene leaves this empty. Usually zero or one entry (one
     // target on screen at a time); tools/scene_viewer leaves it empty too.
     std::vector<CourseMarker> course_markers;
+
+    // The trajectory preview's tubes and the marker laser's beam (PLAN-trajectory-preview),
+    // main.cpp- and scene-viewer-owned like course_markers -- buildFrameScene leaves both empty.
+    // Only the 3D backend draws them, and only while the frame shows the world.
+    std::vector<TrajectoryTube> trajectory_tubes;
+    std::optional<MarkerBeam> marker_beam;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation

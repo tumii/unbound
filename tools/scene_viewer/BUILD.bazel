@@ -81,6 +81,25 @@ cc_test(
     ],
 )
 
+# PLAN-trajectory-preview's smoke: the scene runner, the laser on a jetting agent and its tube.
+cc_test(
+    name = "preview_smoke_test",
+    srcs = ["preview_smoke_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/app:preview_overlays",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map
@@ -104,6 +123,7 @@ cc_binary(
         "//src/unbound/app:hud_weapon_keys",
         "//src/unbound/app:loadout_config",
         "//src/unbound/app:loadout_screen",
+        "//src/unbound/app:preview_overlays",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",

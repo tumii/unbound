@@ -18,7 +18,8 @@ namespace unbound {
 ///   the composite convenience bindings, fire and weapon selection.
 /// \detail The `k_fov_*` actions are VIEW commands: bindable and sampled like every other action,
 ///   but KeyMapper::map never reads them and they never reach PlayerInputState (app/fov_input.hpp
-///   consumes them).
+///   consumes them). `k_trajectory_preview` and `k_marker_laser` are shell keys the same way
+///   (the shell's app/hold_or_toggle.hpp consumes them).
 enum class InputAction : std::uint8_t {
     k_move_left,
     k_move_right,
@@ -55,6 +56,12 @@ enum class InputAction : std::uint8_t {
     k_fov_set_min,
     k_fov_set_max,
     k_fov_reset,
+    /// PLAN-trajectory-preview: the own trajectory tube's key (hold, or toggle with
+    /// `trajectory_preview_toggle`); a shell key, never read by KeyMapper::map.
+    k_trajectory_preview,
+    /// PLAN-trajectory-preview: the marker laser's key (hold, or toggle with
+    /// `marker_laser_toggle`); a shell key, never read by KeyMapper::map.
+    k_marker_laser,
     k_count,
 };
 

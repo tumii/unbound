@@ -62,6 +62,12 @@ physics -> core
 physics -> game
 physics -> world
 
+# PLAN-trajectory-preview: the headless path and marker-laser previews over step().
+preview -> common
+preview -> core
+preview -> physics
+preview -> world
+
 render:api -> core
 render:api -> game
 render:api -> overview
@@ -170,6 +176,9 @@ render:compass_layout -> core
 render:disc_pose -> core
 render:disc_pose -> physics
 
+# PLAN-trajectory-preview: addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and
+# MarkerBeam (render:api is below every 3D member; it depends on none of them).
+render:entity_effects -> render:api
 render:entity_effects -> physics
 render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
@@ -413,6 +422,8 @@ tools/scene_viewer -> core
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> platform
+# PLAN-trajectory-preview: --predict/--laser and the scene-runner smoke test read the previews.
+tools/scene_viewer -> preview
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common

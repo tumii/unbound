@@ -289,6 +289,13 @@ struct SceneScript {
     /// report the first tick, if any, whose `worldSignature` differs between the two runs. See
     /// `scene_runner.hpp`'s `firstDivergingTick`.
     bool verify_determinism = false;
+    /// `--predict <i>` (PLAN-trajectory-preview): every frame draws `agents[i]`'s trajectory tube
+    ///   predicted from its scripted controls at the current tick (`sceneInputsForTick`), i.e.
+    ///   "if these keys stay held from now". `nullopt` (the default) draws no path tube.
+    std::optional<int> predict_agent;
+    /// `--laser` (PLAN-trajectory-preview): the ego's marker laser is on for the whole run (the
+    ///   beam, and the lasered agent's tube when it ends on one). Off by default.
+    bool laser = false;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
@@ -299,7 +306,7 @@ struct SceneScript {
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
-///   `--verify-determinism`, a `<i>:` prefix on a
+///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
 ///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
 ///   present (built from
@@ -312,9 +319,13 @@ struct SceneScript {
 ///   names what was wrong (e.g. `"--out is required"`, `"unknown --camera 'sideways'"`, `"switch:
 ///   slot 9 is out of range (0..4)"`, an unknown `--agent` key, an out-of-range `--agent`
 ///   `team`/`loadout`/`flag`, a `<i>:`/`aim_at` target naming an agent that doesn't exist by the
-///   END of parsing, a malformed `--spawn-xy`, a negative `--until`, or `--verify-determinism`
-///   together with `--trace -` (the two runs would interleave on stdout)). Pure: no filesystem
-///   access (`--out`/`--trace`'s values are stored as-is, never created or checked here).
+///   END of parsing, a malformed `--spawn-xy`, a negative `--until`, `--verify-determinism`
+///   together with `--trace -` (the two runs would interleave on stdout), a `--predict` value
+///   that is not an integer (`"invalid --predict '<v>'"`), a repeated `--predict`
+///   (`"--predict given twice"`), or a `--predict` index naming no agent by the END of parsing,
+///   i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does not exist"`)). Pure: no
+///   filesystem access (`--out`/`--trace`'s values are stored as-is, never created or checked
+///   here).
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or
 ///   returns a specific error; there is no undefined input.
 [[nodiscard]] std::variant<SceneScript, std::string> parseSceneArgs(
