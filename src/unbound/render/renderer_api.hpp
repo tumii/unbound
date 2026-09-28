@@ -15,6 +15,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -137,6 +138,10 @@ struct FrameScene {
     Slice slice;
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
+    /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
+    /// Shield, overcharge and spawn shells, the skiing glow and status bars are capsule-shaped
+    /// in both modes.
+    render::SuitModel suit_model = render::SuitModel::k_body;
     bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
     bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
