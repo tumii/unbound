@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -32,17 +33,34 @@ struct PreviewOverlayInputs {
     bool show_path = false;
     bool laser_on = false;
     RenderColor effect_color;
+    /// The viewing client's agent id and team (`k_spectator_team` for a spectator): whose marker
+    /// turrets' marks it sees (markerMarkVisibleTo).
+    std::uint64_t viewer_id = 0;
+    std::uint8_t viewer_team = 0;
 };
 
-/// \brief What the frame previews: tubes in draw order, the beam, the lasered agent and the
-///   grapple aim help.
+/// \brief What the frame previews: tubes in draw order, the V laser's beam, the lasered agent,
+///   the grapple aim help and the marker turrets' beams.
 struct PreviewOverlays {
     std::vector<TrajectoryTube> tubes;
     std::optional<MarkerBeam> beam;
     /// The agent the laser ends on, if any (for the caller's cache key).
     std::optional<std::uint64_t> lasered_agent;
     std::optional<GrappleAimOverlay> grapple_aim;
+    /// One per live marker turret, in `world->deployables` order.
+    std::vector<MarkerBeam> turret_beams;
 };
+
+/// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
+///   `turret.team_id != 0`, iff `viewer_team == turret.team_id`; with team 0 (a teamless mode),
+///   iff `viewer_id == turret.owner`. A spectator (`k_spectator_team`) never matches a numbered
+///   team. Pure.
+[[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
+                                       std::uint64_t viewer_id);
+
+/// \brief The marker turret's beam colour: `teamColor(turret.team_id)` (render/visuals.hpp) for a
+///   numbered team, else `k_bot_effect_color`; alpha 1. Pure.
+[[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
@@ -67,6 +85,17 @@ struct PreviewOverlays {
 ///   k_grapple_line_color (alpha 1), opaque; k_ground, at hit.anchor with the same radius rule, in
 ///   k_grapple_aim_ground_color, not opaque; k_miss, no orb. It is independent of show_path and
 ///   laser_on.
+///   `turret_beams`: one per deployable with kind k_marker_turret and hitpoints > 0, in
+///   world->deployables order, from markerEmitterPoint(d) to castLaserRay(world->agents, *map,
+///   nullopt, markerEmitterPoint(d), markerAimDirection(d), Marker::range,
+///   k_marker_laser_solid_step_mm).end (mm doubles), in markerBeamColor(d); for every viewer,
+///   with or without a body.
+///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
+///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
+///   world->agents: that agent's predictTrajectory with inferHeldControls(agent) (same start
+///   tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s RGB at
+///   k_trajectory_tube_alpha. At most one tube per marked agent (the first turret in order wins),
+///   and none for the agent tube (2) shows (`lasered_agent`).
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the
@@ -85,6 +114,9 @@ struct PreviewFrame {
     bool show_path = false;
     bool laser_on = false;
     RenderColor effect_color;
+    /// See PreviewOverlayInputs::viewer_id / viewer_team.
+    std::uint64_t viewer_id = 0;
+    std::uint8_t viewer_team = 0;
 };
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
@@ -98,7 +130,8 @@ struct PreviewFrame {
 ///   keys stay unchanged.
 /// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
 ///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, laser_on, effect_color}, but from cached parts. Rebuild rules:
+///   show_path, laser_on, effect_color, viewer_id, viewer_team}, but from cached parts. Rebuild
+///   rules:
 ///   - the own path (tube 1, shown when show_path and ego_has_body) is rebuilt when it is shown
 ///     and there is no cached path, or the tick, the effect colour's RGB or the held movement keys
 ///     (move_left/right/forward/back, jet_held, thrust_z, ski_held, attach_held; view angles, aim
@@ -110,6 +143,11 @@ struct PreviewFrame {
 ///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
 ///   constraint, map) is assumed to change only with the tick. `pathBuilds()`/`laserBuilds()`
 ///   count the rebuilds since construction.
+///   - the marker part (turret_beams and the marker tubes, always shown) is rebuilt when the tick
+///     changes or it has not been built yet; a change of anything else within a tick (colour,
+///     keys, viewer) never rebuilds it. Its tubes are built for every visible mark and the one for
+///     the agent the shown laser part tubes (`lasered_agent`) is dropped when the overlays are
+///     assembled. `markerBuilds()` counts its rebuilds.
 ///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
 ///   (shown iff ego_has_body and the ego charges a grapple).
 class PreviewOverlayCache {
@@ -123,6 +161,8 @@ class PreviewOverlayCache {
     [[nodiscard]] std::uint64_t pathBuilds() const { return m_path_builds; }
     /// \brief How many times the laser part was rebuilt.
     [[nodiscard]] std::uint64_t laserBuilds() const { return m_laser_builds; }
+    /// \brief How many times the marker part was rebuilt.
+    [[nodiscard]] std::uint64_t markerBuilds() const { return m_marker_builds; }
 
    private:
     bool m_valid = false;
@@ -134,9 +174,14 @@ class PreviewOverlayCache {
     std::optional<MarkerBeam> m_beam;
     std::optional<TrajectoryTube> m_laser_tube;
     std::optional<std::uint64_t> m_lasered_agent;
+    bool m_marker_built = false;
+    TickPoint m_marker_tick = tickFromNanos(0);
+    std::vector<MarkerBeam> m_turret_beams;
+    std::vector<std::pair<std::uint64_t, TrajectoryTube>> m_marker_tubes;
     PreviewOverlays m_overlays;
     std::uint64_t m_path_builds = 0;
     std::uint64_t m_laser_builds = 0;
+    std::uint64_t m_marker_builds = 0;
 };
 
 }  // namespace unbound::app

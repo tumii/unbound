@@ -278,11 +278,12 @@ struct FrameScene {
     // target on screen at a time); tools/scene_viewer leaves it empty too.
     std::vector<CourseMarker> course_markers;
 
-    // The trajectory preview's tubes and the marker laser's beam (PLAN-trajectory-preview),
+    // The trajectory preview's tubes and the marker beams (PLAN-trajectory-preview,
+    // PLAN-arm-aim-aids): the ego's V laser first when on, then one per live marker turret.
     // main.cpp- and scene-viewer-owned like course_markers -- buildFrameScene leaves both empty.
     // Only the 3D backend draws them, and only while the frame shows the world.
     std::vector<TrajectoryTube> trajectory_tubes;
-    std::optional<MarkerBeam> marker_beam;
+    std::vector<MarkerBeam> marker_beams;
     // The grapple aim help (PLAN-arm-aim-aids), owned like trajectory_tubes: the reach shell and
     // hit orb while the ego charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;

@@ -664,7 +664,12 @@ int main(int argc, char** argv) {
         bool const ego_charges_grapple = scene_input.ego_has_body &&
                                          scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
                                          scene_input.ego.arm.charge_ns > 0 * unbound::ns;
-        if (script.predict_agent.has_value() || script.laser || ego_charges_grapple) {
+        bool const any_marker_turret =
+            std::ranges::any_of(world.deployables, [](unbound::DeployableState const& d) {
+                return d.kind == unbound::DeployableKind::k_marker_turret && d.hitpoints > 0;
+            });
+        if (script.predict_agent.has_value() || script.laser || ego_charges_grapple ||
+            any_marker_turret) {
             unbound::app::PreviewOverlayInputs preview_inputs;
             preview_inputs.world = &world;
             preview_inputs.map = &map;
@@ -672,6 +677,8 @@ int main(int argc, char** argv) {
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
             preview_inputs.laser_on = script.laser;
+            preview_inputs.viewer_id = scene_input.ego.agent_id;
+            preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
             if (script.predict_agent.has_value() && !world.agents.empty()) {
                 unbound::WorldInput const predict_inputs =
@@ -689,7 +696,9 @@ int main(int argc, char** argv) {
             unbound::app::PreviewOverlays const overlays =
                 unbound::app::buildPreviewOverlays(preview_inputs);
             scene.trajectory_tubes = overlays.tubes;
-            scene.marker_beam = overlays.beam;
+            if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
+            scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
+                                      overlays.turret_beams.end());
             scene.grapple_aim = overlays.grapple_aim;
         }
         if (script.menu == SceneMenu::k_map_select) {

@@ -208,7 +208,7 @@ struct SceneScript {
     /// `validateLoadout` of that loadout with its arm set by `setArmChoices(arm_item, k_bouncy,
     /// k_explosive, weapons[k_arm])`. `nullopt` = the loadout's own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
-    /// `--arm-item grenade|protector|weapon|grapple` (PLAN-arm-alternatives): replaces the
+    /// `--arm-item grenade|protector|marker|weapon|grapple` (PLAN-arm-alternatives): replaces the
     /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
     /// then runs `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of
     /// what `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no

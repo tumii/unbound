@@ -3123,16 +3123,14 @@ int main(int argc, char** argv) {
 
         // PLAN-trajectory-preview: the own path tube (C) and the marker laser (V) with the
         // lasered agent's path, from the published world through the cache; PLAN-arm-aim-aids:
-        // the grapple aim help while the grapple charges.
-        bool const grapple_charging = snapshot.arm.item == unbound::ArmItem::k_grapple &&
-                                      snapshot.arm.charge_ns > 0 * unbound::ns;
-        if (app_mode == unbound::AppMode::k_playing && local_view.has_body &&
-            (trajectory_preview_on || marker_laser_on || grapple_charging)) {
+        // the grapple aim help while the grapple charges, and every marker turret's beam (plus
+        // the marked enemy's path for the turret's team), with or without a body.
+        if (app_mode == unbound::AppMode::k_playing) {
             unbound::app::PreviewFrame preview_frame;
             preview_frame.tick = view->world_tick;
             preview_frame.map = &map;
             preview_frame.constraint = view->constraint;
-            preview_frame.ego_has_body = true;
+            preview_frame.ego_has_body = local_view.has_body;
             preview_frame.ego = snapshot;
             preview_frame.others = &bots;
             preview_frame.deployables = &deployables;
@@ -3141,9 +3139,13 @@ int main(int argc, char** argv) {
             preview_frame.show_path = trajectory_preview_on;
             preview_frame.laser_on = marker_laser_on;
             preview_frame.effect_color = player_effect_color;
+            preview_frame.viewer_id = local_agent_id;
+            preview_frame.viewer_team = local_view.server_team;
             unbound::app::PreviewOverlays const& previews = preview_cache.update(preview_frame);
             scene.trajectory_tubes = previews.tubes;
-            scene.marker_beam = previews.beam;
+            if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
+            scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),
+                                      previews.turret_beams.end());
             scene.grapple_aim = previews.grapple_aim;
         } else {
             preview_cache.reset();
