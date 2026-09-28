@@ -241,6 +241,9 @@ struct MatchStateData {
     // authored). Empty for a map without zones, or before this server has ever called
     // setModeRules. Capped at 255 entries on the wire, like queue above.
     std::vector<std::uint8_t> zone_owners;
+    /// How many `/mode` commands this server has executed since it started (u32 on the wire,
+    /// after zone_owners). Clients react to it advancing, never to its absolute value.
+    std::uint32_t mode_changes = 0;
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to

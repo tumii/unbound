@@ -126,6 +126,8 @@ class SessionViewBuilder {
     /// \brief Sets `SessionView::local.forced_team_moves` now and on every later `setWorld`
     ///   (which otherwise rebuilds `local` from the world alone).
     void setForcedTeamMoves(std::uint32_t count);
+    /// \brief Sets `SessionView::local.mode_changes` now and on every later `setWorld`.
+    void setModeChanges(std::uint32_t count);
     /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
     ///   every stepped world, not only the published one. `setWorld` does not observe.
     /// \detail The source each thread main feeds, so the ledger sees what the renderer draws:
@@ -158,6 +160,7 @@ class SessionViewBuilder {
     SessionView m_view;
     RoundLedger m_round_ledger;
     std::uint32_t m_forced_team_moves = 0;
+    std::uint32_t m_mode_changes = 0;
 };
 
 }  // namespace unbound

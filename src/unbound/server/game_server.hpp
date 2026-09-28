@@ -88,7 +88,9 @@ class GameServer {
     ///   drops `nameOf`/`isPresent` bookkeeping for every currently departed id (its name and stats
     ///   row are gone for good); a PRESENT id's own name survives. KEEPS team assignments
     ///   (`teamOf`) of every id without a body in `initial`, while every agent in `initial` takes
-    ///   its own `team_id` as its team (so a rebuilt bot follows its re-resolved team);
+    ///   its own `team_id` as its team (so a rebuilt bot follows its re-resolved team), recorded
+    ///   as the constructor records it: a team-0 body holds no assignment at all, so a later
+    ///   `assignTeam` on it is a first assignment, never a switch;
     ///   `recentChat()`, the match queue/ladder, the next agent id counter, the active
     ///   ModeRules and the auto-join parity cursor. Finishes by calling
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),

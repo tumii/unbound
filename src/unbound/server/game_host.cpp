@@ -222,6 +222,7 @@ MatchStateData GameHost::matchState() const {
     data.team_count = m_server.modeRules().team_count;
     data.queue.assign(m_server.queue().begin(), m_server.queue().end());
     data.zone_owners = m_server.zoneOwners();
+    data.mode_changes = m_mode_changes;
     return data;
 }
 
@@ -241,8 +242,14 @@ void GameHost::deliverChat(ChatLine const& line) {
 void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                   std::string_view text) {
     std::vector<CommandPlayer> const players = commandPlayers();
-    CommandContext const context{m_map_names, players, m_server.modeRules(), m_command_bot_count,
-                                 m_map_hosts_slice_wars};
+    std::size_t latched_bots = 0;
+    for (PendingCommand const& pending : m_pending_commands) {
+        if (auto const* spawn = std::get_if<SpawnBotsCommand>(&pending.command)) {
+            latched_bots += static_cast<std::size_t>(spawn->count);
+        }
+    }
+    CommandContext const context{m_map_names, players, m_server.modeRules(),
+                                 m_command_bot_count + latched_bots, m_map_hosts_slice_wars};
     std::variant<std::monostate, ChatLine, CommandReply> result =
         handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -367,6 +374,7 @@ std::uint64_t GameHost::addBot(PlayerState bot) {
 }
 
 void GameHost::resetTeamsForNewMode() {
+    ++m_mode_changes;
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.assignSpectator(*joiner.agent_id);
         joiner.pending_team.reset();
@@ -779,7 +787,7 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
         // queued/set here and consumed on the very next tick() (a match event can only be built
         // there; m_roster_dirty is read at the top of the next broadcast pass).
         if (m_joiners[i].agent_id) {
-            m_stale_takeover_left_agent_ids.push_back(*m_joiners[i].agent_id);
+            m_released_left_agent_ids.push_back(*m_joiners[i].agent_id);
         }
         releaseJoiner(m_joiners[i]);
         m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
@@ -862,10 +870,10 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     std::vector<MatchEventData> host_events;
     // A stale-uid takeover already released its joiner during poll() (releaseJoinerByPeer) --
     // its own k_player_left rides this exact tick's batch, "as if timed out".
-    for (std::uint64_t const agent_id : m_stale_takeover_left_agent_ids) {
+    for (std::uint64_t const agent_id : m_released_left_agent_ids) {
         host_events.push_back(MatchEventData{MatchEventKind::k_player_left, 0, agent_id});
     }
-    m_stale_takeover_left_agent_ids.clear();
+    m_released_left_agent_ids.clear();
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;
