@@ -151,6 +151,13 @@ cc_test(
     ],
 )
 
+# The mouselook view cycle (PLAN-ego-view-polish): first person and the three third-person ports.
+cc_library(
+    name = "view_cycle",
+    hdrs = ["view_cycle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
