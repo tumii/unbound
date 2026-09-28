@@ -15,6 +15,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
+#include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
@@ -209,19 +210,6 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 
-/// \brief Fraction of the swap elapsed at `now`: 1 when `state.slots.switched_at` is empty;
-///   otherwise `clamp((now - switched_at) / suit::describe(state.suit_type).slot_switch_duration,
-///   0, 1)`. It reaches 1 on the first tick the switch gate admits a fire of the new slot, so the
-///   weapon arrives at its firing position exactly when it is ready.
-/// \pre `now >= *state.slots.switched_at` when set.
-[[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
-    if (!state.slots.switched_at.has_value()) return 1.0;
-    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
-    double const duration_ns =
-        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
-    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
-}
-
 /// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
 ///   `forward`/`right` axes re-orthonormalised (`forward` normalised, `right` made orthogonal to
 ///   it and normalised, `up = cross(right, forward)`); `half_extents` are `to`'s. `t` is clamped
@@ -249,21 +237,6 @@ struct WeaponPartPoses {
         }
     }
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
-}
-
-/// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
-///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
-[[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
-    if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
-    weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    weapon::Melee const& spec = meleeOf(melee_weapon);
-    if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
-    double const progress =
-        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
-    return std::clamp(progress, 0.0, 1.0);
 }
 
 /// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
