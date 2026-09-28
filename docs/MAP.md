@@ -250,8 +250,12 @@ that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 
 ### pose
 `//src/unbound/pose` (PLAN-extract-5, 2026-09-27): presentation poses that renderers draw and the
-simulation never reads. `:arm_chain` (`ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK,
-`advancePosture`, `posturePath`), `:pose` (`arm_pose.hpp`: the utility arm's pose and
+simulation never reads. `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
+`solveTwoBone`; PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
+the utility arm's named keyframes, `armForward`/`blendArmJoints` FK, the hanging weapon arms
+`hangingWeaponPose`/`weaponArmPose`/`firingGripParameter`; deps `:arm_chain`, `:body_frame`),
+`:handover` (`handover_pose.hpp`: `handoverWeaponPose`, `blendWeaponPose`, moved from
+`weapon_motion.hpp`), `:pose` (`flag_grip.hpp`: `flagGripPoint`; `arm_pose.hpp`: the utility arm's keyframed pose (`armPose`, `flagPullInGrip`, `heldPlaceablePose`) and
 `armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
 constants; `grapple_pose.hpp`: `grappleRopeGeometry`), `:weapon` (PLAN-extract-6: `weapon_motion.hpp`,
 the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeaponPose`,

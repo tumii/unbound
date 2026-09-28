@@ -161,6 +161,25 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Keyframed utility arm, hanging weapon arms, 5-segment carrier pairs** (landed 2026-09-29
+`110137f`, PLAN-utility-arm-rig; design in git history of that plan plus run log
+`docs/reports/2026-09-28-arms-view-series.md` D13, O5–O8; PLAYTEST §EO). Supersedes the utility-arm
+and pair parts of "Carrier arms" below.
+- Utility arm: 250/250/500 mm, radius 35 mm on every suit, posed by forward kinematics from named
+  keyframes (`pose:arm_rig`, `armPose`); FABRIK, z-bands and the idle-railgun drop are gone. The
+  throw winds up to fling-ready, swings to the release, which lands on `throwOrigin` on the tick the
+  grenade spawns, then follows through and returns via fling-ready. Placing items are held into the
+  view by their top-rear edge. Flags within reach are reached for, pulled in over 300 ms from where
+  they stood (`FlagState::grabbed_at`/`grabbed_from`, snapshot v53) and carried behind the head.
+  The throw point moved (sim change, kernel hash re-pinned).
+- The arm-slot railgun and the heavy's large weapon hang from a two-segment arm (250/250) and are
+  gripped along their underside when fired; the grip is out of reach at steep downward aims on
+  medium and heavy (O5).
+- Carrier pairs: 5 short segments (lengths by rule: light 120, medium 160/170, heavy 210/220 mm),
+  rests central behind the pack, a hand-over to the right hand at the flank (`handoverWeaponPose`),
+  a deterministic reach-hint search that keeps pairs off the torso and the other rest box (except
+  the medium default loadout, O6). Idle hang angles by rule: light 35°, medium 60°, heavy 50°.
+
 **CTF overtime** (landed 2026-09-28 `5ae87a1`, PLAN-ctf-overtime; design in git history of that
 plan; PLAYTEST §EN)
 - Server key `ctf_overtime_min` (server section, -1..600, default 5): -1 = sudden death without a

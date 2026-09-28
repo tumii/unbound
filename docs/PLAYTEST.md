@@ -486,7 +486,7 @@ Settings for all steps: `./play --host`, `graphics suit_model = body`, flat or t
 741. Any suit, chaingun M or impaler M, look fully down. Accepted: the gun's rear dips into the chest at steep downward aims, less deep than before. Report which suit/weapon still clips at −20°.
 742. Medium or heavy, impaler M, third person front and side. Judge the gap between the hands and the impaler's spine (ISSUES (c)).
 
-## EJ. Carrier arms (PLAN-weapon-carrier-arms, merged 2026-09-28 `b26d6ba`; carrier geometry, rests, reach, hand-over, fold, torso clearance, forearm rests, utility-arm derivation, idle railgun cap and a stepWorld smoke tested; photographed in `/tmp/unbound_sv/weapon-carrier-arms/r2/`; never photographed: a remote agent's carrier arms on a second client, a running stride, a flag carry)
+## EJ. Carrier arms (partly superseded 2026-09-29 by §EO: the utility arm, rests and pair behaviour changed; steps 743, 744, 746, 747, 749 now read against §EO) (PLAN-weapon-carrier-arms, merged 2026-09-28 `b26d6ba`; carrier geometry, rests, reach, hand-over, fold, torso clearance, forearm rests, utility-arm derivation, idle railgun cap and a stepWorld smoke tested; photographed in `/tmp/unbound_sv/weapon-carrier-arms/r2/`; never photographed: a remote agent's carrier arms on a second client, a running stride, a flag carry)
 
 Settings for all steps: `./play --host`, `graphics suit_model = body`, third person (Z), side view (X).
 
@@ -536,4 +536,15 @@ Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 
 768. `ctf_overtime_min = -1`: at 0:0 the row reads `overtime` with no clock and stays until a capture.
 769. Two clients (`--host` + `--connect`): score 1:0 for team 1, and the team-2 player carries team 1's flag when the clock ends. Both screens show "OVERTIME" and `overtime` (no clock); the joiner's row may lag the banner by up to 2 s. The capture leads to sudden death with a clock; a kill on the carrier instead ends the match.
 770. `ctf_overtime_min = 0`: a tie at 0:00 goes straight to intermission. Over-corrected: overtime in tdm, or overtime while the leading team carries a flag.
+
+## EO. Keyframed utility arm, hanging weapon arms, carrier pairs (PLAN-utility-arm-rig, merged 2026-09-29 `110137f`; keyframes and FK, chain solver, throw on the spawn tick via stepWorld, flag reach and pull-in, held placeable, hanging and firing grips, hand-over, pair clearance, rests and computed lengths tested; photographed in `/tmp/unbound_sv/utility-arm-rig/` (+ `r1/`); never photographed: the 2D slice view, a running stride, a remote agent). Scenes: `tools/scene_viewer/scenes/rig_*.sh` after `bazel build //tools/scene_viewer`.
+
+771. `rig_a_idle_{light,medium,heavy}` (back and side): the arm rises from the pack top and hangs its long segment down-back; guns upright and central behind the pack; short 5-segment pairs at the pack's sides; the heavy's mortar hangs from a short two-segment arm. Wrong: any arm or gun through another gun or the body. Known: a small claw of the medium pair on the chaingun (O6); the heavy's right-shoulder cluster (taste).
+772. `rig_b_throw_light` (side and first): pull-back up behind the right shoulder, then the swing to the release. At 660 ms the grenade and its trail sit at the forearm tip, then the arm follows through and returns. Wrong: the grenade appearing away from the tip; the arm through the head.
+773. `rig_c_railgun_medium` (level, up, down): the railgun hangs down-back, swings up over the right shoulder, and the arm grips it along its underside. Known: at −45° the arm ends short of the rail (O5).
+774. `rig_d_large_heavy`: the mortar hangs, then rises to firing with the arm on it.
+775. `rig_e_handover_{light,medium}` (side and front, 470/480): the gun leaves its rest on the pair, reaches the right flank where the hand takes it, rises to firing while the pair folds. Known: the outgoing pistol crosses the incoming gun near the flank (ISSUES "Utility-arm-rig leftovers" (e)).
+776. `rig_f_flag_reach` (reach, grab, first): the arm leans toward the flag; on the grab the flag lifts from its stand with no jump, is carried behind the head upright, and nothing of it shows in first person after the pull-in. Known: while reaching, the arm and pole cross the first-person view (O8).
+777. `rig_g_place` (heavy protector, light mine; first and side): the arm lifts the item, held by its top-rear edge, into the top of the view; on release it is placed ahead. Known: the protector covers about 2/3 of the heavy's view (O7).
+778. Live match on every suit: throw, place, grab and return flags, switch weapons; watch other players from third person for pops, and a grenade thrown under a low ceiling (ISSUES (g)).
 
