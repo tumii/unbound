@@ -275,11 +275,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 continue;
             }
             if (armPlaces(agent.arm.item, agent.arm.weapon)) {
-                DeployableKind const kind = agent.arm.item == ArmItem::k_protector_turret
-                                                ? DeployableKind::k_protector_turret
-                                            : agent.arm.item == ArmItem::k_marker_turret
-                                                ? DeployableKind::k_marker_turret
-                                                : DeployableKind::k_mine;
+                DeployableKind const kind = armPlacedKind(agent.arm.item);
                 if (kind == DeployableKind::k_protector_turret) {
                     for (DeployableState& existing : next.deployables) {
                         if (existing.kind != DeployableKind::k_protector_turret ||
