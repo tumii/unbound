@@ -33,6 +33,16 @@ inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 ///   be at the hand.
 inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
 
+/// \brief Where the utility arm holds its arm-slot weapon while it is idle (not drawn), as a
+///   fraction of the box's length (`2 * half_extents.z`) forward of its rear face: the idle grip
+///   inset is `k_arm_idle_grip_fraction * 2 * half_extents.z` (`armWeaponBoxPose`,
+///   `detail::idleArmWeaponDrop`). Source: developer 2026-09-28, "the railgun need not be gripped
+///   at its end"; the value is the smallest multiple of 1/20 for which the light suit's idle
+///   railgun top stays at or below `idleArmWeaponTopZ` with the derived utility arm
+///   (PLAN-weapon-carrier-arms), applied to every suit and weapon alike. The drawn (firing) hold
+///   keeps `k_arm_grip_inset_mm`.
+inline constexpr double k_arm_idle_grip_fraction = 0.2;
+
 /// \brief The drawn radius of a `k_disc` or the shuriken (a kinetic disc) launched by `weapon`:
 /// disc s/m/l
 ///   100/130/160 mm, shuriken s/m/l (PLAN-shuriken-launcher) 90/115/140 mm, 160 mm for any other

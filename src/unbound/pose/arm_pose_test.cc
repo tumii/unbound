@@ -267,6 +267,12 @@ TEST(ArmWeaponBoxPoseTest, AtFullHeldTheBoxIsExactlyTheHeldWeaponPose) {
     EXPECT_QUANTITY_NEAR(held.center.z, pose.center.z, k_tol);
 }
 
+// The idle grip inset of `box` (weapon_parts.hpp `k_arm_idle_grip_fraction`, developer
+// 2026-09-28): that fraction of the box's length forward of its rear face.
+Length idleGripInset(WeaponBoxPose const& box) {
+    return box.half_extents.z * (2.0 * k_arm_idle_grip_fraction);
+}
+
 // While the arm slot is neither current nor the just-left previous slot: the grip equals the idle
 // hand bit-exactly (an algebraic identity regardless of what armPose's hand numerically is --
 // armWeaponBoxPose's own \detail; PLAN-rail-idle-and-crosshair lowered that hand, via solvePosture,
@@ -283,7 +289,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
     WeaponBoxPose const pose = armWeaponBoxPose(state, along(state, aim_dir), k_now);
     Vec3<Length> const idle_hand = armPose(state, along(state, aim_dir), k_now).hand;
     Vec3<Length> const grip =
-        pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
+        pose.center - pose.forward * (pose.half_extents.z - idleGripInset(pose));
 
     EXPECT_QUANTITY_NEAR(idle_hand.x, grip.x, k_tol);
     EXPECT_QUANTITY_NEAR(idle_hand.y, grip.y, k_tol);
@@ -374,13 +380,9 @@ std::array<double, 3> const k_idle_pitch_degrees = {-60.0, 0.0, 60.0};
 // Acceptance criterion: "max corner z of armWeaponBoxPose <= idleArmWeaponTopZ + 1 mm, and > the
 // shoulder thruster z (the tip still shows above the shoulder)" -- armPose's own \detail names the
 // root's own z offset "the thrusters' own height", so pose.root.z stands in for "the shoulder
-// thruster z" here. PLAN-weapon-carrier-arms shortened the utility arm: where the lowered idle
-// target lies beyond the chain's `3 * segment_length` reach, `idleArmWeaponDrop` clamps the drop
-// to that reach (its documented fallback), so the target sits on the reach sphere instead and the
-// cap is not reached; the cap is asserted wherever the lowered target is inside the reach, and the
-// clamp is asserted (target on the reach sphere) everywhere else.
+// thruster z" here.
 TEST(ArmWeaponBoxPoseTest,
-     IdleMaxCornerZStaysWithinTheCapOrTheHandIsAtFullReachAndAboveTheShoulder) {
+     IdleMaxCornerZStaysWithinTheCapAndAboveTheShoulderAcrossSuitsAndPitches) {
     Length const one_mm = 1.0 * mm;
     for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
@@ -393,22 +395,11 @@ TEST(ArmWeaponBoxPoseTest,
 
             WeaponBoxPose const box = armWeaponBoxPose(state, along(state, aim_dir), k_now);
             Length const top_z = maxCornerZ(box);
-            ArmPose const pose = armPose(state, along(state, aim_dir), k_now);
-            detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-            Vec3<Length> lowered_target =
-                detail::idlePostureFor(state, heading, ArmItem::k_weapon).joint[3];
-            lowered_target.z = lowered_target.z - detail::idleArmWeaponDrop(state, heading);
-            Length const reach = 3.0 * MilliMeterF64{suitGeometry(suit).arm.segment_length};
-            Length const target_distance = magnitude(lowered_target - pose.root);
-            if (target_distance < reach - one_mm) {
-                EXPECT_LE(top_z, idleArmWeaponTopZ(state, aim_dir) + one_mm)
-                    << static_cast<int>(suit) << " pitch=" << pitch_deg;
-            } else {
-                EXPECT_QUANTITY_NEAR(target_distance, reach, one_mm)
-                    << static_cast<int>(suit) << " pitch=" << pitch_deg;
-            }
+            EXPECT_LE(top_z, idleArmWeaponTopZ(state, aim_dir) + one_mm)
+                << static_cast<int>(suit) << " pitch=" << pitch_deg;
 
-            EXPECT_GT(top_z, pose.root.z) << static_cast<int>(suit) << " pitch=" << pitch_deg;
+            Length const shoulder_z = armPose(state, along(state, aim_dir), k_now).root.z;
+            EXPECT_GT(top_z, shoulder_z) << static_cast<int>(suit) << " pitch=" << pitch_deg;
         }
     }
 }
@@ -428,7 +419,7 @@ TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
 
             WeaponBoxPose const box = armWeaponBoxPose(state, along(state, aim_dir), k_now);
             Vec3<Length> const grip =
-                box.center - box.forward * (box.half_extents.z - k_arm_grip_inset_mm);
+                box.center - box.forward * (box.half_extents.z - idleGripInset(box));
             Vec3<Length> const hand = armPose(state, along(state, aim_dir), k_now).hand;
             EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol)
                 << static_cast<int>(suit) << " pitch=" << pitch_deg;
@@ -470,7 +461,7 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
     EXPECT_NEAR(at_zero.right.z, idle.right.z, 1e-9);
 
     Vec3<Length> const grip =
-        at_zero.center - at_zero.forward * (at_zero.half_extents.z - k_arm_grip_inset_mm);
+        at_zero.center - at_zero.forward * (at_zero.half_extents.z - idleGripInset(at_zero));
     Vec3<Length> const hand =
         armPose(becoming_current, along(becoming_current, aim_dir), k_now).hand;
     EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol);
