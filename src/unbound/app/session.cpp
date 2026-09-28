@@ -169,6 +169,19 @@ void publishTiming(WorldStepTiming const& step_timing, SessionViewBuilder* sessi
     session_view->setTiming(timing);
 }
 
+/// \brief The local-play command targets: the ego (is_host) and every other agent in the world
+///   as a bot, each with its server name and team.
+std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
+    std::vector<CommandPlayer> players{CommandPlayer{k_ego_agent_id, server.nameOf(k_ego_agent_id),
+                                                     server.teamOf(k_ego_agent_id), false, true}};
+    for (PlayerState const& agent : server.state().agents) {
+        if (agent.agent_id == k_ego_agent_id) continue;
+        players.push_back(CommandPlayer{agent.agent_id, server.nameOf(agent.agent_id),
+                                        server.teamOf(agent.agent_id), true, false});
+    }
+    return players;
+}
+
 }  // namespace
 
 std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
@@ -345,7 +358,13 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         // served session a fresh world -- GameHost::changeMap re-Welcomes every joiner bodiless
         // on it. GameHost itself never touches disk (PLAN-chat-commands "map loading is I/O on
         // the session thread, never in stepWorld").
-        if (std::optional<std::string> const stem = host.takePendingMapChange()) {
+        std::optional<std::string> stem;
+        for (PendingCommand const& pending : host.takePendingCommands()) {
+            if (auto const* change = std::get_if<ChangeMapCommand>(&pending.command)) {
+                stem = change->stem;
+            }
+        }
+        if (stem) {
             try {
                 GameMap new_map = loadMap(platform::resolveRuntimePath(mapPathForStem(*stem)));
                 WorldState initial;
@@ -1087,8 +1106,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         ChatRequest const chat_request = chat_buffer->read();
         if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
             last_chat_request_id = chat_request.request_id;
+            std::vector<CommandPlayer> const players = localCommandPlayers(server);
+            CommandContext const context{map_names, players, server.modeRules(), 0, false};
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
-                server, k_ego_agent_id, chat_request.scope, chat_request.text, map_names);
+                server, k_ego_agent_id, chat_request.scope, chat_request.text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
@@ -1096,7 +1117,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
                                     nowNs(), &chat_ring, &session_view);
                 }
-                if (reply->map_to_load) pending_map_change = std::move(reply->map_to_load);
+                if (reply->command) {
+                    if (auto* change = std::get_if<ChangeMapCommand>(&*reply->command)) {
+                        pending_map_change = std::move(change->stem);
+                    }
+                }
             }
         }
 
@@ -1553,7 +1578,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // re-Welcomes every joiner bodiless on it and re-sends k_session_info; this thread
         // announces the same change to the render thread on session_info_buffer, the channel a
         // joining client already used to learn the served map.
-        if (std::optional<std::string> const stem = host.takePendingMapChange()) {
+        std::optional<std::string> stem;
+        for (PendingCommand const& pending : host.takePendingCommands()) {
+            if (auto const* change = std::get_if<ChangeMapCommand>(&pending.command)) {
+                stem = change->stem;
+            }
+        }
+        if (stem) {
             try {
                 GameMap new_map = loadMap(platform::resolveRuntimePath(mapPathForStem(*stem)));
                 WorldState initial;

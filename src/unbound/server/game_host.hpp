@@ -19,6 +19,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -179,12 +180,27 @@ class GameHost {
     ///   silently dropped.
     void deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines);
 
-    /// \brief The map stem a `/map` command asked to switch to since the last call, cleared on
-    ///   read.
-    /// \detail Set by postLocalChat/handleDatagram's k_chat case when a command resolves a unique
-    ///   map; GameHost never loads it itself (map I/O belongs on the session thread) -- this is
-    ///   how that thread learns one is owed.
-    [[nodiscard]] std::optional<std::string> takePendingMapChange();
+    /// \brief Every command a chat line produced since the last call, in arrival order, cleared on
+    ///   read. Replaces takePendingMapChange.
+    /// \detail Each entry carries the agent whose chat line produced it. Queued by
+    ///   postLocalChat/handleDatagram's k_chat case after the sender's private reply went out;
+    ///   GameHost never executes one itself (map I/O and the bot roster belong on the session
+    ///   thread).
+    [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
+
+    /// \brief The targetable players: the host ego (listen host only, is_host), every joiner with
+    /// an
+    ///   agent id (its identity name, else nameOf), and every other agent in the world (is_bot,
+    ///   nameOf), each with teamOf. Joiners without an id are absent.
+    /// \detail "Listen host" is `configureServerInfo`'s `local_player_is_playing == true`; the
+    ///   ego's name is nameOf(k_ego_agent_id). Order: the ego, then joiners in join order, then
+    ///   bots in world order.
+    [[nodiscard]] std::vector<CommandPlayer> commandPlayers() const;
+
+    /// \brief Sets what runChatCommand sees as context besides players and map names: the bot
+    ///   roster size and whether the active map hosts slice wars. Called by the session thread
+    ///   after every roster or map change. Both default to 0 / false.
+    void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
     /// Handle everything queued on the client link (join / spawn / inputs).
     void poll();
@@ -325,8 +341,8 @@ class GameHost {
     void deliverChat(ChatLine const& line);
     // The one chat entry every path (postLocalChat, handleDatagram's k_chat) funnels through:
     // dispatches `text` via server/chat_commands.hpp's handleChatOrCommand, then either
-    // deliverChat's routing (an ordinary line) or deliverPrivateChat + latching map_to_load onto
-    // m_pending_map_change (a command's reply). A refused (whitespace-only) line is a no-op.
+    // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command onto
+    // m_pending_commands (a command's reply). A refused (whitespace-only) line is a no-op.
     void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
@@ -436,9 +452,11 @@ class GameHost {
     bool m_slice_view_allowed = true;
     // See setMapCatalog.
     std::vector<std::string> m_map_names;
-    // The map stem a /map command asked to switch to, owed to the session thread -- see
-    // takePendingMapChange.
-    std::optional<std::string> m_pending_map_change;
+    // Commands owed to the session thread -- see takePendingCommands.
+    std::vector<PendingCommand> m_pending_commands;
+    // See setCommandSessionFacts.
+    std::size_t m_command_bot_count = 0;
+    bool m_map_hosts_slice_wars = false;
 };
 
 }  // namespace unbound

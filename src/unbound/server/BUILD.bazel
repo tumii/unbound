@@ -105,9 +105,12 @@ cc_library(
     hdrs = ["chat_commands.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bot_roster",
         ":game_server",
+        ":server_command",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:game_mode",
     ],
 )
 
@@ -151,6 +154,7 @@ cc_library(
     deps = [
         ":chat_commands",
         ":game_server",
+        ":server_command",
         ":spawn_select",
         "//src/unbound/core",
         "//src/unbound/net",
