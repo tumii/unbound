@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -1243,6 +1245,166 @@ TEST(DefaultCrosshairLinesTest,
     // Weapons the plan left untouched still resolve to the group they always did.
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "default");
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
+}
+
+// -- default crosshair groups (PLAN-ego-view-polish)
+// -----------------------------------------------
+
+CrosshairSet defaultCrosshairSet() {
+    std::string text;
+    for (std::string const& line : defaultCrosshairLines()) text += line + "\n";
+    return parseCrosshairFile(text);
+}
+
+std::vector<HudElement> groupElements(CrosshairSet const& set, std::string const& group) {
+    std::vector<HudElement> out;
+    for (HudElement const& e : set.elements) {
+        if (e.group == group) out.push_back(e);
+    }
+    return out;
+}
+
+struct Segment {
+    float x0, y0, x1, y1, thickness;
+    bool operator<(Segment const& o) const {
+        return std::tie(x0, y0, x1, y1, thickness) < std::tie(o.x0, o.y0, o.x1, o.y1, o.thickness);
+    }
+    bool operator==(Segment const& o) const = default;
+};
+
+std::vector<Segment> geometry(std::vector<HudElement> const& elements, bool swap_xy = false) {
+    std::vector<Segment> out;
+    for (HudElement const& e : elements) {
+        if (swap_xy) {
+            out.push_back({e.from_y, e.from_x, e.to_y, e.to_x, e.thickness_px});
+        } else {
+            out.push_back({e.from_x, e.from_y, e.to_x, e.to_y, e.thickness_px});
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::vector<HudElement> withoutNamed(std::vector<HudElement> elements, std::string const& name) {
+    std::erase_if(elements, [&](HudElement const& e) { return e.name == name; });
+    return elements;
+}
+
+// Acceptance criterion 12: each listed weapon resolves to its documented group in the shipped set.
+TEST(DefaultCrosshairLinesTest, EveryListedWeaponResolvesToItsDocumentedGroup) {
+    CrosshairSet const set = defaultCrosshairSet();
+    ASSERT_TRUE(set.errors.empty());
+    using W = weapon::WeaponType;
+    struct Case {
+        W weapon;
+        char const* group;
+    };
+    for (Case const& c : std::initializer_list<Case>{
+             {W::k_disc_launcher_s, "kind:disc"},
+             {W::k_disc_launcher_m, "kind:disc"},
+             {W::k_disc_launcher_l, "kind:disc"},
+             {W::k_shuriken_launcher_s, "family:shuriken_launcher"},
+             {W::k_shuriken_launcher_m, "family:shuriken_launcher"},
+             {W::k_shuriken_launcher_l, "family:shuriken_launcher"},
+             {W::k_impaler_s, "family:impaler"},
+             {W::k_impaler_m, "family:impaler"},
+             {W::k_impaler_l, "family:impaler"},
+             {W::k_impaler_ex_s, "kind:bolt"},
+             {W::k_impaler_ex_m, "kind:bolt"},
+             {W::k_impaler_ex_l, "kind:bolt"},
+             {W::k_grenade_launcher_s, "kind:grenade"},
+             {W::k_grenade_launcher_m, "kind:grenade"},
+             {W::k_grenade_launcher_l, "kind:grenade"},
+             {W::k_thumper, "kind:grenade"},
+             {W::k_mortar, "kind:mortar"},
+             {W::k_railgun, "weapon:railgun"},
+             {W::k_pistol, "default"},
+             {W::k_shotgun, "default"},
+             {W::k_chaingun_s, "default"},
+             {W::k_chaingun_m, "default"},
+             {W::k_chaingun_l, "default"},
+             {W::k_ball_launcher, "default"},
+         }) {
+        EXPECT_EQ(resolveCrosshairGroup(set, c.weapon), c.group) << static_cast<int>(c.weapon);
+    }
+}
+
+TEST(DefaultCrosshairLinesTest, TheShurikenGroupIsTheDiscBoxPlusTheDot) {
+    CrosshairSet const set = defaultCrosshairSet();
+    std::vector<HudElement> const shuriken = groupElements(set, "family:shuriken_launcher");
+    std::vector<HudElement> const rest = withoutNamed(shuriken, "shuriken_dot");
+    EXPECT_EQ(rest.size() + 1, shuriken.size());
+    EXPECT_EQ(geometry(rest), geometry(groupElements(set, "kind:disc")));
+}
+
+TEST(DefaultCrosshairLinesTest, TheImpalerGroupIsTheBoltBoxPlusTheCentreLine) {
+    CrosshairSet const set = defaultCrosshairSet();
+    std::vector<HudElement> const impaler = groupElements(set, "family:impaler");
+    std::vector<HudElement> const rest = withoutNamed(impaler, "impaler_center");
+    EXPECT_EQ(rest.size() + 1, impaler.size());
+    EXPECT_EQ(geometry(rest), geometry(groupElements(set, "kind:bolt")));
+}
+
+TEST(DefaultCrosshairLinesTest, TheBoltGroupIsTheDiscGroupWithXAndYSwapped) {
+    CrosshairSet const set = defaultCrosshairSet();
+    std::vector<Segment> const disc = geometry(groupElements(set, "kind:disc"));
+    ASSERT_FALSE(disc.empty());
+    EXPECT_EQ(geometry(groupElements(set, "kind:bolt"), /*swap_xy=*/true), disc);
+}
+
+// The one vertical line of a ladder group is its shaft; every other line is a horizontal tick.
+struct Ladder {
+    HudElement shaft;
+    std::vector<HudElement> ticks;
+};
+
+Ladder ladderOf(CrosshairSet const& set, std::string const& group) {
+    Ladder ladder;
+    int shafts = 0;
+    for (HudElement const& e : groupElements(set, group)) {
+        if (e.from_x == e.to_x) {
+            ladder.shaft = e;
+            ++shafts;
+        } else {
+            ladder.ticks.push_back(e);
+        }
+    }
+    EXPECT_EQ(shafts, 1) << group;
+    return ladder;
+}
+
+float shaftLength(HudElement const& e) { return std::abs(e.to_y - e.from_y); }
+
+TEST(DefaultCrosshairLinesTest, TheMortarShaftIsLongerThanTheGrenadeShaftAndBothRunDownward) {
+    CrosshairSet const set = defaultCrosshairSet();
+    Ladder const grenade = ladderOf(set, "kind:grenade");
+    Ladder const mortar = ladderOf(set, "kind:mortar");
+    EXPECT_GT(shaftLength(mortar.shaft), shaftLength(grenade.shaft));
+    EXPECT_GE(mortar.shaft.thickness_px, grenade.shaft.thickness_px);
+    for (Ladder const* l : {&grenade, &mortar}) {
+        // +y is down: the shaft starts above the aim point and runs down past it.
+        EXPECT_LT(std::min(l->shaft.from_y, l->shaft.to_y), 0.0f);
+        EXPECT_GT(std::max(l->shaft.from_y, l->shaft.to_y), 0.0f);
+        EXPECT_FLOAT_EQ(l->shaft.from_x, 0.0f);
+    }
+}
+
+TEST(DefaultCrosshairLinesTest, EveryLadderTickIsHorizontalAndLiesOnItsShaft) {
+    CrosshairSet const set = defaultCrosshairSet();
+    for (std::string const group : {"kind:grenade", "kind:mortar"}) {
+        Ladder const l = ladderOf(set, group);
+        ASSERT_FALSE(l.ticks.empty()) << group;
+        float const top = std::min(l.shaft.from_y, l.shaft.to_y);
+        float const bottom = std::max(l.shaft.from_y, l.shaft.to_y);
+        for (HudElement const& t : l.ticks) {
+            EXPECT_FLOAT_EQ(t.from_y, t.to_y) << group << " " << t.name;
+            EXPECT_GE(t.from_y, top) << group << " " << t.name;
+            EXPECT_LE(t.from_y, bottom) << group << " " << t.name;
+            // Centred on the shaft: it spans the shaft's x symmetrically.
+            EXPECT_FLOAT_EQ(t.from_x + t.to_x, 2.0f * l.shaft.from_x) << group << " " << t.name;
+            EXPECT_LT(std::min(t.from_x, t.to_x), l.shaft.from_x) << group << " " << t.name;
+        }
+    }
 }
 
 }  // namespace
