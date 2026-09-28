@@ -1217,8 +1217,9 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     detail::HeadingBasis const h = detail::headingBasis(aim_dir);
 
     Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
-    EXPECT_NEAR(dot(pose.forward, axis), 1.0, 1e-9);
-    Vec3<Length> const mid = arm.elbow + (arm.wrist - arm.elbow) * 0.5;
+    EXPECT_NEAR(dot(pose.forward, axis), right_arm ? 1.0 : -1.0, 1e-9);
+    Vec3<Length> const mid = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
+                                       : arm.wrist + pose.forward * pose.half_extents.z;
     Vec3<Length> const offset = pose.center - mid;
     EXPECT_QUANTITY_NEAR(dot(offset, axis), 0.0 * mm, k_tol);
     Length const expected =
