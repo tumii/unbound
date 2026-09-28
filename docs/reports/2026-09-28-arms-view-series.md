@@ -88,4 +88,15 @@ MERGED `5ae87a1`, `bazel test //...` 246/246 on main.
 - MAP touched: server `:overtime`, render `:score_clock` (new headers).
 - Plan file deleted. Worktree and branch removed. No journals.
 
+### PLAN-utility-arm-rig
+
+The utility arm is posed from keyframes: the throw is released on the grenade's spawn tick, flags are reached for and pulled in from their stand, and placeables are held into view. Weapon arms hang from two segments; carrier pairs are 5 short segments with a hand-over at the flank, and the rests are central. High pair; two normal fix rounds (the throw timing, the heavy's rest clearance, reach wording, three visual blockers, then small code and doc items); reviewer_high and art critic mergeable. Four developer calls remain (O5–O8), and several plan departures are recorded (D13).
+MERGED `110137f`, `bazel test //...` 247/247 on main.
+- STATUS touched: new "Keyframed utility arm, hanging weapon arms, 5-segment carrier pairs" entry.
+- ISSUES touched: new "Utility-arm-rig leftovers"; closed "Weapon-carrier-arms leftovers" (a), (b), (e), (g), "Suit-body-model leftovers" (e) and "Folding-weapons leftovers" (e).
+- PLAYTEST touched: new §EO, steps 771–778; §EJ marked partly superseded.
+- KEYS unchanged: no bindings.
+- MAP touched: pose `:arm_chain` (new API), `:arm_rig`, `:handover` and `flag_grip.hpp` (new headers), `arm_pose.hpp`.
+- Plan file deleted. Worktree and branch removed. Journal `.handover/utility-arm-rig.md` (worktree, gitignored) folded into ISSUES and the run log, deleted with the worktree.
+
 ## Points of attention
