@@ -32,6 +32,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/score_clock.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -1380,29 +1381,10 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 
 // -- score / compass / announce (PLAN-ctf-hud) -------------------------------------------------
 
-/// \brief mm:ss for a phase clock; a phase with no clock running (`remaining_s <= 0`) reads
-///   "--:--". A separate copy of hud_common.cpp's own `clockText` -- render:hud may not depend on
-///   render:hud_common (see docs/MAP.md).
-std::string scoreClockText(double remaining_s) {
-    if (remaining_s <= 0.0) return "--:--";
-    int const total = static_cast<int>(remaining_s);
-    char buffer[16];
-    std::snprintf(buffer, sizeof(buffer), "%d:%02d", total / 60, total % 60);
-    return buffer;
-}
-
-/// \brief The centre column's second row: the phase readout (`drawScoreElement`'s own \\brief).
+/// \brief The centre column's second row: render/score_clock.hpp's scorePhaseText over `match`.
 std::string scorePhaseText(MatchHudView const& match) {
-    std::string text;
-    if (match.phase_name == "warmup") {
-        text = "warmup";
-    } else if (match.phase_name == "intermission") {
-        text = "intermission " + scoreClockText(match.phase_remaining_s);
-    } else {
-        text = scoreClockText(match.phase_remaining_s);
-    }
-    if (match.round_based) text = "round " + std::to_string(match.round_index + 1) + " " + text;
-    return text;
+    return scorePhaseText(ScorePhase{match.phase_name, match.phase_remaining_s, match.round_based,
+                                     match.round_index, match.overtime});
 }
 
 void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font_px, ImU32 color,

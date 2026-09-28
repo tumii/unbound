@@ -2841,6 +2841,8 @@ int main(int argc, char** argv) {
             hud_match_view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
             hud_match_view.round_index = match.round_index;
             hud_match_view.round_based = match.round_based;
+            hud_match_view.overtime = match.overtime != unbound::OvertimeKind::k_none &&
+                                      match.phase == unbound::MatchPhase::k_live;
             hud_match_view.front_label.clear();
             if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
                 if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
