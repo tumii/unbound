@@ -592,6 +592,39 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
               suit::describe(suit::SuitType::k_light).grenades - 1);
 }
 
+// PLAN-utility-arm-rig: stepWorld places exactly the kind armPlacedKind names for each placing
+// item (the held placeable the arm draws during the windup is sized from it).
+TEST(StepWorldDeployablesTest, EveryPlacingItemPlacesTheKindArmPlacedKindNames) {
+    struct Case {
+        suit::SuitType suit;
+        ArmItem item;
+        weapon::WeaponType arm_weapon;
+    };
+    weapon::WeaponType const ground_mine =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    GameMap const map = makeFlatTestMap();
+    for (Case const c :
+         {Case{suit::SuitType::k_heavy, ArmItem::k_protector_turret,
+               weapon::WeaponType::k_protector},
+          Case{suit::SuitType::k_light, ArmItem::k_marker_turret, weapon::WeaponType::k_marker},
+          Case{suit::SuitType::k_light, ArmItem::k_grenade, ground_mine}}) {
+        ASSERT_TRUE(armPlaces(c.item, c.arm_weapon));
+        WorldState world;
+        PlayerState agent = freshAgent();
+        agent.agent_id = 1;
+        agent.suit_type = c.suit;
+        agent.arm.item = c.item;
+        agent.arm.weapon = c.arm_weapon;
+        agent.arm.items_ready = armCapacity(c.suit, c.item);
+        agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        world.agents.push_back(agent);
+
+        WorldState const after = stepArmHeldThenReleased(world, map, 60, nullptr);
+        ASSERT_EQ(after.deployables.size(), 1u) << static_cast<int>(c.item);
+        EXPECT_EQ(after.deployables[0].kind, armPlacedKind(c.item)) << static_cast<int>(c.item);
+    }
+}
+
 TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
     GameMap map = makeFlatTestMap();
     map.play_bounds = PlayBoundsMm{-500.0, 500.0, -500.0, 500.0};  // a light's ground_mine

@@ -128,6 +128,33 @@ TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
     EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 4000);
 }
 
+// PLAN-utility-arm-rig: --flag-ahead seeds exactly one team-2 home flag that many mm along +x
+// from the ego's spawn, at its height, and the ego does not carry it.
+TEST(BuildSceneSetupTest, FlagAheadSeedsOneTeamTwoHomeFlagStraightAheadOfTheEgo) {
+    SceneScript script;
+    script.agents.resize(1);
+    script.flag_ahead_mm = 1800.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(setup.world.flags.size(), 1u);
+    FlagState const& flag = setup.world.flags[0];
+    PlayerState const& ego = setup.world.agents[0];
+    EXPECT_EQ(flag.team_id, 2);
+    EXPECT_EQ(flag.phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(flag.stand.x) - toMillimeters(ego.body.position.x), 1800);
+    EXPECT_EQ(toMillimeters(flag.stand.y), toMillimeters(ego.body.position.y));
+    EXPECT_EQ(toMillimeters(flag.stand.z), toMillimeters(ego.body.position.z));
+    EXPECT_EQ(toMillimeters(flag.position.x), toMillimeters(flag.stand.x));
+    EXPECT_NE(ego.arm.item, ArmItem::k_flag);
+}
+
+TEST(BuildSceneSetupTest, WithoutFlagAheadOrFlagsNoFlagIsSeeded) {
+    SceneScript script;
+    script.agents.resize(1);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_TRUE(setup.world.flags.empty());
+}
+
 TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
     SceneScript script;
     script.agents.resize(2);

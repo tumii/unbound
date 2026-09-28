@@ -4,14 +4,18 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/flag_grip.hpp"
 #include "unbound/game/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm
@@ -20,84 +24,46 @@
 
 namespace unbound {
 
-/// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
-///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
-///   back".
-inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
-
-/// \brief The held pole's own lean direction from `pole_bottom` (unnormalized weights along the
-///   YAW-ONLY frame's `forward`/`right`/`up` -- `physics/flag_pose.hpp`'s `heldFlagPose`,
-///   independent of the holder's view pitch -- normalized then scaled by `k_flag_pole_height_mm`
-///   to place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
-///   forward"; unchanged by PLAN-flag-physics' re-anchor to the throwing arm's hand, draft
-///   ctf-stuff "attach pole and decouple from view port"). PLAN-weapon-presentation retuned all
-///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
-///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
-///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
-///   less looking down. Framing bands (`projectedPatchFraction` from `eyePoint(holder)`, aim +x,
-///   yaw 0, 90-degree horizontal FOV, 16:9): medium at pitch 0 within [0.04, 0.06]; medium at
-///   pitch +30 degrees >= 0.06 and at -30 degrees <= 0.03; light and heavy at pitch 0 within
-///   [0.03, 0.08].
-/// \detail Measured (and only valid) against `heldFlagPose`'s foot at the flag's own dedicated
-///   carry hand, i.e. a holder with `arm_item == ArmItem::k_flag`
-///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, behind the backpack, see its doc) --
-///   `heldFlagPose`'s own `\pre`. Fed the pole foot of a DIFFERENT `arm_item`'s own hand instead
-///   (e.g. the default-constructed `ArmItem::k_grenade` idle fold, well below and behind the
-///   root rather than above it), these same weights place the patch two to three times closer to
-///   the eye than the Numbers-table figure, since the two hands sit at very different distances
-///   from the eye and no single lean direction reconciles both -- there is no shared retuning of
-///   these three weights that keeps both bands (verified: a grid search over the weights' own
-///   ratios found none). A caller after the plan's own pinned percentage must use the flag's own
-///   carry hand, not any other item's.
-inline constexpr double k_flag_held_lean_forward_weight = 0.8;
-/// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_right_weight = 0.2;
-/// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_up_weight = 0.5;
-
-/// \brief The pose of the flag `holder` carries: the pole's foot is the throwing arm's hand
-///   (`armPose(holder, WeaponAim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm},
-///   now).hand`, `pose/arm_pose.hpp` -- so the pole starts where the
-///   drawn arm ends, through idle, windup, throw and return), pulled straight back against the
-///   holder's horizontal heading by `k_flag_charge_pullback_mm * progress` while
-///   `armMotion(holder).phase == ArmPhase::k_windup` (`progress` its own 0..1 windup progress; 0
-///   in every other phase); the pole leans from there along `normalize(forward *
-///   k_flag_held_lean_forward_weight + right * k_flag_held_lean_right_weight + up *
-///   k_flag_held_lean_up_weight)` in the YAW-ONLY frame (`detail::aimBasis(aimDirFromYawPitch(
-///   yawFromQuantum(holder.view_yaw), 0))`) -- the lean never follows view pitch, so looking
-///   down-left takes the patch out of the first-person frame and looking up-right brings more of
-///   it in (draft ctf-stuff: "decouple from view port"); `tbar_axis` is that yaw-only frame's
-///   `right`, `patch_center` hangs `k_flag_patch_mm / 2` below `pole_top`, `patch_normal =
-///   cross(up, tbar_axis)`.
-/// \pre `aim_dir` is a unit vector (`armPose`'s own precondition). For the foot to be the flag's
-///   own dedicated carry hand (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind
-///   the right shoulder") rather than whatever OTHER item's idle/held hand `armPose` computes,
-///   `holder.arm.item` must be `ArmItem::k_flag` -- true of every real carrier
-///   (`physics/flag_step.hpp`'s `resolveFlagTouches` sets it on a grab) but NOT implied by any
-///   other field on `holder` (a `PlayerState` constructed without it, e.g. a bare
-///   default-constructed one, still returns a well-defined, finite pose -- just the OTHER item's
-///   own hand position, not the flag's own).
-/// \detail Pure. `|pole_top - pole_bottom| == k_flag_pole_height_mm` always. With
-///   `arm.charge_ns == 0` and `arm.cooldown_remaining == 0` the foot is the idle hand exactly.
-[[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir,
-                                           TickPoint now) {
+/// \brief The flag `holder` carries, hanging from the utility arm's hand. With `aim =
+///   WeaponAim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm}`, `arm =
+///   armPose(holder, aim, now, {&flag, 1})`, `h = detail::headingBasis(aim_dir)` and `up = (0, 0,
+///   1)`: `grip` is `flagPullInGrip(holder, aim, now, flag)` while that is set (the pull-in after a
+///   grab), else the hand `arm.joint[arm.segment_count]`; the pole is vertical, `pole_top = grip +
+///   up * (k_flag_patch_mm + k_flag_grip_below_patch_mm)`, `pole_bottom = pole_top - up *
+///   k_flag_pole_height_mm`; `tbar_axis = h.right`, during the pull-in `slerpUnit((1, 0, 0),
+///   h.right, s, up)` with `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`;
+///   `patch_center = pole_top - up * k_flag_patch_mm / 2`; `patch_normal = cross(up, tbar_axis)`.
+///   So `flagGripPoint(result) == grip` (1e-9 mm) and the patch hangs above the grip; at the start
+///   of the pull-in the pose is `flagPoseAt(grabbed_from)` (1e-9 mm, the flag where it stood),
+///   and it then travels to the carry pose, which it reaches without a jump; outside the pull-in
+///   the pole follows the arm through the carry and a throw's windup, swing and return. Pure.
+/// \pre `aim_dir` unit; `flag.phase == k_carried && flag.holder == holder.agent_id` and
+///   `holder.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives a
+///   finite pose hanging from the holder's current arm).
+[[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, FlagState const& flag,
+                                           Vec3<double> const& aim_dir, TickPoint now) {
     WeaponAim const aim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm};
-    Vec3<Length> const hand = armPose(holder, aim, now).hand;
-    Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.look.view_yaw), 0.0);
-    detail::AimBasis const basis = detail::aimBasis(yaw_forward);
-    ArmMotion const motion = armMotion(holder);
-    double const pullback = motion.phase == ArmPhase::k_windup ? motion.progress : 0.0;
-    Vec3<Length> const pole_bottom_len =
-        hand - basis.forward * (k_flag_charge_pullback_mm * pullback);
-    Vec3<double> const pole_bottom{pole_bottom_len.x.numerical_value_in(mm),
-                                   pole_bottom_len.y.numerical_value_in(mm),
-                                   pole_bottom_len.z.numerical_value_in(mm)};
-    Vec3<double> const lean_dir = normalized(basis.forward * k_flag_held_lean_forward_weight +
-                                             basis.right * k_flag_held_lean_right_weight +
-                                             basis.up * k_flag_held_lean_up_weight);
-    Vec3<double> const pole_top = pole_bottom + lean_dir * toMillimetersF64(k_flag_pole_height_mm);
+    std::optional<Vec3<Length>> const pull_in = flagPullInGrip(holder, aim, now, flag);
+    Vec3<Length> hand{};
+    if (pull_in.has_value()) {
+        hand = *pull_in;
+    } else {
+        ArmPose const arm = armPose(holder, aim, now, std::span<FlagState const>(&flag, 1));
+        hand = arm.joint[arm.segment_count];
+    }
+    Vec3<double> const grip{hand.x.numerical_value_in(mm), hand.y.numerical_value_in(mm),
+                            hand.z.numerical_value_in(mm)};
     Vec3<double> const up{0.0, 0.0, 1.0};
-    Vec3<double> const tbar_axis = basis.right;
+    Vec3<double> const pole_top = grip + up * (toMillimetersF64(k_flag_patch_mm) +
+                                               toMillimetersF64(k_flag_grip_below_patch_mm));
+    Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
+    Vec3<double> tbar_axis = detail::headingBasis(aim_dir).right;
+    if (pull_in.has_value()) {
+        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.grabbed_at)) /
+                                            static_cast<double>(toNanos(k_flag_pull_in_ns)),
+                                        0.0, 1.0);
+        tbar_axis = slerpUnit(Vec3<double>{1.0, 0.0, 0.0}, tbar_axis, share, up);
+    }
     Vec3<double> const patch_center = pole_top - up * (toMillimetersF64(k_flag_patch_mm) / 2.0);
     return FlagPose{pole_bottom, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
@@ -164,22 +130,20 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   device units, [-1, 1] on each axis). 0 when the clip leaves fewer than 3 points (e.g. the
 ///   whole patch behind the camera). In [0, 1].
 /// \pre `fov_h_deg` in (0, 180); `aspect > 0`.
-/// \detail The patch's own pose never depends on pitch (`heldFlagPose`'s own \detail) -- only the
-///   camera does, so sweeping `pitch_rad` here moves the camera over a fixed patch, not the other
-///   way around.
-/// \detail To reproduce the first-person render's own number (Design "Flag framing", the plan's
-///   pinned Numbers-table figure): `pose = heldFlagPose(holder, aim_dir)` with `holder.arm.item ==
-///   ArmItem::k_flag` (`heldFlagPose`'s own `\pre` -- any other `arm_item` gives a DIFFERENT,
-///   equally well-defined pose, not the flag's own carry posture, and this function has no way to
-///   tell the difference); `eye_mm` = `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
+/// \detail `pose` is given, so sweeping `pitch_rad` here moves the camera over a fixed patch (the
+///   carried idle flag's pose depends on the holder's heading only, not on pitch).
+/// \detail To reproduce the first-person render's own number: `pose = heldFlagPose(holder, flag,
+///   aim_dir, now)` with `holder.arm.item == ArmItem::k_flag` (`heldFlagPose`'s own `\pre` -- any
+///   other `arm_item` gives a DIFFERENT, equally well-defined pose, not the flag's own carry
+///   posture, and this function has no way to tell the difference); `eye_mm` =
+///   `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
 ///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own
 ///   `firstPersonEyeHeightMm` shares `eyePoint`'s `eyeHeightMm` source); `yaw_rad`/`pitch_rad` =
 ///   the holder's own view angles (`yawFromQuantum(holder.view_yaw)` /
 ///   `pitchFromQuantum(holder.view_pitch)`), NOT `aim_dir` itself (`aim_dir` only drives
 ///   `heldFlagPose`'s own arm/heading placement -- see that function's own doc -- it need not be
-///   the SAME direction the camera looks, though the plan's own worked example uses a level aim
-///   equal to a level view for simplicity); `fov_h_deg`/`aspect` are the frame's own HORIZONTAL
-///   FOV and width/height ratio (90 and 16/9 in the plan's pinned figures) -- passing the vertical
+///   the SAME direction the camera looks); `fov_h_deg`/`aspect` are the frame's own HORIZONTAL
+///   FOV and width/height ratio (90 and 16/9 for the first-person view) -- passing the vertical
 ///   FOV instead, or `aspect` inverted, changes the result.
 /// \detail Implementation: each patch corner's own camera-space (right, up, forward) triple
 ///   relative to `eye_mm` is clipped against the camera's own near plane first (`std::array<double,

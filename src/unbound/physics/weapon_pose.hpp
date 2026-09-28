@@ -389,11 +389,11 @@ struct WeaponAim {
 }
 
 /// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`
-///   (the utility arm's release point, behind and to the right of the eye). At least
-///   `suit::describe(suit).radius + 70 mm` from the capsule axis for every aim, the
-///   straight-up/-down aims included (a grenade's own radius clears the body): the eye is on the
-///   axis, the aim basis' `right` is always horizontal, and the throw position's `right` offset
-///   alone exceeds that distance for every suit.
+///   (the utility arm's fling-end tip: at level aim `k_arm_release_offset` from the arm root,
+///   above and to the right of the head, PLAN-utility-arm-rig). At least
+///   `firingOffset(suit, k_throw).right` from the capsule axis for every aim, the
+///   straight-up/-down aims included (the eye is on the axis and the aim basis' `right` is always
+///   horizontal); that may be inside the capsule radius.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

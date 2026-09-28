@@ -1,0 +1,362 @@
+#include "src/unbound/pose/arm_rig.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/arm_chain.hpp"
+#include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// The keyframe rig of arm_rig.hpp (PLAN-utility-arm-rig): keyframe directions, forward
+// kinematics, the per-segment slerp blend and the two-segment weapon-arm helpers. Relations only;
+// the hang angle and the lengths are read from suitGeometry, never assumed.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+std::array<suit::SuitType, 3> const k_suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                               suit::SuitType::k_heavy};
+std::array<ArmKeyframe, 8> const k_keyframes = {
+    ArmKeyframe::k_idle,          ArmKeyframe::k_fling_ready,
+    ArmKeyframe::k_release_level, ArmKeyframe::k_follow_through_level,
+    ArmKeyframe::k_flag_carry,    ArmKeyframe::k_hold_in_view,
+    ArmKeyframe::k_weapon_idle,   ArmKeyframe::k_weapon_fire};
+
+double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::atan2(magnitude(cross(a, b)), dot(a, b));
+}
+
+// Elevation of a heading-frame direction (r, f, u) above the horizontal plane.
+double elevation(Vec3<double> const& d) { return std::atan2(d.z, std::hypot(d.x, d.y)); }
+
+double hangBackRad(suit::SuitType suit) {
+    return radians(
+        static_cast<double>(suitGeometry(suit).arm.idle_hang_back.numerical_value_in(deg)));
+}
+
+void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual, Length tol) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, tol);
+}
+
+void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_EQ(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm));
+    EXPECT_EQ(a.y.numerical_value_in(mm), b.y.numerical_value_in(mm));
+    EXPECT_EQ(a.z.numerical_value_in(mm), b.z.numerical_value_in(mm));
+}
+
+PlayerState stateOf(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    return state;
+}
+
+std::array<Vec3<double>, 3> const k_aims = {
+    aimDirFromYawPitch(0.0, 0.0),
+    aimDirFromYawPitch(radians(90.0), radians(-45.0)),
+    aimDirFromYawPitch(radians(200.0), radians(30.0)),
+};
+
+// --- armKeyframeDirections ---
+
+TEST(ArmKeyframeDirectionsTest, EveryDirectionIsUnitOnBothSides) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmKeyframe const k : k_keyframes) {
+            for (double const side : {1.0, -1.0}) {
+                ArmDirections const d = armKeyframeDirections(k, suit, side);
+                for (Vec3<double> const& segment : d.segment) {
+                    EXPECT_NEAR(magnitude(segment), 1.0, 1e-12)
+                        << static_cast<int>(suit) << " keyframe " << static_cast<int>(k);
+                }
+            }
+        }
+    }
+}
+
+TEST(ArmKeyframeDirectionsTest, SideMinusOneIsTheRightNegatedMirror) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmKeyframe const k : k_keyframes) {
+            ArmDirections const plus = armKeyframeDirections(k, suit, 1.0);
+            ArmDirections const minus = armKeyframeDirections(k, suit, -1.0);
+            for (std::size_t i = 0; i < 3; ++i) {
+                EXPECT_EQ(minus.segment[i].x, -plus.segment[i].x);
+                EXPECT_EQ(minus.segment[i].y, plus.segment[i].y);
+                EXPECT_EQ(minus.segment[i].z, plus.segment[i].z);
+            }
+        }
+    }
+}
+
+// Release and follow-through share their first two segments (one straight upper arm), the
+// release's third segment is at right angles to them, and the follow-through's third segment has
+// the release's horizontal direction and an elevation k_arm_follow_through_deg lower.
+TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsTheForearm) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmDirections const release =
+            armKeyframeDirections(ArmKeyframe::k_release_level, suit, 1.0);
+        ArmDirections const follow =
+            armKeyframeDirections(ArmKeyframe::k_follow_through_level, suit, 1.0);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_NEAR(dot(release.segment[0], release.segment[1]), 1.0, 1e-12);
+            EXPECT_NEAR(dot(release.segment[i], follow.segment[i]), 1.0, 1e-12);
+        }
+        EXPECT_NEAR(dot(release.segment[0], release.segment[2]), 0.0, 1e-12);
+        EXPECT_NEAR(elevation(release.segment[2]) - elevation(follow.segment[2]),
+                    radians(k_arm_follow_through_deg), 1e-9);
+        EXPECT_NEAR(std::atan2(release.segment[2].x, release.segment[2].y),
+                    std::atan2(follow.segment[2].x, follow.segment[2].y), 1e-12);
+        EXPECT_GT(elevation(release.segment[0]), 0.0) << "the upper arm points up";
+    }
+}
+
+// The idle forearm (and the hanging weapon's axis in k_weapon_idle) makes the suit's
+// idle_hang_back with straight down, tilted backward.
+TEST(ArmKeyframeDirectionsTest, IdleForearmMakesTheHangAngleWithStraightDown) {
+    Vec3<double> const down{0.0, 0.0, -1.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmKeyframe const k : {ArmKeyframe::k_idle, ArmKeyframe::k_weapon_idle}) {
+            Vec3<double> const d3 = armKeyframeDirections(k, suit, 1.0).segment[2];
+            EXPECT_NEAR(angleBetween(d3, down), hangBackRad(suit), 1e-9) << static_cast<int>(suit);
+            EXPECT_LE(d3.y, 0.0) << "tilted back, never forward";
+            EXPECT_NEAR(d3.x, 0.0, 1e-12);
+        }
+    }
+}
+
+TEST(ArmKeyframeDirectionsTest, WeaponFireRepeatsItsSecondSegment) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, 1.0);
+        EXPECT_EQ(d.segment[1].x, d.segment[2].x);
+        EXPECT_EQ(d.segment[1].y, d.segment[2].y);
+        EXPECT_EQ(d.segment[1].z, d.segment[2].z);
+    }
+}
+
+// --- armForward ---
+
+TEST(ArmForwardTest, JointsAreTheRootPlusTheWorldDirectionsTimesTheLengths) {
+    Vec3<Length> const root{120.0 * mm, -340.0 * mm, 1500.0 * mm};
+    std::array<Length, 3> const lengths{250.0 * mm, 250.0 * mm, 500.0 * mm};
+    for (Vec3<double> const& aim : k_aims) {
+        detail::HeadingBasis const h = detail::headingBasis(aim);
+        for (ArmKeyframe const k : k_keyframes) {
+            ArmDirections const d = armKeyframeDirections(k, suit::SuitType::k_medium, 1.0);
+            std::array<Vec3<Length>, 4> const joints = armForward(root, aim, d, lengths, 3);
+            Vec3<Length> expected = root;
+            expectNearPoint(expected, joints[0], 0.0 * mm);
+            for (std::size_t i = 0; i < 3; ++i) {
+                Vec3<double> const world = h.right * d.segment[i].x +
+                                           h.horizontal * d.segment[i].y +
+                                           Vec3<double>{0.0, 0.0, 1.0} * d.segment[i].z;
+                expected = expected + world * lengths[i];
+                expectNearPoint(expected, joints[i + 1], 1e-9 * mm);
+            }
+            std::array<Vec3<Length>, 4> const two = armForward(root, aim, d, lengths, 2);
+            EXPECT_EQ(magnitude(two[3]).numerical_value_in(mm), 0.0) << "entries past count zero";
+        }
+    }
+}
+
+// --- blendArmJoints ---
+
+TEST(BlendArmJointsTest, EndpointsAreTheInputsAndLengthsAreExactInBetween) {
+    Vec3<Length> const root{0.0 * mm, 0.0 * mm, 1600.0 * mm};
+    std::array<Length, 3> const lengths{250.0 * mm, 250.0 * mm, 500.0 * mm};
+    for (Vec3<double> const& aim : k_aims) {
+        detail::HeadingBasis const h = detail::headingBasis(aim);
+        for (ArmKeyframe const a : k_keyframes) {
+            for (ArmKeyframe const b : k_keyframes) {
+                auto const from = armForward(
+                    root, aim, armKeyframeDirections(a, suit::SuitType::k_heavy, 1.0), lengths, 3);
+                auto const to = armForward(
+                    root, aim, armKeyframeDirections(b, suit::SuitType::k_heavy, 1.0), lengths, 3);
+                auto const at0 = blendArmJoints(from, to, lengths, 3, 0.0, aim);
+                auto const at1 = blendArmJoints(from, to, lengths, 3, 1.0, aim);
+                for (std::size_t i = 0; i < 4; ++i) {
+                    expectSameBits(from[i], at0[i]);
+                    expectSameBits(to[i], at1[i]);
+                }
+                for (double const t : {0.25, 0.5, 0.75}) {
+                    auto const mid = blendArmJoints(from, to, lengths, 3, t, aim);
+                    expectSameBits(root, mid[0]);
+                    for (std::size_t i = 0; i < 3; ++i) {
+                        EXPECT_QUANTITY_NEAR(lengths[i], magnitude(mid[i + 1] - mid[i]),
+                                             lengths[i] * 1e-9);
+                        Vec3<double> const want =
+                            slerpUnit(normalized(from[i + 1] - from[i]),
+                                      normalized(to[i + 1] - to[i]), t, h.right);
+                        EXPECT_NEAR(dot(want, normalized(mid[i + 1] - mid[i])), 1.0, 1e-12)
+                            << "keyframes " << static_cast<int>(a) << "->" << static_cast<int>(b)
+                            << " t=" << t << " segment " << i;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- weapon-arm helpers ---
+
+WeaponBoxPose const k_box{Vec3<Length>{100.0 * mm, 200.0 * mm, 1300.0 * mm},
+                          normalized(Vec3<double>{1.0, 1.0, 0.0}),
+                          normalized(Vec3<double>{1.0, -1.0, 0.0}), Vec3<double>{0.0, 0.0, 1.0},
+                          Vec3<Length>{30.0 * mm, 40.0 * mm, 300.0 * mm}};
+
+TEST(ArmGripPointTest, LiesOnTheBottomFaceCentreLineAndClampsAtBothEnds) {
+    Length const z = k_box.half_extents.z;
+    for (double const g_mm : {-500.0, -300.0, -120.0, 0.0, 250.0, 300.0, 900.0}) {
+        Vec3<Length> const p = armGripPoint(k_box, g_mm * mm);
+        Vec3<Length> const rel = p - k_box.center;
+        EXPECT_QUANTITY_NEAR(-k_box.half_extents.y, dot(rel, k_box.up), 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(0.0 * mm, dot(rel, k_box.right), 1e-9 * mm);
+        Length const expected_along = std::clamp<Length>(g_mm * mm, -z, z);
+        EXPECT_QUANTITY_NEAR(expected_along, dot(rel, k_box.forward), 1e-9 * mm) << g_mm;
+    }
+    expectNearPoint(armGripPoint(k_box, -z), armGripPoint(k_box, -z - 1.0 * mm), 0.0 * mm);
+    expectNearPoint(armGripPoint(k_box, z), armGripPoint(k_box, z + 1.0 * mm), 0.0 * mm);
+}
+
+TEST(NearestGripParameterTest, IsTheClampedProjectionOnTheForwardAxis) {
+    Length const z = k_box.half_extents.z;
+    Vec3<double> const off = k_box.right * 77.0 + k_box.up * -55.0;
+    for (double const along_mm : {-800.0, -300.0, -10.0, 150.0, 300.0, 1000.0}) {
+        Vec3<Length> const point = k_box.center + k_box.forward * (along_mm * mm) + off * mm;
+        EXPECT_QUANTITY_NEAR(std::clamp<Length>(along_mm * mm, -z, z),
+                             nearestGripParameter(k_box, point), 1e-9 * mm)
+            << along_mm;
+    }
+}
+
+TEST(WeaponArmRootTest, IsTheUtilityRootOnPlusOneAndTheLargeArmRootOnMinusOne) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            detail::HeadingBasis const h = detail::headingBasis(aim);
+            expectNearPoint(detail::bodyPoint(state, h, suitGeometry(suit).arm.root),
+                            weaponArmRoot(state, aim, 1.0), 1e-9 * mm);
+            if (suitGeometry(suit).carriers.large_arm.segment_count > 0) {
+                expectNearPoint(
+                    detail::bodyPoint(state, h, suitGeometry(suit).carriers.large_arm.root),
+                    weaponArmRoot(state, aim, -1.0), 1e-9 * mm);
+            }
+        }
+    }
+}
+
+Vec3<Length> const k_railish_half{40.0 * mm, 50.0 * mm, 600.0 * mm};
+
+double sideFor(suit::SuitType suit) {
+    return suitGeometry(suit).carriers.large_arm.segment_count > 0 ? -1.0 : 1.0;
+}
+
+TEST(HangingWeaponPoseTest, HangsByTheRearOfItsBottomFaceFromTheIdleWeaponArm) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                WeaponBoxPose const box = hangingWeaponPose(state, aim, side, k_railish_half);
+                std::array<Length, 3> const l = detail::armSegmentLengths(suit);
+                Vec3<Length> const effector = armForward(
+                    weaponArmRoot(state, aim, side), aim,
+                    armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side), l, 2)[2];
+                expectNearPoint(effector, armGripPoint(box, -box.half_extents.z), 1e-9 * mm);
+                expectNearPoint(k_railish_half, box.half_extents, 0.0 * mm);
+            }
+        }
+    }
+}
+
+TEST(HangingWeaponPoseTest, AxesAreOrthonormalAndTheBoxTiltsBackWithItsTopFaceAwayFromThePack) {
+    Vec3<double> const down{0.0, 0.0, -1.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                detail::HeadingBasis const h = detail::headingBasis(aim);
+                WeaponBoxPose const box = hangingWeaponPose(state, aim, side, k_railish_half);
+                EXPECT_NEAR(magnitude(box.forward), 1.0, 1e-12);
+                EXPECT_NEAR(magnitude(box.right), 1.0, 1e-12);
+                EXPECT_NEAR(magnitude(box.up), 1.0, 1e-12);
+                EXPECT_NEAR(dot(box.forward, box.right), 0.0, 1e-12);
+                EXPECT_NEAR(dot(box.forward, box.up), 0.0, 1e-12);
+                EXPECT_NEAR(dot(box.right, box.up), 0.0, 1e-12);
+                EXPECT_NEAR(angleBetween(box.forward, down), hangBackRad(suit), 1e-9);
+                EXPECT_LE(dot(box.forward, h.horizontal), 0.0);
+                if (hangBackRad(suit) < radians(90.0)) {
+                    EXPECT_LT(dot(box.up, h.horizontal), 0.0) << static_cast<int>(suit);
+                }
+            }
+        }
+    }
+}
+
+// A grip within the two segments' reach is reached; a grip beyond it gets a straight arm toward
+// it; both segments keep their exact lengths.
+TEST(WeaponArmPoseTest, ReachesAReachableGripAndStretchesStraightTowardAnUnreachableOne) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        std::array<Length, 3> const l = detail::armSegmentLengths(suit);
+        Length const reach = l[0] + l[1];
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                Vec3<Length> const root = weaponArmRoot(state, aim, side);
+                for (double const fraction : {0.3, 0.7, 1.0, 1.4}) {
+                    // A box whose rear bottom-face end sits `fraction * reach` from the root.
+                    Vec3<double> const dir = normalized(Vec3<double>{0.3, 0.8, -0.2});
+                    WeaponBoxPose box = k_box;
+                    box.center = root + dir * (reach * fraction) +
+                                 box.forward * box.half_extents.z + box.up * box.half_extents.y;
+                    Length const g = -box.half_extents.z;
+                    Vec3<Length> const grip = armGripPoint(box, g);
+                    ChainPosture const arm = weaponArmPose(state, aim, side, box, g);
+                    ASSERT_EQ(arm.segment_count, 2);
+                    expectNearPoint(root, arm.joint[0], 1e-9 * mm);
+                    EXPECT_QUANTITY_NEAR(l[0], magnitude(arm.joint[1] - arm.joint[0]), l[0] * 1e-9);
+                    EXPECT_QUANTITY_NEAR(l[1], magnitude(arm.joint[2] - arm.joint[1]), l[1] * 1e-9);
+                    if (fraction <= 1.0) {
+                        expectNearPoint(grip, arm.joint[2], 1e-6 * mm);
+                    } else {
+                        expectNearPoint(root + normalized(grip - root) * reach, arm.joint[2],
+                                        1e-6 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(FiringGripParameterTest, IsTheGripNearestTheFiringKeyframesHand) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        std::array<Length, 3> const l = detail::armSegmentLengths(suit);
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                Vec3<Length> const hand = armForward(
+                    weaponArmRoot(state, aim, side), aim,
+                    armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, side), l, 2)[2];
+                WeaponBoxPose box = k_box;
+                box.center = hand + Vec3<Length>{50.0 * mm, -30.0 * mm, 60.0 * mm};
+                EXPECT_QUANTITY_NEAR(nearestGripParameter(box, hand),
+                                     firingGripParameter(state, aim, side, box), 1e-9 * mm);
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound

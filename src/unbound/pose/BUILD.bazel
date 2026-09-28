@@ -1,12 +1,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# Presentation poses (PLAN-extract-5-pose-package): the arm's inverse kinematics, the held flag's
-# lean and the grapple rope's drawn geometry. No simulation code reads them. Depends on
+# Presentation poses (PLAN-extract-5-pose-package): the utility arm's keyframe rig, the carried
+# flag and the grapple rope's drawn geometry. No simulation code reads them. Depends on
 # physics:types, core, //unbound/common and //unbound/game; render and tools depend on it; nothing
 # below render may.
 
-# The FABRIK chain kernel (postureViolation, solvePosture, advancePosture, posturePath) -- core
-# only.
+# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- core only.
 cc_library(
     name = "arm_chain",
     srcs = ["arm_chain.cpp"],
@@ -14,6 +13,40 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
+    ],
+)
+
+# PLAN-utility-arm-rig: the utility arm's keyframes, forward kinematics and slerp blends, and the
+# two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
+# other pose target except :arm_chain and :body_frame.
+cc_library(
+    name = "arm_rig",
+    hdrs = ["arm_rig.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-utility-arm-rig: the hand-over pose of a pair-carried gun beside the right flank and the
+# box blend every switch path uses. Depends on no other pose target except :body_frame.
+cc_library(
+    name = "handover",
+    hdrs = ["handover_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -82,6 +115,7 @@ cc_library(
     deps = [
         ":arm_chain",
         ":body_frame",
+        ":handover",
         ":weapon_parts",
         ":weapon_progress",
         "//src/unbound/core",
@@ -101,6 +135,8 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_rig",
+        ":handover",
         ":human_arm",
         ":weapon_parts",
         ":weapon_progress",
@@ -124,6 +160,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":arm_rig",
         ":body_frame",
         ":weapon",
         ":weapon_progress",
@@ -140,6 +177,7 @@ cc_library(
     name = "pose",
     hdrs = [
         "arm_pose.hpp",
+        "flag_grip.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
         "thruster_firing.hpp",
@@ -150,8 +188,10 @@ cc_library(
         "//unbound/modelling:weapon",
         ":weapon_parts",
         ":arm_chain",
+        ":arm_rig",
         ":body_frame",
         ":weapon",
+        ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -162,9 +202,8 @@ cc_library(
     ],
 )
 
-# PLAN-arm-kinematics's own Test contract for the chain kernel (postureViolation, solvePosture,
-# advancePosture, posturePath) -- :arm_chain + core only, no state/map/render types, matching the
-# library's own dependency direction.
+# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + core only, no
+# state/map/render types, matching the library's own dependency direction.
 cc_test(
     name = "arm_chain_test",
     srcs = ["arm_chain_test.cc"],
@@ -176,10 +215,30 @@ cc_test(
     ],
 )
 
+# PLAN-utility-arm-rig: keyframe directions, forward kinematics, the slerp blend and the
+# two-segment weapon-arm helpers.
+cc_test(
+    name = "arm_rig_test",
+    srcs = ["arm_rig_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        ":body",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -226,6 +285,7 @@ cc_test(
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
+        ":handover",
         ":human_arm",
         ":weapon",
         ":weapon_parts",
@@ -305,6 +365,7 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        ":handover",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -360,8 +421,12 @@ cc_test(
     srcs = ["carrier_arm_pose_test.cc"],
     deps = [
         ":arm_chain",
+        ":arm_rig",
         ":body",
         ":body_frame",
+        ":handover",
+        ":human_arm",
+        ":pose",
         ":carrier_arm",
         ":weapon",
         ":weapon_progress",

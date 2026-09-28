@@ -1041,6 +1041,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:shield",
+        "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",
@@ -1498,6 +1499,7 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        "//unbound/game:arm",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:loadout",

@@ -13,7 +13,9 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
@@ -208,8 +210,12 @@ struct WeaponPartPoses {
 }
 
 /// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
-/// \detail With `t = slotSwitchProgress(state, now)`: the current slot `t * reloadOpen`; the
-///   just-left previous slot (`previous != current`, `t < 1`) `1 - t`; any other slot 0.
+/// \detail With `t = slotSwitchProgress(state, now)` and "pair-carried" meaning
+///   `carrierClass(state.suit_type, state.loadout.weapons, slot)` is `k_small` or `k_medium` (the
+///   gun is handed over at `handoverWeaponPose`, still folded): the current slot `t * reloadOpen`,
+///   or for a pair-carried slot 0 while `t <= 1/2` and `(2t - 1) * reloadOpen` after; the
+///   just-left previous slot (`previous != current`, `t < 1`) `1 - t`, or for a pair-carried slot
+///   `1 - 2t` while `t < 1/2` and 0 after; any other slot 0.
 ///   `reloadOpen` is 1 unless `magazine_reload_remaining[slot] > 0` and `R =
 ///   magazineReload(weapon) > 0`; then with `e = R - remaining` and `k = k_fold_reload_fraction`:
 ///   `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <= (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to
@@ -220,6 +226,10 @@ struct WeaponPartPoses {
                                                InventorySlot slot) {
     auto const i = static_cast<std::size_t>(slot);
     double const t = slotSwitchProgress(state, now);
+    weapon::WeaponCategoryType const carrier =
+        carrierClass(state.suit_type, state.loadout.weapons, slot);
+    bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
+                              carrier == weapon::WeaponCategoryType::k_medium;
     if (i == state.slots.current) {
         double reload_open = 1.0;
         std::int64_t const total_ns = toNanos(magazineReload(state.loadout.weapons[i]));
@@ -237,10 +247,12 @@ struct WeaponPartPoses {
             }
             reload_open = std::clamp(reload_open, 0.0, 1.0);
         }
-        return t * reload_open;
+        if (!pair_carried) return t * reload_open;
+        return t <= 0.5 ? 0.0 : (2.0 * t - 1.0) * reload_open;
     }
     if (state.slots.previous != state.slots.current && i == state.slots.previous && t < 1.0) {
-        return 1.0 - t;
+        if (!pair_carried) return 1.0 - t;
+        return t < 0.5 ? 1.0 - 2.0 * t : 0.0;
     }
     return 0.0;
 }
@@ -253,8 +265,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
 ///   carrierClass(state.suit_type, state.loadout.weapons, slot)`): `k_side_arm` along the outside
 ///   of the right forearm of `humanArmPoses(state, aim, now)`, `k_melee` along the outside of the
-///   left forearm, `k_small`/`k_medium` upright behind the backpack on the right/left, `k_large`
-///   lying back over the left shoulder, muzzle backward. Any other class (`k_arm`, `k_none`,
+///   left forearm, `k_small`/`k_medium` upright behind the backpack, centrally, `k_large` hanging
+///   from the large arm (`hangingWeaponPose` on side -1). Any other class (`k_arm`, `k_none`,
 ///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
 ///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
 ///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
@@ -266,13 +278,15 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   up (muzzle up), the `up` (top) faces of the two rests turned toward each other across the
 ///   mirror plane -- small (right of it) `up = -h.right`, `right = -h.horizontal`; medium (left of
 ///   it) `up = h.right`, `right = h.horizontal` (so `up = cross(right, forward)` in both) --
-///   `center = P(rest) - h.horizontal*x + world_up*z` (`rest = suitGeometry(suit).rests.small/
-///   .medium`): the rear (bottom) face on the rest's height, the body-facing face (`x` deep along
-///   the heading) on the plane through the rest 20 mm behind the backpack, the box `y` to either
-///   side of the rest's `right` (at least 20 mm from the mirror plane, `derivedCarrierRests`).
-///   Large: `forward = -h.horizontal*cos(e) + world_up*sin(e)` (`e = k_large_rest_elevation`),
-///   `right = -h.right`, `up = cross(right, forward)`, `center = P(rests.large) + forward*z +
-///   up*y` (the rear-bottom edge centre on the rest). Forearm (sidearm: right arm, `s = +1`; melee:
+///   `center = P(rest) + h.right*(σ*(y + k_carrier_rest_top_gap)) - h.horizontal*x + world_up*z`
+///   (`rest = suitGeometry(suit).rests.small/.medium`, on the mirror plane), `σ = +1` for small and
+///   `-1` for medium, `σ = 0` when the suit has no medium carrier
+///   (`suitGeometry(suit).carriers.medium_pair.segment_count == 0`: the light's one gun is
+///   centred): the rear (bottom) face on the rest's height, the body-facing face (`x` deep along
+///   the heading) on the plane through the rest 20 mm behind the backpack, and with both carriers
+///   each top face `k_carrier_rest_top_gap` from the mirror plane on its own side (small right,
+///   medium left). Large: `hangingWeaponPose(state, aim.frame, -1, half_extents)`. Forearm
+///   (sidearm: right arm, `s = +1`; melee:
 ///   left arm, `s = -1`) with shoulder `S`, elbow `E`, wrist `W` of that arm of
 ///   `humanArmPoses(state, aim, now)`, forearm axis `a = unit(W - E)` and upper-arm axis `u =
 ///   unit(S - E)`: with `m` = `s*h.right` minus its `a` component, normalised, and `d =
@@ -344,18 +358,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             Vec3<Length> const center = along_forearm + n * offset;
             return WeaponBoxPose{center, forward, right, up, half_extents};
         }
-        case Category::k_large: {
-            double const elevation_rad =
-                static_cast<double>(k_large_rest_elevation.numerical_value_in(deg)) *
-                std::numbers::pi_v<double> / 180.0;
-            Vec3<double> const forward =
-                heading.horizontal * -std::cos(elevation_rad) + world_up * std::sin(elevation_rad);
-            Vec3<double> const right = heading.right * -1.0;
-            Vec3<double> const up = cross(right, forward);
-            Vec3<Length> const center = detail::bodyPoint(state, heading, geometry.rests.large) +
-                                        forward * half_extents.z + up * half_extents.y;
-            return WeaponBoxPose{center, forward, right, up, half_extents};
-        }
+        case Category::k_large:
+            return hangingWeaponPose(state, aim.frame, -1.0, half_extents);
         case Category::k_small:
         case Category::k_medium:
         case Category::k_arm:
@@ -366,41 +370,15 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     FrameOffsetMm const rest =
         carrier == Category::k_medium ? geometry.rests.medium : geometry.rests.small;
     double const toward_mirror = carrier == Category::k_medium ? 1.0 : -1.0;
+    double const side = geometry.carriers.medium_pair.segment_count == 0 ? 0.0 : -toward_mirror;
     Vec3<double> const forward = world_up;
     Vec3<double> const right = heading.horizontal * toward_mirror;
     Vec3<double> const up = heading.right * toward_mirror;
-    Vec3<Length> const center = detail::bodyPoint(state, heading, rest) -
-                                heading.horizontal * half_extents.x + world_up * half_extents.z;
+    Vec3<Length> const center =
+        detail::bodyPoint(state, heading, rest) +
+        heading.right * ((half_extents.y + MilliMeterF64{k_carrier_rest_top_gap}) * side) -
+        heading.horizontal * half_extents.x + world_up * half_extents.z;
     return WeaponBoxPose{center, forward, right, up, half_extents};
-}
-
-/// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
-///   `forward`/`right` axes re-orthonormalised (`forward` normalised, `right` made orthogonal to
-///   it and normalised, `up = cross(right, forward)`); `half_extents` are `to`'s. `t` is clamped
-///   to [0, 1]. If a lerped axis is shorter than 1e-6 (anti-parallel ends) the basis is `to`'s.
-///   The result's axes are always unit length and mutually orthogonal.
-[[nodiscard]] inline WeaponBoxPose blendWeaponPose(WeaponBoxPose const& from,
-                                                   WeaponBoxPose const& to, double t) {
-    double const clamped_t = std::clamp(t, 0.0, 1.0);
-    Vec3<Length> const center = from.center + (to.center - from.center) * clamped_t;
-    Vec3<double> const forward_lerp = from.forward * (1.0 - clamped_t) + to.forward * clamped_t;
-    Vec3<double> const right_lerp = from.right * (1.0 - clamped_t) + to.right * clamped_t;
-
-    Vec3<double> forward = to.forward;
-    Vec3<double> right = to.right;
-    Vec3<double> up = to.up;
-    double const forward_len = magnitude(forward_lerp);
-    if (forward_len >= 1e-6) {
-        Vec3<double> const forward_unit = forward_lerp * (1.0 / forward_len);
-        Vec3<double> const right_ortho = right_lerp - forward_unit * dot(right_lerp, forward_unit);
-        double const right_len = magnitude(right_ortho);
-        if (right_len >= 1e-6) {
-            forward = forward_unit;
-            right = right_ortho * (1.0 / right_len);
-            up = cross(right, forward);
-        }
-    }
-    return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
 /// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
@@ -471,13 +449,17 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
-/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot)`:
-///   the melee slot -> `meleeBladePose` while `meleeSwingProgress` is below 1, else its idle pose;
-///   the current slot -> `blendWeaponPose(idle, heldWeaponPose(state, aim),
-///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
-///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(firingWeaponPose(state,
-///   aim, previous), idle, slotSwitchProgress(state, now))`;
-///   every other slot -> its idle pose. Colour is the caller's
+/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot)`
+///   and `t = slotSwitchProgress(state, now)`: the melee slot -> `meleeBladePose` while
+///   `meleeSwingProgress` is below 1, else its idle pose; the current slot ->
+///   `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from
+///   `slots.current`, is occupied and `t < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim,
+///   previous), idle, t)`; every other slot -> its idle pose. A pair-carried slot
+///   (`carrierClass` `k_small` or `k_medium`) goes through the hand-over pose `H =
+///   handoverWeaponPose(state, aim, slot)` instead: current -> `blendWeaponPose(idle, H, 2t)` while
+///   `t <= 1/2` (so exactly `H` at `t = 1/2`), `blendWeaponPose(H, held, 2t - 1)` after; previous
+///   -> `blendWeaponPose(firingWeaponPose(state, aim, slot), H, 2t)` while `t < 1/2`,
+///   `blendWeaponPose(H, idle, 2t - 1)` after. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
@@ -499,10 +481,21 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
             continue;
         }
 
+        weapon::WeaponCategoryType const carrier =
+            carrierClass(state.suit_type, state.loadout.weapons, slot);
+        bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
+                                  carrier == weapon::WeaponCategoryType::k_medium;
+
         if (i == state.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
-            result[i] = blendWeaponPose(idle, held, progress);
+            if (!pair_carried) {
+                result[i] = blendWeaponPose(idle, held, progress);
+            } else {
+                WeaponBoxPose const handover = handoverWeaponPose(state, aim, slot);
+                result[i] = progress <= 0.5 ? blendWeaponPose(idle, handover, 2.0 * progress)
+                                            : blendWeaponPose(handover, held, 2.0 * progress - 1.0);
+            }
             continue;
         }
 
@@ -510,7 +503,14 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
             progress < 1.0) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
-            result[i] = blendWeaponPose(held_as_if_current, idle, progress);
+            if (!pair_carried) {
+                result[i] = blendWeaponPose(held_as_if_current, idle, progress);
+            } else {
+                WeaponBoxPose const handover = handoverWeaponPose(state, aim, slot);
+                result[i] = progress < 0.5
+                                ? blendWeaponPose(held_as_if_current, handover, 2.0 * progress)
+                                : blendWeaponPose(handover, idle, 2.0 * progress - 1.0);
+            }
             continue;
         }
 

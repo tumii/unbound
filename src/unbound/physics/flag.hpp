@@ -44,7 +44,23 @@ struct FlagState {
     /// `flagProjectileId(index, launches)`. Only `launchFlagProjectile` changes it (+1, wrapping
     /// at 2^32). Rides the wire.
     std::uint32_t launches = 0;
+    /// The tick of this flag's last grab (`resolveFlagTouches` GRAB); `nullopt` until the first.
+    /// Presentation only (the utility arm's pull-in); no sim rule reads it. Rides the wire.
+    std::optional<TickPoint> grabbed_at;
+    /// Where the flag stood or lay (`position`) the tick it was last grabbed; meaningful only
+    /// while `grabbed_at` is set. Presentation only; rides the wire.
+    Vec3Point<ExactLength> grabbed_from;
 };
+
+/// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: `k_home` or
+///   `k_dropped` of another team (team 0 is another team to every flag), or `k_dropped` of its
+///   own team. False for `k_carried` and `k_flying`. The GRAB-or-RETURN target rule of
+///   `resolveFlagTouches`. Pure.
+[[nodiscard]] constexpr bool flagHandleable(FlagState const& flag, std::uint8_t agent_team) {
+    bool const free = flag.phase == FlagPhase::k_home || flag.phase == FlagPhase::k_dropped;
+    if (flag.team_id != agent_team) return free;
+    return flag.phase == FlagPhase::k_dropped;
+}
 
 /// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
 ///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own

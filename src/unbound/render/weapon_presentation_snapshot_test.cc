@@ -151,20 +151,14 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
         EXPECT_EQ(original_parts.parts[i].pose.center.z, decoded_parts.parts[i].pose.center.z);
     }
 
-    ArmPose const original_arm = armPose(state, original_aim, k_now);
-    ArmPose const decoded_arm = armPose(decoded, decoded_aim, k_now);
-    EXPECT_EQ(original_arm.root.x, decoded_arm.root.x);
-    EXPECT_EQ(original_arm.root.y, decoded_arm.root.y);
-    EXPECT_EQ(original_arm.root.z, decoded_arm.root.z);
-    EXPECT_EQ(original_arm.joint_1.x, decoded_arm.joint_1.x);
-    EXPECT_EQ(original_arm.joint_1.y, decoded_arm.joint_1.y);
-    EXPECT_EQ(original_arm.joint_1.z, decoded_arm.joint_1.z);
-    EXPECT_EQ(original_arm.joint_2.x, decoded_arm.joint_2.x);
-    EXPECT_EQ(original_arm.joint_2.y, decoded_arm.joint_2.y);
-    EXPECT_EQ(original_arm.joint_2.z, decoded_arm.joint_2.z);
-    EXPECT_EQ(original_arm.hand.x, decoded_arm.hand.x);
-    EXPECT_EQ(original_arm.hand.y, decoded_arm.hand.y);
-    EXPECT_EQ(original_arm.hand.z, decoded_arm.hand.z);
+    ArmPose const original_arm = armPose(state, original_aim, k_now, {});
+    ArmPose const decoded_arm = armPose(decoded, decoded_aim, k_now, {});
+    ASSERT_EQ(original_arm.segment_count, decoded_arm.segment_count);
+    for (std::size_t i = 0; i <= original_arm.segment_count; ++i) {
+        EXPECT_EQ(original_arm.joint[i].x, decoded_arm.joint[i].x);
+        EXPECT_EQ(original_arm.joint[i].y, decoded_arm.joint[i].y);
+        EXPECT_EQ(original_arm.joint[i].z, decoded_arm.joint[i].z);
+    }
 }
 
 }  // namespace

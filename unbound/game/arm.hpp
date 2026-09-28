@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
 
 namespace unbound {
 inline namespace game {
@@ -184,6 +185,24 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
     if (item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret) return true;
     return item == ArmItem::k_grenade && weapon::isArmThrowable(arm_weapon) &&
            weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed;
+}
+
+/// \brief The deployable a placing arm puts down: `k_protector_turret` -> protector turret,
+///   `k_marker_turret` -> marker turret, every other item -> `k_mine`.
+/// \pre `armPlaces(item, arm_weapon)` for the loadout's arm weapon (meaningless otherwise).
+[[nodiscard]] constexpr DeployableKind armPlacedKind(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_protector_turret:
+            return DeployableKind::k_protector_turret;
+        case ArmItem::k_marker_turret:
+            return DeployableKind::k_marker_turret;
+        case ArmItem::k_grenade:
+        case ArmItem::k_weapon:
+        case ArmItem::k_grapple:
+        case ArmItem::k_flag:
+            break;
+    }
+    return DeployableKind::k_mine;
 }
 
 /// \brief True when `item == k_grenade` and `arm_weapon`'s behavior is `k_hover` (a mine that
