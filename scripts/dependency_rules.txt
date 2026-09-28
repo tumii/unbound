@@ -188,6 +188,7 @@ render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
 
 render:entity_visual_tuning -> render:visuals
+render:entity_visual_tuning -> modelling
 
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world

@@ -96,10 +96,11 @@ inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
 /// \brief How far a point on an arm segment may sit inside the suit's body (head sphere, chest and
 ///   abdomen boxes of `suitBody`, grown by `segment_radius`) before `armPose` is considered to be
-///   clipping it -- developer's 2026-09-15 decision: "slight clipping ... is accepted", so
-///   clearance is a tolerance rather than a hard rule. The name dates from when clearance was
-///   measured against the capsule (before PLAN-suit-body-model moved the arm root onto the
-///   backpack, inside the capsule).
-inline constexpr MilliMeterF64 k_arm_capsule_clip_tolerance_mm = 60.0 * mm;
+///   clipping it. The developer's 2026-09-15 decision ("slight clipping ... is accepted") allowed
+///   60 mm against the capsule, which over-approximated the suit. Against the body
+///   (PLAN-suit-body-model) no dip needs absorbing: for grenade, protector and flag, every suit,
+///   phase and progress at the four cardinal aims, every segment point clears those parts by at
+///   least `segment_radius`, so the tolerance is 0.
+inline constexpr MilliMeterF64 k_arm_body_clip_tolerance_mm = 0.0 * mm;
 
 }  // namespace unbound

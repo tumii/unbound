@@ -1356,35 +1356,6 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 
 namespace {
 
-/// \brief The tone of a body part of `kind` (render/entity_effects.hpp's addSuitBody, same
-///   rule): the visor in the effect colour, joints, hands and the backpack darkened like the arm,
-///   the rest in the body colour.
-SDL_FColor bodyPartTone(BodyPartKind kind, SDL_FColor const& body_color,
-                        SDL_FColor const& effect_color) {
-    switch (kind) {
-        case BodyPartKind::k_visor:
-            return effect_color;
-        case BodyPartKind::k_shoulder_joint:
-        case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_hip_joint:
-        case BodyPartKind::k_knee_joint:
-        case BodyPartKind::k_hand:
-        case BodyPartKind::k_backpack:
-            return scaledColor(body_color, render::k_arm_darken_scale);
-        case BodyPartKind::k_head:
-        case BodyPartKind::k_neck:
-        case BodyPartKind::k_chest:
-        case BodyPartKind::k_abdomen:
-        case BodyPartKind::k_upper_arm:
-        case BodyPartKind::k_forearm:
-        case BodyPartKind::k_thigh:
-        case BodyPartKind::k_shin:
-        case BodyPartKind::k_foot:
-            break;
-    }
-    return body_color;
-}
-
 /// \brief One posed body part projected into the slice: a sphere as a filled circle, a capsule
 ///   as a swept capsule, a cylinder as a segment rectangle, a box as its (forward, up) face
 ///   (drawWeaponBoxRect).
@@ -1442,7 +1413,7 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
         for (std::size_t i = 0; i < poses.count; ++i) {
             BodyPartPose const& part = poses.parts[i];
             if (part.side != side) continue;
-            SDL_FColor tone = bodyPartTone(part.kind, color, effect_color);
+            SDL_FColor tone = render::bodyPartTone(part.kind, color, effect_color);
             if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
             drawBodyPart(renderer, camera, slice, part, tone);
         }

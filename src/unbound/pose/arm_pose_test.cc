@@ -830,7 +830,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // against the drawn body instead. For every suit and every aim direction with a well-defined
 // horizontal component, every point along all three segments stays outside the body's head
 // sphere, chest box and abdomen box, each grown by `segment_radius -
-// k_arm_capsule_clip_tolerance_mm`, for every phase and progress. The backpack, the arm's own
+// k_arm_body_clip_tolerance_mm`, for every phase and progress. The backpack, the arm's own
 // mount, is exempt. A relation off the suit's own body data, never a pinned distance.
 TEST(ArmPoseTest,
      EverySegmentPointStaysOutsideTheTorsoAndHeadForEveryThrowItemPhaseAndCardinalAim) {
@@ -845,7 +845,7 @@ TEST(ArmPoseTest,
     for (suit::SuitType suit : k_suits) {
         double const grow_mm =
             static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm)) -
-            k_arm_capsule_clip_tolerance_mm.numerical_value_in(mm);
+            k_arm_body_clip_tolerance_mm.numerical_value_in(mm);
         std::span<BodyPart const> const body = suitBody(suit);
         auto const inside_body = [&](double right, double forward, double up) {
             for (BodyPart const& part : body) {

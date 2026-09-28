@@ -204,11 +204,13 @@ struct ArmKeyframes {
 ///   on its own.
 ///   `k_grapple`: hand and windup target both the SAME point ("idle == held == the firing
 ///   posture") -- `armPose` overrides this item's pose to the aim-frame right-shoulder grip at
-///   every phase, so these rows seed `solvePosture`'s hint only. `k_flag`: hand above and behind
-///   the right shoulder (retuned by PLAN-suit-body-model after the root moved onto the backpack,
-///   to keep the held-flag framing of flag_pose.hpp in band), reusing the generic windup target
-///   (a flag throw follows the ordinary
-///   grenade-like windup/throw/return timeline, `heldFlagPose`'s own doc).
+///   every phase, so these rows seed `solvePosture`'s hint only. `k_flag`: hand offset (200, -300,
+///   115) Light mm from the root, i.e. behind the backpack, a little above the root; after the
+///   chain's exact re-scaling the posed hand lands near the mirror plane below the shoulder joints
+///   (Light about right +10, up 1335). Retuned by PLAN-suit-body-model after the root moved onto
+///   the backpack, so that `heldFlagPose`'s patch stays inside the framing bands documented in
+///   flag_pose.hpp. It reuses the generic windup target: a flag throw follows the ordinary
+///   grenade-like windup/throw/return timeline (`heldFlagPose`'s own doc).
 /// \detail Every triangle here is a draft number, in Light-suit mm, whose consecutive segments are
 ///   close to, but not exactly, one Light segment length apart (`armPose` re-scales each one to
 ///   exactly `utilityArmSpec`'s own segment length while preserving its own direction,
@@ -544,7 +546,7 @@ struct IdleWeaponBoxAxes {
 ///   Invariants pinned by `arm_pose_test.cc`: for `ArmItem::k_grenade`, `k_protector_turret` and
 ///   `k_flag`, every point on all three segments stays outside the suit's head sphere, chest box
 ///   and abdomen box (`suitBody`, body frame), each grown by `segment_radius -
-///   k_arm_capsule_clip_tolerance_mm`, for every suit, phase and progress, at the four horizontal
+///   k_arm_body_clip_tolerance_mm`, for every suit, phase and progress, at the four horizontal
 ///   cardinal aims (the backpack, the arm's mount, is exempt; for `k_weapon` held and
 ///   `k_grapple` the arm reaches the launcher at the firing position and clipping is accepted,
 ///   developer 2026-09-27); `hand`, `joint_1` and `joint_2` stay inside the

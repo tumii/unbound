@@ -1229,12 +1229,12 @@ class Renderer3d final : public Renderer {
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
+            unbound::Vec3<double> const ego_aim =
+                s.view_mode == ViewMode::k_side
+                    ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
+                    : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                unbound::Vec3<double> const ego_body_aim =
-                    s.view_mode == ViewMode::k_side
-                        ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
-                        : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-                render::addSuitBody(*m_entity, s.ego, ego_body_aim, s.suit_model, player_color,
+                render::addSuitBody(*m_entity, s.ego, ego_aim, s.suit_model, player_color,
                                     player_effect_color);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
@@ -1273,10 +1273,6 @@ class Renderer3d final : public Renderer {
             // weaponAimDirFromWorldPoint3d instead of look_heading_yaw/look_view_pitch -- see that
             // function's own doc (PLAYTEST 294) for why.
             if (s.ego_has_body) {
-                unbound::Vec3<double> const ego_aim =
-                    s.view_mode == ViewMode::k_side
-                        ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
-                        : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
