@@ -285,6 +285,10 @@ namespace detail {
 ///   `armForward(weaponArmRoot(state, aim_frame, side), aim_frame, armKeyframeDirections(
 ///   k_weapon_fire, suit, side), detail::weaponArmSegmentLengths(suit), 2)[2]` -- the point of
 ///   the bottom-face centre line nearest the firing keyframe's hand. Pure.
+/// \detail That grip is not always within the arm's `l1 + l2` of its root: at the firing position
+///   the whole bottom line of the medium's and heavy's railgun and of several heavy large weapons
+///   lies out of reach (by up to about 160 mm, measured 2026-09-28), and `weaponArmPose` then
+///   stretches straight toward it. On the light the held railgun's grip is reached.
 /// \pre as `weaponArmRoot`; `held.forward` unit.
 [[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
                                                 Vec3<double> const& aim_frame, double side,

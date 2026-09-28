@@ -35,6 +35,22 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-rig: the hand-over pose of a pair-carried gun beside the right flank and the
+# box blend every switch path uses. Depends on no other pose target except :body_frame.
+cc_library(
+    name = "handover",
+    hdrs = ["handover_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses (PLAN-suit-body-model).
 cc_library(
@@ -100,6 +116,7 @@ cc_library(
     deps = [
         ":arm_chain",
         ":body_frame",
+        ":handover",
         ":weapon_parts",
         ":weapon_progress",
         "//src/unbound/core",
@@ -119,6 +136,8 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_rig",
+        ":handover",
         ":human_arm",
         ":weapon_parts",
         ":weapon_progress",
@@ -142,6 +161,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":arm_rig",
         ":body_frame",
         ":weapon",
         ":weapon_progress",
@@ -246,6 +266,7 @@ cc_test(
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
+        ":handover",
         ":human_arm",
         ":weapon",
         ":weapon_parts",
@@ -380,8 +401,10 @@ cc_test(
     srcs = ["carrier_arm_pose_test.cc"],
     deps = [
         ":arm_chain",
+        ":arm_rig",
         ":body",
         ":body_frame",
+        ":handover",
         ":carrier_arm",
         ":weapon",
         ":weapon_progress",

@@ -1,8 +1,9 @@
-// PLAN-weapon-carrier-arms: carrierArmPoses (count, order, roots, segment lengths, targets on the
-// drawn boxes at rest, mid-switch and firing, the fold of an empty carrier, determinism), the
-// reach criterion over each carrier's reach set, and the stepWorld smoke of a medium's
-// default loadout (grenade throw from throwOrigin, the medium pair handing the drawn disc launcher
-// over and folding).
+// carrierArmPoses (PLAN-weapon-carrier-arms, PLAN-utility-arm-rig: five-segment pairs that hand
+// over at half the switch, the large arm as the two-segment weapon arm): count, order, roots,
+// segment lengths, targets on the drawn boxes at rest and in the pair's half of a switch, the fold
+// of an empty carrier, determinism, the reach rule over each pair's reach set, and the stepWorld
+// smoke of a medium's default loadout (grenade throw from throwOrigin, the medium pair handing the
+// drawn disc launcher over and folding).
 
 #include "src/unbound/pose/carrier_arm_pose.hpp"
 
@@ -29,8 +30,10 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
+#include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/pose/body_pose.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -54,8 +57,6 @@ using Category = weapon::WeaponCategoryType;
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<Category, 4> k_carried = {Category::k_side_arm, Category::k_small,
-                                               Category::k_medium, Category::k_large};
 constexpr std::array<InventorySlot, 4> k_positions = {
     InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
     InventorySlot::k_weapon_4};
@@ -115,11 +116,10 @@ FrameOffsetMm rootOffset(suit::SuitType suit, Category carrier, BodySide side) {
                                                                     : root;
 }
 
-// The documented attach point of `arm` on `box`: the large arm on the rear-bottom edge centre; a
-// pair's left member on the rear (bottom) face centre, its right member on the muzzle face centre.
+// The documented attach point of a pair member on `box`: the left member on the rear (bottom)
+// face centre, the right member on the muzzle face centre.
 Vec3<Length> attachPoint(WeaponBoxPose const& box, CarrierArmPose const& arm) {
     Vec3<Length> const e = box.half_extents;
-    if (arm.carrier == Category::k_large) return box.center - box.forward * e.z - box.up * e.y;
     return arm.side == BodySide::k_right ? box.center + box.forward * e.z
                                          : box.center - box.forward * e.z;
 }
@@ -138,54 +138,91 @@ std::optional<std::pair<WeaponBoxPose, InventorySlot>> carriedBoxOf(PlayerState 
     return std::nullopt;
 }
 
-// Whether a pair has handed its weapon over: the carried slot is current and the switch done.
-bool handedOver(PlayerState const& state, CarrierArmPose const& arm, InventorySlot slot) {
-    return arm.carrier != Category::k_large &&
-           static_cast<std::uint8_t>(slot) == state.slots.current &&
-           slotSwitchProgress(state, k_now) >= 1.0;
+// Whether a pair holds the gun of `slot`: at rest, in the pair's half of a switch into the slot
+// (progress <= 1/2) or of a switch away from it (1/2 <= progress < 1).
+bool pairHolds(PlayerState const& state, InventorySlot slot) {
+    double const t = slotSwitchProgress(state, k_now);
+    auto const s = static_cast<std::uint8_t>(slot);
+    if (s == state.slots.current) return t <= 0.5;
+    bool const leaving =
+        state.slots.previous != state.slots.current && s == state.slots.previous && t < 1.0;
+    return !leaving || t >= 0.5;
 }
 
-// The documented target of `arm` in `state`: the attach point on the drawn box of the first
-// numbered slot its carrier holds, unless a pair has handed that weapon over; else the fold
-// target.
+// A pair member's waypoint `joint[1]` (header \detail).
+Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm) {
+    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
+    double const r = static_cast<double>(g.segment_radius.numerical_value_in(mm));
+    double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
+    return arm.joint[0] + h.right * (c * r * mm) -
+           h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm);
+}
+
+// The large arm's grip parameter on `box` of `slot` (header \detail).
+Length largeGrip(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& box,
+                 InventorySlot slot) {
+    Length const z = box.half_extents.z;
+    double const t = slotSwitchProgress(state, k_now);
+    auto const s = static_cast<std::uint8_t>(slot);
+    bool const current = s == state.slots.current;
+    bool const leaving =
+        state.slots.previous != state.slots.current && s == state.slots.previous && t < 1.0;
+    if (!current && !leaving) return -z;
+    Length const g_star =
+        firingGripParameter(state, aim.frame, -1.0, firingWeaponPose(state, aim, slot));
+    return -z + (g_star + z) * (current ? t : 1.0 - t);
+}
+
+// The documented target of `arm` in `state`: for a pair the attach point on the drawn box while
+// the pair holds it, else the folded effector; for the large arm the grip on its drawn box, or
+// the idle keyframe's effector without a large weapon.
 Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
                               CarrierArmPose const& arm, bool* holds = nullptr) {
     auto const carried = carriedBoxOf(state, aim, arm);
-    if (carried.has_value() && !handedOver(state, arm, carried->second)) {
+    if (arm.carrier == Category::k_large) {
+        if (holds != nullptr) *holds = carried.has_value();
+        if (carried.has_value()) {
+            return armGripPoint(carried->first,
+                                largeGrip(state, aim, carried->first, carried->second));
+        }
+        std::array<Vec3<Length>, 4> const idle =
+            armForward(weaponArmRoot(state, aim.frame, -1.0), aim.frame,
+                       armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
+                       detail::weaponArmSegmentLengths(state.suit_type), 2);
+        return idle[2];
+    }
+    if (carried.has_value() && pairHolds(state, carried->second)) {
         if (holds != nullptr) *holds = true;
         return attachPoint(carried->first, arm);
     }
     if (holds != nullptr) *holds = false;
-    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
-    Length const l = MilliMeterF64{g.segment_length};
-    if (arm.carrier == Category::k_large) return arm.joint[0] - h.horizontal * l;
-    // The folded pair's effector: `joint[0] + c*h.right*r - h.horizontal*sqrt(L^2 - r^2) +
-    // world_up*v`, `v = -/+ backpack_half.up*2/3` for the small/medium pair.
-    double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
-    double const r = static_cast<double>(g.segment_radius.numerical_value_in(mm));
-    double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
+    // The folded pair's effector: the waypoint raised by `v = -/+ backpack_half.up*2/3` for the
+    // small/medium pair.
     MilliMeterI32 const q = suitGeometry(state.suit_type).body_proportions.backpack_half.up * 2 / 3;
     double const v = static_cast<double>(q.numerical_value_in(mm)) *
                      (arm.carrier == Category::k_small ? -1.0 : 1.0);
-    return arm.joint[0] + h.right * (c * r * mm) -
-           h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm) +
-           Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
+    return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
 }
 
-Length reachOf(suit::SuitType suit, Category carrier) {
-    CarrierArmGeometry const& g = carrierGeometry(suit, carrier);
-    return MilliMeterF64{g.segment_length} * static_cast<double>(g.segment_count);
+// Whether `arm`'s documented target is within the documented reach class: a pair's within 9/10 of
+// four segments of its waypoint, the large arm's within its two segments of the root.
+bool withinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
+                 Vec3<Length> const& target) {
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    Length const l = MilliMeterF64{g.segment_length};
+    if (arm.carrier == Category::k_large) return magnitude(target - arm.joint[0]) <= 2.0 * l;
+    return magnitude(target - waypointOf(state, aim, arm)) <= 0.9 * 4.0 * l;
 }
 
 Length effectorTolerance(Category carrier) {
-    // Both solves put the effector on a target within reach to 1e-6 mm (header \detail); the
-    // large arm keeps criterion 2's 0.01 mm.
-    return carrier == Category::k_large ? Length{0.01 * mm} : Length{1e-6 * mm};
+    return carrier == Category::k_large ? Length{1e-6 * mm}
+                                        : Length{k_arm_chain_target_tolerance_mm};
 }
 
 // Asserts every documented structural fact of `poses` for `state`/`aim`, and that each effector
-// is on its target when that target lies within 9/10 of the chain's reach of the root.
+// is on its target when that target lies within the documented reach class.
 void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
                           CarrierArmPoses const& poses) {
     std::vector<Expected> const expected = expectedArms(state.suit_type);
@@ -210,7 +247,7 @@ void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
             EXPECT_EQ(lengthMm(magnitude(arm.joint[j])), 0.0) << j;
         }
         Vec3<Length> const target = documentedTarget(state, aim, arm);
-        if (magnitude(target - arm.joint[0]) <= reachOf(state.suit_type, arm.carrier) * 0.9) {
+        if (withinReach(state, aim, arm, target)) {
             EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
                       lengthMm(effectorTolerance(arm.carrier)));
         }
@@ -272,7 +309,7 @@ TEST(CarrierArmPosesTest, EffectorsSitOnTheDrawnBoxAtRestAndMidSwitchAndPairsHan
                         any_holding = any_holding || holds;
                     }
                     // Settled on a small or medium weapon, its pair has handed it over (folds);
-                    // the large arm keeps holding.
+                    // at half the switch it still holds it; the large arm keeps holding.
                     bool const handed_over = phase == 2 && c != Category::k_large;
                     EXPECT_EQ(any_holding, !handed_over);
                 }
@@ -297,7 +334,6 @@ TEST(CarrierArmPosesTest, AnEmptyCarrierFoldsOntoItsFoldTarget) {
                 bool holds = true;
                 Vec3<Length> const fold = documentedTarget(state, aim, arm, &holds);
                 ASSERT_FALSE(holds);
-                ASSERT_LT(magnitude(fold - arm.joint[0]), reachOf(suit, arm.carrier) * 0.9);
                 EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - fold)),
                           lengthMm(effectorTolerance(arm.carrier)))
                     << suit::name(suit) << " arm " << i << " pitch " << pitch;
@@ -380,47 +416,52 @@ bool inReachSet(Category own, Category carrier) {
     return own == carrier || static_cast<int>(own) + 1 == static_cast<int>(carrier);
 }
 
-TEST(CarrierArmReachTest, EveryAttachPointOfEveryWeaponInTheReachSetIsWithinNineTenthsOfTheChain) {
+// The pair-length rule of `k_suit_geometries` (PLAN-utility-arm-rig): for every weapon of a
+// pair's reach set, at level aim, both members' rest targets and the right member's target at the
+// hand-over pose (switch progress 1/2) lie within 9/10 of four segments of the member's waypoint,
+// and the member's effector is on them.
+TEST(CarrierArmReachTest, EveryRestAndHandOverTargetOfTheReachSetIsWithinNineTenthsOfFourSegments) {
     for (suit::SuitType const suit : k_suits) {
-        for (Category const carrier : {Category::k_small, Category::k_medium, Category::k_large}) {
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (capacityOf(suit, carrier) == 0) continue;
             for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
                  ++i) {
                 auto const w = static_cast<weapon::WeaponType>(i);
                 Category const own = weapon::category(w);
                 bool const carried = own == Category::k_side_arm || own == Category::k_small ||
-                                     own == Category::k_medium || own == Category::k_large;
+                                     own == Category::k_medium;
                 if (!carried || !inReachSet(own, carrier)) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, weapons, slot), carrier)
                     << suit::name(suit) << " " << weapon::name(w);
-                // At rest (melee drawn, pitch 0) and firing at -45..+45 in 5 degree steps.
-                std::vector<std::pair<InventorySlot, double>> cases = {
-                    {InventorySlot::k_melee, 0.0}};
-                for (int p = -45; p <= 45; p += 5) cases.push_back({slot, static_cast<double>(p)});
-                for (auto const& [current, pitch] : cases) {
-                    PlayerState const state = stateWith(suit, weapons, current, 0.0, pitch);
-                    WeaponAim const aim = aimOf(state, 0.0, pitch);
+                for (bool const at_handover : {false, true}) {
+                    PlayerState state = stateWith(
+                        suit, weapons, at_handover ? slot : InventorySlot::k_melee, 0.0, 0.0);
+                    if (at_handover) {
+                        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                        state.slots.switched_at =
+                            k_now - toNanos(suit::describe(suit).slot_switch_duration) / 2 * ns;
+                        ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
+                    }
+                    WeaponAim const aim = aimOf(state, 0.0, 0.0);
                     CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
                     for (std::size_t a = 0; a < poses.count; ++a) {
                         CarrierArmPose const& arm = poses.arms[a];
                         if (arm.carrier != carrier) continue;
-                        // The reach is measured on the drawn box even where a pair has handed
-                        // the weapon over (the switch blend's end point).
-                        auto const carried = carriedBoxOf(state, aim, arm);
-                        ASSERT_TRUE(carried.has_value());
-                        Vec3<Length> const target = attachPoint(carried->first, arm);
-                        Length const distance = magnitude(target - arm.joint[0]);
-                        EXPECT_LE(lengthMm(distance), lengthMm(reachOf(suit, carrier) * 0.9))
+                        if (at_handover && arm.side != BodySide::k_right) continue;
+                        auto const box = carriedBoxOf(state, aim, arm);
+                        ASSERT_TRUE(box.has_value());
+                        Vec3<Length> const target = attachPoint(box->first, arm);
+                        Length const distance = magnitude(target - waypointOf(state, aim, arm));
+                        Length const four =
+                            MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
+                        EXPECT_LE(lengthMm(distance), lengthMm(four * 0.9))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a
-                            << (current == InventorySlot::k_melee ? " at rest" : " firing")
-                            << " pitch " << pitch;
-                        Vec3<Length> const documented = documentedTarget(state, aim, arm);
-                        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - documented)),
+                            << (at_handover ? " at the hand-over" : " at rest");
+                        EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
                                   lengthMm(effectorTolerance(carrier)))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a
-                            << (current == InventorySlot::k_melee ? " at rest" : " firing")
-                            << " pitch " << pitch;
+                            << (at_handover ? " at the hand-over" : " at rest");
                     }
                 }
             }
@@ -562,8 +603,8 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheD
 
 // --- hand-over ---
 
-// A pair follows its weapon into a switch, folds once the switch is done, and takes it back from
-// the first tick of a switch away; the large arm never lets go.
+// A pair carries its weapon through the first half of a switch into it, folds after the hand-over,
+// and takes it back from half the switch away on; the large arm never lets go.
 TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -584,7 +625,7 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
                 {"into, first tick", slot, InventorySlot::k_melee, 0, true},
                 {"into, mid", slot, InventorySlot::k_melee, duration / 2, true},
                 {"settled", slot, slot, duration, false},
-                {"away, first tick", InventorySlot::k_melee, slot, 0, true},
+                {"away, first tick", InventorySlot::k_melee, slot, 0, false},
                 {"away, mid", InventorySlot::k_melee, slot, duration / 2, true},
             }};
             for (Phase const& phase : phases) {
@@ -604,9 +645,12 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
                     SCOPED_TRACE(std::string(suit::name(suit)) + " " + phase.name + " arm " +
                                  std::to_string(i));
                     if (holds) {
-                        if (magnitude(attachPoint(box, arm) - arm.joint[0]) <=
-                            reachOf(suit, c) * 0.9) {
-                            EXPECT_LE(lengthMm(magnitude(effector - attachPoint(box, arm))),
+                        Vec3<Length> const target =
+                            c == Category::k_large
+                                ? armGripPoint(box, largeGrip(state, aim, box, slot))
+                                : attachPoint(box, arm);
+                        if (withinReach(state, aim, arm, target)) {
+                            EXPECT_LE(lengthMm(magnitude(effector - target)),
                                       lengthMm(effectorTolerance(c)));
                         }
                     } else {

@@ -82,8 +82,8 @@ struct CarrierArmGeometry {
     constexpr bool operator==(CarrierArmGeometry const&) const = default;
 };
 
-/// \brief A suit's carrier arms: the small and medium pairs (3 segments) and the large arm
-///   (2 segments). Present iff the suit's `capacity.small`/`medium`/`large` is non-zero.
+/// \brief A suit's carrier arms: the small and medium pairs (5 segments per member) and the
+///   large arm (2 segments). Present iff the suit's `capacity.small`/`medium`/`large` is non-zero.
 struct CarrierArms {
     CarrierArmGeometry small_pair;
     CarrierArmGeometry medium_pair;
@@ -91,58 +91,43 @@ struct CarrierArms {
     constexpr bool operator==(CarrierArms const&) const = default;
 };
 
-/// \brief Where each carrier rests its weapon, in the body frame: `small`/`medium` the centre of
-///   the rest box's rear face edge nearest the body (the box stands upright behind the
-///   backpack), `large` the rear-bottom edge centre of the box lying back over the left shoulder.
+/// \brief Where the small and medium carriers rest their weapons, in the body frame: the anchor on
+///   the mirror plane behind the backpack at its bottom that the upright rest boxes stand on
+///   (`idleWeaponPose` places each box's top face `k_carrier_rest_top_gap` from the mirror plane,
+///   or centred on it when the suit has no medium carrier). The large weapon hangs from the large
+///   arm instead (`hangingWeaponPose`).
 struct CarrierRests {
     FrameOffsetMm small;
     FrameOffsetMm medium;
-    FrameOffsetMm large;
     constexpr bool operator==(CarrierRests const&) const = default;
 };
 
-/// \brief Segments of each member of the small and medium carrier-arm pairs.
-inline constexpr U8 k_carrier_pair_segment_count = 3;
+/// \brief Segments of each member of the small and medium carrier-arm pairs (draft "5 short
+///   segments").
+inline constexpr U8 k_carrier_pair_segment_count = 5;
 
 /// \brief Segments of the large carrier arm.
 inline constexpr U8 k_carrier_large_segment_count = 2;
 
-/// \brief The large carrier's rest elevation: its muzzle points backward this far above the
-///   horizontal.
-inline constexpr DegreeI32 k_large_rest_elevation = 20 * deg;
-
-/// \brief The gap of `derivedCarrierRests`: between a back rest box and the mirror plane and the
-///   backpack's rear face, and between the large rest and the shoulder.
+/// \brief The gap of `derivedCarrierRests` between the rest boxes' body-facing faces and the
+///   backpack's rear face.
 inline constexpr MilliMeterI32 k_carrier_rest_gap = 20 * mm;
 
 /// \brief The gap between each small/medium rest box's top face and the mirror plane when a suit
 ///   carries both (20 mm between the two tops; draft "almost touch").
 inline constexpr MilliMeterI32 k_carrier_rest_top_gap = 10 * mm;
 
-/// \brief The largest `weaponBoxHalfExtents(w).up` over every weapon `w` whose category ranks
-///   at most `category` (side arm, small or medium) in the `slotMeetsCapacity` ranking, i.e. over
-///   every `w` with `slotMeetsCapacity(weapon::category(w), category)`: the half width, across the
-///   mirror plane, of a small or medium rest box (whose `up` axis points along the body's `right`,
-///   developer 2026-09-28).
-/// \pre `category` is `k_side_arm`, `k_small` or `k_medium`.
-[[nodiscard]] constexpr MilliMeterI32 maxRestHalfWidth(weapon::WeaponCategoryType category) {
-    MilliMeterI32 widest = 0 * mm;
-    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<weapon::WeaponType>(i);
-        if (!slotMeetsCapacity(weapon::category(type), category)) continue;
-        MilliMeterI32 const half_width = weaponBoxHalfExtents(type).up;
-        if (half_width > widest) widest = half_width;
-    }
-    return widest;
-}
-
 /// \brief The carrier arms of proportions `p` for capacity `capacity` (`L = bodyLandmarks(p)`):
 ///   roots small pair `(backpack_half.right, L.backpack_forward, L.backpack_bottom +
 ///   backpack_half.up*2/3)`, medium pair the same with `backpack_half.up*4/3`, large arm
 ///   `(-backpack_half.right/2, L.backpack_forward, L.backpack_top)`: the pairs on the backpack's
-///   sides, small below medium, the large arm on its top left. `segment_count` 3, 3, 2; segment
-///   lengths `lengths[0]`, `[1]`, `[2]` (small, medium, large); radii `arm_radius/3`,
-///   `arm_radius*2/5`, `arm_radius`. A carrier whose capacity (`small`, `medium`, `large`) is 0
+///   sides, small below medium, the large arm on its top left (the utility root mirrored on a
+///   suit with a large carrier). `segment_count` `k_carrier_pair_segment_count`,
+///   `k_carrier_pair_segment_count`, `k_carrier_large_segment_count`; segment lengths
+///   `lengths[0]`, `lengths[1]` and, for the large arm, `k_utility_arm_segment_lengths[0]` (it is
+///   the utility arm's first two segments; `lengths[2]` is ignored); radii `arm_radius/3`,
+///   `arm_radius*2/5`, `k_utility_arm_segment_radius`. A carrier whose capacity (`small`, `medium`,
+///   `large`) is 0
 ///   keeps its root and has `segment_count`, `segment_length` and `segment_radius` 0. Pure
 ///   integer arithmetic (`/` truncates toward zero).
 [[nodiscard]] constexpr CarrierArms derivedCarrierArms(
@@ -177,32 +162,21 @@ inline constexpr MilliMeterI32 k_carrier_rest_top_gap = 10 * mm;
                              {.right = -(p.backpack_half.right / 2),
                               .forward = land.backpack_forward,
                               .up = land.backpack_top},
-                             k_carrier_large_segment_count, lengths[2], p.arm_radius),
+                             k_carrier_large_segment_count, k_utility_arm_segment_lengths[0],
+                             k_utility_arm_segment_radius),
     };
 }
 
-/// \brief The rest anchors of `p` (with `L = bodyLandmarks(p)` and the 20 mm
-///   `k_carrier_rest_gap`): `small = (maxRestHalfWidth(k_small) + 20, L.backpack_forward -
-///   backpack_half.forward - 20, L.backpack_bottom)`, `medium` the same with `right =
-///   -(maxRestHalfWidth(k_medium) + 20)`, `large = (-(shoulder_half_width + 20),
-///   shoulder_joint_radius, shoulder_up + shoulder_joint_radius + 20)`. Pure integer arithmetic.
+/// \brief The rest anchors of `p` (`L = bodyLandmarks(p)`): `small == medium == (0,
+///   L.backpack_forward - backpack_half.forward - k_carrier_rest_gap, L.backpack_bottom)` -- on the
+///   mirror plane, 20 mm behind the backpack, at its bottom. Pure integer arithmetic.
 [[nodiscard]] constexpr CarrierRests derivedCarrierRests(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
-    MilliMeterI32 const behind =
-        land.backpack_forward - p.backpack_half.forward - k_carrier_rest_gap;
-    return CarrierRests{
-        .small = {.right =
-                      maxRestHalfWidth(weapon::WeaponCategoryType::k_small) + k_carrier_rest_gap,
-                  .forward = behind,
-                  .up = land.backpack_bottom},
-        .medium = {.right = -(maxRestHalfWidth(weapon::WeaponCategoryType::k_medium) +
-                              k_carrier_rest_gap),
-                   .forward = behind,
-                   .up = land.backpack_bottom},
-        .large = {.right = -(p.shoulder_half_width + k_carrier_rest_gap),
-                  .forward = p.shoulder_joint_radius,
-                  .up = p.shoulder_up + p.shoulder_joint_radius + k_carrier_rest_gap},
-    };
+    FrameOffsetMm const anchor{
+        .right = 0 * mm,
+        .forward = land.backpack_forward - p.backpack_half.forward - k_carrier_rest_gap,
+        .up = land.backpack_bottom};
+    return CarrierRests{.small = anchor, .medium = anchor};
 }
 
 /// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (arm_radius * 6 / 5),
@@ -397,8 +371,8 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
             }},
-            .carrier_segment_lengths = {{340 * mm, 0 * mm, 0 * mm}},
-            .idle_hang_back = 45 * deg,
+            .carrier_segment_lengths = {{120 * mm, 0 * mm, 0 * mm}},
+            .idle_hang_back = 35 * deg,
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_medium,
@@ -432,8 +406,8 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
             }},
-            .carrier_segment_lengths = {{390 * mm, 410 * mm, 0 * mm}},
-            .idle_hang_back = 45 * deg,
+            .carrier_segment_lengths = {{160 * mm, 170 * mm, 0 * mm}},
+            .idle_hang_back = 60 * deg,
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_heavy,
@@ -467,8 +441,8 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {},
                 {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
             }},
-            .carrier_segment_lengths = {{450 * mm, 460 * mm, 450 * mm}},
-            .idle_hang_back = 45 * deg,
+            .carrier_segment_lengths = {{210 * mm, 220 * mm, 0 * mm}},
+            .idle_hang_back = 50 * deg,
         },
     });
 
@@ -506,16 +480,20 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///     0`, else 0); `handover == derivedHandover(body_proportions)`; the
 ///     back thruster centre `up == backpack_bottom`; boot thruster centres lie between
 ///     `ankle_up` and `knee_up`.
-///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 3, 3, 2)
+///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 5, 5, 2)
 ///     exactly when `describe(type).capacity.small`, `.medium`, `.large` is non-zero, else
 ///     `segment_count == 0`; a present carrier's radius is > 0 and < its segment length; roots
 ///     `small_pair.root.up < medium_pair.root.up < arm.root.up` and `small_pair.root.right > 0`;
+///     a present pair's segment length is a multiple of 10 mm, at least 120 mm and greater than
+///     `backpack_half.forward + 2 * segment_radius` (its first segment ends behind the backpack);
 ///     when both pairs are present, the small pair's segment length and radius are strictly
-///     smaller than the medium pair's.
-///   - Rests: `rests == derivedCarrierRests(body_proportions)`; `rests.small.right > 0 >
-///     rests.medium.right`, both behind the backpack (`forward < backpack_forward -
-///     backpack_half.forward`); `rests.large.right < -shoulder_half_width` and `rests.large.up >
-///     shoulder_up + shoulder_joint_radius`.
+///     smaller than the medium pair's; a present large arm has `segment_length ==
+///     k_utility_arm_segment_lengths[0]` and `segment_radius == k_utility_arm_segment_radius`.
+///     Every input row's `carrier_segment_lengths[2]` is 0 (the large arm's length is not an
+///     input).
+///   - Rests: `rests == derivedCarrierRests(body_proportions)`: both on the mirror plane
+///     (`right == 0`) and behind the backpack (`forward < backpack_forward -
+///     backpack_half.forward`).
 ///
 ///   Across rows, light to medium to heavy: for the hand, both shoulders and the sidearm every
 ///   component's magnitude is non-decreasing.
@@ -527,23 +505,24 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   (PLAN-suit-body-model); thrusters and the utility-arm root are derived from them
 ///   (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and radius are the same on
 ///   every suit (`k_utility_arm_segment_lengths`, `k_utility_arm_segment_radius`); `idle_hang_back`
-///   is the smallest multiple of 5 degrees from vertical at which the idle segment 3 (grown by its
-///   radius + 20 mm) clears every rest box (developer 2026-09-28); the
+///   is the smallest multiple of 5 degrees from vertical at which, at level aim, the idle segment 3
+///   (grown by its radius + 20 mm) enters no rest box, the hanging railgun (and on the heavy every
+///   hanging large weapon), grown by 10 mm, meets no rest box grown by 10 mm and has no point
+///   inside the body (developer 2026-09-28; computed by that rule with a throwaway probe,
+///   2026-09-28: light 35, medium 60, heavy 50 degrees); the
 ///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
-///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the
-///   carrier segment lengths (light 340; medium 390, 410; heavy 450, 460, 450 mm) follow
-///   PLAN-weapon-carrier-arms' reach rule over each carrier's reach set (orchestrator decision
-///   2026-09-28: a carrier is sized for the weapons of its own class and the class directly
-///   below -- small pair: side arm and small; medium pair: small and medium; large arm: medium and
-///   large): every attach point (`carrierArmPoses`: the pair's bottom and muzzle ends, developer
-///   2026-09-28), at rest and at the switch blend's drawn end (the firing position) for view
-///   pitches -45..+45 deg, within 90 % of the chain's length, each the smallest multiple of 10 mm
-///   that passes, the small pair shorter than the medium pair (heavy medium 460 is raised for
-///   that alone). A
-///   smaller weapon on a larger carrier may lie beyond that reach; `carrierArmPoses` then stretches
-///   toward it. The planner's estimate was light 230; medium 290, 320; heavy 350, 380, 300 mm.
+///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the pair
+///   segment lengths (light 120; medium 160, 170; heavy 210, 220 mm; computed by the rule with a
+///   throwaway probe, 2026-09-28) are each the smallest multiple of 10 mm, at least 120 mm (the
+///   draft's light figure), for which, for every weapon of the pair's reach set (small pair: side
+///   arm and small; medium pair: small and medium), both members' rest targets (`carrierArmPoses`:
+///   the rest box's rear-face and muzzle-end centres) and the right member's target at the
+///   hand-over pose (`handoverWeaponPose`, switch progress 1/2) lie within 9/10 of four segments
+///   from the member's first joint at level aim, the medium pair longer than the small pair
+///   (developer 2026-09-28, "must be able to hand over and catch, may scale per suit size"). The
+///   large arm is the utility arm's first two segments (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),
@@ -576,8 +555,8 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   proportions: the back thruster at the backpack's bottom centre, the shoulder thrusters
 ///   behind the shoulder joints, the boot thrusters (medium, heavy) between knee and ankle, the
 ///   arm root on the backpack's top (right of centre on a suit with a large carrier), the carrier
-///   pairs on the backpack's sides, the small and medium rests behind the backpack, the large
-///   rest above the left shoulder.
+///   pairs on the backpack's sides, the large arm on its top left, the small and medium rests
+///   behind the backpack on the mirror plane.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
 }
@@ -725,14 +704,25 @@ namespace detail {
         return false;
     }
     BodyProportions const& p = row.body_proportions;
+    for (CarrierArmGeometry const& pair : {carriers.small_pair, carriers.medium_pair}) {
+        if (pair.segment_count == 0) continue;
+        if (pair.segment_length.numerical_value_in(mm) % 10 != 0 ||
+            pair.segment_length < 120 * mm ||
+            !(pair.segment_length > p.backpack_half.forward + 2 * pair.segment_radius)) {
+            return false;
+        }
+    }
+    if (carriers.large_arm.segment_count > 0 &&
+        (carriers.large_arm.segment_length != k_utility_arm_segment_lengths[0] ||
+         carriers.large_arm.segment_radius != k_utility_arm_segment_radius)) {
+        return false;
+    }
     BodyLandmarks const land = bodyLandmarks(p);
     CarrierRests const& rests = row.rests;
     if (rests != derivedCarrierRests(p)) return false;
     MilliMeterI32 const backpack_back = land.backpack_forward - p.backpack_half.forward;
-    return rests.small.right > 0 * mm && rests.medium.right < 0 * mm &&
-           rests.small.forward < backpack_back && rests.medium.forward < backpack_back &&
-           rests.large.right < -p.shoulder_half_width &&
-           rests.large.up > p.shoulder_up + p.shoulder_joint_radius;
+    return rests.small.right == 0 * mm && rests.medium.right == 0 * mm &&
+           rests.small.forward < backpack_back && rests.medium.forward < backpack_back;
 }
 
 /// \brief Whether `row` keeps every per-row invariant documented on `k_suit_geometries`.
@@ -835,6 +825,14 @@ static_assert(
         return true;
     }(),
     "the throw offset is derived: every input row leaves firing[k_throw] empty");
+static_assert(
+    [] {
+        for (SuitGeometryInputs const& in : k_suit_geometry_inputs) {
+            if (in.carrier_segment_lengths[2] != 0 * mm) return false;
+        }
+        return true;
+    }(),
+    "the large arm's length is the utility arm's: every input row leaves it 0");
 static_assert(
     [] {
         for (std::size_t i = 0; i < k_suit_geometries.size(); ++i) {
