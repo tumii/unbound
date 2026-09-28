@@ -478,16 +478,32 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
-                 unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
-                 SuitModel model, SDL_FColor body_color, SDL_FColor effect_color) {
+                 unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                 unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
+                 SDL_FColor effect_color) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.suit_type),
                                    toRenderVec3(state.body.position), body_color);
         return;
     }
-    unbound::BodyPartPoses const poses = unbound::bodyPartPoses(state, aim_dir);
+    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
+        addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+    }
+}
+
+void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                        unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color) {
+    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        unbound::BodyPartPose const& part = poses.parts[i];
+        if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
+            part.kind != unbound::BodyPartKind::k_forearm &&
+            part.kind != unbound::BodyPartKind::k_hand) {
+            continue;
+        }
         addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
     }
 }

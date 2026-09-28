@@ -91,4 +91,28 @@ inline constexpr double k_arm_chain_step_s = 0.01;
 [[nodiscard]] ArmPosture posturePath(ArmChainSpec const& spec, ArmPosture const& from,
                                      Vec3<Length> const& target, double elapsed_s);
 
+/// \brief A solved two-segment limb: `root` (shoulder), `joint` (elbow), `effector` (wrist).
+struct TwoBonePosture {
+    Vec3<Length> root;
+    Vec3<Length> joint;
+    Vec3<Length> effector;
+};
+
+/// \brief The two-segment limb from `root` with segment lengths `first` and `second` that puts
+///   its effector on `target`, bending toward `bend_hint`.
+/// \pre `first > 0`, `second > 0`; `bend_hint` non-zero.
+/// \detail With `d = |target - root|`: `|joint - root| == first` and `|effector - joint| ==
+///   second` (relative 1e-9) always. If `|first - second| <= d <= first + second`, `effector ==
+///   target` (within 1e-6 mm). If `d > first + second`, the limb is straight toward `target`
+///   (`effector = root + unit(target - root) * (first + second)`). If `d < |first - second|`,
+///   the limb folds with `effector = root + unit(target - root) * |first - second|`. If `d` is
+///   below 1e-6 mm, `unit(bend_hint)` stands in for the direction. The joint lies in the plane of
+///   `target - root` and `bend_hint`, on `bend_hint`'s side: with `n` the part of `bend_hint`
+///   orthogonal to `target - root`, `dot(joint - root, n) >= 0`. If `bend_hint` is parallel to
+///   `target - root`, any unit vector orthogonal to it is used (deterministic: the cross product
+///   with world +z, or with world +x if that is shorter than 1e-9). Pure, deterministic.
+[[nodiscard]] TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target,
+                                          Length first, Length second,
+                                          Vec3<double> const& bend_hint);
+
 }  // namespace unbound

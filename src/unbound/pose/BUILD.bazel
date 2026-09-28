@@ -37,9 +37,60 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_frame",
+        ":human_arm",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/modelling:suit",
+    ],
+)
+
+# The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
+# :human_arm reads them without :weapon).
+cc_library(
+    name = "weapon_progress",
+    hdrs = ["weapon_progress.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
+# Drawn-only weapon sizes (the melee pivot, the arm grip inset, the disc render radius).
+cc_library(
+    name = "weapon_parts",
+    hdrs = ["weapon_parts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:weapon",
+    ],
+)
+
+# The suit's two human arms holding what the current carrier holds (PLAN-held-weapon-poses):
+# grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
+# include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
+cc_library(
+    name = "human_arm",
+    hdrs = ["human_arm_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        ":weapon_parts",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -47,12 +98,12 @@ cc_library(
 # idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
 cc_library(
     name = "weapon",
-    hdrs = [
-        "weapon_motion.hpp",
-        "weapon_parts.hpp",
-    ],
+    hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":human_arm",
+        ":weapon_parts",
+        ":weapon_progress",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -76,6 +127,7 @@ cc_library(
     deps = [
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
         ":arm_chain",
         ":body_frame",
         ":weapon",
@@ -110,6 +162,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
         ":arm_chain",
         ":pose",
         "//src/unbound/physics:types",
@@ -139,6 +192,32 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-held-weapon-poses: human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
+# posedBodyPartPoses, the right hand's reach, and the heavy large-carrier stepWorld smoke.
+cc_test(
+    name = "human_arm_pose_test",
+    srcs = ["human_arm_pose_test.cc"],
+    deps = [
+        ":body",
+        ":human_arm",
+        ":weapon_parts",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -205,6 +284,8 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
+        ":human_arm",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -224,6 +305,7 @@ cc_test(
     srcs = ["weapon_parts_test.cc"],
     deps = [
         ":weapon",
+        ":weapon_parts",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
