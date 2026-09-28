@@ -378,6 +378,23 @@ TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     EXPECT_EQ(armItem(round), ArmItem::k_protector_turret);
 }
 
+TEST(LoadoutToConfigTest, RoundTripsTheMarkerArmItem) {
+    GameConfig config;
+    Loadout original = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(original, ArmItem::k_marker_turret);
+    loadoutToConfig(config, 4, "Round Trip", original);
+    EXPECT_EQ(config.loadout_4_arm_item, armItemToken(ArmItem::k_marker_turret));
+    Loadout const round = loadoutFromConfig(config, 4);
+    EXPECT_EQ(armItem(round), ArmItem::k_marker_turret);
+}
+
+TEST(LoadoutFromConfigTest, ReadsTheMarkerArmItemToken) {
+    GameConfig config;
+    config.loadout_2_suit = "heavy";
+    config.loadout_2_arm_item = std::string(armItemToken(ArmItem::k_marker_turret));
+    EXPECT_EQ(armItem(loadoutFromConfig(config, 2)), ArmItem::k_marker_turret);
+}
+
 // PLAN-arm-alternatives: loadout_N_arm_weapon round-trips through loadoutFromConfig/
 // loadoutToConfig the same way the four hand-slot weapon fields do.
 TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {

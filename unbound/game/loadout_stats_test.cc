@@ -107,6 +107,16 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
 }
 
+// PLAN-arm-aim-aids: the marker gets its own "<count> x Marker turret" line, the count being
+// the pouch capacity the same stats report.
+TEST(LoadoutStatsTest, ArmLineNamesTheMarkerTurretAndItsCapacityWhenArmItemIsMarker) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(loadout, ArmItem::k_marker_turret);
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.arm_capacity, armCapacity(suit::SuitType::k_heavy, ArmItem::k_marker_turret));
+    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Marker turret");
+}
+
 // PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
 // line, per the struct's own field doc.
 TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon) {
@@ -365,7 +375,8 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 }
 
 // arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
-// loadoutStats' own \detail -- true only for the plain grenade and the protector turret.
+// loadoutStats' own \detail -- true only for the plain grenade and the protector and marker
+// turrets.
 // -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
 
 TEST(MeleeStatLinesTest, EmptyForTheDefaultBlade) {
