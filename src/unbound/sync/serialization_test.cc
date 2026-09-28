@@ -228,6 +228,27 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
               restored.agents.back().body.wall_supported);
 }
 
+// PLAN-ego-view-polish: body.ski_axis rides the wire (the attach_normal codec), so a client
+// draws a remote agent's ski ellipse along its steer axis. On-grid values round-trip exactly,
+// the zero axis stays zero.
+TEST(SerializationTest, SkiAxisSurvivesASnapshot) {
+    for (Vec3<double> const axis : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
+                                    Vec3<double>{-0.28, 0.0, 0.96}}) {
+        WorldState original = makeVariedWorld();
+        original.agents.front().body.ski_axis = axis;
+        original.agents.back().body.ski_axis = Vec3<double>{0.0, 1.0, 0.0};
+        WorldState const restored = deserializeWorldState(serializeWorldState(original));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+            Vec3<double> const& want = original.agents[i].body.ski_axis;
+            Vec3<double> const& got = restored.agents[i].body.ski_axis;
+            EXPECT_DOUBLE_EQ(got.x, want.x) << i;
+            EXPECT_DOUBLE_EQ(got.y, want.y) << i;
+            EXPECT_DOUBLE_EQ(got.z, want.z) << i;
+        }
+    }
+}
+
 // body.last_dash_at is presentation state that still rides the wire, so it must survive a
 // snapshot exactly -- a stamped dash and the untouched-since-spawn empty stamp alike.
 TEST(SerializationTest, LastDashAtSurvivesASnapshot) {
