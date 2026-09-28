@@ -255,8 +255,9 @@ TEST(MakeSuitGeometryTest, UsesBootThrustersOnlyWhenTheyHaveFlames) {
 
 using Category = weapon::WeaponCategoryType;
 
-// The widest `weaponBoxHalfExtents(w).right` over every weapon whose category ranks from melee up
-// to `category`, recomputed from the weapon table.
+// The widest `weaponBoxHalfExtents(w).up` (a small or medium rest box's half width across the
+// mirror plane) over every weapon whose category ranks from melee up to `category`, recomputed
+// from the weapon table.
 MilliMeterI32 widestUpTo(Category category) {
     MilliMeterI32 widest = 0 * mm;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
@@ -266,7 +267,7 @@ MilliMeterI32 widestUpTo(Category category) {
             toUnderlying(c) > toUnderlying(category)) {
             continue;
         }
-        if (weaponBoxHalfExtents(w).right > widest) widest = weaponBoxHalfExtents(w).right;
+        if (weaponBoxHalfExtents(w).up > widest) widest = weaponBoxHalfExtents(w).up;
     }
     return widest;
 }

@@ -180,10 +180,14 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
 ///   k_inventory_slot_count`.
 /// \detail With `h = detail::headingBasis(aim.frame)`, `(x, y, z)` the weapon's half extents and
-///   `P` = `detail::bodyPoint(state, h, .)`: small/medium: `forward` world up, `right = h.right`,
-///   `up = cross(forward, right)` (= `h.horizontal`), `center = P(rest) - h.horizontal*y +
-///   world_up*z` (`rest = suitGeometry(suit).rests.small/.medium`): the rear face on the rest's
-///   height, the body-facing face on the plane through the rest (20 mm behind the backpack).
+///   `P` = `detail::bodyPoint(state, h, .)`: small/medium (developer 2026-09-28): `forward` world
+///   up (muzzle up), the `up` (top) faces of the two rests turned toward each other across the
+///   mirror plane -- small (right of it) `up = -h.right`, `right = -h.horizontal`; medium (left of
+///   it) `up = h.right`, `right = h.horizontal` (so `up = cross(right, forward)` in both) --
+///   `center = P(rest) - h.horizontal*x + world_up*z` (`rest = suitGeometry(suit).rests.small/
+///   .medium`): the rear (bottom) face on the rest's height, the body-facing face (`x` deep along
+///   the heading) on the plane through the rest 20 mm behind the backpack, the box `y` to either
+///   side of the rest's `right` (at least 20 mm from the mirror plane, `derivedCarrierRests`).
 ///   Large: `forward = -h.horizontal*cos(e) + world_up*sin(e)` (`e = k_large_rest_elevation`),
 ///   `right = -h.right`, `up = cross(right, forward)`, `center = P(rests.large) + forward*z +
 ///   up*y` (the rear-bottom edge centre on the rest). Forearm (sidearm: right arm, `s = +1`; melee:
@@ -279,11 +283,12 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     }
     FrameOffsetMm const rest =
         carrier == Category::k_medium ? geometry.rests.medium : geometry.rests.small;
+    double const toward_mirror = carrier == Category::k_medium ? 1.0 : -1.0;
     Vec3<double> const forward = world_up;
-    Vec3<double> const right = heading.right;
-    Vec3<double> const up = cross(forward, right);
+    Vec3<double> const right = heading.horizontal * toward_mirror;
+    Vec3<double> const up = heading.right * toward_mirror;
     Vec3<Length> const center = detail::bodyPoint(state, heading, rest) -
-                                heading.horizontal * half_extents.y + world_up * half_extents.z;
+                                heading.horizontal * half_extents.x + world_up * half_extents.z;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 

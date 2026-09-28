@@ -992,9 +992,12 @@ TEST(IdleWeaponPoseTest, BackRestsSitOnTheirSuitsRestAnchorsForEveryCarrierAndSu
                     FrameOffsetMm const rest = c.carrier == weapon::WeaponCategoryType::k_medium
                                                    ? rests.medium
                                                    : rests.small;
+                    // The centre of the bottom face's body-facing edge (the face `x` deep
+                    // along the heading, developer 2026-09-28 rest orientation).
+                    Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
                     Vec3<Length> const rear_body_facing = pose.center -
                                                           pose.forward * pose.half_extents.z +
-                                                          pose.up * pose.half_extents.y;
+                                                          heading * pose.half_extents.x;
                     expectNear(bodyFramePoint(state, yaw, rest), rear_body_facing);
                 }
             }
@@ -1038,7 +1041,10 @@ TEST(IdleWeaponPoseTest, SmallAndMediumStandUprightAndLargeLiesBackAtTheRestElev
                 EXPECT_NEAR(pose.forward.z, std::sin(elevation_rad), 1e-12);
                 EXPECT_LT(dot(pose.forward, heading), 0.0);
             } else {
-                EXPECT_NEAR(dot(pose.right, heading_right), 1.0, 1e-12);
+                // The top faces turn toward each other across the mirror plane.
+                double const toward_mirror =
+                    c.carrier == weapon::WeaponCategoryType::k_medium ? 1.0 : -1.0;
+                EXPECT_NEAR(dot(pose.up, heading_right), toward_mirror, 1e-12);
                 EXPECT_NEAR(pose.forward.z, 1.0, 1e-12);
             }
         }
@@ -1139,11 +1145,13 @@ TEST(IdleWeaponPoseTest, SmallAndMediumFollowTheDocumentedAxesAndSitOnTheirRestP
                         idleWeaponPose(state, along(state, aim), k_now, c.slot);
                     SCOPED_TRACE(std::string(suit::name(suit)) + " yaw " + std::to_string(yaw) +
                                  " pitch " + std::to_string(pitch));
+                    double const toward_mirror =
+                        c.carrier == weapon::WeaponCategoryType::k_medium ? 1.0 : -1.0;
                     EXPECT_NEAR(dot(pose.forward, world_up), 1.0, 1e-12);
-                    EXPECT_NEAR(dot(pose.right, h.right), 1.0, 1e-12);
-                    EXPECT_NEAR(dot(pose.up, h.horizontal), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(pose.right, h.horizontal), toward_mirror, 1e-12);
+                    EXPECT_NEAR(dot(pose.up, h.right), toward_mirror, 1e-12);
                     // The body-facing face lies on the plane through the rest, behind the pack.
-                    Vec3<Length> const body_face = pose.center + pose.up * pose.half_extents.y;
+                    Vec3<Length> const body_face = pose.center + h.horizontal * pose.half_extents.x;
                     EXPECT_QUANTITY_NEAR(dot(body_face - feet, h.horizontal),
                                          MilliMeterF64{rest.forward}, k_tol);
                     // The rear (bottom) face on the rest's height.
