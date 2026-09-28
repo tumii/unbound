@@ -287,19 +287,33 @@ struct CrosshairSet {
 [[nodiscard]] std::string resolveCrosshairGroup(CrosshairSet const& set,
                                                 std::optional<weapon::WeaponType> weapon);
 
-/// \brief The lines the shipped `configs/default.crosshair.cfg` carries, in this order: the four
-///   `group=default` arms (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color
-///   #EBEBEBDC, names left/right/top/bottom); the eight `group=kind:disc` lines forming the four
-///   L-shaped corner brackets of a 24x14 px horizontal box centred on the aim point (each arm 5 px,
-///   thickness 1.5, color #EBEBEBDC); the four `group=kind:grenade` lines forming a range
-///   ladder -- one vertical line from 0,-4 to 0,+16, plus three horizontal ticks at y=4/9/14 with
-///   widths 8/6/4 px (thickness 1.5, color #EBEBEBDC); and two `group=weapon:railgun` circles
-///   (PLAN-rail-idle-and-crosshair, "a dot and empty circle around it"), both `color=#EBEBEBDC`,
-///   `anchor=center`: `rail_ring` (radius 11 px, matching the default cross's own 11 px arm,
-///   `border=1.5`) and, inside it, `rail_dot` (radius 1 px, `border=2` -- a 1 px circle stroked
-///   2 px wide draws as a solid ~4 px dot, so no separate "filled" grammar key is needed). Each
-///   line is already in serializeHudElement's canonical form. Parses through parseCrosshairFile
-///   (joined by "\n") with zero errors.
+/// \brief The lines the shipped `configs/default.crosshair.cfg` carries (PLAN-ego-view-polish: a
+///   default crosshair per projectile family). Every `line` is `anchor=center offset=0,0
+///   color=#EBEBEBDC`, thickness 1.5 unless stated; coordinates are px, +y down. In this order:
+///   - `group=default`: the four arms `left`/`right`/`top`/`bottom` from ±3 to ±11 px.
+///   - `group=kind:disc`: the four L-brackets of a 24x14 px horizontal box, for sx, sy in {-1, +1}:
+///     `disc_<corner>_h` (sx·12, sy·7) -> (sx·7, sy·7) and `disc_<corner>_v` (sx·12, sy·7) ->
+///     (sx·12, sy·2); corners `top_left`, `top_right`, `bottom_left`, `bottom_right` in that
+///     order, `_h` before `_v`.
+///   - `group=family:shuriken_launcher`: the eight disc lines renamed `shuriken_<corner>_h/_v`,
+///     plus `shuriken_dot` from -1.5,-0.5 to 0.5,-0.5, thickness 2 (after ImGui AddLine's +0.5 px
+///     offset, a solid 2x2 px block on the aim point).
+///   - `group=kind:bolt` (the impaler EX lands here): the four L-brackets of a 14x24 px vertical
+///     box: `bolt_<corner>_h` (sx·7, sy·12) -> (sx·2, sy·12) and `bolt_<corner>_v` (sx·7, sy·12)
+///     -> (sx·7, sy·7) -- the disc group with x and y swapped.
+///   - `group=family:impaler`: the eight bolt lines renamed `impaler_<corner>_h/_v`, plus
+///     `impaler_center` 0,-5 -> 0,5.
+///   - `group=kind:grenade`: `grenade_shaft` 0,-4 -> 0,28 and `grenade_tick_1..5` at y = 4, 10,
+///     16, 22, 28 with half-widths 4, 4, 3, 3, 2 (from -hw,y to hw,y).
+///   - `group=kind:mortar` (the mortar shell projectile's name): `mortar_shaft` 0,-6 -> 0,46 and
+///   `mortar_tick_1..6` at y = 6,
+///     14, 22, 30, 38, 46 with half-widths 7, 6, 6, 5, 5, 4, all thickness 2.
+///   - `group=weapon:railgun` (PLAN-rail-idle-and-crosshair, "a dot and empty circle around it"):
+///     two circles, `rail_ring` (radius 11 px, `border=1.5`) and `rail_dot` (radius 1 px,
+///     `border=2`, a solid ~4 px dot).
+///   Groups never combine (resolveCrosshairGroup draws one), hence the duplicated bracket lines.
+///   Each line is already in serializeHudElement's canonical form. Parses through
+///   parseCrosshairFile (joined by "\n") with zero errors. Pure.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
 /// \brief The 64 lines `default.hud.cfg` seeds from: 18 elements -- ping/fps top-right; a

@@ -1076,13 +1076,13 @@ TEST(ParseCrosshairFileTest, TheShippedLinesParseAsTheirDocumentedGroupsInOrderN
     CrosshairSet const set = parseCrosshairFile(text);
     EXPECT_TRUE(set.errors.empty());
     ASSERT_EQ(set.elements.size(), lines.size());
-    for (std::size_t i = 0; i < set.elements.size(); ++i) {
-        std::string expected_group = "default";
-        if (i >= 4 && i < 12) expected_group = "kind:disc";
-        if (i >= 12 && i < 16) expected_group = "kind:grenade";
-        if (i >= 16) expected_group = "weapon:railgun";
-        EXPECT_EQ(set.elements[i].group, expected_group) << "line " << i;
+    std::vector<std::string> group_runs;
+    for (HudElement const& e : set.elements) {
+        if (group_runs.empty() || group_runs.back() != e.group) group_runs.push_back(e.group);
     }
+    EXPECT_EQ(group_runs, (std::vector<std::string>{
+                              "default", "kind:disc", "family:shuriken_launcher", "kind:bolt",
+                              "family:impaler", "kind:grenade", "kind:mortar", "weapon:railgun"}));
 }
 
 TEST(ParseCrosshairFileTest, LineIndexCountsSkippedLinesAndTheGoodElementSurvives) {
@@ -1209,7 +1209,9 @@ TEST(DefaultCrosshairLinesTest, HasAtLeastOneLineForEachDocumentedGroupAndParses
     CrosshairSet const set = parseCrosshairFile(text);
     EXPECT_TRUE(set.errors.empty());
     ASSERT_EQ(set.elements.size(), lines.size());
-    for (std::string const& group : {"default", "kind:disc", "kind:grenade", "weapon:railgun"}) {
+    for (std::string const& group :
+         {"default", "kind:disc", "family:shuriken_launcher", "kind:bolt", "family:impaler",
+          "kind:grenade", "kind:mortar", "weapon:railgun"}) {
         EXPECT_TRUE(std::any_of(set.elements.begin(), set.elements.end(), [&](HudElement const& e) {
             return e.group == group;
         })) << group;
