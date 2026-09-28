@@ -76,7 +76,7 @@ TEST_P(ThirdPersonCameraZeroPositionPitchTest,
 
     render3d::Camera3D camera;
     updateThirdPersonCamera(&camera, ego, heading_yaw, view_pitch, /*position_pitch_rad=*/0.0,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     double const expected_x = ego.x - dolly_distance_mm * std::cos(heading_yaw);
     double const expected_y = ego.y - dolly_distance_mm * std::sin(heading_yaw);
@@ -109,11 +109,11 @@ TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTa
 
     render3d::Camera3D zero_pitch_camera;
     updateThirdPersonCamera(&zero_pitch_camera, ego, heading_yaw, view_pitch, 0.0,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     render3d::Camera3D raised_camera;
     updateThirdPersonCamera(&raised_camera, ego, heading_yaw, view_pitch, position_pitch_rad,
-                            dolly_distance_mm, map);
+                            dolly_distance_mm, k_third_height_mm, 0.0, map);
 
     EXPECT_GT(raised_camera.position.z, ego.z);
     EXPECT_GT(raised_camera.position.z, zero_pitch_camera.position.z);
@@ -142,7 +142,8 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
     GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
-    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0, map);
+    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0,
+                            k_third_height_mm, 0.0, map);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
 

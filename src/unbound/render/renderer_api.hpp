@@ -141,6 +141,13 @@ struct MarkerBeam {
     RenderColor color;
 };
 
+/// \brief Where a third-person camera sits relative to the body it frames.
+struct ThirdPersonRig {
+    double distance_mm = 3000.0;          ///< back along the heading
+    double height_above_head_mm = 600.0;  ///< above the framed suit's head top (suit height)
+    double side_mm = 0.0;                 ///< + to the body's right, - to its left
+};
+
 /// \brief The whole SDL-free per-frame scene the renderer turns into pixels. The shell fills it
 ///   from the sim snapshots + its own view state each frame.
 struct FrameScene {
@@ -183,6 +190,10 @@ struct FrameScene {
     // `--camera top`, to lift the arm itself above geometry a purely
     // horizontal offset at the ordinary camera height could clip into.
     std::optional<double> third_person_camera_pitch;
+    /// The third-person placement this frame (every third-person camera, ego or spectator follow);
+    /// nullopt = the legacy placement (k_third_height_mm above the feet, no side offset, the
+    /// wheel's own distance) that tools/scene_viewer's front/side/back/top cameras use.
+    std::optional<ThirdPersonRig> third_person_rig;
     // The ego's aim point (world mm) its held weapons, arm and thrusters aim at this frame, when it
     // must differ from the backend's own last `aimWorldPosition` result -- nullopt keeps the
     // ordinary game behaviour (the mouse/crosshair point the controls carry). tools/scene_viewer is
