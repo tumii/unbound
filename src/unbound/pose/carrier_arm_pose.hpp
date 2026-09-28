@@ -68,22 +68,33 @@ struct CarrierArmPoses {
 ///     drawn, the human half of a switch, an empty carrier) there is no target and the member is
 ///     folded.
 ///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
-///     L, L, L}, hint)` with the zigzag hint `hint[k] = joint[1] + u * (d k / 4) + n * a` for odd
-///     `k` and without the `n * a` term for even `k` (`k = 0..4`), `u = unit(T - joint[1])`, `n` =
-///     `-h.horizontal` made orthogonal to `u` and normalised (`c * h.right` made orthogonal to `u`
-///     if that is shorter than 1e-9), `a = sqrt(L^2 - (d/4)^2)`: every hint segment is exactly `L`
-///     and ends on `T`, standing off the chord backward, away from the pack. So the effector is on
-///     `T` within `k_arm_chain_target_tolerance_mm`, and the member stays on the far side of the
-///     chord from the pack. A target beyond `4L` leaves the member folded (the left member at the
-///     hand-over pose on the right flank, typically).
-///   Clearance (checked at level and pitched aims for every reach-set weapon): at rest, folded, at
-///   the hand-over pose and fired, no point of a pair member's segment axes lies strictly inside
-///   the `k_chest`, `k_abdomen` or `k_backpack` part of `bodyPartPoses`, and at rest and folded
-///   every pair joint lies within `backpack_half.right + 2 * segment_radius` of the mirror plane.
-///   Not guaranteed: a pair member may pass through the OTHER carrier's rest box -- on the medium
-///   default loadout the medium pair's right waypoint `joint[1]` lies inside the chaingun S rest
-///   box, which is wider than the backpack.
-///
+///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
+///     one. The directions are unit vectors orthogonal to `u = unit(T - joint[1])`: `n_0` is
+///     `-h.horizontal` made orthogonal to `u` and normalised (`c * h.right` made orthogonal to
+///     `u` if that is shorter than 1e-9), `b = cross(u, n_0)`, and candidate `k = 0..23` is `n_0
+///     cos(phi) + b sin(phi)` with `phi = s_k * 15 degrees`, `s = 0, 1, -1, 2, -2, ..., 12`. The
+///     hint is `hint_n[k] = joint[1] + u * (d k / 4) + n * a * (k == 0 || k == 4 ? 0 : 1)`, `a =
+///     sqrt(L^2 - (d/4)^2)`: the three inner joints stand off the chord along `n` (the hint's own
+///     lengths are not exact; `solveChain` re-lengthens). A candidate clears when no sample of its
+///     segments `joint[1..5]` (41 per segment) lies inside the `k_chest`, `k_abdomen` or
+///     `k_backpack` box of `suitBody` (placed like `bodyPartPoses`), when at rest (the pair's slot
+///     neither current nor the just-left previous slot) every `joint[1..5]` lies within
+///     `backpack_half.right + 2 * segment_radius` of the mirror plane, and no sample lies within
+///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box. Otherwise the
+///     candidate with the smallest (torso depth or width excess, then rest-box depth + 5 mm, both
+///     floored at 0) is taken, earliest on ties. The effector is on `T` within
+///     `k_arm_chain_target_tolerance_mm` (for every reach-set weapon at rest and at the hand-over
+///     pose). A target beyond `4L` leaves the member folded (the left member at the hand-over pose
+///     on the right flank, typically).
+///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
+///   weapon): at rest, folded, at the hand-over pose and fired, no point of a pair member's segment
+///   axes lies strictly inside the `k_chest`, `k_abdomen` or `k_backpack` part of `bodyPartPoses`,
+///   and at rest and folded every pair joint lies within `backpack_half.right + 2 *
+///   segment_radius` of the mirror plane. On the light and heavy default loadouts no pair segment
+///   axis lies inside the other carrier's rest box. Not guaranteed on the medium default loadout:
+///   the medium pair's right waypoint `joint[1]` lies inside the chaingun S rest box, which is
+///   wider than the backpack (about 41 mm deep), whatever the hint.
+
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2): the joints of
 ///   `weaponArmPose(state, aim.frame, -1, B, g)` with `g* = firingGripParameter(state, aim.frame,
 ///   -1, firingWeaponPose(state, aim, s))`: `g = -z + (g* + z) * t` while `s` is current (`g*` once

@@ -46,6 +46,15 @@ enum class FiringMount : U8 {
 /// \brief The utility arm: `root` in the body frame; segments `segment_lengths` (joint 1, between
 ///   the two short ones, is a hinge) drawn with `segment_radius`; `idle_hang_back` the idle
 ///   segment 3's (and a hanging weapon's) angle from straight down toward the back.
+/// \detail `idle_hang_back` is the smallest multiple of 5 degrees in [0, 90] for which, at level
+///   aim and yaw 0 (developer 2026-09-28, PLAN-utility-arm-rig criterion 6): the idle segment 3's
+///   axis (the `k_idle` keyframe of pose/arm_rig.hpp), grown by `segment_radius` + 20 mm, enters no
+///   rest box; the hanging railgun (`hangingWeaponPose` on side +1, `weaponBoxHalfExtents(
+///   k_railgun)`) and, on a suit with a large carrier, every large weapon hanging on side -1
+///   (`weaponFoldedHalfExtents`), each grown by 10 mm, meets no rest box grown by 10 mm; and no
+///   hanging box has a point strictly inside a `suitBody` part. The rest boxes range over every
+///   weapon `carrierClass` can put on a rest (`idleWeaponPose`): small rest side arm and small
+///   weapons, medium rest side arm, small and medium weapons.
 struct ArmGeometry {
     FrameOffsetMm root;
     std::array<MilliMeterI32, 3> segment_lengths;
@@ -505,11 +514,8 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   (PLAN-suit-body-model); thrusters and the utility-arm root are derived from them
 ///   (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and radius are the same on
 ///   every suit (`k_utility_arm_segment_lengths`, `k_utility_arm_segment_radius`); `idle_hang_back`
-///   is the smallest multiple of 5 degrees from vertical at which, at level aim, the idle segment 3
-///   (grown by its radius + 20 mm) enters no rest box, the hanging railgun (and on the heavy every
-///   hanging large weapon), grown by 10 mm, meets no rest box grown by 10 mm and has no point
-///   inside the body (developer 2026-09-28; computed by that rule with a throwaway probe,
-///   2026-09-28: light 35, medium 60, heavy 50 degrees); the
+///   follows the rule on `ArmGeometry::idle_hang_back` (computed by that rule with a throwaway
+///   probe, 2026-09-28: light 35, medium 60, heavy 50 degrees); the
 ///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
