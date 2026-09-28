@@ -440,7 +440,7 @@ WeaponBoxPose identityEnvelope(weapon::WeaponType type) {
 
 std::vector<Vec3<Length>> barrelCenters(WeaponBoxPose const& envelope, weapon::WeaponType type,
                                         double spin_rad) {
-    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad);
+    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(type);
     std::vector<Vec3<Length>> centers;
     for (std::size_t i = 0; i < poses.count; ++i) {
@@ -476,7 +476,8 @@ TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsExactlyOneBoxEqualToTheEnvelope)
                             Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{1.0, 0.0, 0.0},
                             weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_pistol)));
 
-    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0);
+    WeaponPartPoses const result =
+        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 1u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
@@ -496,7 +497,7 @@ TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
     state.suit_type = suit::SuitType::k_light;
     WeaponBoxPose const blade = meleeBladePose(state, 0.5);
 
-    WeaponPartPoses const result = weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0);
+    WeaponPartPoses const result = weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 1u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
@@ -509,7 +510,8 @@ TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
 TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlusMinus32mm) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_shotgun);
 
-    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0);
+    WeaponPartPoses const result =
+        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 2u);
     std::array<double, 2> xs = {result.parts[0].pose.center.x.numerical_value_in(mm),
@@ -566,9 +568,9 @@ TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheB
     EXPECT_TRUE(centersMatchAsSet(at_zero, at_quarter, 1e-3 * mm));
 
     WeaponPartPoses const zero_poses =
-        weaponPartPoses(envelope, weapon::WeaponType::k_chaingun_l, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_chaingun_l, 0.0, 0.0);
     WeaponPartPoses const quarter_poses = weaponPartPoses(
-        envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0);
+        envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0, 0.0);
     EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.x, quarter_poses.parts[0].pose.center.x,
                          k_tol);
     EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.y, quarter_poses.parts[0].pose.center.y,
@@ -585,7 +587,8 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 0.0, -1.0},
         weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_shotgun))};
 
-    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0);
+    WeaponPartPoses const result =
+        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 2u);
     for (std::size_t i = 0; i < result.count; ++i) {
@@ -608,7 +611,7 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
 void expectLimbCornersInsideEnvelope(weapon::WeaponType type, double spin_rad) {
     Vec3<Length> const envelope_extents = weaponFrameVec(weaponBoxHalfExtents(type));
     WeaponBoxPose const envelope = identityEnvelope(type);
-    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad, 0.0);
     ASSERT_EQ(posed.count, weaponParts(type).size());
     std::span<WeaponPart const> const parts = weaponParts(type);
     for (std::size_t i = 0; i < posed.count; ++i) {
@@ -643,11 +646,13 @@ TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle
 }
 
 // weaponPartPoses' own \detail: a roll additionally rotates the part's own right/up basis -- a
-// limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up` (and
+// half-limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up`
+// times the half's side sign (PLAN-folding-weapons: the minus half points its `right` outward) (and
 // `up` equal the envelope's own `-right`), the quarter-turn rotation formula applied directly.
 TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_impaler_m);
-    WeaponPartPoses const posed = weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0);
+    WeaponPartPoses const posed =
+        weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_impaler_m);
 
     // Find the limb whose own roll is 90 degrees (the M family's second limb, per the design
@@ -658,9 +663,10 @@ TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
         if (parts[i].roll != 90 * deg) continue;
         found = true;
         WeaponBoxPose const& pose = posed.parts[i].pose;
-        EXPECT_NEAR(pose.right.x, envelope.up.x, 1e-9);
-        EXPECT_NEAR(pose.right.y, envelope.up.y, 1e-9);
-        EXPECT_NEAR(pose.right.z, envelope.up.z, 1e-9);
+        double const side = parts[i].offset.right < 0 * mm ? -1.0 : 1.0;
+        EXPECT_NEAR(pose.right.x, side * envelope.up.x, 1e-9);
+        EXPECT_NEAR(pose.right.y, side * envelope.up.y, 1e-9);
+        EXPECT_NEAR(pose.right.z, side * envelope.up.z, 1e-9);
         EXPECT_NEAR(pose.up.x, -envelope.right.x, 1e-9);
         EXPECT_NEAR(pose.up.y, -envelope.right.y, 1e-9);
         EXPECT_NEAR(pose.up.z, -envelope.right.z, 1e-9);

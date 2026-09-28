@@ -1154,7 +1154,7 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 // counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's own
 // weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc comment).
 // Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-// crossbowSpinAngle(state, slot)); every part (cylinders included) draws through the same
+// crossbowSpinAngle(state, slot), 0.0); every part (cylinders included) draws through the same
 // drawWeaponBoxRect projection, using its own half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor` (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for
 // every weapon but `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan
@@ -1170,7 +1170,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad =
             chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
-        WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
+        WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad, 0.0);
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
@@ -1306,7 +1306,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now);
-    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);
+    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
         drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, color);

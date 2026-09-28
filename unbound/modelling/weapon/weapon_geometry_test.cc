@@ -123,12 +123,13 @@ TEST(WeaponPartsTest, PartCountsMatchTheDesignTable) {
     EXPECT_EQ(weaponParts(weapon::WeaponType::k_chaingun_l).size(), 9u);
 }
 
-TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusItsOwnLimbCount) {
+TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
           weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
           weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l}) {
-        EXPECT_EQ(weaponParts(type).size(), crossbowLimbCount(type) + 1u) << static_cast<int>(type);
+        EXPECT_EQ(weaponParts(type).size(), (2u * crossbowLimbCount(type)) + 1u)
+            << static_cast<int>(type);
     }
     EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_s), 2);
     EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_m), 4);
@@ -414,13 +415,13 @@ TEST(WeaponPartsTest, CrossbowLimbsFitTheEnvelopeAtEveryRoll) {
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
             ++limbs;
-            double const s = asMm(part.half_extents.right);
+            double const s = std::abs(asMm(part.offset.right)) + asMm(part.half_extents.right);
             double const rt = asMm(part.offset.up) + asMm(part.half_extents.up);
             double const reach = std::sqrt((s * s) + (rt * rt));
             EXPECT_LE(reach, asMm(envelope.right)) << weapon::name(type);
             EXPECT_LE(reach, asMm(envelope.up)) << weapon::name(type);
         }
-        EXPECT_EQ(limbs, crossbowLimbCount(type)) << weapon::name(type);
+        EXPECT_EQ(limbs, 2 * crossbowLimbCount(type)) << weapon::name(type);
     }
 }
 

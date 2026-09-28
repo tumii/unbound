@@ -178,7 +178,7 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
     std::optional<std::pair<double, std::string>> deepest;
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
-        WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin);
+        WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin, 0.0);
         for (std::size_t i = 0; i < parts.count; ++i) {
             WeaponPartPose const& part = parts.parts[i];
             P3 const part_center = mmOf(part.pose.center);
