@@ -275,6 +275,12 @@ struct GameConfig {
     Binding bind_fov_min{"", ""};
     Binding bind_fov_max{"", ""};
     Binding bind_fov_reset{"", ""};
+    // PLAN-trajectory-preview: C shows the own 2 s trajectory tube, V shines the marker laser.
+    // Both are held keys unless their toggle below turns them into press-to-toggle.
+    Binding bind_trajectory_preview{"C", ""};
+    Binding bind_marker_laser{"V", ""};
+    bool trajectory_preview_toggle = false;
+    bool marker_laser_toggle = false;
     // Whether the down action (elemental bind_down, or bind_ski_down while
     // jetting) thrusts downward; off leaves ski/attach engagement itself
     // untouched.

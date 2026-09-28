@@ -19,7 +19,8 @@ namespace unbound::app {
 ///   4: true from k_grenades on, so the arm is only throwable once that phase has taught it);
 ///   `gates.attach` gates k_attach (PLAN-tutorial-3d-parcours: true from k_p_grind on);
 ///   k_reload (PLAN-impaler) is masked unconditionally -- the tutorial never grants a magazine
-///   weapon, so it is never taught and never needed. The k_fov_* levels pass through untouched.
+///   weapon, so it is never taught and never needed. The k_fov_* levels and the shell
+///   preview keys k_trajectory_preview and k_marker_laser pass through untouched.
 ///   `completed == true` returns `levels` unchanged. Pure.
 [[nodiscard]] inline ActionLevels applyTutorialGates(ActionLevels levels,
                                                      ui::TutorialGates const& gates,

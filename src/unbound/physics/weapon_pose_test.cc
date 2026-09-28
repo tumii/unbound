@@ -723,5 +723,60 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
     }
 }
 
+// --- PLAN-trajectory-preview: markerLaserOrigin ---
+
+TEST(MarkerLaserOriginTest, LevelPlusXAimIsEyePlusForwardPlusRightPlusUpForEverySuit) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        FrameOffsetMm const o = firingOffset(suit, FiringMount::k_hand);
+        expectPointNear(eyePoint(state) + Vec3<Length>{o.forward, o.right, o.up},
+                        markerLaserOrigin(state, aim));
+    }
+}
+
+TEST(MarkerLaserOriginTest, LevelPlusXAimMirrorsTheHandFiringPointAcrossTheAimsVerticalPlane) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{700 * mm, -300 * mm, 1200 * mm};
+        Vec3<Length> const eye = eyePoint(state);
+        Vec3<Length> const hand = firingPoint(state, aim, FiringMount::k_hand);
+        Vec3<Length> const laser = markerLaserOrigin(state, aim);
+        // The vertical plane through the eye along +x is y = eye.y.
+        expectPointNear(Vec3<Length>{hand.x, 2.0 * eye.y - hand.y, hand.z}, laser);
+    }
+}
+
+TEST(MarkerLaserOriginTest, DistanceFromTheEyeIsTheHandOffsetLengthForEverySuitAndAim) {
+    double const pi = std::numbers::pi_v<double>;
+    std::array<Vec3<double>, 5> const aims = {
+        aimDirFromYawPitch(0.0, 0.0), aimDirFromYawPitch(0.0, pi / 6.0),
+        aimDirFromYawPitch(0.0, -pi / 6.0), aimDirFromYawPitch(pi / 4.0, 0.0),
+        aimDirFromYawPitch(-3.0 * pi / 4.0, pi / 6.0)};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        Length const expected = offsetLength(firingOffset(suit, FiringMount::k_hand));
+        for (Vec3<double> const& aim : aims) {
+            EXPECT_QUANTITY_NEAR(expected,
+                                 magnitude(markerLaserOrigin(state, aim) - eyePoint(state)), k_tol)
+                << suit::name(suit);
+        }
+    }
+}
+
+TEST(MarkerLaserOriginTest, TranslatingTheBodyTranslatesTheOriginByTheSameVector) {
+    Vec3<Length> const shift{2.5 * m, -1.25 * m, 7.0 * m};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const at_origin = makeState(suit);
+        PlayerState moved = at_origin;
+        moved.body.position = Vec3Point<ExactLength>{2500 * mm, -1250 * mm, 7000 * mm};
+        for (Vec3<double> const& aim : rigidAims()) {
+            expectPointNear(markerLaserOrigin(at_origin, aim) + shift,
+                            markerLaserOrigin(moved, aim));
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -61,9 +61,11 @@ struct KeyPickerState {
 ///   bind_loadout_screen, bind_chat, bind_chat_team, bind_fov_hold_in, bind_fov_hold_out,
 ///   bind_screenshot.
 /// \detail Together with keyPickerEssentials() this is every action the shipped
-///   `configs/default.input.cfg` binds, minus `bind_open_menu`: Escape is the walkthrough's own
-///   "keep this key" answer, so asking for it would make the question unanswerable. The menu key
-///   stays whatever the config says and is editable in the settings menu like any other.
+///   `configs/default.input.cfg` binds, minus `bind_trajectory_preview` and `bind_marker_laser`
+///   (PLAN-trajectory-preview keeps them out of the walkthrough) and minus `bind_open_menu`: Escape
+///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
+///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu
+///   like any other.
 [[nodiscard]] std::span<KeyPickerStep const> keyPickerExtras();
 
 /// \brief The step `state` is asking for, or nullptr when `state.stage` is not a capturing

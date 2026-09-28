@@ -32,6 +32,7 @@
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_scene.hpp"
+#include "src/unbound/app/hold_or_toggle.hpp"
 #include "src/unbound/app/hud_state.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/key_picker.hpp"
@@ -42,6 +43,7 @@
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/player_config.hpp"
+#include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -424,6 +426,10 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_fov_min, action_binding(unbound::InputAction::k_fov_set_min));
         resolveAction(config.bind_fov_max, action_binding(unbound::InputAction::k_fov_set_max));
         resolveAction(config.bind_fov_reset, action_binding(unbound::InputAction::k_fov_reset));
+        resolveAction(config.bind_trajectory_preview,
+                      action_binding(unbound::InputAction::k_trajectory_preview));
+        resolveAction(config.bind_marker_laser,
+                      action_binding(unbound::InputAction::k_marker_laser));
         // View toggle and the remaining app-level (non-gameplay) bindings stay
         // key-down-edge driven directly in the SDL event loop, so keyboard-only
         // via resolveBinding.
@@ -1000,6 +1006,11 @@ int main(int argc, char** argv) {
     unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
     int fov_rest_seen = config.fov_deg;
     unbound::ActionLevels prev_action_levels{};
+    // PLAN-trajectory-preview: C (own path tube) and V (marker laser), each held or toggled; the
+    // overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild rules).
+    unbound::app::HoldOrToggle trajectory_preview_key;
+    unbound::app::HoldOrToggle marker_laser_key;
+    unbound::app::PreviewOverlayCache preview_cache;
     std::uint64_t next_constraint_request_id = 1;
     // Which camera is actually on screen: a following spectator's IS the
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
@@ -2204,6 +2215,14 @@ int main(int argc, char** argv) {
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
         input_buffer.publish(input);
+        bool const trajectory_preview_on = unbound::app::updateHoldOrToggle(
+            &trajectory_preview_key,
+            levels[static_cast<std::size_t>(unbound::InputAction::k_trajectory_preview)],
+            config.trajectory_preview_toggle);
+        bool const marker_laser_on = unbound::app::updateHoldOrToggle(
+            &marker_laser_key,
+            levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
+            config.marker_laser_toggle);
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.
         std::vector<unbound::PlayerState> const& bots = *view->others;
@@ -3047,6 +3066,29 @@ int main(int argc, char** argv) {
                                tutorial_view.marker->half_z_mm};
             marker.color = unbound::RenderColor{0.35f, 0.85f, 1.0f, 1.0f};
             scene.course_markers.push_back(marker);
+        }
+
+        // PLAN-trajectory-preview: the own path tube (C) and the marker laser (V) with the
+        // lasered agent's path, from the published world through the cache.
+        if (app_mode == unbound::AppMode::k_playing && local_view.has_body &&
+            (trajectory_preview_on || marker_laser_on)) {
+            unbound::app::PreviewFrame preview_frame;
+            preview_frame.tick = view->world_tick;
+            preview_frame.map = &map;
+            preview_frame.constraint = view->constraint;
+            preview_frame.ego_has_body = true;
+            preview_frame.ego = snapshot;
+            preview_frame.others = &bots;
+            preview_frame.deployables = &deployables;
+            preview_frame.held = input.controls;
+            preview_frame.show_path = trajectory_preview_on;
+            preview_frame.laser_on = marker_laser_on;
+            preview_frame.effect_color = player_effect_color;
+            unbound::app::PreviewOverlays const& previews = preview_cache.update(preview_frame);
+            scene.trajectory_tubes = previews.tubes;
+            scene.marker_beam = previews.beam;
+        } else {
+            preview_cache.reset();
         }
 
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for

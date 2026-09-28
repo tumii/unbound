@@ -101,13 +101,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out) {
     auto const tick_start = std::chrono::steady_clock::now();
-    Slice const& slice = prev.slice;
-    // The movement constraint threaded into each agent's step(). `slice` stays
-    // the single source of truth for the clamped plane (projectiles + render
-    // read it too), so a clamped session rebinds the constraint to it here; an
-    // unclamped (free-heading) session drops the plane entirely.
-    MovementConstraint const constraint =
-        prev.constraint.clamped() ? clampedTo(slice) : freeHeading();
+    MovementConstraint const constraint = effectiveConstraint(prev);
     // Damage/explosion records are always collected locally, regardless of whether the caller
     // wants a copy back (events_out may be null on the client/replay hot path) -- the flag pass
     // below (applyForcedFlagDrops, unearthPlantedFlags) reads them to decide whether a hit or a
