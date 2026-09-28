@@ -6,10 +6,12 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "preview",
     srcs = [
+        "grapple_aim.cpp",
         "marker_laser.cpp",
         "trajectory.cpp",
     ],
     hdrs = [
+        "grapple_aim.hpp",
         "marker_laser.hpp",
         "trajectory.hpp",
     ],
@@ -19,7 +21,10 @@ cc_library(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:extension",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
     ],
 )
 

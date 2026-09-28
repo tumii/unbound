@@ -3122,9 +3122,12 @@ int main(int argc, char** argv) {
         }
 
         // PLAN-trajectory-preview: the own path tube (C) and the marker laser (V) with the
-        // lasered agent's path, from the published world through the cache.
+        // lasered agent's path, from the published world through the cache; PLAN-arm-aim-aids:
+        // the grapple aim help while the grapple charges.
+        bool const grapple_charging = snapshot.arm.item == unbound::ArmItem::k_grapple &&
+                                      snapshot.arm.charge_ns > 0 * unbound::ns;
         if (app_mode == unbound::AppMode::k_playing && local_view.has_body &&
-            (trajectory_preview_on || marker_laser_on)) {
+            (trajectory_preview_on || marker_laser_on || grapple_charging)) {
             unbound::app::PreviewFrame preview_frame;
             preview_frame.tick = view->world_tick;
             preview_frame.map = &map;
@@ -3133,6 +3136,7 @@ int main(int argc, char** argv) {
             preview_frame.ego = snapshot;
             preview_frame.others = &bots;
             preview_frame.deployables = &deployables;
+            preview_frame.flags = &flags;
             preview_frame.held = input.controls;
             preview_frame.show_path = trajectory_preview_on;
             preview_frame.laser_on = marker_laser_on;
@@ -3140,6 +3144,7 @@ int main(int argc, char** argv) {
             unbound::app::PreviewOverlays const& previews = preview_cache.update(preview_frame);
             scene.trajectory_tubes = previews.tubes;
             scene.marker_beam = previews.beam;
+            scene.grapple_aim = previews.grapple_aim;
         } else {
             preview_cache.reset();
         }

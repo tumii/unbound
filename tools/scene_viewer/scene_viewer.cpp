@@ -661,7 +661,10 @@ int main(int argc, char** argv) {
         scene.suit_model = script.suit_model;
         // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
         // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
-        if (script.predict_agent.has_value() || script.laser) {
+        bool const ego_charges_grapple = scene_input.ego_has_body &&
+                                         scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
+                                         scene_input.ego.arm.charge_ns > 0 * unbound::ns;
+        if (script.predict_agent.has_value() || script.laser || ego_charges_grapple) {
             unbound::app::PreviewOverlayInputs preview_inputs;
             preview_inputs.world = &world;
             preview_inputs.map = &map;
@@ -687,6 +690,7 @@ int main(int argc, char** argv) {
                 unbound::app::buildPreviewOverlays(preview_inputs);
             scene.trajectory_tubes = overlays.tubes;
             scene.marker_beam = overlays.beam;
+            scene.grapple_aim = overlays.grapple_aim;
         }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();

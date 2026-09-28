@@ -239,7 +239,9 @@ cc_library(
         "//src/unbound/preview",
         "//src/unbound/render:api",
         "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/render:visuals",
         "//src/unbound/world",
+        "//unbound/game:arm_item",
     ],
 )
 
