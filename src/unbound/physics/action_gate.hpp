@@ -151,13 +151,12 @@ struct FireGateInputs {
 ///   when `basis.origin` lies farther than `k_action_origin_tolerance_mm` from it;
 ///   `k_implausible_velocity` when `basis.shooter_velocity` differs from the stepped velocity by
 ///   more than `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile
-///   spawn's
-///   (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half other than
-///   the author's `agent_id` or a low half below the running spawn count (the start-of-tick
-///   `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged spawn of this
-///   tick) -- a late spawn whose ids a later spawn already used is refused. A refused spawn is
-///   dropped from the list and the step rerun without it, so it has no effect; its
-///   `RejectedAction` joins the result's `output.rejected`.
+///   spawn's (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half
+///   other than the author's `agent_id` or a low half below the running spawn count (the
+///   start-of-tick `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged
+///   spawn of this tick) -- a late spawn whose ids a later spawn already used is refused. A
+///   refused spawn is dropped from the list and the step rerun without it, so it has no effect;
+///   its `RejectedAction` joins the result's `output.rejected`.
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,

@@ -141,10 +141,11 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
 ///   *2` square by `k_flag_pole_height_mm` tall, a patch box `k_flag_patch_mm` square by
 ///   `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via `drawStructureSlices`, at
-///   `flagPoseAt(flag.position)` for a home/dropped/flying flag or `heldFlagPose(holder,
-///   aimDirFromViewAngles(holder))` for a `k_carried` one -- `holder` is `ego` (when
-///   `ego_has_body` and its id matches) or the matching entry of `agents`; a carried flag whose
-///   holder is in neither is skipped.
+///   `flagPoseAt(flag.position)` for a home/dropped/flying flag or `heldFlagPose(holder, aim
+///   frame)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id matches),
+///   aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the matching
+///   entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose holder is in
+///   neither is skipped.
 /// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
@@ -153,7 +154,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now);
+                    PlayerState const& ego, WeaponAim const& ego_aim,
+                    std::vector<RenderAgent> const& agents, TickPoint now);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline

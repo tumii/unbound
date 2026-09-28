@@ -76,15 +76,6 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-/// \brief `aim_world_point` (render mm) as the sim aim point the controls carry: each component
-///   rounded to the nearest whole mm (input/keymap.cpp's own rounding of the same point), as a
-///   sim length vector.
-[[nodiscard]] unbound::Vec3<Length> roundedAimPoint(Vec3d const& aim_world_point) {
-    return unbound::Vec3<Length>{static_cast<double>(std::llround(aim_world_point.x)) * mm,
-                                 static_cast<double>(std::llround(aim_world_point.y)) * mm,
-                                 static_cast<double>(std::llround(aim_world_point.z)) * mm};
-}
-
 // The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): the dome
 // radius and half the tower height (the dome sits above it, centred on `center`) are
 // weapon::Protector's radius and tower_height, the numbers the physics solid uses (derived here,
@@ -467,7 +458,7 @@ class Renderer3d final : public Renderer {
                 } else if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder),
+                    pose = heldFlagPose(*holder, agentAim(s, *holder).frame,
                                         tickFromNanos(s.snapshot_ns));
                 } else {
                     pose = flagPoseAt(
@@ -494,6 +485,26 @@ class Renderer3d final : public Renderer {
     }
 
    private:
+    /// \brief The ego's aim this frame: `weaponAim` of `s.ego` toward this frame's aim point
+    ///   (`s.ego_aim_point`, else `m_last_aim` -- `aimWorldPosition`'s result, the point
+    ///   `PlayerControls::aim_target` is built from -- rounded to whole mm), with the view
+    ///   direction the view angles in side view (their slice-direction placeholder) and the
+    ///   mouselook heading/pitch in first and third person.
+    [[nodiscard]] WeaponAim egoAim(FrameScene const& s) const {
+        unbound::Vec3<double> const view =
+            s.view_mode == ViewMode::k_side
+                ? aimDirFromViewAngles(s.ego)
+                : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
+        return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)), view);
+    }
+
+    /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
+    ///   `weaponAimOf(agent)` (its replicated look) for every other agent.
+    [[nodiscard]] WeaponAim agentAim(FrameScene const& s, PlayerState const& agent) const {
+        if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoAim(s);
+        return weaponAimOf(agent);
+    }
+
     // The camera sits inside this agent's head: a spectator following it in
     // first person, exactly as the ego's own capsule is skipped there.
     [[nodiscard]] static bool insideFollowCamera(FrameScene const& s, PlayerState const& agent) {
@@ -1113,7 +1124,7 @@ class Renderer3d final : public Renderer {
                 if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder), frame_tick);
+                    pose = heldFlagPose(*holder, agentAim(s, *holder).frame, frame_tick);
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1188,7 +1199,7 @@ class Renderer3d final : public Renderer {
                                                 render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, agent.state, effect);
-                double const remote_yaw = yawFromQuantum(agent.state.look.view_yaw);
+                double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
                                      remote_yaw, color, effect);
@@ -1210,16 +1221,7 @@ class Renderer3d final : public Renderer {
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
-            // The ego's own aim: this frame's aim point (m_last_aim, aimWorldPosition, called once
-            // per frame before drawFrame -- the same point PlayerControls::aim_target is built
-            // from) seen from the eye, with the mouselook view in first/third person and the view
-            // angles (the slice-direction placeholder) in side view as the degenerate fallback.
-            unbound::Vec3<double> const ego_view =
-                s.view_mode == ViewMode::k_side
-                    ? aimDirFromViewAngles(s.ego)
-                    : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-            WeaponAim const ego_aim =
-                weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)), ego_view);
+            WeaponAim const ego_aim = egoAim(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::addSuitBody(*m_entity, s.ego, ego_aim.frame, s.suit_model, player_color,
                                     player_effect_color);
@@ -1235,8 +1237,6 @@ class Renderer3d final : public Renderer {
                                                 render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
-                // Side view: the view angles are a slice-direction placeholder (PLAYTEST 294), so
-                // the thrusters face the aim frame toward the cursor point instead.
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
                                                     : s.look_heading_yaw;
@@ -1251,8 +1251,7 @@ class Renderer3d final : public Renderer {
             }
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
-            // unlike the capsule body above, which the first-person view hides. Every view mode
-            // aims them with ego_aim (above), so the held gun points at the aim point.
+            // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
