@@ -281,5 +281,107 @@ TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
         << "a body makes the question moot";
 }
 
+// --- PLAN-server-commands: adoptForcedTeam / resetFunnelForMode ------------------------------
+
+JoinFunnel playingOn(std::uint8_t team) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    funnel.team = team;
+    funnel.loadout_confirmed = true;
+    funnel.has_body = true;
+    return funnel;
+}
+
+TEST(AdoptForcedTeamTest, AnotherPlayableTeamLandsOnTheLoadoutStep) {
+    JoinFunnel funnel = playingOn(2);
+    EXPECT_TRUE(adoptForcedTeam(&funnel, 1));
+    ASSERT_TRUE(funnel.team.has_value());
+    EXPECT_EQ(*funnel.team, 1);
+    EXPECT_FALSE(funnel.has_body);
+    EXPECT_FALSE(funnel.loadout_confirmed);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(AdoptForcedTeamTest, AFirstTeamFromUnsetLandsOnTheLoadoutStep) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    EXPECT_TRUE(adoptForcedTeam(&funnel, 2));
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(AdoptForcedTeamTest, TheSameTeamKeepsTheBodyAndLoadout) {
+    JoinFunnel funnel = playingOn(1);
+    EXPECT_FALSE(adoptForcedTeam(&funnel, 1));  // nothing changed
+    EXPECT_TRUE(funnel.has_body);
+    EXPECT_TRUE(funnel.loadout_confirmed);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_playing);
+}
+
+TEST(AdoptForcedTeamTest, AForcedTeamLeavesWatching) {
+    JoinFunnel funnel = playingOn(1);
+    pickWatch(&funnel);
+    EXPECT_TRUE(adoptForcedTeam(&funnel, 2));
+    EXPECT_FALSE(funnel.watching);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(AdoptForcedTeamTest, SpectatorWatchesBodilessAndKeepsTheTeam) {
+    JoinFunnel funnel = playingOn(2);
+    EXPECT_TRUE(adoptForcedTeam(&funnel, k_spectator_team));
+    EXPECT_TRUE(funnel.watching);
+    EXPECT_FALSE(funnel.has_body);
+    ASSERT_TRUE(funnel.team.has_value());
+    EXPECT_EQ(*funnel.team, 2);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_watching);
+}
+
+TEST(AdoptForcedTeamTest, AnUnplayableTeamChangesNothing) {
+    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{3}}) {
+        JoinFunnel funnel = playingOn(1);
+        funnel.auto_pending = true;
+        EXPECT_FALSE(adoptForcedTeam(&funnel, team)) << int{team};
+        EXPECT_EQ(*funnel.team, 1);
+        EXPECT_TRUE(funnel.has_body);
+        EXPECT_TRUE(funnel.loadout_confirmed);
+        EXPECT_TRUE(funnel.auto_pending);
+    }
+}
+
+TEST(AdoptForcedTeamTest, ClearsAutoPendingInBothAcceptedCases) {
+    JoinFunnel to_team;
+    to_team.team_count = 2;
+    requestAutoTeam(&to_team);
+    EXPECT_TRUE(adoptForcedTeam(&to_team, 1));
+    EXPECT_FALSE(to_team.auto_pending);
+
+    JoinFunnel to_spec;
+    to_spec.team_count = 2;
+    requestAutoTeam(&to_spec);
+    EXPECT_TRUE(adoptForcedTeam(&to_spec, k_spectator_team));
+    EXPECT_FALSE(to_spec.auto_pending);
+}
+
+TEST(AdoptForcedTeamTest, TeamZeroIsPlayableInATeamlessMode) {
+    JoinFunnel funnel;
+    funnel.team_count = 0;
+    EXPECT_TRUE(adoptForcedTeam(&funnel, 0));
+    ASSERT_TRUE(funnel.team.has_value());
+    EXPECT_EQ(*funnel.team, 0);
+}
+
+TEST(ResetFunnelForModeTest, PutsTheFunnelOnTheTeamStepWithTheNewCount) {
+    JoinFunnel funnel = playingOn(2);
+    funnel.watching = true;
+    funnel.auto_pending = true;
+    resetFunnelForMode(&funnel, 0);
+    EXPECT_EQ(funnel.team_count, 0);
+    EXPECT_FALSE(funnel.team.has_value());
+    EXPECT_FALSE(funnel.loadout_confirmed);
+    EXPECT_FALSE(funnel.has_body);
+    EXPECT_FALSE(funnel.watching);
+    EXPECT_FALSE(funnel.auto_pending);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+}
+
 }  // namespace
 }  // namespace unbound::ui

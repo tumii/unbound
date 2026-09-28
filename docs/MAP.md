@@ -210,7 +210,7 @@ through a real link) and per-transport session tests.
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
 The authoritative headless sim. `game_server.hpp` (`GameServer`: tick, inputs,
 roster, stats, modes), `spawn_select.hpp` (`selectSpawn`, `spawnPickAllowed`;
-pure, team-aware placement over spawn zones), `chat_commands.hpp` (`runChatCommand`/`handleChatOrCommand`: the private `/map` reply and the one chat entry), `game_host.hpp` (`GameHost`:
+pure, team-aware placement over spawn zones), `chat_commands.hpp` (`runChatCommand`/`handleChatOrCommand`/`resolvePlayer`: the private reply to `/map`, `/mode`, `/restart`, `/bot`, `/kick`, `/spec`, `/team` and the one chat entry), `server_command.hpp` (`:server_command`, data leaf: the `ServerCommand` variant, `PendingCommand`, `CommandPlayer`; deps world, common), `bot_roster.hpp` (`:bot_roster`: `BotEntry`, `seedBotRoster`, `rotatedBotSuit`, the bot caps), `game_host.hpp` (`GameHost`:
 listen server over the wire protocol, event broadcast, admission). No SDL, no
 render deps, by construction.
 
