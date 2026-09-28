@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PLAN-suit-body-model: the three suit bodies side by side -- light (agent 1, 2.5 m to the suits'
 # left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and
-# facing +x, shot from the front, the side and the back. Correct: a head with a visor facing
+# facing +x, shot from the front, the side and the back (the side shot offsets them along x
+# instead, 2.5 m ahead and behind, since the side camera looks along y). Correct: a head with a visor facing
 # forward, neck, chest and abdomen blocks, a
 # backpack ridge, two-segment arms with the forearms pointing forward, two-segment legs on block
 # feet; the three read clearly different in bulk; thrusters at the backpack bottom, behind the
@@ -18,11 +19,17 @@ shift || true
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for camera in front side back; do
+    light_at="y=2500"
+    heavy_at="y=-2500"
+    if [ "$camera" = side ]; then
+        light_at="x=2500"
+        heavy_at="x=-2500"
+    fi
     "$V" \
         --out "$out/$camera" \
         --suit medium \
-        --agent "suit=light,y=2500" \
-        --agent "suit=heavy,y=-2500" \
+        --agent "suit=light,$light_at" \
+        --agent "suit=heavy,$heavy_at" \
         --camera "$camera" \
         --distance 9000 \
         --size 1280x720 \

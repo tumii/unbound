@@ -544,10 +544,10 @@ struct IdleWeaponBoxAxes {
 ///   backpack's top face, inside the collision capsule, so clearance is measured against the
 ///   drawn body, not the capsule.
 ///   Invariants pinned by `arm_pose_test.cc`: for `ArmItem::k_grenade`, `k_protector_turret` and
-///   `k_flag`, every point on all three segments stays outside the suit's head sphere, chest box
-///   and abdomen box (`suitBody`, body frame), each grown by `segment_radius -
+///   `k_flag`, every point on all three segments stays outside every `suitBody` part except
+///   the backpack the arm is mounted on (body frame), each grown by `segment_radius -
 ///   k_arm_body_clip_tolerance_mm`, for every suit, phase and progress, at the four horizontal
-///   cardinal aims (the backpack, the arm's mount, is exempt; for `k_weapon` held and
+///   cardinal aims (for `k_weapon` held and
 ///   `k_grapple` the arm reaches the launcher at the firing position and clipping is accepted,
 ///   developer 2026-09-27); `hand`, `joint_1` and `joint_2` stay inside the
 ///   z band above for the same sweep; while `k_idle`, every joint stays within
