@@ -243,11 +243,11 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
-        unbound::weaponBoxPoses(state, aim_dir, now);
+        unbound::weaponBoxPoses(state, aim, now);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         unbound::weapon::WeaponType const weapon = state.loadout.weapons[i];
@@ -264,9 +264,9 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::Vec3<double> const& aim_dir, unbound::TickPoint now, SDL_FColor body_color,
+            unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor body_color,
             SDL_FColor effect_color) {
-    unbound::ArmPose const pose = unbound::armPose(state, aim_dir, now);
+    unbound::ArmPose const pose = unbound::armPose(state, aim, now);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm =
@@ -300,11 +300,11 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 }
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
-                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                      unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     if (state.arm.item == unbound::ArmItem::k_grapple) {
-        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir, now);
+        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now);
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
                       k_grapple_line_color);
@@ -314,7 +314,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::weapon::WeaponType const weapon =
         state.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
     if (weapon == unbound::weapon::WeaponType::k_none) return;
-    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir, now);
+    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now);
     unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = color_for_weapon(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
@@ -323,9 +323,9 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-    unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim_dir);
+    unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim.frame);
     unbound::Vec3<double> const hand_mm{muzzle.x.numerical_value_in(unbound::mm),
                                         muzzle.y.numerical_value_in(unbound::mm),
                                         muzzle.z.numerical_value_in(unbound::mm)};

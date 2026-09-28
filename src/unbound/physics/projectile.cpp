@@ -1096,31 +1096,16 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 namespace {
 
-/// \brief The projectile `basis` launches for `weapon`: position = `basis.origin`, velocity =
-///   `basis.shooter_velocity` + `launch_speed` along the corrected aim direction rotated by
-///   `pellet_mix`, `spawn_timestamp` = `spawn_tick`.
-/// \detail The launch direction passes through `basis.aim_target` from the spawn position itself
-///   (a suit's muzzle/throw offset would otherwise send the shot parallel to, never through, the
-///   point under the crosshair); it falls back to `fallback_direction` (the capsule-centre-relative
-///   aim) when the aim point is within `k_degenerate_aim_from_spawn_mm` of the origin or behind it
-///   along the fallback -- normalizing a near-zero or backward displacement would blow up or fire
-///   back through the wielder. `pellet_mix` rotates that direction off a right/up basis (a no-op
-///   {0,0} mix for every weapon but a multi-pellet shotgun): right = normalize(target x world_up),
-///   up = right x target, a fixed world x/y pair for a near-vertical target.
-ProjectileState projectileFromBasis(LaunchBasis const& basis,
-                                    Vec3<double> const& fallback_direction,
+/// \brief The projectile `basis` launches for `weapon` along `target_direction`: position =
+///   `basis.origin`, velocity = `basis.shooter_velocity` + `launch_speed` along `target_direction`
+///   rotated by `pellet_mix`, `spawn_timestamp` = `spawn_tick`.
+/// \detail `pellet_mix` rotates the direction off a right/up basis (a no-op {0,0} mix for every
+///   weapon but a multi-pellet shotgun): right = normalize(target x world_up), up = right x
+///   target, a fixed world x/y pair for a near-vertical target.
+ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const& target_direction,
                                     double launch_speed_mm_per_second,
                                     ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
                                     weapon::WeaponType weapon, TickPoint spawn_tick) {
-    Vec3<Length> const spawn_position = toLengthVec(basis.origin);
-    Vec3<Length> const to_aim_from_spawn = toLengthVec(basis.aim_target) - spawn_position;
-    Length const spawn_dist = magnitude(to_aim_from_spawn);
-    Length const forward_component = dot(to_aim_from_spawn, fallback_direction);
-    Vec3<double> const target_direction =
-        (spawn_dist > k_degenerate_aim_from_spawn_mm && forward_component > 0.0 * mm)
-            ? normalized(to_aim_from_spawn)
-            : fallback_direction;
-
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(target_direction.z) > 0.999;
     Vec3<double> const right =
@@ -1163,47 +1148,32 @@ LaunchBasis basisAt(PlayerState const& state, Vec3<Length> const& origin,
 
 }  // namespace
 
-Vec3<double> spawnAimDirection(PlayerState const& state, Vec3Point<ExactLength> aim_target,
-                               std::uint16_t view_yaw, MovementConstraint const& constraint) {
-    Capsule const volume = suitCapsule(state.suit_type);
-    Vec3<Length> const capsule_center = toLengthVec(state.body.position) +
-                                        Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-    Vec3<Length> const to_aim = toLengthVec(aim_target) - capsule_center;
-    if (magnitude(to_aim) > 1e-6 * mm) return normalized(to_aim);
-    if (constraint.clamped()) {
-        Slice const& plane = constraint.slice();
-        return {plane.direction.x, plane.direction.y, plane.direction.z};
-    }
-    double const heading = yawFromQuantum(view_yaw);
-    return {std::cos(heading), std::sin(heading), 0.0};
-}
-
 LaunchBasis fireLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
-                            MovementConstraint const& constraint) {
-    Vec3<double> const aim_direction =
-        spawnAimDirection(author, aim_target, author.look.view_yaw, constraint);
-    return basisAt(author, muzzlePoint(author, aim_direction), aim_target);
+                            std::uint64_t first_projectile_id) {
+    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+    return basisAt(author, muzzlePoint(author, aim, first_projectile_id & 0xFFFF'FFFFULL),
+                   aim_target);
 }
 
-LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
-                             MovementConstraint const& constraint) {
-    Vec3<double> const aim_direction =
-        spawnAimDirection(author, aim_target, author.look.view_yaw, constraint);
-    return basisAt(author, throwOrigin(author, aim_direction), aim_target);
+LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
+    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+    return basisAt(author, throwOrigin(author, aim.frame), aim_target);
 }
 
 ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
-                               std::size_t pellet_index, MovementConstraint const& constraint) {
+                               std::size_t pellet_index) {
     bool const thrown = action.kind == ActionKind::k_arm_throw;
     weapon::WeaponType const weapon =
         thrown ? author.arm.weapon : author.loadout.weapons[action.slot];
     ShotgunPelletMix const mix = !thrown && pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    Vec3<double> const fallback =
-        spawnAimDirection(author, action.basis.aim_target, action.basis.yaw, constraint);
+    WeaponAim const aim = weaponAim(
+        author, toLength(action.basis.aim_target),
+        aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)));
+    Vec3<double> const direction = roundDirection(toLength(action.basis.origin), aim);
     ProjectileState out =
-        projectileFromBasis(action.basis, fallback, launchSpeedMmPerSecond(weapon), mix,
+        projectileFromBasis(action.basis, direction, launchSpeedMmPerSecond(weapon), mix,
                             damagePercent(weapon), weapon, action.tick);
     out.id = action.first_projectile_id + pellet_index;
     out.owner = author.agent_id;
@@ -1212,8 +1182,7 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
 }
 
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     TickPoint spawn_tick, MovementConstraint const& constraint,
-                                     std::size_t pellet_index) {
+                                     TickPoint spawn_tick, std::size_t pellet_index) {
     PlayerState author = state;
     author.look =
         AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
@@ -1221,22 +1190,23 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     action.kind = ActionKind::k_fire;
     action.tick = spawn_tick;
     action.slot = author.slots.current;
-    action.basis =
-        fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target), constraint);
-    return spawnFromBasis(author, action, pellet_index, constraint);
+    action.first_projectile_id = (author.agent_id << 32) | author.projectiles_spawned;
+    action.basis = fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target),
+                                   action.first_projectile_id);
+    return spawnFromBasis(author, action, pellet_index);
 }
 
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
-                                      TickPoint spawn_tick, MovementConstraint const& constraint) {
+                                      TickPoint spawn_tick) {
     PlayerState author = state;
     author.look =
         AgentLook{input.controls.view_yaw, input.controls.view_pitch, input.controls.aim_target};
     AgentAction action;
     action.kind = ActionKind::k_arm_throw;
     action.tick = spawn_tick;
-    action.basis =
-        throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target), constraint);
-    return spawnFromBasis(author, action, 0, constraint);
+    action.first_projectile_id = (author.agent_id << 32) | author.projectiles_spawned;
+    action.basis = throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target));
+    return spawnFromBasis(author, action, 0);
 }
 
 }  // namespace unbound

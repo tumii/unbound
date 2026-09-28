@@ -33,6 +33,12 @@ namespace {
 // The tick every pose below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
+// An aim along `dir` from `state`'s eye: `frame == dir` exactly, the target 1 km out along it (the
+// aim of an agent without an aim point).
+WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
+    return WeaponAim{dir, eyePoint(state) + dir * k_view_aim_distance_mm};
+}
+
 // The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
 int switchTicks(suit::SuitType suit) {
     return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
@@ -235,7 +241,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim_dir, k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now);
     EXPECT_FALSE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_4)].has_value());
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)].has_value());
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_weapon_1)].has_value());
@@ -245,7 +251,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     WeaponBoxPose const expected_small_idle =
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
     WeaponBoxPose const expected_sidearm_held =
-        firingWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
+        firingWeaponPose(state, along(state, aim_dir), InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_idle.center.x,
                          poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
                          k_tol);
@@ -255,9 +261,9 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
 
     state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const settled =
-        weaponBoxPoses(state, aim_dir, k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now);
     WeaponBoxPose const expected_small_held =
-        firingWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
+        firingWeaponPose(state, along(state, aim_dir), InventorySlot::k_weapon_2);
     WeaponBoxPose const expected_sidearm_idle =
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_held.center.x,
@@ -282,7 +288,7 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim_dir, k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now);
 
     WeaponBoxPose const melee_idle = idleWeaponPose(state, aim_dir, InventorySlot::k_melee);
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
@@ -308,7 +314,7 @@ TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim_dir, k_now);
+        weaponBoxPoses(state, along(state, aim_dir), k_now);
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
     WeaponBoxPose const expected = meleeBladePose(state, 0.5);
     WeaponBoxPose const actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];

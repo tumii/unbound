@@ -76,9 +76,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     EXPECT_EQ(decoded.slots.switched_at, state.slots.switched_at);
     EXPECT_EQ(decoded.melee.cooldown_remaining, state.melee.cooldown_remaining);
 
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    auto const original_poses = weaponBoxPoses(state, aim_dir, k_now);
-    auto const decoded_poses = weaponBoxPoses(decoded, aim_dir, k_now);
+    auto const original_poses = weaponBoxPoses(state, weaponAimOf(state), k_now);
+    auto const decoded_poses = weaponBoxPoses(decoded, weaponAimOf(decoded), k_now);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         ASSERT_EQ(original_poses[i].has_value(), decoded_poses[i].has_value());
         if (!original_poses[i].has_value()) continue;
@@ -98,9 +97,9 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 
 // PLAN-visual-fidelity-weapons-arm: the round trip also preserves the newer weapon-parts/
 // spin-angle/arm poses (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of
-// PlayerState alone -- and the wire's own view_yaw drives the held box's aim exactly like the live
-// ego's look direction would (aimDirFromViewAngles), an end-to-end exercise of every entry point
-// the app actually uses to draw a remote agent.
+// PlayerState alone -- and the wire's own look drives the held box's aim exactly like the live
+// ego's look direction would (weaponAimOf), an end-to-end exercise of every entry point the app
+// actually uses to draw a remote agent.
 TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
@@ -121,20 +120,20 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     ASSERT_EQ(round_tripped.agents.size(), 1u);
     PlayerState const& decoded = round_tripped.agents.front();
 
-    Vec3<double> const original_aim = aimDirFromViewAngles(state);
-    Vec3<double> const decoded_aim = aimDirFromViewAngles(decoded);
-    EXPECT_NEAR(original_aim.x, decoded_aim.x, 1e-12);
-    EXPECT_NEAR(original_aim.y, decoded_aim.y, 1e-12);
-    EXPECT_NEAR(original_aim.z, decoded_aim.z, 1e-12);
+    WeaponAim const original_aim = weaponAimOf(state);
+    WeaponAim const decoded_aim = weaponAimOf(decoded);
+    EXPECT_NEAR(original_aim.frame.x, decoded_aim.frame.x, 1e-12);
+    EXPECT_NEAR(original_aim.frame.y, decoded_aim.frame.y, 1e-12);
+    EXPECT_NEAR(original_aim.frame.z, decoded_aim.frame.z, 1e-12);
 
     auto const current_slot = static_cast<InventorySlot>(state.slots.current);
     WeaponBoxPose const original_box =
         *weaponBoxPoses(state, original_aim, k_now)[static_cast<std::size_t>(current_slot)];
     WeaponBoxPose const decoded_box =
         *weaponBoxPoses(decoded, decoded_aim, k_now)[static_cast<std::size_t>(current_slot)];
-    EXPECT_NEAR(original_box.forward.x, 0.0, 1e-9);
-    EXPECT_NEAR(original_box.forward.y, 1.0, 1e-9);
-    EXPECT_NEAR(original_box.forward.z, 0.0, 1e-9);
+    EXPECT_NEAR(original_box.forward.x, 0.0, 1e-3);
+    EXPECT_NEAR(original_box.forward.y, 1.0, 1e-3);
+    EXPECT_NEAR(original_box.forward.z, 0.0, 1e-3);
 
     double const original_spin = chaingunSpinAngle(state, current_slot, world.tick);
     double const decoded_spin = chaingunSpinAngle(decoded, current_slot, world.tick);

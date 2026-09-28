@@ -1002,7 +1002,7 @@ TEST(CheckAuthoredActionsTest, ARefusedFirstActionDoesNotChangeTheSecondsVerdict
 // --- spawnFromBasis ---
 
 ProjectileState spawnedFor(WorldState const& after, AgentAction const& action, std::size_t pellet) {
-    return spawnFromBasis(author(after), action, pellet, MovementConstraint(after.slice));
+    return spawnFromBasis(author(after), action, pellet);
 }
 
 TEST(SpawnFromBasisTest, EveryPelletMatchesTheDecidePathsFireEvent) {
@@ -1636,7 +1636,10 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
     EXPECT_EQ(heavy_shot->tick, ticksAfter(switch_tick, n));
     EXPECT_EQ(heavy_shot->slot, static_cast<std::uint8_t>(*large));
     ASSERT_EQ(heavy_before.slots.current, static_cast<std::uint8_t>(*large));
-    expectOriginAt(heavy_shot->basis.origin, muzzlePoint(heavy_before, aim));
+    expectOriginAt(
+        heavy_shot->basis.origin,
+        muzzlePoint(heavy_before, WeaponAim{aim, toLength(*heavy_in.controls.aim_target)},
+                    heavy_shot->first_projectile_id & 0xFFFF'FFFFULL));
     expectOriginAt(heavy_shot->basis.origin,
                    firingPoint(heavy_before, aim, FiringMount::k_left_shoulder));
 

@@ -22,6 +22,12 @@ namespace {
 // The tick every pose below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
+// An aim along `dir` from `state`'s eye: `frame == dir` exactly, the target 1 km out along it (the
+// aim of an agent without an aim point).
+WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
+    return WeaponAim{dir, eyePoint(state) + dir * k_view_aim_distance_mm};
+}
+
 double magnitude3(Vec3<double> const& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
 // --- heldFlagPose ---
@@ -35,7 +41,7 @@ TEST(HeldFlagPoseTest, IdleFootEqualsTheArmsHandExactly) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};  // level, world +x
 
     FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
+    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
 
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
@@ -73,7 +79,7 @@ TEST(HeldFlagPoseTest, WindupPullsTheFootBackFromTheHandByThePullbackTimesProgre
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
+    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
     Vec3<double> const offset{pose.pole_bottom.x - hand.x.numerical_value_in(mm),
                               pose.pole_bottom.y - hand.y.numerical_value_in(mm),
                               pose.pole_bottom.z - hand.z.numerical_value_in(mm)};
@@ -86,7 +92,7 @@ TEST(HeldFlagPoseTest, NoChargeMeansNoPullback) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
+    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);
@@ -101,7 +107,7 @@ TEST(HeldFlagPoseTest, CooldownPhasesHaveNoPullback) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     FlagPose const pose = heldFlagPose(holder, aim_dir, k_now);
-    Vec3<Length> const hand = armPose(holder, aim_dir, k_now).hand;
+    Vec3<Length> const hand = armPose(holder, along(holder, aim_dir), k_now).hand;
     EXPECT_NEAR(pose.pole_bottom.x, hand.x.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.y, hand.y.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(pose.pole_bottom.z, hand.z.numerical_value_in(mm), 1e-6);

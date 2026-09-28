@@ -86,8 +86,7 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
         PlayerInputState input;
         input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
-        ProjectileState const thrown =
-            spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});
+        ProjectileState const thrown = spawnThrownProjectile(state, input, k_spawn_tick);
         EXPECT_EQ(thrown.weapon, state.arm.weapon) << weapon::name(w);
     }
 }

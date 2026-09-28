@@ -55,15 +55,14 @@ bool spawns(ActionKind kind) {
 /// \brief The server's plausibility judgement of the in-time spawning `action` against the
 ///   stepped `author` (see stepAuthored): its origin and shooter velocity; nullopt = plausible.
 std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAction const& action,
-                                             GameMap const& map,
-                                             MovementConstraint const& constraint) {
+                                             GameMap const& map) {
     PlayerState viewer = author;
     viewer.look.view_yaw = action.basis.yaw;
     viewer.look.view_pitch = action.basis.pitch;
     Vec3Point<ExactLength> const aim = action.basis.aim_target;
     LaunchBasis server;
     if (action.kind == ActionKind::k_fire) {
-        server = fireLaunchBasis(viewer, aim, constraint);
+        server = fireLaunchBasis(viewer, aim, action.first_projectile_id);
     } else if (action.kind == ActionKind::k_grapple_cast) {
         server = grappleLaunchBasis(viewer, aim);
     } else if (author.arm.item == ArmItem::k_flag) {
@@ -74,7 +73,7 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
                                         : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
-        server = throwLaunchBasis(viewer, aim, constraint);
+        server = throwLaunchBasis(viewer, aim);
     }
     double const origin_offset_mm =
         differenceNorm(toMillimeters(action.basis.origin.x), toMillimeters(action.basis.origin.y),
@@ -138,7 +137,7 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
         std::optional<RejectedAction> refused;
         for (AgentAction const* action : spawning) {
             std::optional<ActionRejectReason> reason;
-            if (action->tick == now) reason = judgeBasis(result.state, *action, map, constraint);
+            if (action->tick == now) reason = judgeBasis(result.state, *action, map);
             std::size_t const rounds = roundsSpawnedBy(result.state, *action);
             if (!reason.has_value() && rounds > 0 &&
                 !ownsFreshIds(*action, prev.agent_id, running)) {
@@ -214,11 +213,13 @@ bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown) {
 }
 
 LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
-    return viewBasis(author, throwOrigin(author, aimDirFromViewAngles(author)), aim_target);
+    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+    return viewBasis(author, throwOrigin(author, aim.frame), aim_target);
 }
 
 LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
-    return viewBasis(author, grappleMuzzlePoint(author, aimDirFromViewAngles(author)), aim_target);
+    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+    return viewBasis(author, grappleMuzzlePoint(author, aim.frame), aim_target);
 }
 
 LaunchBasis placementLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
