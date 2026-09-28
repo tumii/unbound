@@ -1609,8 +1609,9 @@ TEST(GameConfigTest, DefaultCrosshairFileTextParsesAndMatchesDefaultCrosshairLin
     }
     std::set<std::string> groups;
     for (render::HudElement const& e : set.elements) groups.insert(e.group);
-    EXPECT_EQ(groups,
-              (std::set<std::string>{"default", "kind:disc", "kind:grenade", "weapon:railgun"}));
+    EXPECT_EQ(groups, (std::set<std::string>{"default", "kind:disc", "family:shuriken_launcher",
+                                             "kind:bolt", "family:impaler", "kind:grenade",
+                                             "kind:mortar", "weapon:railgun"}));
 }
 
 TEST(GameConfigTest, CrosshairFileNameAppendsTheDomainSuffix) {
