@@ -16,6 +16,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
 
@@ -144,12 +145,18 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
         if (already_tubed) continue;
         for (PlayerState const& agent : world.agents) {
             if (agent.agent_id != marked) continue;
-            part.tubes.emplace_back(
-                marked,
-                toTube(predictTrajectory(agent, inferHeldControls(agent), world.tick, *inputs.map,
-                                         inputs.constraint, solids, k_trajectory_preview_ticks,
-                                         k_trajectory_sample_ticks),
-                       color));
+            TrajectoryPreview path = predictTrajectory(
+                agent, inferHeldControls(agent), world.tick, *inputs.map, inputs.constraint, solids,
+                k_trajectory_preview_ticks, k_trajectory_sample_ticks);
+            Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
+            Vec3<Length> const start = path.centers.front();
+            auto const first_clear = std::ranges::find_if(
+                path.centers,
+                [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
+            if (std::distance(first_clear, path.centers.end()) >= 2) {
+                path.centers.erase(path.centers.begin(), first_clear);
+                part.tubes.emplace_back(marked, toTube(path, color));
+            }
             break;
         }
     }
@@ -186,9 +193,7 @@ bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team
 }
 
 RenderColor markerBeamColor(DeployableState const& turret) {
-    SDL_FColor const color = turret.team_id != 0
-                                 ? teamColor(turret.team_id).value_or(k_bot_effect_color)
-                                 : k_bot_effect_color;
+    SDL_FColor const color = markerTeamColor(turret.team_id);
     return RenderColor{color.r, color.g, color.b, 1.0f};
 }
 

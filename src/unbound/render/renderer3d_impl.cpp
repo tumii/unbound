@@ -1022,9 +1022,8 @@ class Renderer3d final : public Renderer {
                         Vec3 const emitter{emitter_point.x.numerical_value_in(mm),
                                            emitter_point.y.numerical_value_in(mm),
                                            emitter_point.z.numerical_value_in(mm)};
-                        m_entity->addSphere(
-                            emitter, render::k_marker_emitter_draw_radius_mm,
-                            teamColor(deployable.team_id).value_or(k_bot_effect_color));
+                        m_entity->addSphere(emitter, render::k_marker_emitter_draw_radius_mm,
+                                            markerTeamColor(deployable.team_id));
                         unbound::Vec3<double> const aim_dir = markerAimDirection(deployable);
                         Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
                         Vec3 const barrel_right_raw = render3d::cross(barrel_forward, up);

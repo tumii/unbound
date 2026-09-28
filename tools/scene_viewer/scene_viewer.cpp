@@ -680,6 +680,15 @@ int main(int argc, char** argv) {
             preview_inputs.viewer_id = scene_input.ego.agent_id;
             preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
+            if (!world.agents.empty()) {
+                unbound::WorldInput const scene_inputs =
+                    unbound::tools::sceneInputsForTick(script, world, tick);
+                for (std::size_t k = 0; k < world.agents.size(); ++k) {
+                    if (world.agents[k].agent_id == scene_input.ego.agent_id) {
+                        preview_inputs.held = scene_inputs.agent_inputs[k].controls;
+                    }
+                }
+            }
             if (script.predict_agent.has_value() && !world.agents.empty()) {
                 unbound::WorldInput const predict_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);

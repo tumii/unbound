@@ -199,6 +199,8 @@ struct DeployableState {
 ///   `liveDeployableCountForOwner(deployables, owner, k_mine)` while `armCarriesMines(item,
 ///   arm_weapon)`, `liveDeployableCountForOwner(deployables, owner, k_marker_turret)` while
 ///   `item == ArmItem::k_marker_turret`, else 0.
+/// \pre `arm_weapon` is a valid `weapon::WeaponType` (below `k_count`): `armCarriesMines` reads
+///   its catalogue row.
 /// \detail The one count both the arm-pouch refill cap (`stepWorld` passes it to `step` as
 ///   `live_owned_placed_count`) and the HUD arm row's crossed-out pips
 ///   (`app::HudStateInput::live_owned_placed`) read. The protector is not tied: a new protector
