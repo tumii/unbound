@@ -34,6 +34,14 @@
 // heldWeaponPose), which stays in physics because the muzzle reads the same firing point. Pure, a
 // function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {
+/// \brief How much of a magazine reload folds the impaler, at each end: it folds in over the first
+///   this fraction and out over the last.
+inline constexpr double k_fold_reload_fraction = 0.2;
+
+/// \brief How much of the swing the drawn melee blade takes to extend from
+///   `k_melee_folded_length` to its full reach.
+inline constexpr double k_melee_extend_fraction = 0.2;
+
 /// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
 ///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
 struct WeaponPartPose {
@@ -198,6 +206,44 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
+/// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
+/// \detail With `t = slotSwitchProgress(state, now)`: the current slot `t * reloadOpen`; the
+///   just-left previous slot (`previous != current`, `t < 1`) `1 - t`; any other slot 0.
+///   `reloadOpen` is 1 unless `magazine_reload_remaining[slot] > 0` and `R =
+///   magazineReload(weapon) > 0`; then with `e = R - remaining` and `k = k_fold_reload_fraction`:
+///   `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <= (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to
+///   [0, 1]. So a reloading slot that is not current is 0 like any resting slot. Defined for every
+///   weapon, `k_none` included; only folding parts show it. Pure.
+/// \pre `slot < k_inventory_slot_count`; `now >= *state.slots.switched_at` when set.
+[[nodiscard]] inline double weaponOpenFraction(PlayerState const& state, TickPoint now,
+                                               InventorySlot slot) {
+    auto const i = static_cast<std::size_t>(slot);
+    double const t = slotSwitchProgress(state, now);
+    if (i == state.slots.current) {
+        double reload_open = 1.0;
+        std::int64_t const total_ns = toNanos(magazineReload(state.loadout.weapons[i]));
+        std::int64_t const remaining_ns = toNanos(state.slots.magazine_reload_remaining[i]);
+        if (remaining_ns > 0 && total_ns > 0) {
+            double const total = static_cast<double>(total_ns);
+            double const elapsed = total - static_cast<double>(remaining_ns);
+            double const edge = k_fold_reload_fraction * total;
+            if (elapsed < edge) {
+                reload_open = 1.0 - (elapsed / edge);
+            } else if (elapsed <= total - edge) {
+                reload_open = 0.0;
+            } else {
+                reload_open = (elapsed - (total - edge)) / edge;
+            }
+            reload_open = std::clamp(reload_open, 0.0, 1.0);
+        }
+        return t * reload_open;
+    }
+    if (state.slots.previous != state.slots.current && i == state.slots.previous && t < 1.0) {
+        return 1.0 - t;
+    }
+    return 0.0;
+}
+
 /// \brief The gap between a strapped sidearm or sword box and the arm's `arm_radius` (the upper
 ///   arm's and elbow's radius; the forearm capsule's own radius is `arm_radius*9/10`, so the box
 ///   sits `arm_radius/10` plus this gap off the forearm's surface).
@@ -209,7 +255,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   left forearm, `k_small`/`k_medium` upright behind the backpack on the right/left, `k_large`
 ///   lying back over the left shoulder, muzzle backward. Any other class (`k_arm`, `k_none`,
 ///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
-///   `weaponBoxHalfExtents` of the slot's weapon.
+///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
+///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
 ///   k_inventory_slot_count`.
@@ -258,7 +305,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
                                                   TickPoint now, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
+    Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     SuitGeometry const& geometry = suitGeometry(state.suit_type);
@@ -355,7 +402,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The sword at swing `progress` in [0, 1]: from the left hand to the reach tip.
+/// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
+///   reach tip (the swept arc the melee trail draws).
 /// \pre `progress` in [0, 1].
 /// \detail `tip = pivot + meleeSwingDirection(swing_yaw, swing_pitch, h - 2*h*progress) *
 ///   meleeOf(w).range` (pivot and `h` as before: `eyePoint - (0, 0,
@@ -365,9 +413,9 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `weaponBoxHalfExtents` of the melee slot's occupant (PLAN-night8-shock-lance: the shock lance
 ///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
 ///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
-///   `right = cross(forward, up)`. The tip is exactly where the old blade's tip was, for every
-///   progress, so the drawn reach still equals the sim's `resolveMeleeHits` range.
-[[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
+///   `right = cross(forward, up)`. The tip is on the sim's `resolveMeleeHits` range for every
+///   progress.
+[[nodiscard]] inline WeaponBoxPose meleeBladeReachPose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
@@ -392,6 +440,30 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     Vec3<Length> const half_extents{silhouette.x, silhouette.y, magnitude(tip - rear) * 0.5};
     Vec3<Length> const center = rear + (tip - rear) * 0.5;
     return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+/// \brief The drawn sword at swing `progress` in [0, 1]: `meleeBladeReachPose(state, progress)`
+///   extending out of its strap over the first `k_melee_extend_fraction` of the swing.
+/// \pre `progress` in [0, 1].
+/// \detail With `P = meleeBladeReachPose(state, progress)`, `rear = P.center - P.forward *
+///   P.half_extents.z` (the left hand, `meleeHandPoint`) and `full = 2 * P.half_extents.z`: the
+///   blade length is `l = lerp(k_melee_folded_length, full, min(1, progress /
+///   k_melee_extend_fraction))`, `center = rear + P.forward * l/2`, `half_extents.z = l/2`;
+///   `forward`, `right`, `up`, `half_extents.x`/`.y` are `P`'s. So at progress 0 the blade is
+///   `k_melee_folded_length` long from the hand, its length is non-decreasing in progress while
+///   `full` is, and at `progress >= k_melee_extend_fraction` the result is exactly `P` (tip on the
+///   sim's `resolveMeleeHits` range).
+[[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
+    WeaponBoxPose pose = meleeBladeReachPose(state, progress);
+    double const extension = std::min(1.0, progress / k_melee_extend_fraction);
+    if (extension >= 1.0) return pose;
+    Length const full = pose.half_extents.z * 2.0;
+    Vec3<Length> const rear = pose.center - pose.forward * pose.half_extents.z;
+    Length const folded = MilliMeterF64{k_melee_folded_length};
+    Length const blade = folded + (full - folded) * extension;
+    pose.center = rear + pose.forward * (blade * 0.5);
+    pose.half_extents.z = blade * 0.5;
+    return pose;
 }
 
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
