@@ -1,7 +1,8 @@
 // Kernel identity: a fixed 1,000-tick, six-agent, two-team scenario on a flat floor with a
-// structure, two flag stands, a seeded box and a seeded mine, whose every tick's full serialized
-// state (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64 hash and compared
-// with k_kernel_identity_hash. It turns "the kernel did not change" into a checked fact.
+// structure, two flag stands, a seeded box, a seeded mine and a seeded marker turret, whose every
+// tick's full serialized state (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64
+// hash and compared with k_kernel_identity_hash. It turns "the kernel did not change" into a
+// checked fact.
 //
 // Only two kinds of plan may edit k_kernel_identity_hash, and each names the change in its commit
 // message: a plan that intends to change simulation behaviour, and a plan that changes the
@@ -44,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xe71caf8d02ae48beULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x3f167a02261be142ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -173,6 +174,11 @@ constexpr std::uint64_t k_box_id = 1;
 /// \brief The seeded mine's deployable id: the second id a fresh world mints, right after the box.
 constexpr std::uint64_t k_seeded_mine_id = 2;
 
+/// \brief The seeded marker turret's deployable id (the third minted) and x (y = 0, on the floor):
+///   team 1's, owned by agent 0, between the spawns, so it turns onto and marks team-2 agents.
+constexpr std::uint64_t k_seeded_marker_id = 3;
+constexpr std::int64_t k_seeded_marker_x_mm = -1500;
+
 /// \brief How long an unheld flag waits before it returns home, short enough that a return
 ///   happens inside the run.
 constexpr NanosecondI64 k_flag_return_ns = 2'000'000'000 * ns;
@@ -206,7 +212,8 @@ GameMap makeScenarioMap() {
 /// \brief The initial world: one agent per `k_setups` entry (`agent_id` = its index), spawned by
 ///   `makeAgent` with its loadout, arm state and default slot set the way a spawn sets them; the
 ///   map's flags at home (returning after `k_flag_return_ns`); one seeded 1 m box deployable at
-///   x = 1500 mm and one seeded ground mine of agent 3 at `k_seeded_mine_x_mm`.
+///   x = 1500 mm, one seeded ground mine of agent 3 at `k_seeded_mine_x_mm` and one seeded marker
+///   turret of agent 0 at `k_seeded_marker_x_mm`.
 WorldState makeInitialWorld(GameMap const& map) {
     WorldState w;
     w.slice = Slice{};
@@ -253,6 +260,13 @@ WorldState makeInitialWorld(GameMap const& map) {
     EXPECT_EQ(mine.id, k_seeded_mine_id);
     mine.mine_arm_remaining_ns = k_seeded_mine_arm_ns;
     w.deployables.push_back(mine);
+    DeployableState const marker = placedDeployable(
+        DeployableKind::k_marker_turret, w.agents[0], 0,
+        Vec3Point<ExactLength>{exactLengthFromMm(k_seeded_marker_x_mm), 0 * mm,
+                               deployableHalfExtents(DeployableKind::k_marker_turret).z},
+        w.next_deployable_id++);
+    EXPECT_EQ(marker.id, k_seeded_marker_id);
+    w.deployables.push_back(marker);
     return w;
 }
 
@@ -321,6 +335,8 @@ struct RunResult {
     bool thrown_grenade = false;
     bool grapple_cast = false;
     bool protector_placed = false;
+    bool marker_turned = false;
+    bool marker_marked = false;
     bool mine_placed = false;
     bool dashed = false;
     bool melee_swung = false;
@@ -394,6 +410,10 @@ RunResult run() {
         }
         for (DeployableState const& d : world.deployables) {
             if (d.kind == DeployableKind::k_protector_turret) result.protector_placed = true;
+            if (d.id == k_seeded_marker_id && d.aim_yaw_rate != 0) result.marker_turned = true;
+            if (d.id == k_seeded_marker_id && d.marked_agent.has_value()) {
+                result.marker_marked = true;
+            }
             if (d.kind == DeployableKind::k_mine && d.id != k_seeded_mine_id) {
                 result.mine_placed = true;
             }
@@ -420,6 +440,8 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.thrown_grenade) << "no arm grenade thrown";
     EXPECT_TRUE(first.grapple_cast) << "no grapple cast";
     EXPECT_TRUE(first.protector_placed) << "no protector placed";
+    EXPECT_TRUE(first.marker_turned) << "the seeded marker never turned";
+    EXPECT_TRUE(first.marker_marked) << "the seeded marker never marked an agent";
     EXPECT_TRUE(first.mine_placed) << "no mine placed besides the seeded one";
     EXPECT_TRUE(first.dashed) << "no dash";
     EXPECT_TRUE(first.melee_swung) << "no melee swing";
