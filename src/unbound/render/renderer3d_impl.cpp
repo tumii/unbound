@@ -1183,8 +1183,8 @@ class Renderer3d final : public Renderer {
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 WeaponAim const remote_aim = weaponAimOf(agent.state);
-                render::addSuitBody(*m_entity, agent.state, remote_aim.frame, s.suit_model, color,
-                                    effect);
+                render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
+                                    color, effect);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1223,8 +1223,8 @@ class Renderer3d final : public Renderer {
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             WeaponAim const ego_aim = egoAim(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                render::addSuitBody(*m_entity, s.ego, ego_aim.frame, s.suit_model, player_color,
-                                    player_effect_color);
+                render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
+                                    player_color, player_effect_color);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
@@ -1254,6 +1254,10 @@ class Renderer3d final : public Renderer {
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
+                if (s.view_mode == ViewMode::k_first && s.suit_model == render::SuitModel::k_body) {
+                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
+                                               player_effect_color);
+                }
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
                                player_effect_color);
