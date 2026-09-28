@@ -995,6 +995,7 @@ cc_library(
         ":keycaps",
         ":minimap_layout",
         ":overcharge_visual",
+        ":score_clock",
         ":shield_regen",
         ":view_tuning",
         ":visuals",
@@ -1651,4 +1652,13 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The score element's phase row text ("live" clock, overtime, intermission, round prefix):
+# pure strings, no ImGui, so it is testable apart from render:hud (PLAN-ctf-overtime).
+cc_library(
+    name = "score_clock",
+    srcs = ["score_clock.cpp"],
+    hdrs = ["score_clock.hpp"],
+    visibility = ["//visibility:public"],
 )

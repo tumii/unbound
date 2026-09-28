@@ -103,6 +103,9 @@ struct MatchHudView {
     double phase_remaining_s = 0.0;  // 0 = no clock running
     std::uint32_t round_index = 0;
     bool round_based = false;
+    // The live phase is in overtime (MatchViewState::overtime != k_none while live): the phase
+    // row reads "overtime m:ss" or "overtime" (render/score_clock.hpp's scorePhaseText).
+    bool overtime = false;
     // Slice wars' own readout ("front: slice 3/5"), drawn under the score line when non-empty;
     // empty in every other mode (main.cpp only fills it for k_slice_wars).
     std::string front_label;
