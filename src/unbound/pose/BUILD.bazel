@@ -197,6 +197,32 @@ cc_test(
     ],
 )
 
+# PLAN-held-weapon-poses: human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
+# posedBodyPartPoses, the right hand's reach, and the heavy large-carrier stepWorld smoke.
+cc_test(
+    name = "human_arm_pose_test",
+    srcs = ["human_arm_pose_test.cc"],
+    deps = [
+        ":body",
+        ":human_arm",
+        ":weapon_parts",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-suit-body-model: bodyPartPoses, plus the stepWorld smoke scenario.
 cc_test(
     name = "body_pose_test",
