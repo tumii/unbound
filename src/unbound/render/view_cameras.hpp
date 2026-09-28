@@ -28,20 +28,25 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
                        unbound::Slice const& slice, double dolly_distance_mm,
                        unbound::GameMap const& map);
 
-/// \brief Positions the third-person mouselook camera: behind the ego along the negative
-///   `(heading_yaw, position_pitch_rad)` direction at the wheel-dollied distance, lifted
-///   `k_third_height_mm` before that offset is applied, oriented `(heading_yaw, view_pitch)`.
+/// \brief Positions the third-person mouselook camera. The pivot is `ego_pos` lifted `height_mm`.
+///   The desired eye is the pivot moved back `dolly_distance_mm` along the negative
+///   (heading_yaw, position_pitch_rad) direction and `side_mm` along the heading's right
+///   (sin heading_yaw, -cos heading_yaw, 0), resolved by the spring arm from the pivot. Oriented
+///   (heading_yaw, view_pitch).
 /// \detail `map` resolves the same spring arm as updateChaseCamera. `position_pitch_rad` is the
 ///   arm's OWN elevation, independent of `view_pitch` (the camera's look direction): `0.0`
 ///   reproduces the ordinary horizontal-only offset every gameplay caller uses (looking up/down
 ///   tilts the camera in place rather than flying it up), while a caller building a dedicated
 ///   overhead vantage (e.g. `tools/scene_viewer`'s `--camera top`) can pass a steep negative value
-///   to lift the arm itself above tall geometry a purely horizontal offset could clip into. Leaves
-///   `camera->vertical_fov` untouched, same as updateChaseCamera.
+///   to lift the arm itself above tall geometry a purely horizontal offset could clip into.
+///   `side_mm` > 0 puts the camera to the body's right, so the body appears left of the screen
+///   centre. On an open map (no solid within the arm) the eye is exactly the desired point. Legacy
+///   callers pass `k_third_height_mm` and 0. Leaves `camera->vertical_fov` untouched, same as
+///   updateChaseCamera; sets near/far to k_chase_near_mm / k_chase_far_mm.
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
                              double view_pitch, double position_pitch_rad, double dolly_distance_mm,
-                             unbound::GameMap const& map);
+                             double height_mm, double side_mm, unbound::GameMap const& map);
 
 /// \brief Positions the first-person eye-height camera at the ego's feet plus `eye_height_mm`,
 ///   looking along the shared mouselook yaw/pitch. No dolly.

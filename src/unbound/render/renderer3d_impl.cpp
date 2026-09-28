@@ -217,7 +217,8 @@ class Renderer3d final : public Renderer {
             toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
         Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
-        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance, map);
+        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance,
+                                        render::k_third_height_mm, 0.0, map);
         render::updateFirstPersonCamera(
             &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
@@ -299,6 +300,11 @@ class Renderer3d final : public Renderer {
         double& dolly = view_mode == ViewMode::k_third ? m_third_distance : m_chase_distance;
         dolly *= std::pow(render::k_chase_dolly_step, -wheel_y);
         dolly = std::clamp(dolly, render::k_chase_distance_min_mm, render::k_chase_distance_max_mm);
+        if (view_mode == ViewMode::k_third) {
+            m_third_dolly_scale =
+                std::clamp(m_third_dolly_scale * std::pow(render::k_chase_dolly_step, -wheel_y),
+                           render::k_third_dolly_scale_min, render::k_third_dolly_scale_max);
+        }
     }
 
     void onMapWheel(float wheel_y) override { render::zoomMapView(&m_map_view, wheel_y); }
@@ -344,8 +350,18 @@ class Renderer3d final : public Renderer {
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
         double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
         double const third_person_position_pitch = s.third_person_camera_pitch.value_or(0.0);
+        double third_person_distance = m_third_distance;
+        double third_person_height = render::k_third_height_mm;
+        double third_person_side = 0.0;
+        if (s.third_person_rig.has_value()) {
+            third_person_distance = s.third_person_rig->distance_mm * m_third_dolly_scale;
+            third_person_height = toMillimetersF64(suit::describe(anchor_suit).height) +
+                                  s.third_person_rig->height_above_head_mm;
+            third_person_side = s.third_person_rig->side_mm;
+        }
         render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
-                                        third_person_position_pitch, m_third_distance, *m_map);
+                                        third_person_position_pitch, third_person_distance,
+                                        third_person_height, third_person_side, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos,
                                         render::firstPersonEyeHeightMm(anchor_suit),
                                         s.look_heading_yaw, s.look_view_pitch);
@@ -1564,6 +1580,7 @@ class Renderer3d final : public Renderer {
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
     double m_third_distance = render::k_third_distance_default_mm;
+    double m_third_dolly_scale = 1.0;
     Vec3d m_last_aim;
     std::int64_t m_last_fly_ns = -1;
 
