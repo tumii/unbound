@@ -943,6 +943,36 @@ TEST(CheckAuthoredActionsTest, AShotsIdMustBeTheAuthorsOwnAndNotAlreadySpent) {
     EXPECT_EQ(judgeOne(j.before, j, spent, map), ActionRejectReason::k_bad_projectile_id);
 }
 
+// An honest large-chaingun shot is admitted from either barrel: the server derives the origin
+// with the action's own first_projectile_id, so the barrel an even and an odd spawn count pick
+// matches. An origin shifted past the tolerance is still refused.
+TEST(CheckAuthoredActionsTest, AnHonestLargeChaingunShotPassesFromEitherBarrel) {
+    GameMap const map = flatFloor();
+    std::vector<Vec3Point<ExactLength>> origins;
+    for (std::uint64_t const spawned : {10U, 11U}) {
+        WorldState w = loneAuthor(suit::SuitType::k_heavy);
+        putInSlot(w.agents[0], InventorySlot::k_weapon_1, WeaponType::k_chaingun_l);
+        w.agents[0].projectiles_spawned = spawned;
+        PlayerInputState fire = aimUp();
+        fire.controls.aim_target = pointAt(20'000, 3000, 1500);
+        fire.intents.fire_pressed = true;
+        fire.intents.fire_held = true;
+        Judged const j = judgedFrom(w, fire, map);
+        std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
+        ASSERT_TRUE(shot.has_value()) << spawned;
+        EXPECT_EQ(shot->first_projectile_id & 0xFFFF'FFFFU, spawned);
+        EXPECT_EQ(judgeOne(j.before, j, *shot, map), std::nullopt) << spawned;
+        origins.push_back(shot->basis.origin);
+
+        AgentAction shifted = *shot;
+        shifted.basis.origin.y = shifted.basis.origin.y + k_action_origin_tolerance_mm + 1 * mm;
+        EXPECT_EQ(judgeOne(j.before, j, shifted, map), ActionRejectReason::k_implausible_origin)
+            << spawned;
+    }
+    ASSERT_EQ(origins.size(), 2U);
+    EXPECT_NE(origins[0].y, origins[1].y) << "consecutive spawn counts left the same barrel";
+}
+
 // A batch is judged in order against the state the earlier actions leave: a fire on the new slot
 // right after a switch in the same tick is judged against the post-switch slot, whose switch gate
 // (AgentSlots::cooldown_remaining) refuses it; the same fire from a body already on that slot is
