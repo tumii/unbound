@@ -134,6 +134,8 @@ cc_test(
     name = "deployable_test",
     srcs = ["deployable_test.cc"],
     deps = [
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
         "//unbound/game:deployable",
         ":types",
         "@googletest//:gtest",

@@ -6,6 +6,8 @@
 #include <numbers>
 #include <vector>
 
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 
 namespace unbound {
@@ -111,6 +113,85 @@ TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
     protector.owner = 1;
     protector.hitpoints = 100;
     EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
+}
+
+// --- liveDeployableCountForOwner / livePlacedCountForArm (PLAN-arm-aim-aids) ---
+
+DeployableState makeOwned(DeployableKind kind, std::uint64_t owner, std::int32_t hitpoints = 1) {
+    DeployableState d;
+    d.kind = kind;
+    d.owner = owner;
+    d.hitpoints = hitpoints;
+    return d;
+}
+
+TEST(LiveDeployableCountForOwnerTest, CountsOnlyTheAskedKindOfTheAskedOwner) {
+    std::vector<DeployableState> const deployables = {
+        makeOwned(DeployableKind::k_marker_turret, 1),
+        makeOwned(DeployableKind::k_marker_turret, 1),
+        makeOwned(DeployableKind::k_marker_turret, 2),
+        makeOwned(DeployableKind::k_mine, 1),
+        makeOwned(DeployableKind::k_protector_turret, 1),
+        makeOwned(DeployableKind::k_box, 1)};
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_marker_turret), 2u);
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 2, DeployableKind::k_marker_turret), 1u);
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_mine), 1u);
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_protector_turret), 1u);
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_box), 1u);
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 3, DeployableKind::k_marker_turret), 0u);
+}
+
+TEST(LiveDeployableCountForOwnerTest, DeadOnesAreExcluded) {
+    std::vector<DeployableState> const deployables = {
+        makeOwned(DeployableKind::k_marker_turret, 1, 0),
+        makeOwned(DeployableKind::k_marker_turret, 1, -3),
+        makeOwned(DeployableKind::k_marker_turret, 1, 1)};
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_marker_turret), 1u);
+}
+
+TEST(LiveDeployableCountForOwnerTest, SaturatesAt255) {
+    std::vector<DeployableState> const deployables(300,
+                                                   makeOwned(DeployableKind::k_marker_turret, 1));
+    EXPECT_EQ(liveDeployableCountForOwner(deployables, 1, DeployableKind::k_marker_turret), 255u);
+}
+
+TEST(LiveDeployableCountForOwnerTest, TheMineWrapperEqualsTheMineKindCount) {
+    std::vector<DeployableState> const deployables = {
+        makeOwned(DeployableKind::k_mine, 1), makeOwned(DeployableKind::k_mine, 1, 0),
+        makeOwned(DeployableKind::k_mine, 2), makeOwned(DeployableKind::k_marker_turret, 1)};
+    for (std::uint64_t const owner : {1u, 2u, 3u}) {
+        EXPECT_EQ(liveMineCountForOwner(deployables, owner),
+                  liveDeployableCountForOwner(deployables, owner, DeployableKind::k_mine))
+            << "owner " << owner;
+    }
+}
+
+TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthersCountNothing) {
+    std::vector<DeployableState> const deployables = {
+        makeOwned(DeployableKind::k_mine, 1), makeOwned(DeployableKind::k_mine, 1),
+        makeOwned(DeployableKind::k_marker_turret, 1),
+        makeOwned(DeployableKind::k_protector_turret, 1)};
+    weapon::WeaponType const hover_mine =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
+    weapon::WeaponType const ground_mine =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    weapon::WeaponType const bouncy =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 1, ArmItem::k_grenade, hover_mine), 2u);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 1, ArmItem::k_grenade, ground_mine), 2u);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 1, ArmItem::k_marker_turret,
+                                    weapon::WeaponType::k_marker),
+              1u);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 1, ArmItem::k_grenade, bouncy), 0u);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 1, ArmItem::k_protector_turret,
+                                    weapon::WeaponType::k_protector),
+              0u);
+    EXPECT_EQ(
+        livePlacedCountForArm(deployables, 1, ArmItem::k_grapple, weapon::WeaponType::k_grapple),
+        0u);
+    EXPECT_EQ(livePlacedCountForArm(deployables, 2, ArmItem::k_marker_turret,
+                                    weapon::WeaponType::k_marker),
+              0u);
 }
 
 }  // namespace
