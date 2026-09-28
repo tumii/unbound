@@ -12,6 +12,7 @@
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/pose/body_pose.hpp"
+#include "src/unbound/pose/carrier_arm_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/pose/thruster_firing.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
@@ -297,6 +298,28 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
                   darkened);
 
     entity_renderer.addSphere(hand, hand_radius_mm, hand_color);
+}
+
+void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                    unbound::TickPoint now, SDL_FColor body_color) {
+    unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now);
+    SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        unbound::CarrierArmPose const& arm = poses.arms[i];
+        double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
+        double const joint_radius_mm =
+            (arm.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
+                .numerical_value_in(unbound::mm);
+        for (std::size_t j = 0; j < arm.segment_count; ++j) {
+            unbound::render3d::Vec3 const start = toRenderVec3(arm.joint[j]);
+            unbound::render3d::Vec3 const end = toRenderVec3(arm.joint[j + 1]);
+            bool const last = j + 1 == arm.segment_count;
+            entity_renderer.addSphere(start, joint_radius_mm, darkened);
+            addArmSegment(entity_renderer, start, end, joint_radius_mm,
+                          last ? 0.0 : joint_radius_mm, segment_radius_mm, darkened);
+        }
+    }
 }
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,

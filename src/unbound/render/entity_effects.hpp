@@ -119,6 +119,17 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor body_color,
             SDL_FColor effect_color);
 
+/// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
+///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
+///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
+///   `segment_radius` per segment, trimmed at the spheres (the last one untrimmed at the
+///   effector), all in `body_color` darkened by `k_arm_darken_scale`; no hand sphere (the effector
+///   sits on the weapon). From state alone, so a joined client draws the same.
+/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
+void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                    unbound::TickPoint now, SDL_FColor body_color);
+
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
 ///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
