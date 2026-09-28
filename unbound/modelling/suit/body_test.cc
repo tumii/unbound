@@ -207,7 +207,6 @@ TEST(BodyTest, ArmsHoldTheReadyPose) {
         EXPECT_LT(elbow.a.up, shoulder.a.up) << body.name;
         EXPECT_GT(hand.a.forward, elbow.a.forward) << body.name;
         EXPECT_EQ(hand.a.up, elbow.a.up) << body.name;
-        // The segments join the joints.
         BodyPart const& upper = rightPart(body, BodyPartKind::k_upper_arm);
         BodyPart const& forearm = rightPart(body, BodyPartKind::k_forearm);
         EXPECT_EQ(upper.a, shoulder.a) << body.name;
@@ -254,7 +253,6 @@ TEST(BodyTest, LandmarksMatchTheBuiltTorso) {
     EXPECT_EQ(chest.a.up + chest.half_extents.up, land.chest_top);
     EXPECT_EQ(chest.a.up, land.chest_center_up);
     EXPECT_EQ(abdomen.a.up, land.abdomen_center_up);
-    // The abdomen sits directly below the chest and ends at the hips.
     EXPECT_EQ(abdomen.a.up + abdomen.half_extents.up, chest.a.up - chest.half_extents.up);
     EXPECT_EQ(abdomen.a.up - abdomen.half_extents.up, land.hip_up);
     EXPECT_EQ(backpack.a.forward, land.backpack_forward);
@@ -263,7 +261,6 @@ TEST(BodyTest, LandmarksMatchTheBuiltTorso) {
 }
 
 TEST(BodyTest, BuildBodyFollowsItsProportions) {
-    // Same rules, different inputs: the hand-made row does not reproduce the light body.
     EXPECT_NE(buildBody(handMadeProportions(), handMadeEyeHeight()),
               suitGeometry(suit::SuitType::k_light).body);
 }
@@ -311,6 +308,15 @@ TEST(SuitBodyTest, BackpackSitsBehindTheChest) {
         EXPECT_LE(backpack.a.forward + backpack.half_extents.forward,
                   chest.a.forward - chest.half_extents.forward + 20 * mm)
             << suit::name(t);
+    }
+}
+
+TEST(BodyTest, VisorSitsOnTheHeadsForwardSide) {
+    for (NamedBody const& body : allBodies()) {
+        BodyPart const& head = center(body, BodyPartKind::k_head);
+        BodyPart const& visor = center(body, BodyPartKind::k_visor);
+        EXPECT_GT(visor.a.forward, head.a.forward) << body.name;
+        EXPECT_EQ(visor.a.right, head.a.right) << body.name;
     }
 }
 

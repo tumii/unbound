@@ -65,5 +65,46 @@ TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOut
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_overcharge_outline_alpha);
 }
 
+void expectColorEq(SDL_FColor expected, SDL_FColor actual, char const* what) {
+    EXPECT_FLOAT_EQ(expected.r, actual.r) << what;
+    EXPECT_FLOAT_EQ(expected.g, actual.g) << what;
+    EXPECT_FLOAT_EQ(expected.b, actual.b) << what;
+    EXPECT_FLOAT_EQ(expected.a, actual.a) << what;
+}
+
+TEST(BodyPartToneTest, VisorTakesTheEffectColour) {
+    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
+    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
+    expectColorEq(effect, bodyPartTone(BodyPartKind::k_visor, body, effect), "visor");
+}
+
+TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
+    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
+    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
+    SDL_FColor const darkened{static_cast<float>(body.r * k_arm_darken_scale),
+                              static_cast<float>(body.g * k_arm_darken_scale),
+                              static_cast<float>(body.b * k_arm_darken_scale), body.a};
+    for (BodyPartKind const kind :
+         {BodyPartKind::k_shoulder_joint, BodyPartKind::k_elbow_joint, BodyPartKind::k_hip_joint,
+          BodyPartKind::k_knee_joint, BodyPartKind::k_hand, BodyPartKind::k_backpack}) {
+        SDL_FColor const tone = bodyPartTone(kind, body, effect);
+        expectColorEq(darkened, tone, "darkened kind");
+        EXPECT_LE(tone.r, body.r);
+        EXPECT_LE(tone.g, body.g);
+        EXPECT_LE(tone.b, body.b);
+    }
+}
+
+TEST(BodyPartToneTest, EveryOtherKindIsTheBodyColour) {
+    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
+    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
+    for (BodyPartKind const kind :
+         {BodyPartKind::k_head, BodyPartKind::k_neck, BodyPartKind::k_chest,
+          BodyPartKind::k_abdomen, BodyPartKind::k_upper_arm, BodyPartKind::k_forearm,
+          BodyPartKind::k_thigh, BodyPartKind::k_shin, BodyPartKind::k_foot}) {
+        expectColorEq(body, bodyPartTone(kind, body, effect), "body kind");
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
