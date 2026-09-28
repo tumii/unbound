@@ -6,6 +6,7 @@
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/suit_model.hpp"
 
 namespace unbound {
 struct GameMap;
@@ -148,6 +149,20 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
+
+/// \brief Adds `state`'s suit body facing `aim_dir`'s heading. `k_capsule`: the suit's capsule
+///   mesh in `body_color` (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet,
+///   body_color)`). `k_body`: every `bodyPartPoses` part (pose/body_pose.hpp): a sphere as
+///   `addSphere(a, radius)`; a capsule as `addOrientedCylinder` from `a` to `b` plus an
+///   `addSphere` at each end; a cylinder as `addOrientedCylinder` only; a box as `addOrientedBox`
+///   on its `box` pose. Tone: `effect_color` for the visor; `body_color * k_arm_darken_scale`
+///   (RGB) for the shoulder, elbow, hip and knee joints, the hands and the backpack; `body_color`
+///   otherwise. A capsule or cylinder part of zero length draws only its end spheres (capsule)
+///   or nothing (cylinder).
+/// \pre `aim_dir` unit (as `bodyPartPoses`).
+void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
+                 unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                 SuitModel model, SDL_FColor body_color, SDL_FColor effect_color);
 
 }  // namespace unbound::render
 

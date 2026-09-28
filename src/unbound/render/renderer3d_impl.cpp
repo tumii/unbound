@@ -1190,8 +1190,9 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const color =
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
-                m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                     toRenderVec3(agent.state.body.position), color);
+                unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
+                render::addSuitBody(*m_entity, agent.state, remote_aim, s.suit_model, color,
+                                    effect);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1206,7 +1207,6 @@ class Renderer3d final : public Renderer {
                                                 render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, agent.state, effect);
-                unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
                 double const remote_yaw = yawFromQuantum(agent.state.look.view_yaw);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
@@ -1230,7 +1230,12 @@ class Renderer3d final : public Renderer {
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
+                unbound::Vec3<double> const ego_body_aim =
+                    s.view_mode == ViewMode::k_side
+                        ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
+                        : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
+                render::addSuitBody(*m_entity, s.ego, ego_body_aim, s.suit_model, player_color,
+                                    player_effect_color);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,

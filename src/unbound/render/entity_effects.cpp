@@ -11,6 +11,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
 #include "src/unbound/pose/thruster_firing.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
@@ -82,6 +83,62 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::render3d::Vec3 const segment_start = start_joint + dir * start_trim_mm;
     unbound::render3d::Vec3 const mid = segment_start + dir * half_length_mm;
     entity_renderer.addOrientedCylinder(mid, dir, segment_radius_mm, half_length_mm, color);
+}
+/// \brief The tone of a body part of `kind`: see `addSuitBody`.
+SDL_FColor bodyPartColor(unbound::BodyPartKind kind, SDL_FColor body_color,
+                         SDL_FColor effect_color) {
+    switch (kind) {
+        case unbound::BodyPartKind::k_visor:
+            return effect_color;
+        case unbound::BodyPartKind::k_shoulder_joint:
+        case unbound::BodyPartKind::k_elbow_joint:
+        case unbound::BodyPartKind::k_hip_joint:
+        case unbound::BodyPartKind::k_knee_joint:
+        case unbound::BodyPartKind::k_hand:
+        case unbound::BodyPartKind::k_backpack:
+            return scaledRgb(body_color, k_arm_darken_scale);
+        case unbound::BodyPartKind::k_head:
+        case unbound::BodyPartKind::k_neck:
+        case unbound::BodyPartKind::k_chest:
+        case unbound::BodyPartKind::k_abdomen:
+        case unbound::BodyPartKind::k_upper_arm:
+        case unbound::BodyPartKind::k_forearm:
+        case unbound::BodyPartKind::k_thigh:
+        case unbound::BodyPartKind::k_shin:
+        case unbound::BodyPartKind::k_foot:
+            break;
+    }
+    return body_color;
+}
+
+/// \brief One posed body part in `color`, by shape (see `addSuitBody`).
+void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
+                 unbound::BodyPartPose const& part, SDL_FColor color) {
+    double const radius_mm = part.radius.numerical_value_in(unbound::mm);
+    unbound::render3d::Vec3 const a = toRenderVec3(part.a);
+    unbound::render3d::Vec3 const b = toRenderVec3(part.b);
+    switch (part.shape) {
+        case unbound::BodyPartShape::k_sphere:
+            entity_renderer.addSphere(a, radius_mm, color);
+            return;
+        case unbound::BodyPartShape::k_box:
+            entity_renderer.addOrientedBox(
+                toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
+                toRenderDir(part.box.forward), toRenderDir(part.box.right),
+                toRenderDir(part.box.up), color);
+            return;
+        case unbound::BodyPartShape::k_capsule:
+            entity_renderer.addSphere(a, radius_mm, color);
+            entity_renderer.addSphere(b, radius_mm, color);
+            break;
+        case unbound::BodyPartShape::k_cylinder:
+            break;
+    }
+    unbound::render3d::Vec3 const delta = b - a;
+    double const length_mm = unbound::render3d::length(delta);
+    if (length_mm <= 1e-6) return;
+    entity_renderer.addOrientedCylinder(a + delta * 0.5, delta * (1.0 / length_mm), radius_mm,
+                                        length_mm * 0.5, color);
 }
 
 }  // namespace
@@ -370,6 +427,21 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         } else {
             entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
         }
+    }
+}
+
+void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
+                 unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                 SuitModel model, SDL_FColor body_color, SDL_FColor effect_color) {
+    if (model == SuitModel::k_capsule) {
+        entity_renderer.addCapsule(suitMeshIndex(state.suit_type),
+                                   toRenderVec3(state.body.position), body_color);
+        return;
+    }
+    unbound::BodyPartPoses const poses = unbound::bodyPartPoses(state, aim_dir);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        unbound::BodyPartPose const& part = poses.parts[i];
+        addBodyPart(entity_renderer, part, bodyPartColor(part.kind, body_color, effect_color));
     }
 }
 
