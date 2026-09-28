@@ -100,3 +100,12 @@ MERGED `110137f`, `bazel test //...` 247/247 on main.
 - Plan file deleted. Worktree and branch removed. Journal `.handover/utility-arm-rig.md` (worktree, gitignored) folded into ISSUES and the run log, deleted with the worktree.
 
 ## Points of attention
+
+- The scene viewer silently drops `--at` values that are not multiples of 10 ms (STATUS knows; plans keep asking for 175/475 frames). Planners should write 10 ms multiples, or the viewer should reject others with exit 2.
+- A render-only picture can lie about the sim: the "buried dish" (ego-view) and the "missing marker" (arm-aim-aids) were a landing tick and bad staging. Tracing the scene with `scene_trace`, and zooming into the debug panel, before the critic sees it saved a wrong round each time.
+- The art critic caught three regressions on utility-arm-rig that no test could (protector swallowing the head, flag pop, mine blinding the view) and a real timing defect together with the reviewer (throw release). Keep both on every visible plan; ask critics to shoot first person for anything held.
+- Two parallel plans took the same snapshot version twice (v51 twice, then 52/53). Briefing each coder with "you take N, the second to merge takes N+1" worked; the kernel-identity hash then needs a re-pin at every merge.
+- Plans with geometric contracts (utility-arm-rig) again hit criteria the planner's estimates could not meet (weapon-arm reach, rest-box clearance, bit-exact tolerances). The previous run log's advice stands: a planner-side probe before `Status: ready`.
+- About 17 worktrees under `.claude/worktrees/` from earlier sessions are still registered (not this run's); the developer may want them pruned.
+- Orchestrator decisions taken without the developer this run: D1–D13; open for the developer: O4–O8 (O1–O3 answered).
+
