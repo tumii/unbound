@@ -53,6 +53,23 @@ struct GameConfig {
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     std::string suit_model = "body";
+    // The three third-person view ports (PLAN-ego-view-polish): whether bind_toggle_view's cycle
+    // visits each, and where its camera sits -- distance back along the heading, height above
+    // the framed suit's head top (negative = below it) and side offset (+ right of the body, -
+    // left). Port 1 is centred overhead; ports 2 and 3 sit over the left and right shoulder.
+    // Applies live (read each frame).
+    bool third_1_enabled = true;
+    double third_1_distance_m = 3.0;
+    double third_1_height_m = 0.6;
+    double third_1_side_m = 0.0;
+    bool third_2_enabled = true;
+    double third_2_distance_m = 2.5;
+    double third_2_height_m = -0.2;
+    double third_2_side_m = -1.0;
+    bool third_3_enabled = true;
+    double third_3_distance_m = 2.5;
+    double third_3_height_m = -0.2;
+    double third_3_side_m = 1.0;
     // The window's display mode (config/window_mode.hpp's WindowMode, by token): "borderless"
     // (desktop-size, no title bar -- fills the screen with an instant alt-tab), "fullscreen"
     // (exclusive fullscreen at the display's own desktop resolution) or "windowed" (a plain,
@@ -241,14 +258,20 @@ struct GameConfig {
     // Manual magazine reload (PLAN-impaler): only meaningful for the equipped slot while it holds a
     // magazine weapon whose rounds are short of a full magazine and no reload is already running.
     Binding bind_reload{"R", ""};
-    // Toggles first <-> third live, mid-life (no respawn); from side it enters
-    // the last-used of the two (default third). 3D + local play only.
+    // Cycles first person and the enabled third-person ports live, mid-life (no respawn); from
+    // side it enters the last-used mouselook view (default the lowest enabled port). 3D only.
     Binding bind_toggle_view{"Z", ""};
     // Toggles side <-> the last-used mouselook view (third/first) live.
     // (Pressing it again is also meant to flip the side view between the 2D
     // and 3D render backends -- blocked on the runtime backend swap, see
     // ISSUES.md "Runtime 2d <-> 3d backend switching".)
     Binding bind_toggle_slice_view{"X", ""};
+    // Direct view keys (PLAN-ego-view-polish): first person and third-person ports 1..3, even a
+    // port disabled in bind_toggle_view's cycle. Unbound by default.
+    Binding bind_view_first{"", ""};
+    Binding bind_view_third_1{"", ""};
+    Binding bind_view_third_2{"", ""};
+    Binding bind_view_third_3{"", ""};
     // Selects the n-th OCCUPIED non-melee slot of the current loadout (sidearm, small, medium,
     // large order, skipping empties; physics/loadout.hpp's nthWeaponSlot) -- not a fixed inventory
     // index, so a light suit's key 2 and a heavy suit's key 2 can name different weapon

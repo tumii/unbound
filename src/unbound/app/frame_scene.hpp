@@ -55,6 +55,9 @@ struct FrameSceneInput {
     /// to lift the arm itself above geometry a horizontal offset would clip into -- see
     /// `FrameScene::third_person_camera_pitch`.
     std::optional<double> third_person_camera_pitch;
+    /// nullopt keeps the legacy third-person placement; set to the active port's rig -- see
+    /// `FrameScene::third_person_rig`.
+    std::optional<ThirdPersonRig> third_person_rig;
     /// nullopt keeps the ego aiming at the backend's own last aim point (ordinary game behaviour);
     /// set to aim it at a given world point instead -- see `FrameScene::ego_aim_point`.
     std::optional<Vec3d> ego_aim_point;

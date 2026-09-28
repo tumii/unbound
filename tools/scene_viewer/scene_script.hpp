@@ -158,6 +158,14 @@ struct SceneScript {
     /// (`app::loadoutFromConfig`).
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
+    /// `--third-port <1|2|3>` (PLAN-ego-view-polish): which third-person view port frames
+    ///   `--camera third`, placed from `GameConfig{}`'s defaults for that port. Defaults to 1 (the
+    ///   game's default camera) when `--camera third` is given without it. Only valid together
+    ///   with `--camera third` (`"--third-port needs --camera third"`); any value other than 1, 2
+    ///   or 3 fails with `"--third-port must be 1, 2 or 3"`. Ignored by every other camera.
+    int third_port = 1;
+    /// The wheel dolly of the front/side/back/top cameras; `--camera third` frames by its port
+    ///   rig instead and ignores it.
     double distance_mm = 4000.0;
     /// `--fov <deg>`: the perspective cameras' horizontal FOV in degrees, applied with no
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
@@ -306,6 +314,7 @@ struct SceneScript {
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
+///   `--third-port <1|2|3>` (see `SceneScript::third_port`),
 ///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
 ///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
