@@ -289,8 +289,8 @@ TEST(FlagIndexHeldByTest, ADroppedFlagWithAStaleHolderFieldIsNotCounted) {
 TEST(FlagHandleableTest, FollowsTheGrabOrReturnRuleOverEveryPhaseAndTeam) {
     struct Case {
         FlagPhase phase;
-        bool other_team;  // grab rule
-        bool own_team;    // return rule
+        bool other_team_may_grab;
+        bool own_team_may_return;
     };
     for (Case const c :
          {Case{FlagPhase::k_home, true, false}, Case{FlagPhase::k_dropped, true, true},
@@ -298,9 +298,9 @@ TEST(FlagHandleableTest, FollowsTheGrabOrReturnRuleOverEveryPhaseAndTeam) {
         FlagState flag;
         flag.team_id = 1;
         flag.phase = c.phase;
-        EXPECT_EQ(flagHandleable(flag, 2), c.other_team) << static_cast<int>(c.phase);
-        EXPECT_EQ(flagHandleable(flag, 0), c.other_team) << "team 0 is another team";
-        EXPECT_EQ(flagHandleable(flag, 1), c.own_team) << static_cast<int>(c.phase);
+        EXPECT_EQ(flagHandleable(flag, 2), c.other_team_may_grab) << static_cast<int>(c.phase);
+        EXPECT_EQ(flagHandleable(flag, 0), c.other_team_may_grab) << "team 0 is another team";
+        EXPECT_EQ(flagHandleable(flag, 1), c.own_team_may_return) << static_cast<int>(c.phase);
     }
 }
 
