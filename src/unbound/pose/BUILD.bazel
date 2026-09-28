@@ -115,6 +115,26 @@ cc_library(
     ],
 )
 
+# The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms): the small
+# and medium pairs and the large arm, posed on the drawn weapon boxes of :weapon.
+cc_library(
+    name = "carrier_arm",
+    srcs = ["carrier_arm_pose.cpp"],
+    hdrs = ["carrier_arm_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
