@@ -188,10 +188,12 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   left arm, `s = -1`) with elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim,
 ///   now)`: `forward = unit(W - E)`, `n` = `s*h.right` minus its `forward` component, normalised
 ///   (world up if shorter than 1e-6), `right = s*n`, `up = cross(right, forward)`, `center = (E +
-///   W)/2 + n*(arm_radius*9/10 + x + k_forearm_rest_gap_mm)` (`arm_radius*9/10` in integer mm,
-///   the forearm capsule's radius): the box's inner face 5 mm off the forearm's surface. The
+///   W)/2 + n*(arm_radius + x + k_forearm_rest_gap_mm)`: the box's inner face 5 mm outside the
+///   upper arm's and elbow's radius (`arm_radius`; the forearm capsule's is `arm_radius*9/10`),
+///   so where the box reaches past the elbow it still clears the upper arm of a ready arm. The
 ///   small, medium and large rests depend on `aim.frame` only through its heading; the forearm
-///   rests follow the posed forearm (a switch that moves the arm moves them).
+///   rests follow the posed forearm (a switch that moves the arm moves them), so they clear the
+///   torso only where the posed forearm itself does.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
@@ -215,7 +217,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             Vec3<double> const n = magnitude(across) < 1e-6 ? world_up : normalized(across);
             Vec3<double> const right = n * side;
             Vec3<double> const up = cross(right, forward);
-            Length const offset = MilliMeterF64{geometry.body_proportions.arm_radius * 9 / 10} +
+            Length const offset = MilliMeterF64{geometry.body_proportions.arm_radius} +
                                   half_extents.x + k_forearm_rest_gap_mm;
             Vec3<Length> const center = arm.elbow + (arm.wrist - arm.elbow) * 0.5 + n * offset;
             return WeaponBoxPose{center, forward, right, up, half_extents};
