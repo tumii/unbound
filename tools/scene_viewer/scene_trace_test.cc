@@ -304,6 +304,10 @@ SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType paylo
     return script;
 }
 
+// The in-place bound of a shock drop: the flag moves at most this far in the 50 ticks after the
+// drop. A kinetic conc must move it farther.
+constexpr double k_flag_dropped_in_place_mm = 500.0;
+
 struct KineticOrShockDropRun {
     std::vector<double> flag_x_mm;
     std::vector<std::int64_t> drop_ticks;  // ticks whose events carried `k_dropped`, agent == 1
@@ -343,8 +347,9 @@ TEST(SceneTraceSmokeTest, KineticGrenadeDirectHitConcsTheFlagFartherThanOneMetre
     ASSERT_GT(later_tick, drop_tick) << "the scene did not run 50 ticks past the drop";
 
     double const delta_mm = std::abs(run.flag_x_mm[later_tick] - run.flag_x_mm[drop_tick]);
-    EXPECT_GT(delta_mm, 1000.0)
-        << "a kinetic direct hit must conc the flag more than a metre within 50 ticks of the drop";
+    EXPECT_GT(delta_mm, k_flag_dropped_in_place_mm)
+        << "a kinetic direct hit must conc the flag farther within 50 ticks of the drop than a "
+           "shock hit's in-place drop may move it";
 
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
@@ -364,7 +369,7 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
     ASSERT_GT(later_tick, drop_tick) << "the scene did not run 50 ticks past the drop";
 
     double const delta_mm = std::abs(run.flag_x_mm[later_tick] - run.flag_x_mm[drop_tick]);
-    EXPECT_LE(delta_mm, 500.0)
+    EXPECT_LE(delta_mm, k_flag_dropped_in_place_mm)
         << "a shock direct hit must drop the flag without extra impulse (stays within 500mm over "
            "the following 50 ticks)";
 

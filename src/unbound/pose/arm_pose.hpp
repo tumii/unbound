@@ -167,14 +167,15 @@ inline constexpr double k_arm_windup_pace_margin = 0.8;
     return spec;
 }
 
-/// \brief The keyframe scale of `suit`: `suitGeometry(suit).arm.segment_length /
-///   suitGeometry(k_light).arm.segment_length` (1 for Light, 5/3 Medium, 7/3 Heavy). `armPose`
-///   multiplies every Light-suit keyframe offset by it, so the picture is identical at every size.
+/// \brief The segment length the Light-suit keyframes of `armKeyframes` were authored for.
+inline constexpr MilliMeterF64 k_arm_keyframe_reference_segment = 300.0 * mm;
+
+/// \brief `suitGeometry(suit).arm.segment_length / k_arm_keyframe_reference_segment`: every
+///   Light-mm keyframe offset is multiplied by it, so the picture keeps its shape at every size.
 /// \pre `suit` valid (as `suitGeometry`).
 [[nodiscard]] constexpr double armKeyframeScale(suit::SuitType suit) {
     return static_cast<double>(suitGeometry(suit).arm.segment_length.numerical_value_in(mm)) /
-           static_cast<double>(
-               suitGeometry(suit::SuitType::k_light).arm.segment_length.numerical_value_in(mm));
+           k_arm_keyframe_reference_segment.numerical_value_in(mm);
 }
 
 /// \brief The body-frame keyframes for `item`, in Light-suit mm (`armPose` multiplies every
@@ -194,23 +195,24 @@ struct ArmKeyframes {
 ///   the shared triangle hint for every item (only the hand and, for the grenade/protector throw,
 ///   the windup target differ) -- "base -> left down -> almost 180 deg back past the base (130mm
 ///   further out from the back, so nothing clips)". `k_grenade`/`k_protector_turret`: hand at
-///   "right down" and the generic windup target above/behind the right shoulder, as far back as
-///   the root cone allows (unchanged from PLAN-arm-kinematics). `k_weapon`: hand behind the right
-///   shoulder, tilted up ("Railgun held by the arm") -- `armPose` overrides this item's actual
-///   pose with a target derived from either this row (lowered by `detail::idleArmWeaponDrop`,
-///   PLAN-rail-idle-and-crosshair) or the aim-frame held-grip point, so this row is only the
-///   UNSHIFTED idle picture, never drawn as-is; the windup target is unused (`armMotion` never
-///   leaves `k_idle` for this item) and reuses the generic one to stay a valid, in-bounds keyframe
-///   on its own.
-///   `k_grapple`: hand and windup target both the SAME point ("idle == held == the firing
-///   posture") -- `armPose` overrides this item's pose to the aim-frame right-shoulder grip at
-///   every phase, so these rows seed `solvePosture`'s hint only. `k_flag`: hand offset (200, -300,
-///   115) Light mm from the root, i.e. behind the backpack, a little above the root; after the
-///   chain's exact re-scaling the posed hand lands near the mirror plane below the shoulder joints
-///   (Light about right +10, up 1335). Retuned by PLAN-suit-body-model after the root moved onto
-///   the backpack, so that `heldFlagPose`'s patch stays inside the framing bands documented in
-///   flag_pose.hpp. It reuses the generic windup target: a flag throw follows the ordinary
-///   grenade-like windup/throw/return timeline (`heldFlagPose`'s own doc).
+///   "right down", (150, -190, -255) Light mm, and the generic windup target above/behind the
+///   right shoulder, as far back as the root cone allows. The hand was (150, -170, -265) until
+///   PLAN-weapon-carrier-arms shortened the utility arm; its keyframe rule (10 mm steps, the
+///   smallest Euclidean change that passes) moved it so the return swing clears the chest.
+///   `k_weapon`: hand behind the right shoulder, tilted up ("Railgun held by the arm") -- `armPose`
+///   overrides this item's actual pose with a target derived from either this row (lowered by
+///   `detail::idleArmWeaponDrop`, PLAN-rail-idle-and-crosshair) or the aim-frame held-grip point,
+///   so this row is only the UNSHIFTED idle picture, never drawn as-is; the windup target is unused
+///   (`armMotion` never leaves `k_idle` for this item) and reuses the generic one to stay a valid,
+///   in-bounds keyframe on its own. `k_grapple`: hand and windup target both the SAME point ("idle
+///   == held == the firing posture") -- `armPose` overrides this item's pose to the aim-frame
+///   right-shoulder grip at every phase, so these rows seed `solvePosture`'s hint only. `k_flag`:
+///   hand offset (90, -190, 205) Light mm from the root, i.e. behind the backpack, above the root.
+///   Retuned by PLAN-suit-body-model after the root moved onto the backpack, and again by
+///   PLAN-weapon-carrier-arms (from (200, -300, 115); 10 mm steps, the smallest Euclidean change
+///   that passes) after the utility arm shrank, so that `heldFlagPose`'s patch stays inside the
+///   framing bands documented in flag_pose.hpp. It reuses the generic windup target: a flag throw
+///   follows the ordinary grenade-like windup/throw/return timeline (`heldFlagPose`'s own doc).
 /// \detail Every triangle here is a draft number, in Light-suit mm, whose consecutive segments are
 ///   close to, but not exactly, one Light segment length apart (`armPose` re-scales each one to
 ///   exactly `utilityArmSpec`'s own segment length while preserving its own direction,
@@ -236,7 +238,7 @@ struct ArmKeyframes {
         case ArmItem::k_flag:
             return ArmKeyframes{
                 .idle_offsets_mm = {k_joint_1_offset_mm, k_joint_2_offset_mm,
-                                    Vec3<double>{200.0, -300.0, 115.0}},
+                                    Vec3<double>{90.0, -190.0, 205.0}},
                 .windup_target_mm = k_generic_windup_target_mm,
             };
         case ArmItem::k_grenade:
@@ -245,7 +247,7 @@ struct ArmKeyframes {
     }
     return ArmKeyframes{
         .idle_offsets_mm = {k_joint_1_offset_mm, k_joint_2_offset_mm,
-                            Vec3<double>{150.0, -170.0, -265.0}},
+                            Vec3<double>{150.0, -190.0, -255.0}},
         .windup_target_mm = k_generic_windup_target_mm,
     };
 }
@@ -375,8 +377,9 @@ struct IdleWeaponBoxAxes {
 ///   coverage -- letting a plain bisection between 0 and the raw drop converge to its far edge).
 ///   `solvePosture` itself always returns a posture satisfying every chain constraint regardless of
 ///   reachability (its own contract) -- this clamp exists only so the drawn box actually reaches
-///   the intended cap rather than stopping short of it on an unreachable target, for a future
-///   retune that pushes the raw drop past the chain's own reach.
+///   the intended cap rather than stopping short of it on an unreachable target; since
+///   PLAN-weapon-carrier-arms shortened the utility arm, the light suit's railgun takes this
+///   clamp (its box's top then stays above the cap).
 /// \pre `state.loadout.weapons[InventorySlot::k_arm] != weapon::WeaponType::k_none`.
 [[nodiscard]] inline Length idleArmWeaponDrop(PlayerState const& state,
                                               HeadingBasis const& heading) {
@@ -560,8 +563,8 @@ struct IdleWeaponBoxAxes {
 ///   (the tight fold, "never broadening the silhouette laterally"); at `k_throw` progress 1 the
 ///   hand is within `k_arm_chain_target_tolerance_mm` of `throwOrigin(state, aim.frame)` if that
 ///   (z-clamped) target is within the chain's own `3 * arm.segment_length` reach of `root` (true
-///   for every suit and the four horizontal cardinal aims, since `throwOrigin`'s own suit-scaled
-///   eye-frame offsets and the chain's own reach now scale by the same factor), else -- the
+///   for every suit and the four horizontal cardinal aims, since `derivedArmSegmentLength` sizes
+///   the chain so the level-aim throw point lies within 90 % of its reach), else -- the
 ///   documented fallback, kept for a future retune that reopens the gap -- on the `3 *
 ///   arm.segment_length` reach sphere in the target's own direction. PLAN-weapon-presentation,
 ///   `state.arm.item == ArmItem::k_weapon`: `armMotion` always reads `k_idle` for this item (its
@@ -741,7 +744,10 @@ struct IdleWeaponBoxAxes {
 ///   `solvePosture`'s own convergence tolerance (`k_arm_chain_target_tolerance_mm`) --
 ///   PLAN-rail-idle-and-crosshair, "behind the shoulder, tip no higher than the same box held
 ///   level" -- since `armPose`'s own idle hand target for this item is lowered by
-///   `detail::idleArmWeaponDrop` (`armPose`'s own `\detail`).
+///   `detail::idleArmWeaponDrop` (`armPose`'s own `\detail`), provided that lowered target lies
+///   within the chain's `3 * arm.segment_length` reach of the root. Where it does not (the light
+///   suit's railgun since PLAN-weapon-carrier-arms shortened the utility arm), the drop is clamped
+///   to that reach (`idleArmWeaponDrop`'s own `\detail`) and the box's top stays above the cap.
 ///   `ArmItem::k_grapple` (fix round 2, "a grapple launcher held in the firing position"): a fixed
 ///   `k_grapple_launcher_half_extents` box, `forward = roundDirection(grappleMuzzlePoint(state,
 ///   aim.frame), aim)` (no idle/held blend -- the grapple has no slot to switch to/from),

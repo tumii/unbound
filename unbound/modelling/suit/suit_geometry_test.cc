@@ -235,11 +235,14 @@ TEST(SuitAttachmentTest, BootThrustersLieBetweenAnkleAndKnee) {
     }
 }
 
-TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopFaceCentre) {
+TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopFaceRightOfCentreOnlyWithALargeCarrier) {
     for (suit::SuitType const t : k_suits) {
         BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
         FrameOffsetMm const root = suitGeometry(t).arm.root;
-        EXPECT_EQ(root.right, backpack.a.right) << suit::name(t);
+        MilliMeterI32 const expected_right = suit::describe(t).capacity.large > 0
+                                                 ? backpack.half_extents.right / 2
+                                                 : backpack.a.right;
+        EXPECT_EQ(root.right, expected_right) << suit::name(t);
         EXPECT_EQ(root.forward, backpack.a.forward) << suit::name(t);
         EXPECT_EQ(root.up, backpack.a.up + backpack.half_extents.up) << suit::name(t);
     }
@@ -288,8 +291,6 @@ TEST(MakeSuitGeometryTest, UsesBootThrustersOnlyWhenTheyHaveFlames) {
                           .eye_height = light.eye_height,
                           .body_proportions = light.body_proportions,
                           .flames = {.back = 2, .shoulder = 1, .boot = 0},
-                          .arm_segment_length = light.arm.segment_length,
-                          .arm_segment_radius = light.arm.segment_radius,
                           .firing = light.firing};
     EXPECT_EQ(makeSuitGeometry(in).thruster_entries, 3);
     in.flames.boot = 1;
@@ -298,7 +299,8 @@ TEST(MakeSuitGeometryTest, UsesBootThrustersOnlyWhenTheyHaveFlames) {
     EXPECT_EQ(with_boots.thrusters[3].side, ThrusterSide::k_down);
     EXPECT_EQ(with_boots.thrusters[4].side, ThrusterSide::k_down);
     EXPECT_EQ(with_boots.body, buildBody(in.body_proportions, in.eye_height));
-    EXPECT_EQ(with_boots.arm.root, derivedArmRoot(in.body_proportions));
+    EXPECT_EQ(with_boots.arm.root,
+              derivedArmRoot(in.body_proportions, suit::describe(in.type).capacity));
 }
 
 }  // namespace
