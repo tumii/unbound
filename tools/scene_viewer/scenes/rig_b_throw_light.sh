@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-utility-arm-rig, playtest step 2: a light throws a grenade held 600ms. Correct: it pulls
-# back up-and-behind the right shoulder; at 610 the arm is straight up-right with the forearm
-# pointing ahead above the head, and the grenade leaves from its tip; by 660 the forearm has swung
-# 30 degrees down; by 900 it is back at idle. In first person the forearm shows at the top right
-# during the follow-through. Wrong: the grenade appearing away from the tip; the arm through the
-# head.
+# PLAN-utility-arm-rig, playtest step 2: a light throws a grenade held 600ms. Correct: while
+# charging it pulls back up-and-behind the right shoulder (fling-ready at 500-600); released at 600,
+# the arm swings over 60ms until at 660 it stands straight up-right with the forearm pointing ahead
+# above the head, and the grenade appears at its tip on that tick; the forearm then swings 30
+# degrees down (about 720), back over the right shoulder (about 790) and to idle by 860. In first
+# person the forearm shows at the top right around 660-720. Wrong: the grenade appearing away from
+# the tip; the arm through the head; the forearm jumping between two frames 10ms apart.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -16,7 +17,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera side \
     --size 1280x720 \
     --do throw_hold:600@0 \
-    --at 100,300,590,610,640,700,900
+    --at 100,300,590,610,640,660,700,720,790,900
 
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/first" \
@@ -24,4 +25,4 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera first \
     --size 1280x720 \
     --do throw_hold:600@0 \
-    --at 590,610,640
+    --at 590,640,660,700,720
