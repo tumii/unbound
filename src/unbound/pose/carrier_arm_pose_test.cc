@@ -620,9 +620,9 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheD
 
 // PLAN-utility-arm-rig smoke, through stepWorld: a medium with its default loadout charges and
 // releases a grenade -- the arm moves from the idle toward fling-ready during the charge, its
-// hand is on throwOrigin as the swing starts and the grenade spawns at throwOrigin -- then switches
-// to the small slot, and at half the switch the chaingun is at the hand-over pose with the right
-// wrist on its grip.
+// hand is on throwOrigin on the FireEvent tick and the grenade spawns at throwOrigin -- then
+// switches to the small slot, and at half the switch the chaingun is at the hand-over pose with the
+// right wrist on its grip.
 TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheHandOver) {
     GameMap const map = flatFloor();
     WorldState world = mediumWorld();
@@ -637,7 +637,7 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     in.controls.view_pitch = pitchToQuantum(0.0);
     bool thrown = false;
     double previous_to_ready = -1.0;
-    double first_to_idle = -1.0;
+    double first_off_blend = -1.0;
     for (std::int64_t t = 0; t < spinup_ticks + 200 && !thrown; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
         in.intents.throw_held = t < spinup_ticks + 5;
@@ -652,14 +652,22 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
         if (armMotion(*author).phase == ArmPhase::k_windup) {
             std::array<Length, 3> const lengths = detail::armSegmentLengths(author->suit_type);
             Vec3<Length> const root = arm.joint[0];
-            auto const fk = [&](ArmKeyframe k) {
+            auto const fk_joints = [&](ArmKeyframe k) {
                 return armForward(root, aim.frame, armKeyframeDirections(k, author->suit_type, 1.0),
-                                  lengths, 3)[3];
+                                  lengths, 3);
             };
+            auto const fk = [&](ArmKeyframe k) { return fk_joints(k)[3]; };
             double const to_ready =
                 lengthMm(magnitude(arm.joint[3] - fk(ArmKeyframe::k_fling_ready)));
-            if (first_to_idle < 0.0) {
-                first_to_idle = lengthMm(magnitude(arm.joint[3] - fk(ArmKeyframe::k_idle)));
+            if (first_off_blend < 0.0) {
+                std::array<Vec3<Length>, 4> const expected = blendArmJoints(
+                    fk_joints(ArmKeyframe::k_idle), fk_joints(ArmKeyframe::k_fling_ready), lengths,
+                    3, armMotion(*author).progress, aim.frame);
+                first_off_blend = 0.0;
+                for (std::size_t j = 0; j < 4; ++j) {
+                    first_off_blend =
+                        std::max(first_off_blend, lengthMm(magnitude(arm.joint[j] - expected[j])));
+                }
             }
             if (previous_to_ready >= 0.0) EXPECT_LE(to_ready, previous_to_ready + 1e-6) << t;
             previous_to_ready = to_ready;
@@ -683,7 +691,8 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     }
     ASSERT_TRUE(thrown);
     ASSERT_GE(previous_to_ready, 0.0) << "the charge was seen in the windup";
-    EXPECT_LT(first_to_idle, 50.0) << "the windup starts at the idle pose";
+    EXPECT_LT(first_off_blend, 1e-6)
+        << "the first windup tick is the idle blended toward fling-ready by its progress";
     EXPECT_LT(previous_to_ready, 1e-6) << "the windup ends at fling-ready";
 
     // Let the throw finish, then switch to the small slot and stop at half the switch.
@@ -936,6 +945,133 @@ TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthP
                     }
                 }
             }
+        }
+    }
+}
+
+// --- the other carrier's rest box (PLAN-utility-arm-rig criterion 16(c)) ---
+
+// The deepest sample of `arm`'s segment axes (41 per segment) inside `box` (<= 0 outside).
+double deepestArmInBox(CarrierArmPose const& arm, WeaponBoxPose const& box) {
+    double deepest = 0.0;
+    for (std::size_t j = 0; j < arm.segment_count; ++j) {
+        for (int k = 0; k <= 40; ++k) {
+            Vec3<Length> const p = arm.joint[j] + (arm.joint[j + 1] - arm.joint[j]) * (k / 40.0);
+            BodyPartPose part;
+            part.shape = BodyPartShape::k_box;
+            part.box = box;
+            deepest = std::max(deepest, depthIn(part, p));
+        }
+    }
+    return deepest;
+}
+
+// One pair member inside another pair-carried slot's rest box on `suit`'s default loadout.
+struct RestBoxIntrusion {
+    Category carrier;
+    BodySide side;
+    InventorySlot rest_slot;
+    double depth_mm;
+};
+
+// Every intrusion of a pair member's segment axes into the rest box (`idleWeaponPose`) of a slot
+// the other pair carries, on `suit`'s default loadout with each slot drawn in turn (settled) at
+// pitches -45..+45 in 15-degree steps.
+std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType suit) {
+    SlotWeapons const weapons = defaultLoadout(suit).weapons;
+    std::vector<RestBoxIntrusion> found;
+    std::vector<InventorySlot> drawn = {InventorySlot::k_melee};
+    for (InventorySlot const slot : k_positions) {
+        if (weapons[static_cast<std::size_t>(slot)] != weapon::WeaponType::k_none) {
+            drawn.push_back(slot);
+        }
+    }
+    for (InventorySlot const current : drawn) {
+        for (int pitch = -45; pitch <= 45; pitch += 15) {
+            PlayerState const state = stateWith(suit, weapons, current, 0.0, pitch);
+            WeaponAim const aim = aimOf(state, 0.0, pitch);
+            CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+            for (InventorySlot const rest : k_positions) {
+                if (rest == current) continue;
+                Category const rest_carrier = carrierClass(suit, weapons, rest);
+                if (rest_carrier != Category::k_small && rest_carrier != Category::k_medium) {
+                    continue;
+                }
+                WeaponBoxPose const box = idleWeaponPose(state, aim, k_now, rest);
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    CarrierArmPose const& arm = poses.arms[i];
+                    if (arm.carrier == Category::k_large || arm.carrier == rest_carrier) continue;
+                    double const d = deepestArmInBox(arm, box);
+                    if (d > 1e-6) found.push_back({arm.carrier, arm.side, rest, d});
+                }
+            }
+        }
+    }
+    return found;
+}
+
+TEST(CarrierArmClearanceTest, OnTheLightAndHeavyDefaultLoadoutsNoPairEntersTheOtherPairsRestBox) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+        for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
+            ADD_FAILURE() << suit::name(suit) << ": carrier " << static_cast<int>(hit.carrier)
+                          << " side " << static_cast<int>(hit.side)
+                          << " enters the rest box of slot " << static_cast<int>(hit.rest_slot)
+                          << " by " << hit.depth_mm << " mm";
+        }
+    }
+}
+
+// The documented medium exception is the medium pair in the small carrier's (chaingun S) rest box
+// only: the small pair never enters the medium weapons' rest boxes.
+TEST(CarrierArmClearanceTest, OnTheMediumDefaultLoadoutOnlyTheMediumPairEntersTheChaingunRestBox) {
+    SlotWeapons const weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
+    for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit::SuitType::k_medium)) {
+        EXPECT_EQ(hit.carrier, Category::k_medium)
+            << "small pair enters slot " << static_cast<int>(hit.rest_slot);
+        EXPECT_EQ(weapons[static_cast<std::size_t>(hit.rest_slot)],
+                  weapon::WeaponType::k_chaingun_s);
+    }
+}
+
+// --- the large arm's firing grip (firingGripParameter's \detail) ---
+
+// On the heavy's large arm the drawn, settled weapon's firing grip is reached (effector on it,
+// 1e-6 mm) in the documented pitch ranges at yaw 0.
+TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheFiringGripInTheDocumentedPitchRanges) {
+    struct Range {
+        weapon::WeaponType weapon;
+        double min_pitch;
+    };
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ASSERT_GT(capacityOf(suit, Category::k_large), 0);
+    for (Range const r : {Range{weapon::WeaponType::k_impaler_l, -45.0},
+                          Range{weapon::WeaponType::k_impaler_ex_l, -45.0},
+                          Range{weapon::WeaponType::k_mortar, -30.0},
+                          Range{weapon::WeaponType::k_disc_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_shuriken_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_grenade_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_chaingun_l, 30.0}}) {
+        ASSERT_EQ(weapon::category(r.weapon), Category::k_large) << weapon::name(r.weapon);
+        auto const [weapons, slot] = placedOn(suit, r.weapon, Category::k_large);
+        ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
+        for (double pitch = r.min_pitch; pitch <= 45.0; pitch += 15.0) {
+            PlayerState const state = stateWith(suit, weapons, slot, 0.0, pitch);
+            ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
+            Vec3<double> const view = aimDirFromYawPitch(0.0, pitch * std::numbers::pi / 180.0);
+            WeaponAim const aim{view, eyePoint(state) + view * k_view_aim_distance_mm};
+            WeaponBoxPose const held = firingWeaponPose(state, aim, slot);
+            Vec3<Length> const grip =
+                armGripPoint(held, firingGripParameter(state, aim.frame, -1.0, held));
+            CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+            bool seen = false;
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                CarrierArmPose const& arm = poses.arms[i];
+                if (arm.carrier != Category::k_large) continue;
+                seen = true;
+                EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - grip)), 1e-6)
+                    << weapon::name(r.weapon) << " pitch " << pitch;
+            }
+            EXPECT_TRUE(seen);
         }
     }
 }
