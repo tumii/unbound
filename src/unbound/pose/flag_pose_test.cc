@@ -106,6 +106,48 @@ TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
     EXPECT_NEAR(pole_to_patch.z, -toMillimetersF64(k_flag_patch_mm) / 2.0, 1e-6);
 }
 
+// Mid pull-in the pole still hangs from the arm's hand (the pull-in blend's effector).
+TEST(HeldFlagPoseTest, DuringThePullInTheGripIsStillTheArmsEffector) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Carrier carrier = makeCarrier(suit);
+        carrier.flag.grabbed_at = k_now - toNanos(k_flag_pull_in_ns) / 3 * ns;
+        carrier.flag.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+        Vec3<double> const aim_dir = normalized(Vec3<double>{0.4, -1.0, 0.2});
+
+        FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
+        ArmPose const arm = armPose(carrier.holder, along(carrier.holder, aim_dir), k_now,
+                                    std::span<FlagState const>(&carrier.flag, 1));
+        Vec3<Length> const hand = arm.joint[arm.segment_count];
+        Vec3<double> const grip = flagGripPoint(pose);
+        EXPECT_NEAR(grip.x, hand.x.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.y, hand.y.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.z, hand.z.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(pose.pole_top.x, pose.pole_bottom.x, 1e-9);
+        EXPECT_NEAR(pose.pole_top.y, pose.pole_bottom.y, 1e-9);
+    }
+}
+
+// --- flagGripPoint ---
+
+// The grip lies on the pole, the patch height plus the grip gap below the pole top, for a
+// standing pole and for a tilted one.
+TEST(FlagGripPointTest, IsThePatchPlusTheGripGapDownThePoleFromItsTop) {
+    double const below =
+        toMillimetersF64(k_flag_patch_mm) + toMillimetersF64(k_flag_grip_below_patch_mm);
+    FlagPose standing = flagPoseAt(Vec3<double>{300.0, -200.0, 50.0});
+    FlagPose tilted = standing;
+    tilted.pole_bottom = Vec3<double>{tilted.pole_top.x + 800.0, tilted.pole_top.y - 300.0,
+                                      tilted.pole_top.z - 2000.0};
+    for (FlagPose const& pose : {standing, tilted}) {
+        Vec3<double> const grip = flagGripPoint(pose);
+        Vec3<double> const down = normalized(pose.pole_bottom - pose.pole_top);
+        Vec3<double> const from_top = grip - pose.pole_top;
+        EXPECT_NEAR(dot(from_top, down), below, 1e-9);
+        EXPECT_NEAR(magnitude3(from_top - down * dot(from_top, down)), 0.0, 1e-9);
+    }
+}
+
 // --- projectedPatchFraction (PLAN-weapon-presentation) ---
 
 // A synthetic patch straight ahead (yaw/pitch 0, aim +x), sized and placed so its four corners
@@ -141,17 +183,17 @@ TEST(ProjectedPatchFractionTest, PatchEntirelyBehindTheCameraYieldsZero) {
 // hand) covers none of a 90-degree, 16:9 first-person frame at pitches -45..+45 degrees, on
 // every suit.
 TEST(ProjectedPatchFractionTest, TheCarriedIdleFlagIsOutOfTheFirstPersonFrame) {
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     for (suit::SuitType suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Carrier const carrier = makeCarrier(suit);
-        FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
         Vec3<Length> const eye_length = eyePoint(carrier.holder);
         Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
                                   eye_length.y.numerical_value_in(mm),
                                   eye_length.z.numerical_value_in(mm)};
         for (double pitch_deg = -45.0; pitch_deg <= 45.0; pitch_deg += 15.0) {
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
+            FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag,
+                                               aimDirFromYawPitch(0.0, pitch_rad), k_now);
             EXPECT_EQ(projectedPatchFraction(pose, eye_mm, 0.0, pitch_rad, 90.0, 16.0 / 9.0), 0.0)
                 << static_cast<int>(suit) << " pitch " << pitch_deg;
         }
