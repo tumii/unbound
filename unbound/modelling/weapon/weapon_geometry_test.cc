@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <utility>
 #include <vector>
@@ -453,6 +454,89 @@ TEST(ChaingunBarrelCountTest, BarrelAndLimbCountsAreZeroOutsideTheirFamilies) {
         auto const type = static_cast<weapon::WeaponType>(i);
         if (!isChaingun(type)) EXPECT_EQ(chaingunBarrelCount(type), 0) << weapon::name(type);
         if (!isImpaler(type)) EXPECT_EQ(crossbowLimbCount(type), 0) << weapon::name(type);
+    }
+}
+
+TEST(WeaponMuzzlesTest, ShotgunLeavesFromItsTwoBarrelBoxesOrderedLeftToRight) {
+    std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(weapon::WeaponType::k_shotgun);
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_shotgun);
+    ASSERT_EQ(muzzles.size(), 2u);
+    ASSERT_EQ(parts.size(), 2u);
+    EXPECT_LT(muzzles[0].right, muzzles[1].right);
+    EXPECT_EQ(muzzles[0].forward, muzzles[1].forward);
+    for (FrameOffsetMm const& muzzle : muzzles) {
+        bool matches_a_barrel = false;
+        for (WeaponPart const& part : parts) {
+            if (part.offset.right == muzzle.right && part.offset.up == muzzle.up) {
+                matches_a_barrel = true;
+            }
+        }
+        EXPECT_TRUE(matches_a_barrel);
+    }
+    EXPECT_NE(muzzles[0].right, muzzles[1].right);
+}
+
+// Every muzzle of every weapon: at most k_weapon_muzzle_max entries, one shared `forward`, `<= 0`
+// and strictly inside the model (the barrel length for a chaingun, the envelope otherwise).
+TEST(WeaponMuzzlesTest, EveryWeaponsMuzzlesShareOneForwardStrictlyInsideTheModel) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+        ASSERT_GE(muzzles.size(), 1u) << static_cast<int>(type);
+        EXPECT_LE(muzzles.size(), k_weapon_muzzle_max) << static_cast<int>(type);
+        MilliMeterI32 model_length = 2 * weaponBoxHalfExtents(type).forward;
+        if (chaingunBarrelCount(type) > 0) {
+            for (WeaponPart const& part : weaponParts(type)) {
+                if (part.spins) model_length = 2 * part.half_extents.forward;
+            }
+        }
+        for (FrameOffsetMm const& muzzle : muzzles) {
+            EXPECT_EQ(muzzle.forward, muzzles[0].forward) << static_cast<int>(type);
+            EXPECT_LE(muzzle.forward, 0 * mm) << static_cast<int>(type);
+            if (model_length > 0 * mm) {
+                EXPECT_LT(-muzzle.forward, model_length) << static_cast<int>(type);
+            } else {
+                EXPECT_EQ(muzzle.forward, 0 * mm) << static_cast<int>(type);
+            }
+        }
+    }
+}
+
+TEST(WeaponMuzzlesTest, TwoMuzzleWeaponsAreExactlyTheLargeChaingunAndTheShotgun) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        bool const two =
+            type == weapon::WeaponType::k_chaingun_l || type == weapon::WeaponType::k_shotgun;
+        EXPECT_EQ(weaponMuzzles(type).size(), two ? 2u : 1u) << static_cast<int>(type);
+    }
+}
+
+TEST(WeaponMuzzleAnchorTest, IsTheComponentwiseMeanOfTheMuzzlesForEveryWeapon) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+        FrameOffsetMm sum{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+        for (FrameOffsetMm const& m : muzzles) {
+            sum.right += m.right;
+            sum.forward += m.forward;
+            sum.up += m.up;
+        }
+        auto const n = static_cast<std::int32_t>(muzzles.size());
+        FrameOffsetMm const anchor = weaponMuzzleAnchor(type);
+        EXPECT_EQ(anchor.right * n, sum.right) << static_cast<int>(type);
+        EXPECT_EQ(anchor.forward * n, sum.forward) << static_cast<int>(type);
+        EXPECT_EQ(anchor.up * n, sum.up) << static_cast<int>(type);
+    }
+}
+
+TEST(WeaponMuzzleAnchorTest, MirroredPairsAnchorOnTheCentreLine) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_l, weapon::WeaponType::k_shotgun}) {
+        std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
+        ASSERT_EQ(muzzles.size(), 2u);
+        EXPECT_EQ(muzzles[0].right, -muzzles[1].right) << static_cast<int>(type);
+        EXPECT_EQ(weaponMuzzleAnchor(type).right, 0 * mm) << static_cast<int>(type);
+        EXPECT_EQ(weaponMuzzleAnchor(type).forward, muzzles[0].forward) << static_cast<int>(type);
     }
 }
 
