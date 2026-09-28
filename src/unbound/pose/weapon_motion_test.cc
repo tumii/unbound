@@ -274,6 +274,35 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
                          k_tol);
 }
 
+// With the swap complete the current slot's entry is the held pose for the caller's aim, an aim
+// point off the view ray included (the box points from its firing point at the aim point).
+TEST(WeaponBoxPosesTest, AfterTheSwapTheCurrentSlotIsTheHeldPoseForAnOffRayAimPoint) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState state = makeState(suit);
+        auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        state.loadout.weapons[slot] = weapon::WeaponType::k_shotgun;
+        state.slots.current = static_cast<std::uint8_t>(slot);
+        state.slots.previous = state.slots.current;
+        state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        Vec3<double> const view{1.0, 0.0, 0.0};
+        WeaponAim const aim = weaponAim(
+            state, eyePoint(state) + Vec3<Length>{3000.0 * mm, 1500.0 * mm, 800.0 * mm}, view);
+
+        std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+            weaponBoxPoses(state, aim, k_now);
+        ASSERT_TRUE(poses[slot].has_value());
+        WeaponBoxPose const held = heldWeaponPose(state, aim);
+        EXPECT_QUANTITY_NEAR(held.center.x, poses[slot]->center.x, k_tol);
+        EXPECT_QUANTITY_NEAR(held.center.y, poses[slot]->center.y, k_tol);
+        EXPECT_QUANTITY_NEAR(held.center.z, poses[slot]->center.z, k_tol);
+        EXPECT_NEAR(dot(held.forward, poses[slot]->forward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(held.right, poses[slot]->right), 1.0, 1e-9);
+        // Off the view ray, the held box does not point along the view.
+        EXPECT_LT(dot(held.forward, view), 1.0 - 1e-3);
+    }
+}
+
 // weaponBoxPoses's own \detail: "every other slot -> its idle pose" -- an occupied slot that is
 // neither the current slot, the previous slot (mid-swap), nor melee must sit exactly at its own
 // idleWeaponPose while a DIFFERENT swap is in flight, not merely at the two tested endpoints.
