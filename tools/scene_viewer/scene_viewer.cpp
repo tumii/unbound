@@ -627,6 +627,7 @@ int main(int argc, char** argv) {
         scene_input.agent_frac = 1.0;
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        scene.suit_model = script.suit_model;
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;

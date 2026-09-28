@@ -130,12 +130,14 @@ TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
 // PLAN-add-fov: the five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
 // PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
-// live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
+// live SDL_Window* the moment it changes, app/window_mode_apply.hpp). PLAN-suit-body-model:
+// suit_model is read off `config` into every frame's scene.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
         if (field.key == "window_mode") continue;
+        if (field.key == "suit_model") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }

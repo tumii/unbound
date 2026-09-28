@@ -24,6 +24,14 @@ cc_library(
     ],
 )
 
+# How suits are drawn (PLAN-suit-body-model): SuitModel and its config tokens. No deps, so
+# tools/scene_viewer's pure script parser can name it without pulling in render:api.
+cc_library(
+    name = "suit_model",
+    hdrs = ["suit_model.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "api",
     hdrs = [
@@ -38,6 +46,7 @@ cc_library(
         ":ended_round",
         ":hud_layout",
         ":speed_unit",
+        ":suit_model",
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
