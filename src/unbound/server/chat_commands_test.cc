@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -17,6 +18,14 @@
 namespace unbound {
 namespace {
 
+std::vector<std::string> const k_cave_only{"cave"};
+
+CommandContext mapContext(std::span<std::string const> names) {
+    CommandContext context;
+    context.map_names = names;
+    return context;
+}
+
 ChatCommand mapCommand(std::vector<std::string> args = {}) {
     ChatCommand c;
     c.name = "map";
@@ -31,8 +40,8 @@ TEST(RunChatCommandTest, BareMapListsEveryNameOnceAndNeverSplitsAName) {
                                             "foxtrot", "golf",  "hotel",   "india",    "juliett",
                                             "kilo",    "lima",  "mike",    "november", "oscar"};
 
-    CommandReply const reply = runChatCommand(mapCommand(), names);
-    EXPECT_FALSE(reply.map_to_load.has_value());
+    CommandReply const reply = runChatCommand(mapCommand(), mapContext(names));
+    EXPECT_FALSE(reply.command.has_value());
     ASSERT_FALSE(reply.lines.empty());
     for (std::string const& line : reply.lines) {
         EXPECT_LE(line.size(), k_max_chat_text_bytes);
@@ -50,16 +59,16 @@ TEST(RunChatCommandTest, BareMapListsEveryNameOnceAndNeverSplitsAName) {
 
 TEST(RunChatCommandTest, UniqueNeedleMatchSetsMapToLoad) {
     std::vector<std::string> const names = {"arx_novena_ta", "cave", "testbed"};
-    CommandReply const reply = runChatCommand(mapCommand({"cave"}), names);
-    ASSERT_TRUE(reply.map_to_load.has_value());
-    EXPECT_EQ(*reply.map_to_load, "cave");
+    CommandReply const reply = runChatCommand(mapCommand({"cave"}), mapContext(names));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<ChangeMapCommand>(*reply.command).stem, "cave");
 }
 
 TEST(RunChatCommandTest, SeveralMatchesListsThemAndSetsNoMapToLoad) {
     std::vector<std::string> const names = {"dangerous_crossing_t1", "dangerous_crossing_t2",
                                             "dangerous_crossing_ta", "arx_novena_ta"};
-    CommandReply const reply = runChatCommand(mapCommand({"crossing"}), names);
-    EXPECT_FALSE(reply.map_to_load.has_value());
+    CommandReply const reply = runChatCommand(mapCommand({"crossing"}), mapContext(names));
+    EXPECT_FALSE(reply.command.has_value());
     std::string joined;
     for (std::string const& line : reply.lines) joined += line + " ";
     EXPECT_NE(joined.find("dangerous_crossing_t1"), std::string::npos);
@@ -70,25 +79,26 @@ TEST(RunChatCommandTest, SeveralMatchesListsThemAndSetsNoMapToLoad) {
 
 TEST(RunChatCommandTest, NoMatchNamesTheNeedleInTheReply) {
     std::vector<std::string> const names = {"cave", "testbed"};
-    CommandReply const reply = runChatCommand(mapCommand({"zzz"}), names);
-    EXPECT_FALSE(reply.map_to_load.has_value());
+    CommandReply const reply = runChatCommand(mapCommand({"zzz"}), mapContext(names));
+    EXPECT_FALSE(reply.command.has_value());
     ASSERT_EQ(reply.lines.size(), 1u);
     EXPECT_EQ(reply.lines[0], "no map matches 'zzz'");
 }
 
 TEST(RunChatCommandTest, ExtraArgsAfterTheFirstAreIgnored) {
     std::vector<std::string> const names = {"cave", "testbed"};
-    CommandReply const reply = runChatCommand(mapCommand({"cave", "extra", "args"}), names);
-    ASSERT_TRUE(reply.map_to_load.has_value());
-    EXPECT_EQ(*reply.map_to_load, "cave");
+    CommandReply const reply =
+        runChatCommand(mapCommand({"cave", "extra", "args"}), mapContext(names));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<ChangeMapCommand>(*reply.command).stem, "cave");
 }
 
 TEST(RunChatCommandTest, UnknownCommandNamesItInTheReply) {
     std::vector<std::string> const names = {"cave"};
     ChatCommand unknown;
     unknown.name = "foo";
-    CommandReply const reply = runChatCommand(unknown, names);
-    EXPECT_FALSE(reply.map_to_load.has_value());
+    CommandReply const reply = runChatCommand(unknown, mapContext(names));
+    EXPECT_FALSE(reply.command.has_value());
     ASSERT_EQ(reply.lines.size(), 1u);
     EXPECT_EQ(reply.lines[0], "unknown command /foo");
 }
@@ -96,7 +106,7 @@ TEST(RunChatCommandTest, UnknownCommandNamesItInTheReply) {
 TEST(RunChatCommandTest, EmptyCommandNameIsUnknownWithAnEmptyName) {
     std::vector<std::string> const names = {"cave"};
     ChatCommand const command_parsed_from_slash_alone;
-    CommandReply const reply = runChatCommand(command_parsed_from_slash_alone, names);
+    CommandReply const reply = runChatCommand(command_parsed_from_slash_alone, mapContext(names));
     ASSERT_EQ(reply.lines.size(), 1u);
     EXPECT_EQ(reply.lines[0], "unknown command /");
 }
@@ -108,7 +118,7 @@ TEST(HandleChatOrCommandTest, ACommandNeverTouchesRecentChat) {
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
 
     auto const result =
-        handleChatOrCommand(server, id, ChatScope::k_all, "/map", std::vector<std::string>{"cave"});
+        handleChatOrCommand(server, id, ChatScope::k_all, "/map", mapContext(k_cave_only));
     ASSERT_TRUE(std::holds_alternative<CommandReply>(result));
     EXPECT_TRUE(server.recentChat().empty());
 }
@@ -117,8 +127,8 @@ TEST(HandleChatOrCommandTest, AnOrdinaryLineRoutesThroughPostChat) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
 
-    auto const result = handleChatOrCommand(server, id, ChatScope::k_all, "hello there",
-                                            std::vector<std::string>{});
+    auto const result =
+        handleChatOrCommand(server, id, ChatScope::k_all, "hello there", mapContext({}));
     ASSERT_TRUE(std::holds_alternative<ChatLine>(result));
     ChatLine const& line = std::get<ChatLine>(result);
     EXPECT_EQ(line.from_agent, id);
@@ -131,8 +141,7 @@ TEST(HandleChatOrCommandTest, WhitespaceOnlyTextIsRefused) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
 
-    auto const result =
-        handleChatOrCommand(server, id, ChatScope::k_all, "   ", std::vector<std::string>{});
+    auto const result = handleChatOrCommand(server, id, ChatScope::k_all, "   ", mapContext({}));
     EXPECT_TRUE(std::holds_alternative<std::monostate>(result));
     EXPECT_TRUE(server.recentChat().empty());
 }

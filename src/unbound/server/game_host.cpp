@@ -238,14 +238,49 @@ void GameHost::deliverChat(ChatLine const& line) {
 
 void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                   std::string_view text) {
+    std::vector<CommandPlayer> const players = commandPlayers();
+    CommandContext const context{m_map_names, players, m_server.modeRules(), m_command_bot_count,
+                                 m_map_hosts_slice_wars};
     std::variant<std::monostate, ChatLine, CommandReply> result =
-        handleChatOrCommand(m_server, from_agent, scope, text, m_map_names);
+        handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
         deliverChat(*line);
     } else if (auto* reply = std::get_if<CommandReply>(&result)) {
         deliverPrivateChat(from_agent, reply->lines);
-        if (reply->map_to_load) m_pending_map_change = std::move(reply->map_to_load);
+        if (reply->command) {
+            m_pending_commands.push_back(PendingCommand{from_agent, std::move(*reply->command)});
+        }
     }
+}
+
+std::vector<CommandPlayer> GameHost::commandPlayers() const {
+    std::vector<CommandPlayer> players;
+    if (m_local_player_is_playing) {
+        players.push_back(CommandPlayer{k_ego_agent_id, m_server.nameOf(k_ego_agent_id),
+                                        m_server.teamOf(k_ego_agent_id), false, true});
+    }
+    for (Joiner const& joiner : m_joiners) {
+        if (!joiner.agent_id) continue;
+        std::string name = joiner.identity && !joiner.identity->name.empty()
+                               ? joiner.identity->name
+                               : m_server.nameOf(*joiner.agent_id);
+        players.push_back(CommandPlayer{*joiner.agent_id, std::move(name),
+                                        m_server.teamOf(*joiner.agent_id), false, false});
+    }
+    for (PlayerState const& agent : m_server.state().agents) {
+        if (agent.agent_id == k_ego_agent_id) continue;
+        bool const owned = std::ranges::any_of(
+            m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent.agent_id; });
+        if (owned) continue;
+        players.push_back(CommandPlayer{agent.agent_id, m_server.nameOf(agent.agent_id),
+                                        m_server.teamOf(agent.agent_id), true, false});
+    }
+    return players;
+}
+
+void GameHost::setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars) {
+    m_command_bot_count = bot_count;
+    m_map_hosts_slice_wars = map_hosts_slice_wars;
 }
 
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
@@ -269,8 +304,8 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
     }
 }
 
-std::optional<std::string> GameHost::takePendingMapChange() {
-    return std::exchange(m_pending_map_change, std::nullopt);
+std::vector<PendingCommand> GameHost::takePendingCommands() {
+    return std::exchange(m_pending_commands, {});
 }
 
 void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
