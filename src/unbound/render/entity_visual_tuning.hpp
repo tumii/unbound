@@ -81,6 +81,11 @@ constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 // along-exhaust offset and (for a multi-flame thruster) ring radius are fractions of the
 // thruster body sphere's own radius.
 constexpr double k_thruster_flame_length_mm = 3000.0;
+// PLAN-suit-body-model: a flame stops where it would enter its own suit's body or utility arm
+// (entity_effects.cpp addThrusters), sampled every clip step; a flame left shorter than the
+// minimum visible length past its base is not drawn at all. Engineering choices.
+constexpr double k_thruster_flame_clip_step_mm = 20.0;
+constexpr double k_thruster_flame_min_visible_mm = 150.0;
 constexpr double k_thruster_flame_base_radius_mm = 70.0;
 constexpr double k_thruster_flame_base_offset_scale = 0.9;
 constexpr double k_thruster_flame_ring_radius_scale = 0.45;

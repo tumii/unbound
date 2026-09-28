@@ -37,6 +37,12 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
 ///   flames (straight down when below `k_thruster_min_thrust_mm_per_s2`).
+/// \detail Own-body clip (PLAN-suit-body-model): each flame runs from its base along the exhaust
+///   only until it would enter the suit's own body (`bodyPartPoses` at the level heading
+///   `view_yaw_rad`) or utility arm (`armPose` at that level aim), ignoring the part the
+///   thruster sits in; a flame that would be shorter than `k_thruster_flame_min_visible_mm` past
+///   its base is not drawn. The thruster sphere, outlet and backfire are unchanged. Applies in
+///   both suit models.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,

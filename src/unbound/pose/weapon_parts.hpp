@@ -94,13 +94,13 @@ inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius
 ///   `feet.z + suit::describe(suit).height - this`.
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
-/// \brief How far a point on an arm segment may sit inside the suit's body (head sphere, chest and
-///   abdomen boxes of `suitBody`, grown by `segment_radius`) before `armPose` is considered to be
-///   clipping it. The developer's 2026-09-15 decision ("slight clipping ... is accepted") allowed
-///   60 mm against the capsule, which over-approximated the suit. Against the body
-///   (PLAN-suit-body-model) no dip needs absorbing: for grenade, protector and flag, every suit,
-///   phase and progress at the four cardinal aims, every segment point clears those parts by at
-///   least `segment_radius`, so the tolerance is 0.
+/// \brief How far a point on an arm segment may sit inside the suit's body (every `suitBody` part
+///   except the backpack the arm is mounted on, grown by `segment_radius`) before `armPose` is
+///   considered to be clipping it. The developer's 2026-09-15 decision ("slight clipping ... is
+///   accepted") allowed 60 mm against the capsule, which over-approximated the suit. Against the
+///   body (PLAN-suit-body-model) no dip needs absorbing: for grenade, protector and flag, every
+///   suit, phase and progress at the four cardinal aims, every segment point clears those parts by
+///   at least `segment_radius`, so the tolerance is 0.
 inline constexpr MilliMeterF64 k_arm_body_clip_tolerance_mm = 0.0 * mm;
 
 }  // namespace unbound
