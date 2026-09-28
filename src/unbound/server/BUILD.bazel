@@ -11,6 +11,7 @@ cc_library(
     deps = [
         "//unbound/game:loadout",
         "//unbound/game:arm",
+        ":overtime",
         ":slice_wars",
         "//src/unbound/core",
         "//src/unbound/net:messages",
@@ -23,6 +24,27 @@ cc_library(
         "//src/unbound/world:match_event",
         "//unbound/game:bot_name",
         "//unbound/game:match_phase",
+    ],
+)
+
+# CTF overtime rules: pure verdicts over a score table and the carried flags
+# (PLAN-ctf-overtime); GameServer carries the resulting OvertimeKind across ticks.
+cc_library(
+    name = "overtime",
+    srcs = ["overtime.cpp"],
+    hdrs = ["overtime.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world:game_mode"],
+)
+
+cc_test(
+    name = "overtime_test",
+    srcs = ["overtime_test.cc"],
+    deps = [
+        ":overtime",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

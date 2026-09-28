@@ -519,3 +519,21 @@ Settings for all steps: `./play`, map `raindance_t2`, third person (Z).
 759. 2D (X twice) while skiing: a shallow cup under the feet, wider when you ski along the slice.
 760. Cycle weapons, first person: disc (horizontal box), shuriken (box + dot), impaler (vertical box + centre line), impaler EX (vertical box), grenade launcher / thumper (ladder), mortar (longer, thicker ladder), railgun (ring + dot), chaingun (default cross). Two players (`--host` and `--connect`): the joiner sees the host's ski ellipse along its steer axis.
 
+## EM. Grapple aim and marker turret (PLAN-arm-aim-aids, merged 2026-09-28 `f6414c0`; laser cast, grapple aim against the real release, marker rules, turn limits, placement, pouch and respawn trim, flag handling, wire v51, preview overlays, loadout data and a stepWorld smoke tested; photographed in `/tmp/unbound_sv/arm-aim-aids/` (+ `r1/`); never photographed: a hill between marker and target, the enemy client's view, a joined client)
+
+761. Local, grapple loadout (`loadout_1_arm_item = grapple`), `rolling_hills_1600x1600`, first and third person, hold F. Correct: a faint pink tint on what lies beyond 40 m; aimed at a rock or structure within reach, a pink orb on it, and on release the hook grabs exactly there; aimed at the ground, a grey orb and the release retracts; aimed at the sky, no orb. Wrong: orb and grab point differ, or near objects tinted.
+762. Loadout `arm_item = marker` on each suit: the HUD shows 1 (light) / 2 (medium, heavy) pips. Place one: a mast appears, the pip is crossed out and does not refill while the mast stands. Die and respawn: the pip stays crossed out while the mast stands (same for mines, run log O4).
+763. `game_mode = tdm`, `bots = 3`, `bot_team = 2`, you on team 1. Place a marker overlooking open ground. Correct: the beam swings (not snaps) onto the closest bot in view and follows it; while the bot moves, a translucent team-colour path tube runs ahead of it, starting outside its body; move a hill between marker and bot, and the beam drops it and picks the next visible one; bots beyond 100 m are never marked; a bot fresh out of spawn hold in the beam is not marked until the hold ends. Judge the beam-end shimmer on a far target (ISSUES "Arm-aim-aids leftovers" (a)).
+764. Two clients, opposite teams: the enemy sees your marker's beam on them but no tube; your teammate sees the tube.
+765. Shoot the marker: it dies to a disc volley on the shield plus 100 hitpoints; its pip refills 20 s later. With the marker arm, grab, return and capture a flag.
+
+## EN. CTF overtime (PLAN-ctf-overtime, merged 2026-09-28 `5ae87a1`; verdict rules, the GameServer state machine through real grabs, captures and carrier kills, config, wire, banner and score text tested; never photographed: the scene viewer cannot show an overtime state)
+
+Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 60`, `ctf_overtime_min = 1`, `bots = 0`, map `dangerous_crossing_t2`. `./play`, join team 1.
+
+766. Do nothing for 60 s. The score row goes `0:59` … `0:00`, then the "OVERTIME" banner appears and the row reads `overtime 0:59`, counting down; after it, intermission. Check that `overtime 0:59` fits the score box at 720p and 1080p. Wrong: intermission straight at 0:00, or the banner without the row change.
+767. Restart. Grab the enemy flag and hold it when the clock hits 0:00 at 0:0. Sudden death starts (clock). Capture: intermission at once, score 1:0.
+768. `ctf_overtime_min = -1`: at 0:0 the row reads `overtime` with no clock and stays until a capture.
+769. Two clients (`--host` + `--connect`): score 1:0 for team 1, and the team-2 player carries team 1's flag when the clock ends. Both screens show "OVERTIME" and `overtime` (no clock); the joiner's row may lag the banner by up to 2 s. The capture leads to sudden death with a clock; a kill on the carrier instead ends the match.
+770. `ctf_overtime_min = 0`: a tie at 0:00 goes straight to intermission. Over-corrected: overtime in tdm, or overtime while the leading team carries a flag.
+

@@ -117,9 +117,11 @@ namespace unbound {
 ///   `marked_agent` (`u8` presence, 0 or 1, any other value rejected; then the `u64` agent id when
 ///   present) after `burst_remaining`; the decoded `aim_yaw_rate` bound is twice the turn-rate
 ///   limit of the deployable's own kind (`Marker` for a marker turret, `Protector` otherwise).
-///   Bumped to 53 (PLAN-utility-arm-rig): a flag carries `grabbed_at` (`u8` presence, 0 or 1, any
-///   other value rejected; then the tick as `i64` ns when present) and `grabbed_from` (the
-///   `putPoint` layout, three `i64` mm) after `launches`.
+///   Bumped to 52 (PLAN-ctf-overtime): `MatchEventKind` grew `k_overtime` (13), read by
+///   `net/messages.cpp`'s `decodeMatchEvent` range check, and `MatchStateData` appends the
+///   overtime kind byte after `mode_changes`. Bumped to 53 (PLAN-utility-arm-rig): a flag carries
+///   `grabbed_at` (`u8` presence, 0 or 1, any other value rejected; then the tick as `i64` ns when
+///   present) and `grabbed_from` (the `putPoint` layout, three `i64` mm) after `launches`.
 inline constexpr std::uint8_t k_snapshot_format_version = 53;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

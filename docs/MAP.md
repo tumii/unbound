@@ -74,7 +74,7 @@ modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
   `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
   per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`, `grapple.hpp`
-  (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`),
+  (`weapon::Grapple`), `protector.hpp` (`weapon::Protector`, incl. the turret `gun`), `marker.hpp` (`weapon::Marker`, the marker turret),
   `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`, and since PLAN-extract-1 (2026-09-27, moved from physics `:types`) `slot.hpp` (`InventorySlot`), `weapon_table.hpp` (the constexpr weapon catalogue), `melee_table.hpp` (the melee spec), `projectile_properties.hpp` (constexpr physics/yield table per projectile kind); `suit/` (`:suit`): `suit_type.hpp`
   (`suit::SuitType`), `suit_description.hpp` (`SuitDescription`, `WeaponCapacity`), `suits.hpp`
   (`k_suits`, `describe`, `name`, `displayName`, `suitFromName`, `weaponPositionCount`). Include the narrowest header (the enum
@@ -154,7 +154,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 ### physics
 `deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
-`stepDeployableShield`; implementation in `:sim`);
+`stepDeployableShield`, `stepMarker`, `turnYawLimited`; implementation in `:sim`); `laser_ray.hpp` (`:sim`: `castLaserRay`, `k_marker_laser_solid_step_mm`, the one eye-ray cast the marker turret and the V laser share);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration; `step(prev, AgentInput, now, ...) -> AgentStep`),
@@ -208,7 +208,7 @@ through a real link) and per-transport session tests.
 
 ### server
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
-The authoritative headless sim. `game_server.hpp` (`GameServer`: tick, inputs,
+The authoritative headless sim. `overtime.hpp` (`:overtime`, pure: `scoresTied`, `decidingFlagHeld`, `overtimeVerdict`, the CTF overtime rules GameServer applies; PLAN-ctf-overtime). `game_server.hpp` (`GameServer`: tick, inputs,
 roster, stats, modes), `spawn_select.hpp` (`selectSpawn`, `spawnPickAllowed`;
 pure, team-aware placement over spawn zones), `chat_commands.hpp` (`runChatCommand`/`handleChatOrCommand`/`resolvePlayer`: the private reply to `/map`, `/mode`, `/restart`, `/bot`, `/kick`, `/spec`, `/team` and the one chat entry), `server_command.hpp` (`:server_command`, data leaf: the `ServerCommand` variant, `PendingCommand`, `CommandPlayer`; deps world, common), `bot_roster.hpp` (`:bot_roster`: `BotEntry`, `seedBotRoster`, `rotatedBotSuit`, the bot caps), `game_host.hpp` (`GameHost`:
 listen server over the wire protocol, event broadcast, admission). No SDL, no
@@ -266,7 +266,7 @@ Depends on `physics:types`, `core`,
 never depend on pose.
 
 ### preview
-`src/unbound/preview` (`:preview`, headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it; PLAN-trajectory-preview): `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed held controls, `inferHeldControls` for an agent whose input is unknown), `marker_laser.hpp` (`castMarkerLaser`: first agent capsule or solid along the eye ray). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`; `render:entity_effects -> render:api` is an allowed edge since this plan.
+`src/unbound/preview` (`:preview`, headless, pure, SDL-free; `grapple_aim.hpp` (`previewGrappleAim`: the exact cast a grapple release would make, PLAN-arm-aim-aids); deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it; PLAN-trajectory-preview): `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed held controls, `inferHeldControls` for an agent whose input is unknown), `marker_laser.hpp` (`castMarkerLaser`: first agent capsule or solid along the eye ray). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`; `render:entity_effects -> render:api` is an allowed edge since this plan.
 
 ### render
 One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
@@ -300,6 +300,8 @@ longer exist):
   `melee_trail.hpp` (`:melee_trail`, pure: the swing's fading slab trail
   from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc-like projectile) and `bolt_pose.hpp` (same target: the cylinder-along-velocity pose of a bolt); `overcharge_visual.hpp` (`:overcharge_visual`, pure, since night2 also on `world:projectile_palette`: `k_overcharge_color` and the `overchargeBlinkOn` gate, PLAN-overcharge-visuals) and `hurt_ring.hpp` (`:hurt_ring`, pure: the hurt ring's fade, radii, radial falloff, arc angle and weight, PLAN-hurt-ring), both on `physics:types` only besides `render:visuals`; `shield_flash.hpp` (`:shield_flash`, pure, `core` and `physics:types`: `shieldFlashAlpha`, the fade of a suit's shield shell after a block, PLAN-night9); `hover_mine_pose.hpp` (`:hover_mine_pose`, pure, no deps: the two disc angles of a hover mine from time and id, PLAN-night6); `weapon_pips.hpp` (`:weapon_pips`, pure, `physics:types` only: `weaponRowPipFills`, one fill per round for a weapon row, PLAN-night4); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
+  `score_clock.hpp` (`:score_clock`, pure: `scoreClockText`, `scorePhaseText`, the score
+  element's phase text incl. `overtime m:ss`; read by `:hud`, PLAN-ctf-overtime);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
   serialize, `resolveHudRect`, `defaultHudLines`, and since `a527e72` the
   crosshair file: `parseCrosshairFile`, `CrosshairSet`, `isCrosshairSelector`,

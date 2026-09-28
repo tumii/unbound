@@ -244,6 +244,9 @@ struct MatchStateData {
     /// How many `/mode` commands this server has executed since it started (u32 on the wire,
     /// after zone_owners). Clients react to it advancing, never to its absolute value.
     std::uint32_t mode_changes = 0;
+    /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
+    /// k_overtime_kind_count ("net message: invalid overtime kind").
+    OvertimeKind overtime = OvertimeKind::k_none;
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to

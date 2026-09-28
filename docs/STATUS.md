@@ -161,6 +161,37 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**CTF overtime** (landed 2026-09-28 `5ae87a1`, PLAN-ctf-overtime; design in git history of that
+plan; PLAYTEST §EN)
+- Server key `ctf_overtime_min` (server section, -1..600, default 5): -1 = sudden death without a
+  clock, 0 = no overtime, N = sudden death of N minutes; `ModeRules::overtime_min`, set only by
+  the CTF preset and key (`/mode ctf` applies the configured value).
+- A CTF clock that runs out on a tie starts sudden death (first capture decides; a timed one that
+  runs out tied is a draw). A clock that runs out while a deciding flag is carried continues
+  without a clock until no deciding flag is carried, then decides again (a tying capture starts
+  sudden death once). Rules in `server:overtime`, state in `GameServer::overtime()`.
+- One-shot `MatchEventKind::k_overtime` ("OVERTIME" banner, not in the event log);
+  `MatchStateData::overtime` on the wire (snapshot v52); the score box reads `overtime m:ss` or
+  `overtime` (`render:score_clock`). A joined client's score row can lag the banner by up to
+  2 s (match state rebroadcast interval).
+
+**Grapple aim help and the marker turret** (landed 2026-09-28 `f6414c0`, PLAN-arm-aim-aids;
+design in git history of that plan plus run log `docs/reports/2026-09-28-arms-view-series.md`
+D7, D8, D10, D11; PLAYTEST §EM)
+- Grapple aim (`preview:grapple_aim`, `render::GrappleAimOverlay`): while the grapple charges, a
+  faint grapple-coloured shell of the grapple's reach and an orb at the exact point a release
+  would grab (grapple colour: holds; grey: ground, won't hold; none: miss). Local only.
+- Marker turret (`ArmItem::k_marker_turret`, `DeployableKind::k_marker_turret`,
+  `weapon::Marker`): placed like the protector; `stepMarker` locks a laser onto the nearest
+  visible live, non-spawn-held enemy within 100 m under turret turn limits (`turnYawLimited`,
+  shared with the protector); `marked_agent` on the wire (snapshot v51). Every client draws the
+  beams (`markerTeamColor`); the owner's team also sees the marked enemy's path tube, starting
+  outside its body (none while it stands).
+- Turrets cost grenade slots per unit (`grenade_slots_per_unit`; marker 1/2/2, protector 0/0/1
+  per light/medium/heavy); live placed items hold their pouch slot until destroyed, also across
+  respawns. The marker arm grabs, returns and captures flags (`armCanHandleFlag`, developer).
+- Laser cast shared by sim and preview: `physics:sim` `castLaserRay`.
+
 **Third-person view ports, a ski dish, a crosshair per projectile family** (landed 2026-09-28
 `5422e54`, PLAN-ego-view-polish; design in git history of that plan plus run log
 `docs/reports/2026-09-28-arms-view-series.md`; PLAYTEST §EL)
@@ -1340,7 +1371,8 @@ history of `docs/plans/PLAN-keymapping.md`)
   minus the owner's live mines (`liveMineCountForOwner`, `step()`'s defaulted
   live-mine count), the HUD crosses those pips out (`HudState::live_owned_mines`);
   `GameServer::resetAgent` detonates the agent's own mines when the new loadout
-  carries none (`armCarriesMines`). Arm: 400 mm segments on every suit (no suit
+  carries none (`armCarriesMines`), and since `f6414c0` starts a respawned pouch at
+  capacity minus the agent's live mines or markers (`livePlacedCountForArm`; run log D10, O4). Arm: 400 mm segments on every suit (no suit
   scaling), idle first segment down / second up, windup a tall Z beside the
   pack (seg1 exactly up, seg2 down), the throw sweeps below → behind → over the
   right shoulder; elbow joint sphere in both backends; the thrown/placed object

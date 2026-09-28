@@ -1,6 +1,6 @@
 # Run log 2026-09-28: ego-view-polish, folding-weapons, arm-aim-aids, utility-arm-rig
 
-Next: D12, O5
+Next: D13, O5
 
 The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Order from the plans: ego-view-polish ∥ folding-weapons, then arm-aim-aids (after ego-view: wire version, renderer entity block), then utility-arm-rig (after arm-aim-aids and folding-weapons). arm-aim-aids and utility-arm-rig name the High pair. Agents are briefed from the repo root with the worktree path.
 
@@ -17,6 +17,7 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 - D9. The developer went unattended and added PLAN-ctf-overtime to the series, then the debt critic. ctf-overtime starts at once, in parallel with arm-aim-aids' fix rounds; its own sequencing allows that (shared only `game_config_fields.cpp` rows and `net/messages.cpp` in different functions). utility-arm-rig still waits for arm-aim-aids.
 - D10. arm-aim-aids: the respawn pouch trim (D8) also applies to mine arms. A player who dies with all mines standing respawns with an empty pouch that refills as mines go. Accepted: it matches STATUS's living-agent rule (refill only up to capacity minus live mines) and closes the one-pouch-per-death pile-up (reviewer_high F3). Open for the developer as O4.
 - D11. arm-aim-aids: marker tubes start outside the marked body, so a standing marked enemy gets no tube, only the beam. Art critic and reviewer accept it: a standing enemy's path is a point. Plan criterion 6 and playtest step 3 now read "while the marked enemy moves".
+- D12. ctf-overtime: no art-critic run. The scene viewer cannot script an overtime state (the `--match` score view has no overtime field), and the visible change is two strings in existing HUD elements (the "OVERTIME" banner, `overtime m:ss` in the score box), pinned by `renderer_test` and `score_clock_test`. The look, including whether `overtime m:ss` fits the score box, is a PLAYTEST step and is named unphotographed.
 
 ## Open points for the developer (O)
 
@@ -59,5 +60,27 @@ MERGED `3854e1d`, `bazel test //...` 242/242 on main.
 - KEYS unchanged: no bindings.
 - MAP touched: render `:ski_dish` (hold types). No header added or moved.
 - No plan file. Worktree and branch removed. No journals.
+
+### PLAN-arm-aim-aids
+
+Grapple aim help (reach shell and exact hit orb) and the marker turret: a 100 m laser that marks the nearest visible enemy, with a team path tube; turrets cost grenade slots per unit; live placed items hold their pouch slot across respawns. High pair. One normal fix round plus a contract-only round, which does not count against the budget: marker placement judged as a mine, marks on spawn-held enemies, markers piling up across respawns, the viewer's grapple orb, and the tube tinting the enemy. Reviewer_high and art critic: mergeable.
+MERGED `f6414c0`, `bazel test //...` 244/244 on main.
+- STATUS touched: new "Grapple aim help and the marker turret" entry; the mines paragraph (respawn pouch).
+- ISSUES touched: new "Arm-aim-aids leftovers".
+- PLAYTEST touched: new §EM, steps 761–765.
+- KEYS unchanged: no new binding (F for the grapple charge and marker placement is the existing throw key).
+- MAP touched: common `marker.hpp`, physics `laser_ray.hpp`, `stepMarker`/`turnYawLimited`, preview `grapple_aim.hpp`. Other changed headers need no MAP entry.
+- Plan file deleted. Worktree and branch removed. No journals.
+
+### PLAN-ctf-overtime
+
+A tied or still-open CTF match goes into overtime: sudden death on a tie (timed or not, `ctf_overtime_min`), or play continues while a deciding flag is carried. There is an OVERTIME banner and `overtime m:ss` in the score box. One fix round: the dependency rule, the merge onto arm-aim-aids' v51 (now v52), docs. No art critic (D12).
+MERGED `5ae87a1`, `bazel test //...` 246/246 on main.
+- STATUS touched: new "CTF overtime" entry.
+- ISSUES touched: new "Ctf-overtime leftovers".
+- PLAYTEST touched: new §EN, steps 766–770.
+- KEYS unchanged: no bindings.
+- MAP touched: server `:overtime`, render `:score_clock` (new headers).
+- Plan file deleted. Worktree and branch removed. No journals.
 
 ## Points of attention
