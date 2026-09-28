@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
@@ -85,7 +86,8 @@ TEST(SkiDishPoseTest, DirectionalSkiIsAnEllipseAlongTheProjectedAxis) {
     }
 }
 
-TEST(SkiDishPoseTest, TheBottomIsTheFeet) {
+// Feet above flat ground: the lowest point already clears it, so no lift.
+TEST(SkiDishPoseTest, TheBottomIsTheFeetWhenTheDishAlreadyClearsTheGround) {
     GameMap const map = flatFloor();
     std::optional<SkiDishPose> const p =
         skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{0.0, 1.0, 0.0}, 120), map);
@@ -156,6 +158,123 @@ TEST(SkiDishPoseTest, UpIsWorldUpWhenTheFeetAreBeyondToleranceAboveTheGround) {
     EXPECT_NEAR(p->up.x, 0.0, 1e-9);
     EXPECT_NEAR(p->up.y, 0.0, 1e-9);
     EXPECT_NEAR(p->up.z, 1.0, 1e-9);
+}
+
+// -- Terrain lift ------------------------------------------------------------
+
+// A 9x9, 2000 mm grid whose layer 0 is a V trough along y, height slope * |x| (exactly
+// representable by the triangles: the kink sits on the x = 0 vertex column).
+GameMap troughAlongY(double slope) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [slope](double x_mm, double) { return slope * std::abs(x_mm); }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiDishPoseTest, FeetOnFlatGroundLiftTheDishByExactlyTheClearance) {
+    GameMap const map = flatFloor();
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_medium, Vec3<double>{}, 0), map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->up.z, 1.0, 1e-9);
+    EXPECT_NEAR(p->bottom_mm.x, 0.0, k_tol);
+    EXPECT_NEAR(p->bottom_mm.y, 0.0, k_tol);
+    EXPECT_NEAR(p->bottom_mm.z, k_ski_dish_ground_clearance_mm, 1e-6);
+}
+
+TEST(SkiDishPoseTest, FeetSunkIntoFlatGroundLiftTheDishToTheClearanceAboveIt) {
+    GameMap const map = flatFloor();
+    for (std::int64_t const sunk : {std::int64_t{10}, std::int64_t{200}}) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{1.0, 0.0, 0.0}, -sunk), map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->bottom_mm.z, k_ski_dish_ground_clearance_mm, 1e-6) << "sunk " << sunk;
+    }
+}
+
+TEST(SkiDishPoseTest, FeetInsideTheClearanceBandLiftOnlyTheShortfall) {
+    GameMap const map = flatFloor();
+    auto const above = static_cast<std::int64_t>(k_ski_dish_ground_clearance_mm / 2.0);
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_heavy, Vec3<double>{}, above), map);
+    ASSERT_TRUE(p.has_value());
+    // d = -above, so the lift is clearance - above and the dish ends at the clearance.
+    EXPECT_NEAR(p->bottom_mm.z, k_ski_dish_ground_clearance_mm, 1e-6);
+}
+
+// On a planar slope the tilted cap lies wholly above the tangent plane, so the largest excess is
+// the lowest point's own (ground minus feet) and the dish ends at the clearance above the ground.
+TEST(SkiDishPoseTest, OnAPlanarSlopeTheDishIsLiftedToTheClearanceAboveTheGround) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    double const ground = g.height_mm.numerical_value_in(mm);
+    auto const ground_z = static_cast<std::int64_t>(std::lround(ground));
+    for (std::int64_t const sink : {std::int64_t{0}, std::int64_t{100}}) {
+        std::optional<SkiDishPose> const p = skiDishPose(
+            skier(suit::SuitType::k_light, Vec3<double>{0.0, 1.0, 0.0}, ground_z - sink), map);
+        ASSERT_TRUE(p.has_value());
+        ASSERT_GT(std::abs(p->up.x), 0.01) << "the dish should lie on the slope";
+        EXPECT_NEAR(p->bottom_mm.z, ground + k_ski_dish_ground_clearance_mm, 1e-3)
+            << "sink " << sink;
+        EXPECT_NEAR(p->bottom_mm.x, 0.0, k_tol);
+        EXPECT_NEAR(p->bottom_mm.y, 0.0, k_tol);
+    }
+}
+
+TEST(SkiDishPoseTest, OnASlopeWithTheFeetWellAboveTheGroundThereIsNoLift) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    auto const ground_z =
+        static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
+    std::int64_t const feet = ground_z + static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, feet), map);
+    ASSERT_TRUE(p.has_value());
+    ASSERT_GT(std::abs(p->up.x), 0.01);
+    EXPECT_NEAR(p->bottom_mm.z, static_cast<double>(feet), k_tol);
+}
+
+// Ground rising under the rim (a trough steeper than the cap) lifts the dish by more than the
+// clearance, and by no more than the highest ground under the dish plus the clearance.
+TEST(SkiDishPoseTest, GroundRisingUnderTheRimLiftsTheDishPastTheClearance) {
+    constexpr double k_slope = 1.0;
+    GameMap const map = troughAlongY(k_slope);
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_heavy, Vec3<double>{}, 0), map);
+    ASSERT_TRUE(p.has_value());
+    ASSERT_NEAR(p->up.z, 1.0, 1e-6) << "the trough's floor should read as level";
+    ASSERT_GT(k_slope * p->long_radius_mm, p->height_mm) << "the trough must outgrow the cap";
+    EXPECT_GT(p->bottom_mm.z, k_ski_dish_ground_clearance_mm + 1.0);
+    EXPECT_LE(p->bottom_mm.z, k_slope * p->long_radius_mm + k_ski_dish_ground_clearance_mm + 1e-6);
+}
+
+TEST(SkiDishPoseTest, AFaceSupportedDishIsNotLifted) {
+    GameMap const map = flatFloor();
+    for (bool const wall : {false, true}) {
+        // Feet sunk into the layer-0 floor: a ground-sampled dish would be lifted.
+        PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{}, -100);
+        s.body.structure_supported = !wall;
+        s.body.wall_supported = wall;
+        s.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+        std::optional<SkiDishPose> const p = skiDishPose(s, map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->bottom_mm.z, -100.0, k_tol) << (wall ? "wall" : "structure");
+    }
+}
+
+TEST(SkiDishPoseTest, TheLevelFallbackIsNotLifted) {
+    GameMap const map = flatFloor();
+    // Far below the layer-0 ground (beyond the tolerance): the level fallback, left in place.
+    std::int64_t const feet = -static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm) - 1000;
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, feet), map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->up.z, 1.0, 1e-9);
+    EXPECT_NEAR(p->bottom_mm.z, static_cast<double>(feet), k_tol);
 }
 
 // -- skiDishSliceProfile ------------------------------------------------------

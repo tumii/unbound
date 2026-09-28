@@ -407,8 +407,9 @@ double rayToSegmentDistance(render3d::Vec3 o, render3d::Vec3 d, render3d::Vec3 a
 
 // Acceptance criterion 3: for every suit and each default port (GameConfig{}), the camera's
 // centre ray at view pitch 0 and +45 deg misses the framed capsule; the body sits below centre
-// for port 1, right of it for port 2 and left of it for port 3. The rig's height is above the
-// head top (ThirdPersonRig), i.e. height_mm = suit height + rig height.
+// for port 1, right of it for port 2 and left of it for port 3. The rig maps onto the camera as
+// ThirdPersonRig's \detail states: height_mm = suit height + height_above_head_mm, distance at
+// the starting dolly scale of 1, side_mm unchanged.
 TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
     GameMap const map = makeFlatGroundMap();
     render3d::Vec3 const feet{0.0, 0.0, 0.0};
