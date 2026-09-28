@@ -4,7 +4,9 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
@@ -239,7 +241,7 @@ TEST(SkiDishPoseTest, OnASlopeWithTheFeetWellAboveTheGroundThereIsNoLift) {
 }
 
 // Ground rising under the rim (a trough steeper than the cap) lifts the dish by more than the
-// clearance, and by no more than the highest ground under the dish plus the clearance.
+// clearance, and never past the cap of height_mm plus the clearance.
 TEST(SkiDishPoseTest, GroundRisingUnderTheRimLiftsTheDishPastTheClearance) {
     constexpr double k_slope = 1.0;
     GameMap const map = troughAlongY(k_slope);
@@ -249,7 +251,111 @@ TEST(SkiDishPoseTest, GroundRisingUnderTheRimLiftsTheDishPastTheClearance) {
     ASSERT_NEAR(p->up.z, 1.0, 1e-6) << "the trough's floor should read as level";
     ASSERT_GT(k_slope * p->long_radius_mm, p->height_mm) << "the trough must outgrow the cap";
     EXPECT_GT(p->bottom_mm.z, k_ski_dish_ground_clearance_mm + 1.0);
-    EXPECT_LE(p->bottom_mm.z, k_slope * p->long_radius_mm + k_ski_dish_ground_clearance_mm + 1e-6);
+    EXPECT_LE(p->bottom_mm.z, p->height_mm + k_ski_dish_ground_clearance_mm + 1e-6);
+}
+
+TEST(SkiDishPoseTest, ADeepTroughLiftsTheDishExactlyToTheCap) {
+    for (suit::SuitType const t : k_suits) {
+        GameMap const map = troughAlongY(5.0);
+        std::optional<SkiDishPose> const p = skiDishPose(skier(t, Vec3<double>{}, 0), map);
+        ASSERT_TRUE(p.has_value());
+        ASSERT_NEAR(p->up.z, 1.0, 1e-6);
+        ASSERT_GT(5.0 * p->long_radius_mm, 2.0 * p->height_mm) << "the trough must hit the cap";
+        EXPECT_NEAR(p->bottom_mm.z, p->height_mm + k_ski_dish_ground_clearance_mm, 1e-6);
+    }
+}
+
+// The 17 documented sample points of a pose's cap surface.
+std::vector<Vec3d> dishSamples(SkiDishPose const& p) {
+    double const m = k_ski_dish_mesh_height;
+    double const big_r = (1.0 + m * m) / (2.0 * m);
+    auto const h = [&](double f) {
+        return (big_r - std::sqrt(big_r * big_r - f * f)) * p.height_mm / m;
+    };
+    Vec3d const& u = p.up;
+    Vec3d const& l = p.long_axis;
+    Vec3d const side{u.y * l.z - u.z * l.y, u.z * l.x - u.x * l.z, u.x * l.y - u.y * l.x};
+    std::vector<Vec3d> out{p.bottom_mm};
+    for (double const f : {0.5, 1.0}) {
+        for (int k = 0; k < 8; ++k) {
+            double const a = k * std::numbers::pi / 4.0;
+            out.push_back(p.bottom_mm + p.long_axis * (f * p.long_radius_mm * std::cos(a)) +
+                          side * (f * p.short_radius_mm * std::sin(a)) + p.up * h(f));
+        }
+    }
+    return out;
+}
+
+void expectSamplesClearTheGround(SkiDishPose const& p, GameMap const& map) {
+    std::vector<Vec3d> const samples = dishSamples(p);
+    ASSERT_EQ(samples.size(), 17U);
+    for (Vec3d const& q : samples) {
+        double const ground =
+            sampleGround(map, q.x * mm, q.y * mm).height_mm.numerical_value_in(mm);
+        EXPECT_GE(q.z, ground + k_ski_dish_ground_clearance_mm - 1e-6)
+            << "at (" << q.x << ", " << q.y << ")";
+    }
+}
+
+TEST(SkiDishPoseTest, BelowTheCapEverySamplePointClearsTheGround) {
+    for (double const slope : {0.02, 0.05, 0.1}) {
+        GameMap const map = troughAlongY(slope);
+        for (suit::SuitType const t : k_suits) {
+            for (Vec3<double> const axis :
+                 {Vec3<double>{}, Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0}}) {
+                std::optional<SkiDishPose> const p = skiDishPose(skier(t, axis, -50), map);
+                ASSERT_TRUE(p.has_value());
+                ASSERT_LT(p->bottom_mm.z + 50.0,
+                          p->height_mm + k_ski_dish_ground_clearance_mm - 1e-6)
+                    << "slope " << slope << ": the lift should stay below the cap";
+                expectSamplesClearTheGround(*p, map);
+            }
+        }
+    }
+}
+
+TEST(SkiDishPoseTest, OnAPlanarSlopeEverySamplePointClearsTheGround) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    auto const ground_z = static_cast<std::int64_t>(
+        std::lround(sampleGround(map, 0.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm)));
+    for (Vec3<double> const axis : {Vec3<double>{}, Vec3<double>{0.0, 1.0, 0.0}}) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skier(suit::SuitType::k_medium, axis, ground_z - 30), map);
+        ASSERT_TRUE(p.has_value());
+        ASSERT_GT(std::abs(p->up.x), 0.01);
+        expectSamplesClearTheGround(*p, map);
+    }
+}
+
+// A plane rising along x through height 0 at the origin, so the tolerance boundary is exact.
+GameMap rampAlongX(double slope) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, slope, 0.0, [slope](double x_mm, double) { return slope * x_mm; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiDishPoseTest, TheGroundToleranceIsInclusiveAboveAndBelow) {
+    GameMap const map = rampAlongX(0.5);
+    auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
+    ASSERT_EQ(static_cast<double>(tol), k_ski_dish_ground_tolerance_mm);
+    for (std::int64_t const feet : {tol, -tol}) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, feet), map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_GT(std::abs(p->up.x), 0.01) << "feet " << feet << " should take the ground normal";
+    }
+    for (std::int64_t const feet : {tol + 1, -tol - 1}) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skier(suit::SuitType::k_light, Vec3<double>{}, feet), map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->up.z, 1.0, 1e-9) << "feet " << feet << " should take the level fallback";
+        EXPECT_NEAR(p->bottom_mm.z, static_cast<double>(feet), k_tol) << "fallback is not lifted";
+    }
 }
 
 TEST(SkiDishPoseTest, AFaceSupportedDishIsNotLifted) {
