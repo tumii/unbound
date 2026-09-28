@@ -11,6 +11,11 @@
 
 namespace unbound {
 
+/// \brief The marker laser's solid-sample spacing along its ray (end within 25 cm of a surface):
+///   the V laser's (preview/marker_laser.hpp castMarkerLaser) and the marker turret's
+///   (physics/deployable_step.hpp stepMarker).
+inline constexpr double k_marker_laser_solid_step_mm = 250.0;
+
 /// \brief Where a laser ray ends and which agent, if any, it ends on.
 struct LaserRayHit {
     Vec3<Length> end;

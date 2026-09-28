@@ -7618,7 +7618,7 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
 }
 
 // ---------------------------------------------------------------------------
-// physics_world.hpp step()'s live_owned_mines_count parameter (PLAN-protector-arm-mines-findings
+// physics_world.hpp step()'s live_owned_placed_count parameter (PLAN-protector-arm-mines-findings
 // finding 4, "do not regenerate mines that are placed but cross out those fields"): a mine
 // loadout's pouch refill treats the carry capacity as reduced by the caller's own count of that
 // agent's still-live mines. Uses the 7-argument overload directly, with an empty solids span --
@@ -7685,7 +7685,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     std::int64_t const ticks_per_reload =
         k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
-    // A live_owned_mines_count as large as the whole capacity must have no effect at all for a
+    // A live_owned_placed_count as large as the whole capacity must have no effect at all for a
     // loadout that does not carry mines.
     for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
         state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, capacity).state;
@@ -7694,7 +7694,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
 }
 
 // "resumes when one is destroyed": a mine loadout capped below full capacity by a nonzero
-// live_owned_mines_count refills further once the caller reports fewer live mines (as it would
+// live_owned_placed_count refills further once the caller reports fewer live mines (as it would
 // the tick after one of them is destroyed).
 TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     GameMap const map = makeFlatTestMap();

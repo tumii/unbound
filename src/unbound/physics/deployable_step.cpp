@@ -7,11 +7,13 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/shield.hpp"
 
@@ -44,51 +46,13 @@ Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bott
 }
 
 /// \brief The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the
-///   turn `stepYawTowardTarget` below needs to know which way (and how far) is the short way
-///   around.
+///   turn `turnYawLimited` needs to know which way (and how far) is the short way around.
 double wrappedAngleDelta(double from_rad, double to_rad) {
     double const two_pi = 2.0 * std::numbers::pi_v<double>;
     double delta = std::fmod(to_rad - from_rad, two_pi);
     if (delta > std::numbers::pi_v<double>) delta -= two_pi;
     if (delta < -std::numbers::pi_v<double>) delta += two_pi;
     return delta;
-}
-
-/// \brief `stepYawTowardTarget`'s own return: the yaw reached and the turn rate carried into the
-///   next tick.
-struct YawTurn {
-    double yaw_rad = 0.0;
-    double rate_rad_per_s = 0.0;
-};
-
-/// \brief One tick of a turn-rate/turn-acceleration-limited yaw chase (`stepProtector`'s own
-///   turn-rate limiter).
-/// \detail A deterministic trapezoidal profile -- accelerate toward +/-`rate_max_rad_per_s` while
-///   the remaining error (`wrappedAngleDelta(current_yaw_rad, desired_yaw_rad)`) is longer than
-///   the current braking distance (`rate^2 / (2*accel_max)`), else decelerate toward zero so the
-///   yaw settles on the target rather than overshooting and oscillating. Pure; plain doubles
-///   throughout (matching `protectorAimDirection`'s own convention), quantized to/from the wire
-///   fixed-point representation by the caller.
-YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_s,
-                            double desired_yaw_rad, double dt_s, double rate_max_rad_per_s,
-                            double accel_max_rad_per_s2) {
-    double const error = wrappedAngleDelta(current_yaw_rad, desired_yaw_rad);
-    double const target_rate =
-        error > 0.0 ? rate_max_rad_per_s : (error < 0.0 ? -rate_max_rad_per_s : 0.0);
-    bool const moving_toward_target = (current_rate_rad_per_s > 0.0 && error > 0.0) ||
-                                      (current_rate_rad_per_s < 0.0 && error < 0.0);
-    double const braking_distance =
-        (current_rate_rad_per_s * current_rate_rad_per_s) / (2.0 * accel_max_rad_per_s2);
-    double const desired_rate =
-        (moving_toward_target && std::abs(error) <= braking_distance) ? 0.0 : target_rate;
-
-    double const max_rate_delta = accel_max_rad_per_s2 * dt_s;
-    double const rate_delta =
-        std::clamp(desired_rate - current_rate_rad_per_s, -max_rate_delta, max_rate_delta);
-    double const new_rate =
-        std::clamp(current_rate_rad_per_s + rate_delta, -rate_max_rad_per_s, rate_max_rad_per_s);
-    double const new_yaw = current_yaw_rad + new_rate * dt_s;
-    return {new_yaw, new_rate};
 }
 
 /// \brief The projectile a protector's own round becomes, fired from `center` toward the unit
@@ -233,6 +197,7 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
     d.kind = kind;
     d.aim_yaw = yaw;
     d.aim_pitch = 0;
+    d.aim_yaw_rate = 0;
 
     switch (kind) {
         case DeployableKind::k_mine: {
@@ -253,6 +218,15 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                 extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
             d.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
             d.shield_max = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+            break;
+        }
+        case DeployableKind::k_marker_turret: {
+            weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
+            d.hitpoints = marker.hitpoints;
+            d.hitpoints_max = marker.hitpoints;
+            d.shield = marker.shield;
+            d.shield_max = marker.shield;
+            d.marked_agent = std::nullopt;
             break;
         }
         case DeployableKind::k_box:
@@ -442,22 +416,20 @@ ProtectorTick stepProtector(DeployableState const& turret,
                                                        launchSpeedMmPerSecond(spec.type));
 
         double const desired_yaw = std::atan2(dir.y, dir.x);
-        double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
-        YawTurn const turn = stepYawTowardTarget(
-            yawFromQuantum(turret.aim_yaw), radiansFromAngleUnitsPerSecond(turret.aim_yaw_rate),
-            desired_yaw, dt_s,
+        YawStep const turn = turnYawLimited(
+            turret.aim_yaw, turret.aim_yaw_rate, yawToQuantum(desired_yaw),
             extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s,
             extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                ->turn_accel_max_rad_per_s2);
-        next.aim_yaw = yawToQuantum(turn.yaw_rad);
-        next.aim_yaw_rate = static_cast<std::int32_t>(
-            std::llround(angleUnitsPerSecondFromRadians(turn.rate_rad_per_s)));
+                ->turn_accel_max_rad_per_s2,
+            dt);
+        next.aim_yaw = turn.yaw;
+        next.aim_yaw_rate = turn.yaw_rate;
         next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
         next.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
                                    ->burst_shots_after_target_lost;
 
         bool const aimed_at_target =
-            std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <=
+            std::abs(wrappedAngleDelta(yawFromQuantum(turn.yaw), desired_yaw)) <=
             extension<weapon::Protector>(weapon::WeaponType::k_protector)->fire_cone_rad;
         if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
             round = protectorRound(turret, center, dir, spec, now);
@@ -476,6 +448,94 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     return {next, round};
+}
+
+YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
+                       std::optional<std::uint16_t> target_yaw, double rate_max, double accel_max,
+                       NanosecondI64 dt) {
+    double const current_yaw_rad = yawFromQuantum(yaw);
+    double const current_rate = radiansFromAngleUnitsPerSecond(yaw_rate);
+    double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
+    double desired_rate = 0.0;
+    if (target_yaw.has_value()) {
+        double const error = wrappedAngleDelta(current_yaw_rad, yawFromQuantum(*target_yaw));
+        double const target_rate = error > 0.0 ? rate_max : (error < 0.0 ? -rate_max : 0.0);
+        bool const moving_toward_target =
+            (current_rate > 0.0 && error > 0.0) || (current_rate < 0.0 && error < 0.0);
+        double const braking_distance = (current_rate * current_rate) / (2.0 * accel_max);
+        desired_rate =
+            (moving_toward_target && std::abs(error) <= braking_distance) ? 0.0 : target_rate;
+    }
+    double const max_rate_delta = accel_max * dt_s;
+    double const rate_delta =
+        std::clamp(desired_rate - current_rate, -max_rate_delta, max_rate_delta);
+    double const new_rate = std::clamp(current_rate + rate_delta, -rate_max, rate_max);
+    double const new_yaw = current_yaw_rad + new_rate * dt_s;
+    return YawStep{
+        yawToQuantum(new_yaw),
+        static_cast<std::int32_t>(std::llround(angleUnitsPerSecondFromRadians(new_rate)))};
+}
+
+DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerState> const& agents,
+                           GameMap const& map, NanosecondI64 dt) {
+    weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
+    double const range_mm = toMillimetersF64(marker.range);
+    Vec3<Length> const emitter = markerEmitterPoint(turret);
+    auto const cast = [&](Vec3<double> const& dir) {
+        return castLaserRay(agents, map, std::nullopt, emitter, dir, range_mm,
+                            k_marker_laser_solid_step_mm);
+    };
+
+    std::optional<std::size_t> best;
+    double best_distance_mm = 0.0;
+    Vec3<double> best_offset_mm{};
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        PlayerState const& agent = agents[i];
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (!hostileToDeployable(agent, turret)) continue;
+        Vec3<Length> const centre =
+            toLengthVec(agent.body.position) +
+            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.suit_type).height * 0.5};
+        Vec3<Length> const offset = centre - emitter;
+        Vec3<double> const offset_mm{offset.x.numerical_value_in(mm),
+                                     offset.y.numerical_value_in(mm),
+                                     offset.z.numerical_value_in(mm)};
+        double const distance_mm = std::sqrt(dot(offset_mm, offset_mm));
+        if (distance_mm <= 0.0 || distance_mm > range_mm) continue;
+        bool const nearer =
+            !best.has_value() || distance_mm < best_distance_mm ||
+            (distance_mm == best_distance_mm && agent.agent_id < agents[*best].agent_id);
+        if (!nearer) continue;
+        if (cast(offset_mm * (1.0 / distance_mm)).agent_id != agent.agent_id) continue;
+        best = i;
+        best_distance_mm = distance_mm;
+        best_offset_mm = offset_mm;
+    }
+
+    DeployableState next = turret;
+    std::optional<std::uint16_t> target_yaw;
+    if (best.has_value()) {
+        target_yaw = yawToQuantum(std::atan2(best_offset_mm.y, best_offset_mm.x));
+        next.aim_pitch =
+            pitchToQuantum(std::asin(std::clamp(best_offset_mm.z / best_distance_mm, -1.0, 1.0)));
+    }
+    YawStep const turn =
+        turnYawLimited(turret.aim_yaw, turret.aim_yaw_rate, target_yaw,
+                       marker.turn_rate_max_rad_per_s, marker.turn_accel_max_rad_per_s2, dt);
+    next.aim_yaw = turn.yaw;
+    next.aim_yaw_rate = turn.yaw_rate;
+
+    next.marked_agent = std::nullopt;
+    std::optional<std::uint64_t> const beam_agent = cast(markerAimDirection(next)).agent_id;
+    if (beam_agent.has_value()) {
+        for (PlayerState const& agent : agents) {
+            if (agent.agent_id == *beam_agent && hostileToDeployable(agent, turret)) {
+                next.marked_agent = beam_agent;
+                break;
+            }
+        }
+    }
+    return next;
 }
 
 }  // namespace unbound
