@@ -302,6 +302,32 @@ TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
+// PLAN-ego-view-polish: the scene viewer renders the right-shoulder third-person port on the
+// testbed map without error (the art critic judges the picture).
+TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_third_port";
+    std::filesystem::remove_all(out_dir);
+    std::string const map_path = testbedMapPath();
+    ASSERT_FALSE(map_path.empty());
+
+    int const status = runSceneViewer({"--out", out_dir, "--camera", "third", "--third-port", "3",
+                                       "--map", map_path, "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+}
+
+// --third-port without --camera third is an argument error, caught before SDL init.
+TEST(SceneViewerSmokeTest, ThirdPortWithoutCameraThirdExitsWithArgumentError) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_third_port_bad";
+    EXPECT_EQ(runSceneViewer({"--out", out_dir, "--third-port", "2", "--at", "0"}), 2);
+}
+
 // PLAN-minimap-again's own smoke scenario, first half: the map-select screen over a real classic
 // map with authored flag stands (dangerous_crossing_t2) and --flags seeding a carried/home flag
 // pair on top of the map's own two stands -- exercises the bird's-eye/3D map-select overview's
