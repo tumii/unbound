@@ -284,5 +284,25 @@ TEST(FlagIndexHeldByTest, ADroppedFlagWithAStaleHolderFieldIsNotCounted) {
     EXPECT_EQ(flagIndexHeldBy(flags, 7), std::nullopt);
 }
 
+// --- flagHandleable (PLAN-utility-arm-rig): phase x same/other team x team 0 ---
+
+TEST(FlagHandleableTest, FollowsTheGrabOrReturnRuleOverEveryPhaseAndTeam) {
+    struct Case {
+        FlagPhase phase;
+        bool other_team;  // grab rule
+        bool own_team;    // return rule
+    };
+    for (Case const c :
+         {Case{FlagPhase::k_home, true, false}, Case{FlagPhase::k_dropped, true, true},
+          Case{FlagPhase::k_carried, false, false}, Case{FlagPhase::k_flying, false, false}}) {
+        FlagState flag;
+        flag.team_id = 1;
+        flag.phase = c.phase;
+        EXPECT_EQ(flagHandleable(flag, 2), c.other_team) << static_cast<int>(c.phase);
+        EXPECT_EQ(flagHandleable(flag, 0), c.other_team) << "team 0 is another team";
+        EXPECT_EQ(flagHandleable(flag, 1), c.own_team) << static_cast<int>(c.phase);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

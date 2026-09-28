@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
 
 namespace unbound {
 namespace {
@@ -238,6 +239,14 @@ TEST(ArmPlacesTest, TheMarkerPlacesWhateverTheArmWeapon) {
     EXPECT_TRUE(armPlaces(ArmItem::k_marker_turret, weapon::WeaponType::k_marker));
     EXPECT_TRUE(armPlaces(ArmItem::k_marker_turret, weapon::k_default_arm_throw));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_marker_turret, weapon::WeaponType::k_marker));
+}
+
+// --- armPlacedKind (PLAN-utility-arm-rig) ---
+
+TEST(ArmPlacedKindTest, TurretItemsPlaceTheirTurretAndEveryOtherItemAMine) {
+    EXPECT_EQ(armPlacedKind(ArmItem::k_protector_turret), DeployableKind::k_protector_turret);
+    EXPECT_EQ(armPlacedKind(ArmItem::k_marker_turret), DeployableKind::k_marker_turret);
+    EXPECT_EQ(armPlacedKind(ArmItem::k_grenade), DeployableKind::k_mine);
 }
 
 }  // namespace
