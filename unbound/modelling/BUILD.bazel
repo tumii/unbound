@@ -62,6 +62,19 @@ cc_test(
 )
 
 cc_test(
+    name = "body_test",
+    srcs = ["suit/body_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
     deps = [
