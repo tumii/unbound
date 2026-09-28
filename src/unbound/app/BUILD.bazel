@@ -241,6 +241,8 @@ cc_library(
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/world",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "//unbound/game:arm_item",
     ],
 )
