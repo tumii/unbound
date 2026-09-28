@@ -53,6 +53,12 @@ inline constexpr std::array k_payloads = std::to_array<PayloadDescription>(  //
          .display_name = "Protector",
          .color = Color{180, 180, 180, 255},
          .tints_projectile = false},
+        {//
+         .type = PayloadType::k_deployable_marker,
+         .name = "marker",
+         .display_name = "Marker",
+         .color = Color{180, 180, 180, 255},
+         .tints_projectile = false},
     });
 
 static_assert(k_payloads.size() == toUnderlying(PayloadType::k_count), "one entry per PayloadType");

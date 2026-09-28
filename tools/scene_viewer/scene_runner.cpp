@@ -47,6 +47,8 @@ std::string deployableKindToken(DeployableKind kind) {
             return "mine";
         case DeployableKind::k_protector_turret:
             return "protector";
+        case DeployableKind::k_marker_turret:
+            return "marker";
     }
     return "box";
 }

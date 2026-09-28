@@ -1011,6 +1011,7 @@ class Renderer3d final : public Renderer {
                         : 0.0;
                 switch (deployable.kind) {
                     case DeployableKind::k_box:
+                    case DeployableKind::k_marker_turret:
                         m_entity->addOrientedBox(center, half_extents, forward, right, up,
                                                  deployableColor(hitpoint_fraction));
                         break;

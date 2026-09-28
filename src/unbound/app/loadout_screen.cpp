@@ -20,8 +20,8 @@
 #include "src/unbound/app/loadout_panel_model.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
-#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout_stats.hpp"
 
@@ -252,16 +252,14 @@ std::string armItemDisplayLabel(ArmItem item) {
     return capitalizedToken(armItemToken(item));
 }
 
-// The arm's item combo: "Utility" (always selectable, the plain grenade arm), "Protector" (CSV:
-// heavy-only, at least Protector::min_grenade_slots grenade slots -- selectable on a suit that
-// qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and "Grapple"
+// The arm's item combo: "Utility" (always selectable, the plain grenade arm), "Protector" and
+// "Marker" (placed turrets, selectable on a suit whose armCapacity for them is at least 1 --
+// disabled otherwise, the protector then labelled "Protector (heavy)"), "Weapon" and "Grapple"
 // (PLAN-arm-alternatives: always selectable, no suit restriction).
 bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
-    static constexpr std::array<ArmItem, 4> k_arm_item_options = {
-        ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple};
-    bool const protector_available =
-        suit::describe(suit).grenades >=
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
+    static constexpr std::array<ArmItem, 5> k_arm_item_options = {
+        ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+        ArmItem::k_weapon, ArmItem::k_grapple};
     bool changed = false;
     ImGui::PushID("arm");
     ImGui::SetNextItemWidth(120.0f);
@@ -270,9 +268,8 @@ bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
         closeComboOnEscape();
         for (ArmItem const option : k_arm_item_options) {
             bool const selected = option == *arm_item;
-            bool const is_protector = option == ArmItem::k_protector_turret;
-            bool const disabled = is_protector && !protector_available;
-            std::string const label = is_protector && !protector_available
+            bool const disabled = armCapacity(suit, option) < 1;
+            std::string const label = disabled && option == ArmItem::k_protector_turret
                                           ? "Protector (heavy)"
                                           : armItemDisplayLabel(option);
             ImGui::BeginDisabled(disabled);
