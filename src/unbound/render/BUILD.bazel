@@ -1465,6 +1465,7 @@ cc_library(
         "//src/unbound/pose",
         "//src/unbound/pose:body",
         "//src/unbound/pose:body_frame",
+        "//src/unbound/pose:carrier_arm",
         "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",

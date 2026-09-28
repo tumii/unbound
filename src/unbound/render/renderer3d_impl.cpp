@@ -1208,6 +1208,7 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
                                         weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, color, effect);
+                render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
@@ -1261,6 +1262,7 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, player_color,
                                player_effect_color);
+                render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
