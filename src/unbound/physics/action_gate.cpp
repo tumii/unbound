@@ -119,11 +119,11 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
                        MovementConstraint const& constraint,
                        std::span<StructurePrimitive const> solids,
-                       std::uint8_t live_owned_mines_count) {
+                       std::uint8_t live_owned_placed_count) {
     std::vector<RejectedAction> implausible;
     while (true) {
         AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
-                                live_owned_mines_count);
+                                live_owned_placed_count);
         std::vector<AgentAction const*> spawning;
         for (AgentAction const& action : result.output.actions) {
             if (spawns(action.kind) && action.tick < now) spawning.push_back(&action);

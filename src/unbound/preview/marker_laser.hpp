@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -12,8 +13,6 @@ namespace unbound {
 
 /// \brief How far the marker laser reaches (500 m; the CSV's "certain range" has no number).
 inline constexpr double k_marker_laser_range_mm = 500'000.0;
-/// \brief The marker laser's solid-sample spacing along its ray (end within 25 cm of a surface).
-inline constexpr double k_marker_laser_solid_step_mm = 250.0;
 
 /// \brief Where the laser's eye ray ends and which agent, if any, it ends on.
 struct MarkerLaserHit {
