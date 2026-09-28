@@ -377,3 +377,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-weapon-carrier-arms, criterion 3: rest boxes of every legal loadout neither overlap each
+# other nor enter the body.
+cc_test(
+    name = "carrier_rest_clearance_test",
+    size = "medium",
+    srcs = ["carrier_rest_clearance_test.cc"],
+    deps = [
+        ":body",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
