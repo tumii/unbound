@@ -219,13 +219,15 @@ cc_test(
 )
 
 # PLAN-held-weapon-poses: human_arm_pose.hpp (grip, steady, melee hand, humanArmPoses),
-# posedBodyPartPoses, the right hand's reach, and the heavy large-carrier stepWorld smoke.
+# posedBodyPartPoses, the right hand's reach, the heavy large-carrier stepWorld smoke, and
+# PLAN-folding-weapons' spine grip and impaler fold smoke.
 cc_test(
     name = "human_arm_pose_test",
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
         ":human_arm",
+        ":weapon",
         ":weapon_parts",
         ":weapon_progress",
         "//src/unbound/core",
@@ -239,6 +241,7 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
