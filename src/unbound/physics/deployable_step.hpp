@@ -254,13 +254,18 @@ struct YawStep {
 ///   radiansFromAngleUnitsPerSecond(yaw_rate)`, `dt_s` = dt in seconds. With a target `t =
 ///   yawFromQuantum(*target_yaw)`, a deterministic trapezoidal profile: `e` = the shortest signed
 ///   angle from `y` to `t` in (-pi, pi] (the shorter way round); the desired rate is 0 when `r`
-///   already turns toward the target and `|e| <= r^2 / (2 accel_max)` (the braking distance, so
-///   it arrives without overshooting), else `sign(e) * rate_max` (0 for `e == 0`). Without a
-///   target the desired rate is 0 (the rate decays). Either way the rate moves toward the desired
-///   rate by at most `accel_max * dt_s` and is clamped to `[-rate_max, rate_max]`; the new yaw is
-///   `y + new_rate * dt_s`. Returns `yawToQuantum(new yaw)` and
-///   `llround(angleUnitsPerSecondFromRadians(new_rate))`. The step stepProtector and stepMarker
-///   take each tick. Pure.
+///   already turns toward the target and `|e| <= r^2 / (2 accel_max)` (the braking distance),
+///   else `sign(e) * rate_max` (0 for `e == 0`). Without a target the desired rate is 0 (the rate
+///   decays). Either way the rate moves toward the desired rate by at most `accel_max * dt_s` and
+///   is clamped to `[-rate_max, rate_max]`; the new yaw is `y + new_rate * dt_s`. Returns
+///   `yawToQuantum(new yaw)` and `llround(angleUnitsPerSecondFromRadians(new_rate))`.
+///   Consequences for a fixed target: the rate magnitude never exceeds `rate_max` and changes by at
+///   most `accel_max * dt_s` per call, and the turn takes the shorter way round. The braking test
+///   is discrete, so the yaw is not guaranteed to stop exactly on the target: at braking onset it
+///   may pass the target by up to about `|r| * dt_s`, after which it settles into a small cycle
+///   around the target of about `accel_max * dt_s^2` (plus one yaw quantum); it rests (rate 0)
+///   only on a tick where the error is exactly 0. The step stepProtector and stepMarker take each
+///   tick. Pure.
 [[nodiscard]] YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
                                      std::optional<std::uint16_t> target_yaw, double rate_max,
                                      double accel_max, NanosecondI64 dt);
@@ -282,9 +287,11 @@ struct YawStep {
 ///      without a target. `aim_pitch` snaps to `pitchToQuantum(asin(dz / distance))` of the
 ///      target (so within `+/- k_pitch_quarter_turn_units`), unchanged without a target.
 ///   4. Mark: the ray along `markerAimDirection(next)` (the turned barrel); `next.marked_agent` is
-///      its `agent_id` when that agent is in `agents` and `hostileToDeployable(agent, turret)`,
-///      else nullopt. So a mark needs the beam to actually rest on an enemy: not while still
-///      turning onto it, and not through a teammate standing in the way.
+///      its `agent_id` when that agent is in `agents`, has `vitals.armor > 0` and
+///      `vitals.spawn_hold_remaining_ns == 0`, and `hostileToDeployable(agent, turret)`, else
+///      nullopt (a dead agent or one in spawn hold is never marked, like step 1's candidates). So a
+///      mark needs the beam to actually rest on an enemy: not while still turning onto it, and not
+///      through a teammate standing in the way.
 ///   Every other field is copied. Pure.
 [[nodiscard]] DeployableState stepMarker(DeployableState const& turret,
                                          std::vector<PlayerState> const& agents, GameMap const& map,

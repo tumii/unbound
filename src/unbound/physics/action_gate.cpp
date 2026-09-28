@@ -68,9 +68,10 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
     } else if (author.arm.item == ArmItem::k_flag) {
         server = flagThrowLaunchBasis(viewer, aim);
     } else if (armPlaces(author.arm.item, author.arm.weapon)) {
-        DeployableKind const kind = author.arm.item == ArmItem::k_protector_turret
-                                        ? DeployableKind::k_protector_turret
-                                        : DeployableKind::k_mine;
+        DeployableKind const kind =
+            author.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
+            : author.arm.item == ArmItem::k_marker_turret  ? DeployableKind::k_marker_turret
+                                                           : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
         server = throwLaunchBasis(viewer, aim);

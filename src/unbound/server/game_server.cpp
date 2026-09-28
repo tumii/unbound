@@ -10,6 +10,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/server/slice_wars.hpp"
@@ -510,6 +511,11 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
             }
         }
     }
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
+    std::uint8_t const live_placed =
+        livePlacedCountForArm(m_world.deployables, agent_id, state.arm.item, state.arm.weapon);
+    state.arm.items_ready =
+        static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
     state.agent_id = agent_id;
     state.body.prev_position = state.body.position;
     applyTeam(state);  // the team outlives the body, like the id
