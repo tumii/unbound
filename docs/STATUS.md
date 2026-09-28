@@ -161,6 +161,19 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Trajectory tube (C) and marker laser (V)** (landed 2026-09-28 `c70d6c4`,
+PLAN-trajectory-preview; design in git history of that plan; PLAYTEST §EH)
+- Holding C shows the ego's next 2 s as a translucent tube of capsule radius along the capsule
+  centre, predicted by the real `step()` with the frame's held controls (`preview/trajectory.hpp`;
+  no other agents, projectiles, grapple tether, collisions or damage in the prediction).
+- Holding V shines a beam in the ego's effect colour from the left wrist (`markerLaserOrigin`,
+  the mirrored hand firing point) to the first agent or solid on the eye ray (500 m); a hit
+  agent's path draws as a tube from controls inferred from its state (jet/ski/attach flags, no
+  direction keys). Local only, nothing on the wire. Both keys hold by default;
+  `trajectory_preview_toggle` / `marker_laser_toggle` make them toggles. 3D only.
+- `app:preview_overlays` `PreviewOverlayCache`: at most one prediction per shown path per tick.
+  Scene viewer `--predict <i>` (agent i's path from its scripted keys) and `--laser`.
+
 **Rounds leave the drawn barrel; the aim point is replicated** (landed 2026-09-28 `b5a2f53`,
 PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
 - One aim model for sim and both renderers (`physics/weapon_pose.hpp`): `WeaponAim` = frame

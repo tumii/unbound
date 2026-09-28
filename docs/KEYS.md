@@ -49,6 +49,8 @@ Two mechanisms exist:
 | Chat (all) | `bind_chat` | Y |
 | Chat (team) | `bind_chat_team` | U |
 | Screenshot | `bind_screenshot` | PrintScreen |
+| Trajectory preview: your own path for the next 2 s as a translucent tube (hold; press-to-toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | C |
+| Marker laser: a beam from the left wrist to the crosshair's point; a lasered player's inferred path draws as a tube; local only (hold; press-to-toggle with `marker_laser_toggle = true`) | `bind_marker_laser` | V |
 
 Dash is a double-tap of jet with a direction held, not a binding. Input setting `dash_while_carrying` (`true`/`false`, default `false`, input domain): while you carry the flag the double-tap is swallowed, because a dash overcharges you (0.6 / 1.1 / 3.2 s for light / medium / heavy) and an overcharged carrier drops the flag (PLAN-overcharge-state).
 
