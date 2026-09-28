@@ -16,6 +16,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -1733,6 +1734,148 @@ TEST(MeleeBladePoseTest, LengthNeverShrinksAndTheRearStaysOnTheHand) {
                    blade.center - blade.forward * blade.half_extents.z);
         previous = bladeLength(blade);
     }
+}
+
+// --- PLAN-utility-arm-rig: the hand-over pose and the two-stage path of pair-carried guns ---
+
+using CarrierCategory = weapon::WeaponCategoryType;
+
+constexpr std::array<InventorySlot, 4> k_numbered = {
+    InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+    InventorySlot::k_weapon_4};
+
+bool pairCarried(PlayerState const& state, InventorySlot slot) {
+    CarrierCategory const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    return c == CarrierCategory::k_small || c == CarrierCategory::k_medium;
+}
+
+void expectSameBox(WeaponBoxPose const& expected, WeaponBoxPose const& actual, Length tol) {
+    EXPECT_QUANTITY_NEAR(expected.center.x, actual.center.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.center.y, actual.center.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.center.z, actual.center.z, tol);
+    EXPECT_NEAR(dot(expected.forward, actual.forward), 1.0, 1e-9);
+    EXPECT_NEAR(dot(expected.right, actual.right), 1.0, 1e-9);
+    EXPECT_NEAR(dot(expected.up, actual.up), 1.0, 1e-9);
+    EXPECT_QUANTITY_NEAR(expected.half_extents.x, actual.half_extents.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.half_extents.y, actual.half_extents.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.half_extents.z, actual.half_extents.z, tol);
+}
+
+std::array<Vec3<double>, 3> const k_handover_aims = {Vec3<double>{1.0, 0.0, 0.0},
+                                                     normalized(Vec3<double>{-0.3, 0.9, 0.5}),
+                                                     normalized(Vec3<double>{0.2, -0.7, -0.6})};
+
+// The gun stands muzzle up beside the right flank, folded, its inner (bottom) face on the anchor's
+// plane and its rear face at the anchor's height.
+TEST(HandoverWeaponPoseTest, StandsMuzzleUpWithItsInnerFaceOnTheAnchorsPlaneAndRearAtItsHeight) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const state = makeState(suit);
+        for (InventorySlot const slot : k_numbered) {
+            if (!pairCarried(state, slot)) continue;
+            weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+            for (Vec3<double> const& aim : k_handover_aims) {
+                detail::HeadingBasis const h = detail::headingBasis(aim);
+                WeaponBoxPose const box = handoverWeaponPose(state, along(state, aim), slot);
+                Vec3<Length> const anchor =
+                    detail::bodyPoint(state, h, suitGeometry(suit).handover);
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(w));
+                EXPECT_NEAR(box.forward.z, 1.0, 1e-12);
+                EXPECT_NEAR(dot(box.up, h.right), 1.0, 1e-12);
+                EXPECT_NEAR(dot(box.right, h.horizontal), 1.0, 1e-12);
+                Vec3<double> const c = cross(box.right, box.forward);
+                EXPECT_NEAR(dot(c, box.up), 1.0, 1e-12);
+                Vec3<Length> const folded = weaponFrameVec(weaponFoldedHalfExtents(w));
+                EXPECT_QUANTITY_NEAR(folded.x, box.half_extents.x, k_tol);
+                EXPECT_QUANTITY_NEAR(folded.y, box.half_extents.y, k_tol);
+                EXPECT_QUANTITY_NEAR(folded.z, box.half_extents.z, k_tol);
+                Vec3<Length> const bottom_face = box.center - box.up * box.half_extents.y;
+                EXPECT_QUANTITY_NEAR(0.0 * mm, dot(bottom_face - anchor, h.right), k_tol);
+                Vec3<Length> const rear_face = box.center - box.forward * box.half_extents.z;
+                EXPECT_QUANTITY_NEAR(anchor.z, rear_face.z, k_tol);
+            }
+        }
+    }
+}
+
+// A state switching from `from` to `to`, `fraction` of the way through.
+PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, double fraction) {
+    state.slots.previous = static_cast<std::uint8_t>(from);
+    state.slots.current = static_cast<std::uint8_t>(to);
+    auto const elapsed = static_cast<std::int64_t>(std::llround(
+        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration)) *
+        fraction));
+    state.slots.switched_at = k_now - elapsed * ns;
+    return state;
+}
+
+// Into a pair-carried slot the box goes idle -> H over the first half (exactly H at 1/2) and
+// H -> held over the second; out of it, firing -> H then H -> idle.
+TEST(WeaponBoxPosesTest, APairCarriedGunTravelsThroughTheHandOverPoseBothWays) {
+    int pair_slots = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const base = makeState(suit);
+        for (InventorySlot const slot : k_numbered) {
+            if (!pairCarried(base, slot)) continue;
+            ++pair_slots;
+            auto const i = static_cast<std::size_t>(slot);
+            for (Vec3<double> const& aim_dir : k_handover_aims) {
+                for (double const t : {0.25, 0.5, 0.75}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " slot " << i << " t " << t);
+                    PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
+                    WeaponAim const aim = along(in, aim_dir);
+                    ASSERT_NEAR(slotSwitchProgress(in, k_now), t, 1e-9);
+                    WeaponBoxPose const idle = idleWeaponPose(in, aim, k_now, slot);
+                    WeaponBoxPose const h = handoverWeaponPose(in, aim, slot);
+                    WeaponBoxPose const held = heldWeaponPose(in, aim);
+                    WeaponBoxPose const expected_in = t <= 0.5
+                                                          ? blendWeaponPose(idle, h, 2.0 * t)
+                                                          : blendWeaponPose(h, held, 2.0 * t - 1.0);
+                    std::optional<WeaponBoxPose> const got_in = weaponBoxPoses(in, aim, k_now)[i];
+                    ASSERT_TRUE(got_in.has_value());
+                    expectSameBox(expected_in, *got_in, k_tol);
+                    if (t == 0.5) expectSameBox(h, *got_in, k_tol);
+
+                    PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
+                    WeaponBoxPose const firing = firingWeaponPose(out, aim, slot);
+                    WeaponBoxPose const idle_out = idleWeaponPose(out, aim, k_now, slot);
+                    WeaponBoxPose const h_out = handoverWeaponPose(out, aim, slot);
+                    WeaponBoxPose const expected_out =
+                        t < 0.5 ? blendWeaponPose(firing, h_out, 2.0 * t)
+                                : blendWeaponPose(h_out, idle_out, 2.0 * t - 1.0);
+                    std::optional<WeaponBoxPose> const got_out = weaponBoxPoses(out, aim, k_now)[i];
+                    ASSERT_TRUE(got_out.has_value());
+                    expectSameBox(expected_out, *got_out, k_tol);
+                }
+            }
+        }
+    }
+    EXPECT_GE(pair_slots, 3) << "every suit's default loadout has a pair-carried gun";
+}
+
+// The non-pair classes keep the single blend idle -> held (the heavy's large slot here).
+TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
+    PlayerState const base = makeState(suit::SuitType::k_heavy);
+    int checked = 0;
+    for (InventorySlot const slot : k_numbered) {
+        if (carrierClass(base.suit_type, base.loadout.weapons, slot) != CarrierCategory::k_large) {
+            continue;
+        }
+        ++checked;
+        for (double const t : {0.25, 0.5, 0.75}) {
+            PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
+            WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
+            WeaponBoxPose const expected =
+                blendWeaponPose(idleWeaponPose(in, aim, k_now, slot), heldWeaponPose(in, aim), t);
+            std::optional<WeaponBoxPose> const got =
+                weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
+            ASSERT_TRUE(got.has_value());
+            expectSameBox(expected, *got, k_tol);
+        }
+    }
+    EXPECT_GT(checked, 0) << "the heavy's default loadout carries a large gun";
 }
 
 }  // namespace
