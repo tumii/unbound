@@ -16,6 +16,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/enum.hpp"
@@ -130,7 +131,7 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 }
 
-TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) {
+TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToTheReachTip) {
     weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
 
@@ -146,12 +147,25 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
     EXPECT_NEAR(at_end.forward.x, std::cos(-half_angle), 1e-9);
     EXPECT_NEAR(at_end.forward.y, std::sin(-half_angle), 1e-9);
 
-    EXPECT_QUANTITY_NEAR(spec.range * 0.5, at_start.half_extents.z, k_tol);
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    EXPECT_QUANTITY_NEAR(spec.range * 0.5, magnitude(at_start.center - pivot), k_tol);
     EXPECT_QUANTITY_NEAR(eyeHeightMm(suit::SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
                          k_tol);
+    for (double const progress : {0.0, 0.5, 1.0}) {
+        WeaponBoxPose const blade = meleeBladePose(state, progress);
+        Vec3<Length> const tip = blade.center + blade.forward * blade.half_extents.z;
+        Vec3<Length> const rear = blade.center - blade.forward * blade.half_extents.z;
+        Vec3<Length> const expected_tip =
+            pivot +
+            meleeSwingDirection(0.0, 0.0, half_angle - 2.0 * half_angle * progress) * spec.range;
+        Vec3<Length> const hand = meleeHandPoint(state, progress);
+        EXPECT_QUANTITY_NEAR(expected_tip.x, tip.x, k_tol) << progress;
+        EXPECT_QUANTITY_NEAR(expected_tip.y, tip.y, k_tol) << progress;
+        EXPECT_QUANTITY_NEAR(expected_tip.z, tip.z, k_tol) << progress;
+        EXPECT_QUANTITY_NEAR(hand.x, rear.x, k_tol) << progress;
+        EXPECT_QUANTITY_NEAR(hand.y, rear.y, k_tol) << progress;
+        EXPECT_QUANTITY_NEAR(hand.z, rear.z, k_tol) << progress;
+    }
 }
 
 // meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
@@ -173,7 +187,10 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(equipped));
 
     WeaponBoxPose const pose = meleeBladePose(state, 0.5);
-    EXPECT_QUANTITY_NEAR(spec.range * 0.5, pose.half_extents.z, k_tol);
+    Vec3<Length> const pivot =
+        eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+    EXPECT_QUANTITY_NEAR(
+        spec.range, magnitude(pose.center + pose.forward * pose.half_extents.z - pivot), k_tol);
     EXPECT_QUANTITY_EQ(silhouette.x, pose.half_extents.x);
     EXPECT_QUANTITY_EQ(silhouette.y, pose.half_extents.y);
 }
