@@ -223,6 +223,7 @@ MatchStateData GameHost::matchState() const {
     data.queue.assign(m_server.queue().begin(), m_server.queue().end());
     data.zone_owners = m_server.zoneOwners();
     data.mode_changes = m_mode_changes;
+    data.overtime = m_server.overtime();
     return data;
 }
 

@@ -767,7 +767,7 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
 
 // PLAN-ctf-hud: MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
 // still rejects anything past the current top of the range.
-TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindThirteen) {
+TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLast) {
     MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
     EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(taken)).kind, MatchEventKind::k_flag_taken);
 
@@ -782,7 +782,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindThirteen) 
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
-    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -841,13 +841,13 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_EQ(team_got.value, -99);
 
     std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
-    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
 // PLAN-event-feed-polish: MatchEventKind grew k_flag_dropped (12) -- it round-trips with a
 // non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the new top.
-TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsKindThirteen) {
+TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     MatchEventData const dropped{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/0};
     MatchEventData const dropped_got = decodeMatchEvent(encodeMatchEvent(dropped));
     EXPECT_EQ(dropped_got.kind, MatchEventKind::k_flag_dropped);
@@ -862,7 +862,7 @@ TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsKindThirteen) {
     EXPECT_EQ(thrown_got.detail, 1);
 
     std::vector<std::byte> bad_kind = thrown_datagram;
-    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
