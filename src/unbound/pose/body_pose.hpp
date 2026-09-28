@@ -9,6 +9,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -69,6 +70,43 @@ struct BodyPartPoses {
                                      weaponFrameVec(part.half_extents)};
         }
         ++poses.count;
+    }
+    return poses;
+}
+
+/// \brief `bodyPartPoses(state, aim.frame)` with the human arms posed by `humanArmPoses(state,
+///   aim, now)`: per side, `k_upper_arm` is the capsule shoulder -> elbow, `k_elbow_joint` the
+///   sphere at the elbow, `k_forearm` the capsule elbow -> wrist, `k_hand` the sphere at the
+///   wrist. Radii, kinds, sides, order and every other part are `bodyPartPoses`'.
+/// \pre as `bodyPartPoses` and `humanArmPoses`.
+/// \detail When both arms are `k_ready` the result equals `bodyPartPoses(state, aim.frame)`. A
+///   sphere's `b` stays the feet, as in `bodyPartPoses`.
+[[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,
+                                                      WeaponAim const& aim, TickPoint now) {
+    BodyPartPoses poses = bodyPartPoses(state, aim.frame);
+    HumanArmPoses const arms = humanArmPoses(state, aim, now);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        BodyPartPose& part = poses.parts[i];
+        if (part.side == BodySide::k_center) continue;
+        HumanArmPose const& arm = part.side == BodySide::k_left ? arms.left : arms.right;
+        switch (part.kind) {
+            case BodyPartKind::k_upper_arm:
+                part.a = arm.shoulder;
+                part.b = arm.elbow;
+                break;
+            case BodyPartKind::k_elbow_joint:
+                part.a = arm.elbow;
+                break;
+            case BodyPartKind::k_forearm:
+                part.a = arm.elbow;
+                part.b = arm.wrist;
+                break;
+            case BodyPartKind::k_hand:
+                part.a = arm.wrist;
+                break;
+            default:
+                break;
+        }
     }
     return poses;
 }

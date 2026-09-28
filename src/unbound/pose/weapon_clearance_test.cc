@@ -1,9 +1,10 @@
 // The clearance contract of physics/weapon_pose.hpp's firingWeaponPose (PLAN-weapon-muzzle-
-// alignment, criterion 6): at level and upward aims no held weapon part enters its own suit's
-// body, for every suit/weapon pair the loadout rule lets that suit carry. Each weapon part is
-// sampled on a grid of at most 10 mm spacing, surface included; a sample must not lie strictly
-// inside any posed body part (spheres; capsules, with cylinders taken as capsules of the same
-// radius; boxes as oriented boxes).
+// alignment, criterion 6, re-stated by PLAN-held-weapon-poses): at level and upward aims no held
+// weapon part enters its own suit's body, for every suit, every carrier class that suit has and
+// every weapon that carrier may hold; the arm parts that hold the weapon (upper arm, elbow,
+// forearm, hand) are excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
+// surface included; a sample must not lie strictly inside any posed body part (spheres; capsules,
+// with cylinders taken as capsules of the same radius; boxes as oriented boxes).
 
 #include <gtest/gtest.h>
 
@@ -11,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -157,11 +159,22 @@ std::pair<P3, double> bound(BodyPartPose const& part) {
     return {mmOf(part.a), radius};
 }
 
+/// Whether `kind` is one of the arm parts that hold a weapon (excluded from the held weapon's
+/// clearance contract).
+bool holdsTheWeapon(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+}
+
+enum class ArmParts : std::uint8_t { k_included, k_excluded };
+
 /// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin) into
-/// any part of `body`, with a description of where; nullopt when clear.
+/// any part of `body` (without the holding arm parts when `arm_parts` is `k_excluded`), with a
+/// description of where; nullopt when clear.
 std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& pose,
                                                            weapon::WeaponType weapon,
-                                                           BodyPartPoses const& body) {
+                                                           BodyPartPoses const& body,
+                                                           ArmParts arm_parts) {
     std::optional<std::pair<double, std::string>> deepest;
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
@@ -172,6 +185,9 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
             double const part_bound = length3(mmOf(part.pose.half_extents));
             std::vector<P3> points;
             for (std::size_t j = 0; j < body.count; ++j) {
+                if (arm_parts == ArmParts::k_excluded && holdsTheWeapon(body.parts[j].kind)) {
+                    continue;
+                }
                 auto const [body_center, body_bound] = bound(body.parts[j]);
                 if (length3(part_center - body_center) >= part_bound + body_bound) continue;
                 if (points.empty()) points = samples(part);
@@ -192,41 +208,93 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
     return deepest;
 }
 
-/// Every weapon the contract covers in a numbered slot: its category fires from the hand or the
-/// left shoulder, melee excluded.
-std::vector<weapon::WeaponType> numberedSlotWeapons() {
-    std::vector<weapon::WeaponType> weapons;
+using Category = weapon::WeaponCategoryType;
+
+constexpr std::array<Category, 4> k_carried_classes = {Category::k_side_arm, Category::k_small,
+                                                       Category::k_medium, Category::k_large};
+
+/// How many carriers of class `c` (side arm .. large) `suit` has.
+int carriersOf(suit::SuitType suit, Category c) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    switch (c) {
+        case Category::k_side_arm:
+            return cap.sidearm;
+        case Category::k_small:
+            return cap.small;
+        case Category::k_medium:
+            return cap.medium;
+        case Category::k_large:
+            return cap.large;
+        default:
+            return 0;
+    }
+}
+
+/// The first catalogue weapon of category `c`.
+weapon::WeaponType firstWeaponOf(Category c) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
-        weapon::WeaponCategoryType const category = weapon::category(type);
-        if (category == weapon::WeaponCategoryType::k_side_arm ||
-            category == weapon::WeaponCategoryType::k_small ||
-            category == weapon::WeaponCategoryType::k_medium ||
-            category == weapon::WeaponCategoryType::k_large) {
-            weapons.push_back(type);
-        }
+        if (weapon::category(type) == c) return type;
     }
-    return weapons;
+    return weapon::WeaponType::k_none;
 }
 
+/// One weapon held by one carrier: the slot it sits in within `weapons`.
 struct Held {
     weapon::WeaponType weapon;
+    Category carrier;
     InventorySlot slot;
+    SlotWeapons weapons;
 };
 
-/// Whether `suit` may carry `held.weapon` in `held.slot` at all: the loadout rule
-/// (`weaponFitsLoadout`) applied to an otherwise empty loadout of that suit.
-bool suitMayCarry(suit::SuitType suit, Held held) {
-    Loadout loadout;
-    loadout.suit = suit;
-    loadout.weapons.fill(weapon::WeaponType::k_none);
-    return weaponFitsLoadout(loadout, held.slot, held.weapon);
+/// `w` (category side arm .. large, ranked `<= carrier`) placed so that `carrierClass` gives it
+/// `carrier`: every carrier of the classes from `w`'s own up to below `carrier` is taken by a
+/// filler of that class in a lower position (larger fillers are assigned first, a filler of
+/// `w`'s own class wins the tie by position), and `w` sits after them.
+Held heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
+    SlotWeapons weapons{};
+    weapons.fill(weapon::WeaponType::k_none);
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    for (auto c = static_cast<std::size_t>(weapon::category(w));
+         c < static_cast<std::size_t>(carrier); ++c) {
+        for (int n = 0; n < carriersOf(suit, static_cast<Category>(c)); ++n) {
+            weapons[position++] = firstWeaponOf(static_cast<Category>(c));
+        }
+    }
+    weapons[position] = w;
+    return Held{w, carrier, static_cast<InventorySlot>(position), weapons};
 }
 
-PlayerState holding(suit::SuitType suit, Held held, double yaw_rad, double pitch_rad) {
+/// Every (weapon, carrier) pair the contract covers for `suit`: each carrier class the suit has
+/// with each side arm .. large weapon ranked at most that class, and the railgun in the arm slot.
+std::vector<Held> contractCases(suit::SuitType suit) {
+    std::vector<Held> cases;
+    for (Category const carrier : k_carried_classes) {
+        if (carriersOf(suit, carrier) == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            Category const own = weapon::category(type);
+            if (std::find(k_carried_classes.begin(), k_carried_classes.end(), own) ==
+                    k_carried_classes.end() ||
+                static_cast<int>(own) > static_cast<int>(carrier)) {
+                continue;
+            }
+            cases.push_back(heldBy(suit, type, carrier));
+        }
+    }
+    SlotWeapons arm_weapons{};
+    arm_weapons.fill(weapon::WeaponType::k_none);
+    arm_weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    cases.push_back(
+        Held{weapon::WeaponType::k_railgun, Category::k_arm, InventorySlot::k_arm, arm_weapons});
+    return cases;
+}
+
+PlayerState holding(suit::SuitType suit, Held const& held, double yaw_rad, double pitch_rad) {
     PlayerState state;
     state.suit_type = suit;
-    state.loadout.weapons[static_cast<std::size_t>(held.slot)] = held.weapon;
+    state.loadout.weapons = held.weapons;
     state.slots.current = static_cast<std::uint8_t>(held.slot);
     if (held.slot == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
     state.look.view_yaw = yawToQuantum(yaw_rad);
@@ -235,18 +303,16 @@ PlayerState holding(suit::SuitType suit, Held held, double yaw_rad, double pitch
 }
 
 TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpwardAims) {
-    std::vector<Held> held;
-    for (weapon::WeaponType const w : numberedSlotWeapons()) {
-        held.push_back(Held{w, InventorySlot::k_weapon_1});
-    }
-    held.push_back(Held{weapon::WeaponType::k_railgun, InventorySlot::k_arm});
-    ASSERT_GT(held.size(), 10u);
-
     for (suit::SuitType const suit : k_suits) {
-        for (Held const& h : held) {
-            if (!suitMayCarry(suit, h)) continue;
+        std::vector<Held> const cases = contractCases(suit);
+        ASSERT_GT(cases.size(), 10u);
+        for (Held const& h : cases) {
+            ASSERT_EQ(carrierClass(suit, h.weapons, h.slot), h.carrier)
+                << suit::name(suit) << " " << weapon::name(h.weapon);
+            ASSERT_EQ(firingMountForSlot(suit, h.slot, h.weapons), firingMount(h.carrier));
             for (double const yaw_deg : {0.0, 125.0}) {
-                for (double const pitch_deg : {0.0, 15.0, 30.0, 45.0}) {
+                for (int pitch_step = 0; pitch_step <= 9; ++pitch_step) {
+                    double const pitch_deg = 5.0 * pitch_step;
                     for (double const distance_mm : {10'000.0, 1'000'000.0}) {
                         double const yaw = yaw_deg * std::numbers::pi / 180.0;
                         double const pitch = pitch_deg * std::numbers::pi / 180.0;
@@ -257,11 +323,12 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpward
                         WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
                         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                         std::optional<std::pair<double, std::string>> const clash =
-                            deepestClash(pose, h.weapon, body);
+                            deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
                         EXPECT_FALSE(clash.has_value())
-                            << suit::name(suit) << " " << weapon::name(h.weapon) << " yaw "
-                            << yaw_deg << " pitch " << pitch_deg << " target " << distance_mm
-                            << " mm: " << clash->second << ", " << clash->first << " mm deep";
+                            << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
+                            << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
+                            << pitch_deg << " target " << distance_mm << " mm: " << clash->second
+                            << ", " << clash->first << " mm deep";
                     }
                 }
             }
@@ -282,7 +349,7 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
             WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
             std::optional<std::pair<double, std::string>> const clash =
-                deepestClash(pose, weapon::WeaponType::k_none, body);
+                deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " yaw " << yaw_deg << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }

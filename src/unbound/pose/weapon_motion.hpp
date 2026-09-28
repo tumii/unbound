@@ -14,7 +14,9 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
+#include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
@@ -209,19 +211,6 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 
-/// \brief Fraction of the swap elapsed at `now`: 1 when `state.slots.switched_at` is empty;
-///   otherwise `clamp((now - switched_at) / suit::describe(state.suit_type).slot_switch_duration,
-///   0, 1)`. It reaches 1 on the first tick the switch gate admits a fire of the new slot, so the
-///   weapon arrives at its firing position exactly when it is ready.
-/// \pre `now >= *state.slots.switched_at` when set.
-[[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
-    if (!state.slots.switched_at.has_value()) return 1.0;
-    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
-    double const duration_ns =
-        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
-    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
-}
-
 /// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
 ///   `forward`/`right` axes re-orthonormalised (`forward` normalised, `right` made orthogonal to
 ///   it and normalised, `up = cross(right, forward)`); `half_extents` are `to`'s. `t` is clamped
@@ -251,32 +240,18 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
-///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
-[[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
-    if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
-    weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    weapon::Melee const& spec = meleeOf(melee_weapon);
-    if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
-    double const progress =
-        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
-    return std::clamp(progress, 0.0, 1.0);
-}
-
-/// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
-///   (`state.melee.swing_yaw`, `state.melee.swing_pitch`) -- `forward =
-///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
-///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
-///   the pivot to `meleeOf(...).range` (`half_extents.z = range / 2`), blade half
-///   width/height from `weaponBoxHalfExtents` of the melee slot's own occupant (PLAN-night8-shock-
-///   lance: the shock lance shares the blade's own box, so this reads identically for either).
-///   `up = meleeSwingNormal(swing_yaw, swing_pitch)`, `right = forward x up` -- at
-///   `swing_pitch == 0` this reduces exactly to the old horizontal fan (`up` world up,
-///   `right = (sin yaw, -cos yaw, 0)`).
+/// \brief The sword at swing `progress` in [0, 1]: from the left hand to the reach tip.
 /// \pre `progress` in [0, 1].
+/// \detail `tip = pivot + meleeSwingDirection(swing_yaw, swing_pitch, h - 2*h*progress) *
+///   meleeOf(w).range` (pivot and `h` as before: `eyePoint - (0, 0,
+///   k_melee_pivot_below_eye_mm)`, the half angle of `meleeOf(w).half_angle_cos`; left end at 0,
+///   right end at 1); `rear = meleeHandPoint(state, progress)`; `forward = unit(tip - rear)`;
+///   `center = (tip + rear)/2`; `half_extents = (x, y, |tip - rear|/2)` with x/y from
+///   `weaponBoxHalfExtents` of the melee slot's occupant (PLAN-night8-shock-lance: the shock lance
+///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
+///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
+///   `right = cross(forward, up)`. The tip is exactly where the old blade's tip was, for every
+///   progress, so the drawn reach still equals the sim's `resolveMeleeHits` range.
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
@@ -288,13 +263,19 @@ struct WeaponPartPoses {
 
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    Vec3<double> const forward = meleeSwingDirection(swing_yaw, swing_pitch, sweep);
-    Vec3<double> const up = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<Length> const tip =
+        pivot + meleeSwingDirection(swing_yaw, swing_pitch, sweep) * spec.range;
+    Vec3<Length> const rear = meleeHandPoint(state, progress);
+    Vec3<double> const forward = normalized(tip - rear);
+    Vec3<double> const swing_normal = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<double> const normal_across = swing_normal - forward * dot(swing_normal, forward);
+    Vec3<double> const up =
+        magnitude(normal_across) < 1e-6 ? detail::aimBasis(forward).up : normalized(normal_across);
     Vec3<double> const right = cross(forward, up);
 
     Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(melee_weapon));
-    Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range * 0.5};
-    Vec3<Length> const center = pivot + forward * (spec.range * 0.5);
+    Vec3<Length> const half_extents{silhouette.x, silhouette.y, magnitude(tip - rear) * 0.5};
+    Vec3<Length> const center = rear + (tip - rear) * 0.5;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 

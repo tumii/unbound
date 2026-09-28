@@ -9,6 +9,8 @@ namespace unbound {
 namespace {
 
 constexpr double k_angle_epsilon_rad = 1e-9;
+constexpr double k_two_bone_degenerate_distance_mm = 1e-6;
+constexpr double k_two_bone_parallel_epsilon = 1e-9;
 
 /// \brief `normalized(to - from)`, or `fallback` when `from` and `to` are too close to
 ///   normalize -- keeps the chain functions well-defined for a degenerate (coincident-point)
@@ -189,6 +191,36 @@ ArmPosture posturePath(ArmChainSpec const& spec, ArmPosture const& from, Vec3<Le
         remaining -= step;
     }
     return current;
+}
+
+TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target, Length first,
+                            Length second, Vec3<double> const& bend_hint) {
+    double const first_mm = first.numerical_value_in(mm);
+    double const second_mm = second.numerical_value_in(mm);
+    Vec3<Length> const delta = target - root;
+    double const distance_mm = magnitude(delta).numerical_value_in(mm);
+    Vec3<double> const direction =
+        distance_mm < k_two_bone_degenerate_distance_mm ? normalized(bend_hint) : normalized(delta);
+    double const reach_mm =
+        std::clamp(distance_mm, std::abs(first_mm - second_mm), first_mm + second_mm);
+    Vec3<double> bend = bend_hint - direction * dot(bend_hint, direction);
+    if (magnitude(bend) < k_two_bone_parallel_epsilon) {
+        bend = cross(direction, Vec3<double>{0.0, 0.0, 1.0});
+        if (magnitude(bend) < k_two_bone_parallel_epsilon) {
+            bend = cross(direction, Vec3<double>{1.0, 0.0, 0.0});
+        }
+    }
+    bend = normalized(bend);
+    double along_mm = 0.0;
+    double across_mm = first_mm;
+    if (reach_mm > k_two_bone_parallel_epsilon) {
+        along_mm =
+            (first_mm * first_mm - second_mm * second_mm + reach_mm * reach_mm) / (2.0 * reach_mm);
+        across_mm = std::sqrt(std::max(0.0, first_mm * first_mm - along_mm * along_mm));
+    }
+    Vec3<Length> const joint = root + (direction * along_mm + bend * across_mm) * mm;
+    Vec3<Length> const effector = root + direction * (reach_mm * mm);
+    return TwoBonePosture{.root = root, .joint = joint, .effector = effector};
 }
 
 }  // namespace unbound

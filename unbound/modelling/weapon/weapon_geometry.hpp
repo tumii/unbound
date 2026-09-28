@@ -362,29 +362,35 @@ namespace detail {
 
 /// \brief How far every muzzle of `type` sits behind the envelope's front face, in whole 10 mm
 ///   steps: the smallest such value that keeps the held weapon out of its own body at level and
-///   upward aims on every suit allowed to carry it (the clearance contract of `firingWeaponPose`,
-///   //src/unbound/physics:weapon_pose); 0 for every weapon
-///   that already clears and for `k_none` and the zero-envelope arm items.
+///   upward aims on every suit and carrier allowed to hold it (the clearance contract of
+///   `firingWeaponPose`, //src/unbound/physics:weapon_pose); 0 for every weapon that already
+///   clears and for `k_none` and the zero-envelope arm items.
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
-            return 10 * mm;
-        case weapon::WeaponType::k_chaingun_m:
-            return 130 * mm;
-        case weapon::WeaponType::k_chaingun_l:
-            return 110 * mm;
-        case weapon::WeaponType::k_disc_launcher_m:
-            return 90 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_m:
             return 70 * mm;
+        case weapon::WeaponType::k_chaingun_m:
+            return 200 * mm;
+        case weapon::WeaponType::k_chaingun_l:
+            return 250 * mm;
+        case weapon::WeaponType::k_disc_launcher_s:
+            return 80 * mm;
+        case weapon::WeaponType::k_disc_launcher_m:
+            return 180 * mm;
+        case weapon::WeaponType::k_shuriken_launcher_s:
+            return 60 * mm;
+        case weapon::WeaponType::k_shuriken_launcher_m:
+            return 160 * mm;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
             return 20 * mm;
         case weapon::WeaponType::k_impaler_m:
         case weapon::WeaponType::k_impaler_ex_m:
             return 100 * mm;
+        case weapon::WeaponType::k_grenade_launcher_s:
+            return 20 * mm;
         case weapon::WeaponType::k_grenade_launcher_m:
-            return 50 * mm;
+            return 110 * mm;
         default:
             return 0 * mm;
     }

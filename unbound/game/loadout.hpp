@@ -130,6 +130,62 @@ static_assert(
     return true;
 }
 
+/// \brief Which of `suit`'s carriers holds the weapon in `slot`, named by the carrier's size
+///   class: `k_melee` for an occupied `InventorySlot::k_melee`, `k_arm` for an occupied
+///   `InventorySlot::k_arm`, `k_none` for an empty slot (`weapon::WeaponType::k_none`), and for an
+///   occupied numbered position the class of the carrier assigned to it.
+/// \pre `suit < suit::SuitType::k_count`; every entry of `weapons` a valid `weapon::WeaponType`.
+/// \detail The suit has `describe(suit).capacity.sidearm/small/medium/large` carriers of each
+///   class. The occupied positions `k_weapon_1..4` whose category is side arm, small, medium or
+///   large are taken in order of category descending (large first), ties by position ascending;
+///   each takes the smallest class `c >= its own category` (the `WeaponCategoryType` ranking of
+///   `slotMeetsCapacity`) that still has a free carrier. A position that finds none, or whose
+///   weapon has another category, gets its own category. Consequences: when `capacityHolds(suit,
+///   weapons)`, every occupied position gets a class at least its own category and no class is
+///   returned for more positions than its capacity; when every weapon's category has a carrier
+///   of its own, the result is the weapon's own category. Examples: heavy with `chaingun_m`,
+///   `disc_launcher_m` in positions 3 and 4 -> `k_medium` for position 3, `k_large` for position
+///   4; medium with a pistol in positions 1..3 -> `k_side_arm`, `k_small`, `k_medium`. Pure,
+///   constexpr.
+[[nodiscard]] constexpr weapon::WeaponCategoryType carrierClass(suit::SuitType suit,
+                                                                SlotWeapons const& weapons,
+                                                                InventorySlot slot) {
+    using Category = weapon::WeaponCategoryType;
+    weapon::WeaponType const own_weapon = weapons[static_cast<std::size_t>(slot)];
+    if (own_weapon == weapon::WeaponType::k_none) return Category::k_none;
+    if (slot == InventorySlot::k_melee) return Category::k_melee;
+    if (slot == InventorySlot::k_arm) return Category::k_arm;
+    Category const own_category = weapon::category(own_weapon);
+    auto const carried = [](Category c) {
+        return c == Category::k_side_arm || c == Category::k_small || c == Category::k_medium ||
+               c == Category::k_large;
+    };
+    if (!carried(own_category)) return own_category;
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    std::size_t const first_class = toUnderlying(Category::k_side_arm);
+    std::array<std::uint8_t, 4> free_carriers = {cap.sidearm, cap.small, cap.medium, cap.large};
+    std::size_t const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const last = static_cast<std::size_t>(InventorySlot::k_weapon_4);
+    for (std::size_t rank = toUnderlying(Category::k_large) + 1; rank-- > first_class;) {
+        for (std::size_t i = first; i <= last; ++i) {
+            weapon::WeaponType const w = weapons[i];
+            if (w == weapon::WeaponType::k_none || toUnderlying(weapon::category(w)) != rank) {
+                continue;
+            }
+            std::optional<Category> assigned;
+            for (std::size_t c = rank; c <= toUnderlying(Category::k_large); ++c) {
+                if (free_carriers[c - first_class] > 0) {
+                    --free_carriers[c - first_class];
+                    assigned = static_cast<Category>(c);
+                    break;
+                }
+            }
+            if (i == static_cast<std::size_t>(slot)) return assigned.value_or(own_category);
+        }
+    }
+    return own_category;
+}
+
 /// \brief A player's suit plus what sits in each of its six inventory slots
 ///   (`weapon::WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own
 ///   weapon: one arm weapon per combination (a grenade or mine of one behavior x payload, the

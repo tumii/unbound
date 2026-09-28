@@ -9,6 +9,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
+#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -40,7 +41,10 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
         EXPECT_LE(slab.alpha, k_melee_trail_alpha);
         EXPECT_QUANTITY_NEAR(k_melee_trail_half_thickness_mm * mm, slab.pose.half_extents.x,
                              1e-6 * mm);
-        EXPECT_QUANTITY_NEAR(spec.range * 0.5, slab.pose.half_extents.z, 1e-6 * mm);
+        Vec3<Length> const pivot =
+            eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+        Vec3<Length> const tip = slab.pose.center + slab.pose.forward * slab.pose.half_extents.z;
+        EXPECT_QUANTITY_NEAR(spec.range, magnitude(tip - pivot), 1e-6 * mm);
     }
 
     // Alphas are non-decreasing oldest (index 0) -> newest (last index), i.e. non-increasing

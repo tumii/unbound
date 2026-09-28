@@ -2,9 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <random>
+#include <vector>
 
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -965,6 +968,197 @@ TEST(ArmThrowFromNamesTest, UnrecognizedPayloadTokenReadsAsTheDefaultExplosive) 
     // a real payload that no throwable carries reads as the default too
     EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "kinetic")),
               weapon::PayloadType::k_explosive);
+}
+
+// --- carrierClass ---
+
+using Category = weapon::WeaponCategoryType;
+
+constexpr std::array<suit::SuitType, 3> k_carrier_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+constexpr std::array<Category, 4> k_carried_categories = {Category::k_side_arm, Category::k_small,
+                                                          Category::k_medium, Category::k_large};
+
+constexpr std::size_t k_slot_melee = static_cast<std::size_t>(InventorySlot::k_melee);
+constexpr std::size_t k_slot_w1 = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+constexpr std::size_t k_slot_arm = static_cast<std::size_t>(InventorySlot::k_arm);
+
+bool isCarriedCategory(Category c) {
+    return std::find(k_carried_categories.begin(), k_carried_categories.end(), c) !=
+           k_carried_categories.end();
+}
+
+int capacityOf(suit::SuitType suit, Category c) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    switch (c) {
+        case Category::k_side_arm:
+            return cap.sidearm;
+        case Category::k_small:
+            return cap.small;
+        case Category::k_medium:
+            return cap.medium;
+        case Category::k_large:
+            return cap.large;
+        default:
+            return 0;
+    }
+}
+
+SlotWeapons emptyWeapons() {
+    SlotWeapons weapons{};
+    weapons.fill(weapon::WeaponType::k_none);
+    weapons[k_slot_melee] = weapon::WeaponType::k_melee;
+    return weapons;
+}
+
+TEST(CarrierClassTest, MeleeSlotIsMeleeWhenOccupiedAndNoneWhenEmpty) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        EXPECT_EQ(carrierClass(suit, weapons, InventorySlot::k_melee), Category::k_melee);
+        weapons[k_slot_melee] = weapon::WeaponType::k_none;
+        EXPECT_EQ(carrierClass(suit, weapons, InventorySlot::k_melee), Category::k_none);
+    }
+}
+
+TEST(CarrierClassTest, ArmSlotIsArmWhenOccupiedAndNoneWhenEmpty) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        EXPECT_EQ(carrierClass(suit, weapons, InventorySlot::k_arm), Category::k_none);
+        weapons[k_slot_arm] = weapon::WeaponType::k_railgun;
+        EXPECT_EQ(carrierClass(suit, weapons, InventorySlot::k_arm), Category::k_arm);
+    }
+}
+
+TEST(CarrierClassTest, AnEmptyNumberedPositionIsNone) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_2, InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            EXPECT_EQ(carrierClass(suit, weapons, slot), Category::k_none) << suit::name(suit);
+        }
+    }
+}
+
+// Every assignment of k_none or any side arm .. large weapon to the suit's present positions that
+// validates: every occupied position gets a class at least its own category, and no class is
+// returned for more positions than the suit has carriers of it.
+TEST(CarrierClassTest, EveryLegalLoadoutGetsAClassAtLeastItsCategoryWithinCapacity) {
+    std::vector<weapon::WeaponType> choices = {weapon::WeaponType::k_none};
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (isCarriedCategory(weapon::category(w))) choices.push_back(w);
+    }
+    for (suit::SuitType const suit : k_carrier_suits) {
+        std::size_t const positions = suit::weaponPositionCount(suit);
+        std::size_t combinations = 1;
+        for (std::size_t p = 0; p < positions; ++p) combinations *= choices.size();
+        std::size_t legal = 0;
+        for (std::size_t code = 0; code < combinations; ++code) {
+            Loadout loadout;
+            loadout.suit = suit;
+            loadout.weapons = emptyWeapons();
+            std::size_t rest = code;
+            for (std::size_t p = 0; p < positions; ++p) {
+                loadout.weapons[k_slot_w1 + p] = choices[rest % choices.size()];
+                rest /= choices.size();
+            }
+            if (!validateLoadout(loadout)) continue;
+            ++legal;
+            std::array<int, static_cast<std::size_t>(Category::k_count)> used{};
+            for (std::size_t p = 0; p < positions; ++p) {
+                auto const slot = static_cast<InventorySlot>(k_slot_w1 + p);
+                weapon::WeaponType const w = loadout.weapons[k_slot_w1 + p];
+                Category const c = carrierClass(suit, loadout.weapons, slot);
+                if (w == weapon::WeaponType::k_none) {
+                    EXPECT_EQ(c, Category::k_none);
+                    continue;
+                }
+                ASSERT_TRUE(isCarriedCategory(c)) << suit::name(suit) << " code " << code;
+                EXPECT_GE(static_cast<int>(c), static_cast<int>(weapon::category(w)))
+                    << suit::name(suit) << " code " << code << " position " << p;
+                ++used[static_cast<std::size_t>(c)];
+            }
+            for (Category const c : k_carried_categories) {
+                EXPECT_LE(used[static_cast<std::size_t>(c)], capacityOf(suit, c))
+                    << suit::name(suit) << " code " << code << " class " << static_cast<int>(c);
+            }
+        }
+        EXPECT_GT(legal, positions) << suit::name(suit);
+    }
+}
+
+TEST(CarrierClassTest, EveryDefaultLoadoutSlotGetsItsWeaponsOwnCategory) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        Loadout const loadout = defaultLoadout(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            weapon::WeaponType const w = loadout.weapons[i];
+            Category const expected = w == weapon::WeaponType::k_none ? Category::k_none
+                                      : i == k_slot_arm               ? Category::k_arm
+                                                                      : weapon::category(w);
+            EXPECT_EQ(carrierClass(suit, loadout.weapons, static_cast<InventorySlot>(i)), expected)
+                << suit::name(suit) << " slot " << i;
+        }
+    }
+}
+
+// One weapon of each carried category, each with a carrier of its own (heavy has one of each).
+TEST(CarrierClassTest, CategoriesWithACarrierOfTheirOwnGetTheirOwnCategory) {
+    SlotWeapons weapons = emptyWeapons();
+    weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
+    weapons[k_slot_w1 + 1] = weapon::WeaponType::k_chaingun_s;
+    weapons[k_slot_w1 + 2] = weapon::WeaponType::k_disc_launcher_m;
+    weapons[k_slot_w1 + 3] = weapon::WeaponType::k_mortar;
+    for (std::size_t p = 0; p < 4; ++p) {
+        auto const slot = static_cast<InventorySlot>(k_slot_w1 + p);
+        EXPECT_EQ(carrierClass(suit::SuitType::k_heavy, weapons, slot),
+                  weapon::category(weapons[k_slot_w1 + p]))
+            << "position " << p;
+    }
+}
+
+TEST(CarrierClassTest, HeavyWithTwoMediumsPutsTheLaterOneOnTheLargeCarrier) {
+    SlotWeapons weapons = emptyWeapons();
+    weapons[k_slot_w1 + 2] = weapon::WeaponType::k_chaingun_m;
+    weapons[k_slot_w1 + 3] = weapon::WeaponType::k_disc_launcher_m;
+    EXPECT_EQ(carrierClass(suit::SuitType::k_heavy, weapons, InventorySlot::k_weapon_3),
+              Category::k_medium);
+    EXPECT_EQ(carrierClass(suit::SuitType::k_heavy, weapons, InventorySlot::k_weapon_4),
+              Category::k_large);
+}
+
+TEST(CarrierClassTest, MediumWithThreePistolsFillsSideArmSmallMediumInPositionOrder) {
+    SlotWeapons weapons = emptyWeapons();
+    for (std::size_t p = 0; p < 3; ++p) weapons[k_slot_w1 + p] = weapon::WeaponType::k_pistol;
+    EXPECT_EQ(carrierClass(suit::SuitType::k_medium, weapons, InventorySlot::k_weapon_1),
+              Category::k_side_arm);
+    EXPECT_EQ(carrierClass(suit::SuitType::k_medium, weapons, InventorySlot::k_weapon_2),
+              Category::k_small);
+    EXPECT_EQ(carrierClass(suit::SuitType::k_medium, weapons, InventorySlot::k_weapon_3),
+              Category::k_medium);
+}
+
+TEST(CarrierClassTest, TwoPistolsGiveTheLowerPositionTheSideArmCarrier) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
+        weapons[k_slot_w1 + 1] = weapon::WeaponType::k_pistol;
+        EXPECT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1), Category::k_side_arm)
+            << suit::name(suit);
+        EXPECT_NE(carrierClass(suit, weapons, InventorySlot::k_weapon_2), Category::k_side_arm)
+            << suit::name(suit);
+    }
+}
+
+// A light has no large carrier: the illegal loadout's large weapon falls back to its own category.
+TEST(CarrierClassTest, ALargeWeaponOnALightFallsBackToItsOwnCategory) {
+    SlotWeapons weapons = emptyWeapons();
+    weapons[k_slot_w1] = weapon::WeaponType::k_mortar;
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_mortar), Category::k_large);
+    ASSERT_FALSE(capacityHolds(suit::SuitType::k_light, weapons));
+    EXPECT_EQ(carrierClass(suit::SuitType::k_light, weapons, InventorySlot::k_weapon_1),
+              Category::k_large);
 }
 
 }  // namespace

@@ -316,7 +316,8 @@ TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEvery
                                  std::to_string(pitch) + " target " + std::to_string(target_kind));
                     expectOrthonormal(pose);
                     Vec3<Length> const firing = firingPoint(
-                        state, aim.frame, firingMountForSlot(c.slot, state.loadout.weapons));
+                        state, aim.frame,
+                        firingMountForSlot(state.suit_type, c.slot, state.loadout.weapons));
                     expectDirNear(roundDirection(firing, aim), pose.forward, 1e-12);
                     FrameOffsetMm const a = weaponMuzzleAnchor(c.weapon);
                     Vec3<Length> const anchor = pose.center + pose.forward * pose.half_extents.z +

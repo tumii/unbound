@@ -1375,15 +1375,15 @@ void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
     }
 }
 
-/// \brief The suit body (pose/body_pose.hpp's bodyPartPoses) projected into the slice.
+/// \brief The posed suit body (pose/body_pose.hpp's posedBodyPartPoses) projected into the slice.
 /// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
 ///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
 ///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
 ///   on top of their tone, then the centre parts, then the near side.
 void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                  PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
-                  SDL_FColor const& effect_color) {
-    BodyPartPoses const poses = bodyPartPoses(state, aim_dir);
+                  PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                  SDL_FColor const& color, SDL_FColor const& effect_color) {
+    BodyPartPoses const poses = posedBodyPartPoses(state, aim, now);
     Vec3d const toward_viewer{slice.direction.y, -slice.direction.x, 0.0};
     double left_shoulder_toward = 0.0;
     double right_shoulder_toward = 0.0;
@@ -1477,7 +1477,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
             break;
         case render::SuitModel::k_body:
-            drawSuitBody(renderer, camera, slice, state, aim.frame, color, effect_color);
+            drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color);
             break;
     }
     if (state.body.skiing) {

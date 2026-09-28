@@ -103,8 +103,9 @@ TEST(SuitGeometryTest, ArmSegmentsArePositiveAndRootSitsBehindBetweenWaistAndEye
 
 TEST(FiringOffsetTest, EqualsTheRowsFiringEntryForEveryMount) {
     for (suit::SuitType const t : k_suits) {
-        for (FiringMount const m : {FiringMount::k_hand, FiringMount::k_left_shoulder,
-                                    FiringMount::k_right_shoulder, FiringMount::k_throw}) {
+        for (FiringMount const m :
+             {FiringMount::k_hand, FiringMount::k_left_shoulder, FiringMount::k_right_shoulder,
+              FiringMount::k_throw, FiringMount::k_sidearm}) {
             EXPECT_EQ(firingOffset(t, m), suitGeometry(t).firing[toUnderlying(m)]) << suit::name(t);
         }
     }
@@ -168,7 +169,7 @@ TEST(SuitGeometryTest, IdlePositionsKeepTheirDocumentedSidesAndOrder) {
 
 TEST(FiringMountTest, MapsEveryCategoryAndNeverReturnsThrow) {
     using C = weapon::WeaponCategoryType;
-    EXPECT_EQ(firingMount(C::k_side_arm), FiringMount::k_hand);
+    EXPECT_EQ(firingMount(C::k_side_arm), FiringMount::k_sidearm);
     EXPECT_EQ(firingMount(C::k_small), FiringMount::k_hand);
     EXPECT_EQ(firingMount(C::k_medium), FiringMount::k_hand);
     EXPECT_EQ(firingMount(C::k_large), FiringMount::k_left_shoulder);

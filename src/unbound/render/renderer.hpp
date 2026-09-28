@@ -199,12 +199,12 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   second, independent border in `render::k_overcharge_color` while
 ///   `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally, regardless of
 ///   whether the shield border above is currently drawing. `now` is the published world tick those
-///   sim-timed cues read. `k_body` projects every `bodyPartPoses(state, aim.frame)` part into the
-///   slice (sphere: filled circle; capsule: swept capsule; cylinder: segment rectangle; box: its
-///   forward x up face), in the tone rule of `render::addSuitBody`; the far side (the side whose
-///   shoulder joint lies less toward the viewer, `cross(slice.direction, world_up)`) draws first,
-///   further darkened by `render::k_body_far_side_darken`, then the centre parts, then the near
-///   side. The shield, overcharge and spawn shells, the skiing glow and the status bars stay
+///   sim-timed cues read. `k_body` projects every `posedBodyPartPoses(state, aim, now)` part into
+///   the slice (sphere: filled circle; capsule: swept capsule; cylinder: segment rectangle; box:
+///   its forward x up face), in the tone rule of `render::addSuitBody`; the far side (the side
+///   whose shoulder joint lies less toward the viewer, `cross(slice.direction, world_up)`) draws
+///   first, further darkened by `render::k_body_far_side_darken`, then the centre parts, then the
+///   near side. The shield, overcharge and spawn shells, the skiing glow and the status bars stay
 ///   capsule-shaped in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, WeaponAim const& aim, TickPoint now,
