@@ -485,3 +485,15 @@ Settings for all steps: `./play --host`, `graphics suit_model = body`, flat or t
 740. Medium, any gun, melee (E) in third person. Correct: the left hand carries the sword through the arc and the blade tip reaches as far as before. Wrong: the blade starting at the chest centre with no hand on it.
 741. Any suit, chaingun M or impaler M, look fully down. Accepted: the gun's rear dips into the chest at steep downward aims, less deep than before. Report which suit/weapon still clips at −20°.
 742. Medium or heavy, impaler M, third person front and side. Judge the gap between the hands and the impaler's spine (ISSUES (c)).
+
+## EJ. Carrier arms (PLAN-weapon-carrier-arms, merged 2026-09-28 `b26d6ba`; carrier geometry, rests, reach, hand-over, fold, torso clearance, forearm rests, utility-arm derivation, idle railgun cap and a stepWorld smoke tested; photographed in `/tmp/unbound_sv/weapon-carrier-arms/r2/`; never photographed: a remote agent's carrier arms on a second client, a running stride, a flag carry)
+
+Settings for all steps: `./play --host`, `graphics suit_model = body`, third person (Z), side view (X).
+
+743. Heavy, default loadout, stand still, back view. Correct: chaingun S upright behind the pack on the right, disc launcher M upright on the left, their top faces turned toward each other, each held by a thin arm pair at its bottom and muzzle end; the mortar lying back over the left shoulder on a short thick arm; the utility arm on the pack's top right; the shotgun strapped on the right forearm, the sword on the left forearm pointing back. Wrong: weapons floating with nothing touching them, boxes inside each other. Judge the back's readability (ISSUES "Weapon-carrier-arms leftovers" (a)).
+744. Same, press 2 (chaingun S) and watch the switch. Correct: the small pair carries the gun to the hands, lets go once the hands hold it, and folds against the pack while you fire. Known: the gun passes through the torso during the blend (the path around the torso is a follow-up) and the folded pair fans backward (ISSUES (b), (d)).
+745. Press 4 (mortar). Correct: the short arm keeps the mortar on the left shoulder; the left human arm points along the aim.
+746. Light, default loadout: throw a grenade (F, hold and release). Correct: the utility arm is about as long as the suit's own arm and the grenade leaves beside the head, lower than before (18 cm light, 40 cm medium, 60 cm heavy).
+747. Heavy: carry the flag. Correct: the flag is held by the utility arm on the right of the pack without clipping the large arm or the mortar.
+748. Any suit steadying a two-handed gun, front view and first person: judge the strapped sword across the chest and at the lower left of the screen (ISSUES (c)).
+749. Light with the arm railgun (loadout screen, arm item weapon): run and jet. Correct: the idle railgun stays at or below head height and does not pass through the right leg (ISSUES (h)).
