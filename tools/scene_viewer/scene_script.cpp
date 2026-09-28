@@ -1,6 +1,7 @@
 #include "tools/scene_viewer/scene_script.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -362,6 +363,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.verify_determinism = true;
             continue;
         }
+        if (flag == "--laser") {
+            script.laser = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
@@ -414,6 +419,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --distance '" + std::string(value) + "'";
             script.distance_mm = *d;
+        } else if (flag == "--predict") {
+            if (script.predict_agent.has_value()) return std::string("--predict given twice");
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < std::numeric_limits<int>::min() ||
+                *n > std::numeric_limits<int>::max()) {
+                return "invalid --predict '" + std::string(value) + "'";
+            }
+            script.predict_agent = static_cast<int>(*n);
         } else if (flag == "--fov") {
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
@@ -593,6 +606,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
              static_cast<std::size_t>(action.target_agent) >= script.agents.size())) {
             return "aim_at: agent " + std::to_string(action.target_agent) + " does not exist";
         }
+    }
+
+    if (script.predict_agent.has_value() &&
+        (*script.predict_agent < 0 ||
+         static_cast<std::size_t>(*script.predict_agent) >= script.agents.size())) {
+        return "--predict: agent " + std::to_string(*script.predict_agent) + " does not exist";
     }
 
     std::sort(script.shots_ms.begin(), script.shots_ms.end());

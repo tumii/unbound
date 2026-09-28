@@ -23,6 +23,7 @@
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/shell_panels.hpp"
@@ -637,6 +638,35 @@ int main(int argc, char** argv) {
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
         scene.suit_model = script.suit_model;
+        // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
+        // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
+        if (script.predict_agent.has_value() || script.laser) {
+            unbound::app::PreviewOverlayInputs preview_inputs;
+            preview_inputs.world = &world;
+            preview_inputs.map = &map;
+            preview_inputs.constraint = unbound::effectiveConstraint(world);
+            preview_inputs.ego_has_body = scene_input.ego_has_body;
+            preview_inputs.ego = scene_input.ego;
+            preview_inputs.laser_on = script.laser;
+            preview_inputs.effect_color = scene_input.ego_effect_color;
+            if (script.predict_agent.has_value() && !world.agents.empty()) {
+                unbound::WorldInput const predict_inputs =
+                    unbound::tools::sceneInputsForTick(script, world, tick);
+                for (std::size_t k = 0; k < world.agents.size(); ++k) {
+                    if (world.agents[k].agent_id !=
+                        static_cast<std::uint64_t>(*script.predict_agent)) {
+                        continue;
+                    }
+                    preview_inputs.path_subject = world.agents[k];
+                    preview_inputs.held = predict_inputs.agent_inputs[k].controls;
+                    preview_inputs.show_path = true;
+                }
+            }
+            unbound::app::PreviewOverlays const overlays =
+                unbound::app::buildPreviewOverlays(preview_inputs);
+            scene.trajectory_tubes = overlays.tubes;
+            scene.marker_beam = overlays.beam;
+        }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;

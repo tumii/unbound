@@ -422,6 +422,8 @@ tools/scene_viewer -> core
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> platform
+# PLAN-trajectory-preview: --predict/--laser and the scene-runner smoke test read the previews.
+tools/scene_viewer -> preview
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common
