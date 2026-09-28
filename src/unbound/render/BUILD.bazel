@@ -32,6 +32,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "suit_model_test",
+    srcs = ["suit_model_test.cc"],
+    deps = [
+        ":suit_model",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "api",
     hdrs = [

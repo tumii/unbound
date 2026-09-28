@@ -24,6 +24,7 @@ cc_test(
         "//unbound/game:loadout",
         ":scene_script",
         "//src/unbound/physics:types",
+        "//src/unbound/render:suit_model",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
