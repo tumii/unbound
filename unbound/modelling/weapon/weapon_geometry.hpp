@@ -364,8 +364,29 @@ namespace detail {
 ///   steps: the smallest such value that keeps the held weapon out of its own body at level and
 ///   upward aims on every suit (the clearance contract of `firingWeaponPose`); 0 for every weapon
 ///   that already clears and for `k_none` and the zero-envelope arm items.
-[[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset([[maybe_unused]] weapon::WeaponType type) {
-    return 0 * mm;
+[[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
+    switch (type) {
+        case weapon::WeaponType::k_chaingun_s:
+            return 10 * mm;
+        case weapon::WeaponType::k_chaingun_m:
+            return 310 * mm;
+        case weapon::WeaponType::k_chaingun_l:
+            return 380 * mm;
+        case weapon::WeaponType::k_disc_launcher_m:
+            return 90 * mm;
+        case weapon::WeaponType::k_shuriken_launcher_m:
+            return 70 * mm;
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_ex_s:
+            return 20 * mm;
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_ex_m:
+            return 100 * mm;
+        case weapon::WeaponType::k_grenade_launcher_m:
+            return 50 * mm;
+        default:
+            return 0 * mm;
+    }
 }
 
 /// \brief The largest `offset.up` among the `spins` parts of `parts` (0 when there is none): the
