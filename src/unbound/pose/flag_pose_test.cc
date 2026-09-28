@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
 
 #include "src/unbound/core/units.hpp"
@@ -106,25 +108,91 @@ TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
     EXPECT_NEAR(pole_to_patch.z, -toMillimetersF64(k_flag_patch_mm) / 2.0, 1e-6);
 }
 
-// Mid pull-in the pole still hangs from the arm's hand (the pull-in blend's effector).
-TEST(HeldFlagPoseTest, DuringThePullInTheGripIsStillTheArmsEffector) {
+void expectSameFlagPose(FlagPose const& expected, FlagPose const& actual, double tol_mm) {
+    auto const near = [tol_mm](Vec3<double> const& e, Vec3<double> const& a, char const* what) {
+        EXPECT_NEAR(e.x, a.x, tol_mm) << what;
+        EXPECT_NEAR(e.y, a.y, tol_mm) << what;
+        EXPECT_NEAR(e.z, a.z, tol_mm) << what;
+    };
+    near(expected.pole_bottom, actual.pole_bottom, "pole_bottom");
+    near(expected.pole_top, actual.pole_top, "pole_top");
+    near(expected.tbar_axis, actual.tbar_axis, "tbar_axis");
+    near(expected.patch_center, actual.patch_center, "patch_center");
+    near(expected.patch_normal, actual.patch_normal, "patch_normal");
+}
+
+Carrier pullingIn(suit::SuitType suit, std::int64_t grabbed_ns_ago) {
+    Carrier carrier = makeCarrier(suit);
+    carrier.flag.grabbed_at = k_now - grabbed_ns_ago * ns;
+    carrier.flag.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+    return carrier;
+}
+
+Vec3<double> grabbedFromMm(FlagState const& flag) {
+    Vec3<Length> const p = toLength(flag.grabbed_from);
+    return Vec3<double>{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                        p.z.numerical_value_in(mm)};
+}
+
+// During the pull-in the pole hangs from flagPullInGrip, vertical.
+TEST(HeldFlagPoseTest, DuringThePullInTheGripIsThePullInGrip) {
     for (suit::SuitType suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        Carrier carrier = makeCarrier(suit);
-        carrier.flag.grabbed_at = k_now - toNanos(k_flag_pull_in_ns) / 3 * ns;
-        carrier.flag.grabbed_from = Vec3Point<ExactLength>{1500 * mm, 300 * mm, 0 * mm};
+        Carrier const carrier = pullingIn(suit, toNanos(k_flag_pull_in_ns) / 3);
         Vec3<double> const aim_dir = normalized(Vec3<double>{0.4, -1.0, 0.2});
 
         FlagPose const pose = heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now);
-        ArmPose const arm = armPose(carrier.holder, along(carrier.holder, aim_dir), k_now,
-                                    std::span<FlagState const>(&carrier.flag, 1));
-        Vec3<Length> const hand = arm.joint[arm.segment_count];
+        std::optional<Vec3<Length>> const expected =
+            flagPullInGrip(carrier.holder, along(carrier.holder, aim_dir), k_now, carrier.flag);
+        ASSERT_TRUE(expected.has_value());
         Vec3<double> const grip = flagGripPoint(pose);
-        EXPECT_NEAR(grip.x, hand.x.numerical_value_in(mm), 1e-9);
-        EXPECT_NEAR(grip.y, hand.y.numerical_value_in(mm), 1e-9);
-        EXPECT_NEAR(grip.z, hand.z.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.x, expected->x.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.y, expected->y.numerical_value_in(mm), 1e-9);
+        EXPECT_NEAR(grip.z, expected->z.numerical_value_in(mm), 1e-9);
         EXPECT_NEAR(pose.pole_top.x, pose.pole_bottom.x, 1e-9);
         EXPECT_NEAR(pose.pole_top.y, pose.pole_bottom.y, 1e-9);
+    }
+}
+
+// At and before the grab tick the carried flag is drawn exactly as it stood at grabbed_from.
+TEST(HeldFlagPoseTest, AtAndBeforeTheGrabThePoseIsTheStandingPoseAtGrabbedFrom) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (std::int64_t const ago : {std::int64_t{0}, std::int64_t{-10'000'000}}) {
+            Carrier const carrier = pullingIn(suit, ago);
+            Vec3<double> const aim_dir = normalized(Vec3<double>{-0.3, 1.0, -0.1});
+            SCOPED_TRACE(ago);
+            expectSameFlagPose(flagPoseAt(grabbedFromMm(carrier.flag)),
+                               heldFlagPose(carrier.holder, carrier.flag, aim_dir, k_now), 1e-9);
+        }
+    }
+}
+
+// The pull-in reaches the carry pose without a jump: the pose just before k_flag_pull_in_ns is the
+// pose at it (a carry, grip on the arm's hand, T-bar along the heading's right), and consecutive
+// samples through the pull-in move the grip by a bounded step.
+TEST(HeldFlagPoseTest, ThePullInEndsInTheCarryPoseWithoutAJump) {
+    for (suit::SuitType suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Vec3<double> const aim_dir{0.0, -1.0, 0.0};
+        std::int64_t const end = toNanos(k_flag_pull_in_ns);
+        Carrier const at_end = pullingIn(suit, end);
+        FlagPose const carry = heldFlagPose(at_end.holder, at_end.flag, aim_dir, k_now);
+        Carrier const plain = makeCarrier(suit);
+        expectSameFlagPose(heldFlagPose(plain.holder, plain.flag, aim_dir, k_now), carry, 1e-6);
+        Carrier const just_before = pullingIn(suit, end - 1);
+        expectSameFlagPose(
+            carry, heldFlagPose(just_before.holder, just_before.flag, aim_dir, k_now), 0.01);
+
+        Vec3<double> const start = flagGripPoint(flagPoseAt(grabbedFromMm(at_end.flag)));
+        double const span = magnitude3(flagGripPoint(carry) - start);
+        Vec3<double> previous = start;
+        for (int i = 1; i <= 50; ++i) {
+            Carrier const c = pullingIn(suit, end * i / 50);
+            Vec3<double> const grip = flagGripPoint(heldFlagPose(c.holder, c.flag, aim_dir, k_now));
+            EXPECT_LE(magnitude3(grip - previous), span / 50.0 + 1e-6) << "i " << i;
+            previous = grip;
+        }
     }
 }
 
