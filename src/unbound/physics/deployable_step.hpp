@@ -262,10 +262,14 @@ struct YawStep {
 ///   Consequences for a fixed target: the rate magnitude never exceeds `rate_max` and changes by at
 ///   most `accel_max * dt_s` per call, and the turn takes the shorter way round. The braking test
 ///   is discrete, so the yaw is not guaranteed to stop exactly on the target: at braking onset it
-///   may pass the target by up to about `|r| * dt_s`, after which it settles into a small cycle
-///   around the target of about `accel_max * dt_s^2` (plus one yaw quantum); it rests (rate 0)
-///   only on a tick where the error is exactly 0. The step stepProtector and stepMarker take each
-///   tick. Pure.
+///   may pass the target by up to about `|r| * dt_s`. A call returns rate 0, with the yaw
+///   unmoved, whenever `r` turns toward the target, `|e|` is within the braking distance and
+///   `|r| <= accel_max * dt_s` -- whatever `e` is, so a returned rate of 0 does not mean the yaw is
+///   on the target (e.g. with the marker's limits, yaw one quantum short of the target and a rate
+///   of 2000 units/s returns `{yaw, 0}`); settling can pause up to about 13 quanta off. From rate 0
+///   with a non-zero error the next call accelerates toward the target again, so near the target
+///   the yaw creeps and cycles within about `accel_max * dt_s^2` (plus one yaw quantum) of it. The
+///   step stepProtector and stepMarker take each tick. Pure.
 [[nodiscard]] YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
                                      std::optional<std::uint16_t> target_yaw, double rate_max,
                                      double accel_max, NanosecondI64 dt);
