@@ -598,6 +598,64 @@ TEST(FiringMountForSlotTest, ALoneWeaponFiresFromItsOwnCategorysCarrierInAnyPosi
               FiringMount::k_left_shoulder);
 }
 
+TEST(FiringMountForSlotTest, EveryDefaultLoadoutSlotFiresFromItsCarriersMount) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            FiringMount const expected = slot == InventorySlot::k_arm
+                                             ? FiringMount::k_right_shoulder
+                                             : firingMount(carrierClass(suit, weapons, slot));
+            EXPECT_EQ(firingMountForSlot(suit, slot, weapons), expected)
+                << suit::name(suit) << " slot " << i;
+        }
+    }
+}
+
+TEST(FiringMountForSlotTest, HeavysSecondMediumRidesTheLargeCarrierAndFiresFromTheLeftShoulder) {
+    SlotWeapons weapons = k_all_melee_weapons;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_none;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = weapon::WeaponType::k_none;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = weapon::WeaponType::k_chaingun_m;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_disc_launcher_m;
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
+    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_3, weapons),
+              FiringMount::k_hand);
+    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_4, weapons),
+              FiringMount::k_left_shoulder);
+}
+
+TEST(FiringMountForSlotTest, MediumsThreePistolsFireFromSidearmHandHand) {
+    SlotWeapons weapons = k_all_melee_weapons;
+    for (InventorySlot const slot :
+         {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3}) {
+        weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_pistol;
+    }
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_none;
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
+    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_1, weapons),
+              FiringMount::k_sidearm);
+    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_2, weapons),
+              FiringMount::k_hand);
+    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_3, weapons),
+              FiringMount::k_hand);
+}
+
+TEST(FiringPointTest, ExactlyVerticalAimsStayFiniteForEveryMount) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (double const z : {1.0, -1.0}) {
+            for (FiringMount const mount : k_mounts) {
+                Vec3<Length> const point = firingPoint(state, Vec3<double>{0.0, 0.0, z}, mount);
+                EXPECT_TRUE(std::isfinite(point.x.numerical_value_in(mm))) << suit::name(suit);
+                EXPECT_TRUE(std::isfinite(point.y.numerical_value_in(mm))) << suit::name(suit);
+                EXPECT_TRUE(std::isfinite(point.z.numerical_value_in(mm))) << suit::name(suit);
+            }
+        }
+    }
+}
+
 // For one slot: forward == roundDirection(firing point, aim), extents from the envelope, and the
 // weapon's muzzle anchor (front-face centre plus the rotated anchor offset) exactly on the slot's
 // firing point.
