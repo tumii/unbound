@@ -332,7 +332,8 @@ KineticOrShockDropRun runKineticOrShockFlagDropScene(SceneScript const& script,
     return run;
 }
 
-TEST(SceneTraceSmokeTest, KineticGrenadeDirectHitConcsTheFlagFartherThanOneMetreWithinFiftyTicks) {
+TEST(SceneTraceSmokeTest,
+     KineticGrenadeDirectHitConcsTheFlagFartherThanAShockDropMayMoveItWithinFiftyTicks) {
     SceneScript const script =
         buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType::k_impulse);
     GameConfig const config;
