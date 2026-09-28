@@ -619,7 +619,8 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
     b.aim_yaw = yawToQuantum(1.2);
     scene.world.deployables = {a, dead, protector, b};
     PreviewOverlayInputs in = scene.inputs();
-    in.ego_has_body = false;  // beams show for every viewer, with or without a body
+    // Beams show for every viewer, with or without a body.
+    in.ego_has_body = false;
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.turret_beams.size(), 2u);
     double const range_mm =
@@ -696,11 +697,24 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTh
     Scene scene;
     DeployableState unmarked = markerTurret(1, 1, 7, -3000, 0);
     DeployableState ghost = markerTurret(2, 1, 7, 0, 3000);
-    ghost.marked_agent = 42;  // not in world.agents
+    // Agent 42 is not in world.agents.
+    ghost.marked_agent = 42;
     scene.world.deployables = {unmarked, ghost};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
     EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretStillBeams) {
+    Scene scene;
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    EXPECT_TRUE(out.tubes.empty());
+    EXPECT_EQ(out.turret_beams.size(), 1u);
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {

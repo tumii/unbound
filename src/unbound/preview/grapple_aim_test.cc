@@ -188,7 +188,8 @@ TEST(PreviewGrappleAimTest, ADroppedFlagMatchesTheReleaseTick) {
     flag.phase = FlagPhase::k_dropped;
     flag.stand = pointAt(20000, 20000, 0);
     flag.position = pointAt(8000, 0, 0);
-    flag.return_remaining_ns = 30'000'000'000 * ns;  // stays dropped through both ticks
+    // Stays dropped through both ticks.
+    flag.return_remaining_ns = 30'000'000'000 * ns;
     world.flags.push_back(flag);
     expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 800), GrappleCastOutcome::k_attached,
                                 "flag");

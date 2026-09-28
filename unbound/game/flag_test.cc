@@ -20,6 +20,7 @@ namespace {
 TEST(ArmCanHandleFlagTest, TrueForTheNormalArmItemsOnly) {
     EXPECT_TRUE(armCanHandleFlag(ArmItem::k_grenade));
     EXPECT_TRUE(armCanHandleFlag(ArmItem::k_protector_turret));
+    EXPECT_TRUE(armCanHandleFlag(ArmItem::k_marker_turret));
     EXPECT_FALSE(armCanHandleFlag(ArmItem::k_weapon));
     EXPECT_FALSE(armCanHandleFlag(ArmItem::k_grapple));
     EXPECT_FALSE(armCanHandleFlag(ArmItem::k_flag));

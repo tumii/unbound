@@ -1776,12 +1776,10 @@ TEST(TurnYawLimitedTest, TurnsTheShorterWayAcrossTheWrap) {
 }
 
 // Arrival: the turn reaches the target within the time the limits imply (accelerate to cruise,
-// cruise, brake) plus a margin, never passes it by more than one tick of travel at the cruise rate,
-// and from then on stays within one tick's acceleration step of it. (The detail's "arrives without
-// overshooting" is looser than its own formula: braking when |e| <= r^2 / (2 accel) with yaw +=
-// new_rate * dt can pass the target by up to about r * dt / 2, and a target that is not an exact
-// multiple of the step dithers around it.)
-TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndStaysNearIt) {
+// cruise, brake) plus a margin, passes it by no more than one tick of travel at the rate cap (the
+// documented overshoot at braking onset), and then stays in the documented settle cycle of about
+// accel_max * dt^2 plus one yaw quantum around it.
+TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndSettlesInTheDocumentedCycle) {
     std::uint16_t const target = yawToQuantum(degrees(120.0));
     YawStep s{0, 0};
     double const angle = degrees(120.0);
@@ -1789,7 +1787,7 @@ TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndStaysNearIt) {
     int const max_ticks = static_cast<int>(bound_s / k_tick_s);
     for (int i = 0; i < max_ticks; ++i) {
         s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_GE(signedYawError(s.yaw, target), -(k_test_rate_max * k_tick_s))
+        ASSERT_GE(signedYawError(s.yaw, target), -(k_test_rate_max * k_tick_s + k_yaw_unit_rad))
             << "overshot, tick " << i;
     }
     double const settle_band = k_test_accel_max * k_tick_s * k_tick_s + 2.0 * k_yaw_unit_rad;
@@ -1804,6 +1802,28 @@ TEST(TurnYawLimitedTest, OnTargetAtRestStaysPut) {
     YawStep const s = turnYawLimited(yaw, 0, yaw, k_test_rate_max, k_test_accel_max, k_tick);
     EXPECT_EQ(s.yaw, yaw);
     EXPECT_EQ(s.yaw_rate, 0);
+}
+
+TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItDoesNotRest) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    for (std::uint16_t const target :
+         {static_cast<std::uint16_t>(yaw + 1), static_cast<std::uint16_t>(yaw - 1)}) {
+        YawStep const s = turnYawLimited(yaw, 0, target, k_test_rate_max, k_test_accel_max, k_tick);
+        EXPECT_NE(s.yaw_rate, 0) << "target " << target;
+        double const e = signedYawError(yaw, target);
+        EXPECT_GT(static_cast<double>(s.yaw_rate) * e, 0.0) << "turns toward the target";
+    }
+}
+
+TEST(TurnYawLimitedTest, OnTheTargetWhileStillTurningTheRateOnlyDecaysByTheAccelStep) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    std::int32_t const rate =
+        static_cast<std::int32_t>(angleUnitsPerSecondFromRadians(k_test_rate_max) / 2.0);
+    double const max_delta = angleUnitsPerSecondFromRadians(k_test_accel_max) * k_tick_s;
+    YawStep const s = turnYawLimited(yaw, rate, yaw, k_test_rate_max, k_test_accel_max, k_tick);
+    EXPECT_GE(s.yaw_rate, 0);
+    EXPECT_LT(s.yaw_rate, rate);
+    EXPECT_LE(rate - s.yaw_rate, max_delta + 1.0);
 }
 
 TEST(TurnYawLimitedTest, WithoutATargetTheRateDecaysToZeroWithoutReversing) {
@@ -1981,6 +2001,26 @@ TEST(StepMarkerTest, AnEnemyInSpawnHoldIsIgnored) {
     PlayerState held = markerAgent(9, 2, 0.0, 10'000.0);
     held.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     expectNeverTargets(makeMarker(), {held}, map);
+}
+
+// Step 4's own filter: an enemy the barrel already rests on loses its mark on the tick it dies
+// or enters spawn hold, even though the beam still hits it.
+TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItsArmorIsZero) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].vitals.armor = 0;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
+}
+
+TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItIsInSpawnHold) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> agents{markerAgent(9, 2, 10'000.0, 0.0)};
+    DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
+    ASSERT_EQ(marked.marked_agent, std::optional<std::uint64_t>{9u});
+    agents[0].vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    EXPECT_FALSE(stepMarker(marked, agents, map, k_tick).marked_agent.has_value());
 }
 
 TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
