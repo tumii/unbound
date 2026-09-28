@@ -780,7 +780,9 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   frame. For `pellet_index > 0` that direction is rotated by weapon_table.hpp's
 ///   `k_shotgun_pattern[pellet_index]` (a trig-free right/up mix) before the launch velocity is
 ///   derived; pellet_index == 0 is the unrotated centre shot, what every weapon but the shotgun
-///   ever passes. The launch speed along it is added to the author's own velocity. The returned
+///   ever passes. The launch speed along it is added to the author's own velocity, and the sum is
+///   rounded to whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
+///   `\detail`). The returned
 ///   state's `damage_percent` is `damagePercent(currentWeapon(state))`, `owner`/`owner_team` are
 ///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id + pellet_index`, and `weapon`
 ///   is `currentWeapon(state)` -- the round's whole identity: its body, behavior and payload are
@@ -799,7 +801,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `author` = `state` taking the input's view angles and aim point.
 /// \detail The spawn position is `throwOrigin(author, aim.frame)` rounded to mm, the launch
 ///   direction `roundDirection` from it toward the aim point (as spawnFiredProjectile), with the
-///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity -- the
+///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity and
+///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
 ///   arm never touches the hand weapon's own firing properties. `owner`/`owner_team` are
 ///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`. The returned state's
 ///   `damage_percent` is `damagePercent(state.arm.weapon)` -- the table's own, already halved for
