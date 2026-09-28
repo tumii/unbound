@@ -1,6 +1,6 @@
 // PLAN-weapon-carrier-arms: carrierArmPoses (count, order, roots, segment lengths, targets on the
 // drawn boxes at rest, mid-switch and firing, the fold of an empty carrier, determinism), the
-// reach criterion over every weapon a carrier may hold, and the stepWorld smoke of a medium's
+// reach criterion over each carrier's reach set, and the stepWorld smoke of a medium's
 // default loadout (grenade throw from throwOrigin, the medium pair on the drawn disc launcher).
 
 #include "src/unbound/pose/carrier_arm_pose.hpp"
@@ -131,10 +131,20 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
     }
     if (holds != nullptr) *holds = false;
     detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-    Length const l = MilliMeterF64{carrierGeometry(state.suit_type, arm.carrier).segment_length};
-    Vec3<Length> fold = arm.joint[0] - h.horizontal * l;
-    if (arm.carrier != Category::k_large) fold = fold - Vec3<double>{0.0, 0.0, 1.0} * l;
-    return fold;
+    CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+    Length const l = MilliMeterF64{g.segment_length};
+    if (arm.carrier == Category::k_large) return arm.joint[0] - h.horizontal * l;
+    // The folded pair's effector: `joint[0] + c*h.right*r - h.horizontal*sqrt(L^2 - r^2) +
+    // world_up*v`, `v = -/+ backpack_half.up*2/3` for the small/medium pair.
+    double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
+    double const r = static_cast<double>(g.segment_radius.numerical_value_in(mm));
+    double const l_mm = static_cast<double>(g.segment_length.numerical_value_in(mm));
+    MilliMeterI32 const q = suitGeometry(state.suit_type).body_proportions.backpack_half.up * 2 / 3;
+    double const v = static_cast<double>(q.numerical_value_in(mm)) *
+                     (arm.carrier == Category::k_small ? -1.0 : 1.0);
+    return arm.joint[0] + h.right * (c * r * mm) -
+           h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm) +
+           Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
 }
 
 Length reachOf(suit::SuitType suit, Category carrier) {
@@ -334,7 +344,13 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
     return {weapons, static_cast<InventorySlot>(position)};
 }
 
-TEST(CarrierArmReachTest, EveryAttachPointOfEveryHoldableWeaponIsWithinNineTenthsOfTheChain) {
+// The reach set of `carrier` (orchestrator decision D4, 2026-09-28): the weapons of its own class
+// and of the class directly below.
+bool inReachSet(Category own, Category carrier) {
+    return own == carrier || static_cast<int>(own) + 1 == static_cast<int>(carrier);
+}
+
+TEST(CarrierArmReachTest, EveryAttachPointOfEveryWeaponInTheReachSetIsWithinNineTenthsOfTheChain) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : {Category::k_small, Category::k_medium, Category::k_large}) {
             if (capacityOf(suit, carrier) == 0) continue;
@@ -344,7 +360,7 @@ TEST(CarrierArmReachTest, EveryAttachPointOfEveryHoldableWeaponIsWithinNineTenth
                 Category const own = weapon::category(w);
                 bool const carried = own == Category::k_side_arm || own == Category::k_small ||
                                      own == Category::k_medium || own == Category::k_large;
-                if (!carried || static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                if (!carried || !inReachSet(own, carrier)) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, weapons, slot), carrier)
                     << suit::name(suit) << " " << weapon::name(w);
