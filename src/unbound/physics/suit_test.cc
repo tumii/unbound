@@ -10,6 +10,7 @@
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -235,11 +236,11 @@ TEST(SuitTest, DashOverchargeEqualsTheDocumentedIntegerExpression) {
     }
 }
 
-TEST(SuitTest, EyeHeightIsTableHeightMinusEyeOffsetAndBelowCapsuleTop) {
+TEST(SuitTest, EyeHeightIsTheModellingEyeHeightAboveMidHeightAndBelowCapsuleTop) {
     for (suit::SuitType const t : k_all_suits) {
-        EXPECT_QUANTITY_NEAR(suit::describe(t).height - k_first_eye_offset_mm, eyeHeightMm(t),
-                             1e-9 * mm)
+        EXPECT_QUANTITY_NEAR(MilliMeterF64{suitGeometry(t).eye_height}, eyeHeightMm(t), 1e-9 * mm)
             << suit::name(t);
+        EXPECT_GT(eyeHeightMm(t), suitCapsule(t).heightMm() * 0.5) << suit::name(t);
         EXPECT_LT(eyeHeightMm(t), suitCapsule(t).heightMm()) << suit::name(t);
     }
 }

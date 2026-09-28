@@ -8,7 +8,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 

@@ -2,7 +2,7 @@
 # PLAN-night2-color-redesign, PLAN-hud-findings: the rail slug is a bright mint blue-green
 # (Color{90, 255, 190}), clearly apart from the mortar shell's own darker, purer green -- the two
 # must read apart at a glance. A heavy fires the mortar (switch:4, 100ms) then the arm-slot
-# railgun (switch:5 at 110ms, fire at 300ms: a slot switch takes k_slot_switch_ticks = 15 ticks,
+# railgun (switch:5 at 110ms, fire at 300ms: a slot switch takes the suit's slot_switch_duration,
 # 150ms, and a fire inside it is dropped -- the old fire@150 never fired). side/back, distance
 # 8000, --at 200/700/1800: 200ms, the mortar shell 100ms into its own arc; 700/1800ms, the shell
 # still arcing/falling while the rail beam (instant, full bright for 1.3s -- render/visuals.hpp's

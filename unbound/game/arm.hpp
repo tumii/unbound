@@ -27,6 +27,17 @@ inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10
 ///   to regenerate".
 inline constexpr NanosecondI64 k_railgun_reload_ns = 30'000'000'000 * ns;  // 30s
 
+/// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
+///   launch; their sum must stay below `weapon::describe(an arm throwable).cooldown` (the arm's own
+///   reload) so the arm is idle again before the next commit can start -- pinned by the
+///   static_assert below rather than derived from any one hardcoded reload figure, since that
+///   reload is itself tuned independently.
+inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
+inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
+static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
+                  weapon::describe(weapon::k_default_arm_throw).cooldown,
+              "the throw+return cycle must finish inside one arm reload");
+
 static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload ==
                   5 * k_grenade_reload_ns,
               "the protector refills once per grenade slot it occupies (5 slots)");

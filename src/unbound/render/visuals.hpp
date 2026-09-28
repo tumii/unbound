@@ -73,7 +73,7 @@ inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
 /// melee
 ///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
 ///   (melee white, the shock lance cyan, a disc launcher blue, a shuriken launcher white-blue).
-///   Size reads from the box silhouette (`physics/weapon_shape.hpp`'s `weaponBoxHalfExtents`).
+///   Size reads from the box silhouette (//unbound/modelling:weapon `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(weapon::WeaponType type) {
     return colorForProjectile(type);
 }

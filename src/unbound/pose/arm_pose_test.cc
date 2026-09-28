@@ -10,9 +10,7 @@
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -20,6 +18,9 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
 // on the chain"). The arm's real reload (weapon::describe(an arm throwable).cooldown) and the
@@ -31,10 +32,15 @@ namespace {
 // The tick every pose below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
-// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
-std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+// The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
+int switchTicks(suit::SuitType suit) {
+    return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
+}
+
+// A swap stamp that leaves `ticks_left` ticks of `suit`'s swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
     return k_now -
-           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+           static_cast<std::int64_t>(switchTicks(suit) - ticks_left) * k_physics_tick_ns * ns;
 }
 
 using namespace mp_units::si::unit_symbols;
@@ -210,7 +216,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
                 state.suit_type = suit;
                 ArmPose const pose = armPose(state, aim, k_now);
                 ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
-                EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
+                EXPECT_EQ(postureViolation(utilityArmSpec(suit), posture),
                           ArmPostureViolation::k_none)
                     << "item=" << static_cast<int>(item) << " suit=" << static_cast<int>(suit)
                     << " aim=(" << aim.x << "," << aim.y << ")";
@@ -229,15 +235,12 @@ PlayerState makeArmWeaponState(suit::SuitType suit, weapon::WeaponType arm_weapo
     return state;
 }
 
-// "At full held it equals heldWeaponPose(state, aim_dir, k_arm) exactly" for orientation
-// (blendWeaponPose's own t >= 1 contract), and the grip (armPose's hand) lands within
-// k_arm_chain_target_tolerance_mm of the held box's own grip point -- NOT within 1e-6 (armPose's
-// own \detail: solvePosture's contract is "within the tolerance", not bit-exact).
-TEST(ArmWeaponBoxPoseTest,
-     AtFullHeldOrientationMatchesHeldWeaponPoseAndGripIsWithinChainTolerance) {
+// At full held the box is exactly the arm slot's firing-aligned pose (heldWeaponPose with the arm
+// slot current): placed by the firing point, not by the hand.
+TEST(ArmWeaponBoxPoseTest, AtFullHeldTheBoxIsExactlyTheHeldWeaponPose) {
     PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    state.slots.switched_at = switchStampWithTicksLeft(0);
+    state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.2, -0.1});
 
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
@@ -250,13 +253,9 @@ TEST(ArmWeaponBoxPoseTest,
     EXPECT_NEAR(pose.right.y, held.right.y, 1e-9);
     EXPECT_NEAR(pose.right.z, held.right.z, 1e-9);
 
-    Vec3<Length> const held_grip =
-        held.center - held.forward * (held.half_extents.z - k_arm_grip_inset_mm);
-    Vec3<Length> const grip =
-        pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
-    EXPECT_QUANTITY_NEAR(held_grip.x, grip.x, k_arm_chain_target_tolerance_mm);
-    EXPECT_QUANTITY_NEAR(held_grip.y, grip.y, k_arm_chain_target_tolerance_mm);
-    EXPECT_QUANTITY_NEAR(held_grip.z, grip.z, k_arm_chain_target_tolerance_mm);
+    EXPECT_QUANTITY_NEAR(held.center.x, pose.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(held.center.y, pose.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(held.center.z, pose.center.z, k_tol);
 }
 
 // While the arm slot is neither current nor the just-left previous slot: the grip equals the idle
@@ -269,7 +268,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
     PlayerState state = makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slots.switched_at = switchStampWithTicksLeft(0);
+    state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
@@ -302,17 +301,14 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
 
     double previous_angle_to_held = -1.0;
-    for (std::uint8_t ticks :
-         {k_slot_switch_ticks, static_cast<std::uint8_t>(k_slot_switch_ticks * 3 / 4),
-          static_cast<std::uint8_t>(k_slot_switch_ticks / 2),
-          static_cast<std::uint8_t>(k_slot_switch_ticks / 4), static_cast<std::uint8_t>(0)}) {
-        state.slots.switched_at = switchStampWithTicksLeft(ticks);
+    int const total = switchTicks(state.suit_type);
+    for (int ticks : {total, total * 3 / 4, total / 2, total / 4, 0}) {
+        state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, ticks);
         WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir, k_now);
         double const cos_angle = std::clamp(dot(pose.forward, held.forward), -1.0, 1.0);
         double const angle_to_held = std::acos(cos_angle);
         if (previous_angle_to_held >= 0.0) {
-            EXPECT_LE(angle_to_held, previous_angle_to_held + 1e-9)
-                << "ticks=" << static_cast<int>(ticks);
+            EXPECT_LE(angle_to_held, previous_angle_to_held + 1e-9) << "ticks=" << ticks;
         }
         previous_angle_to_held = angle_to_held;
     }
@@ -322,15 +318,17 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
 // --- idleArmWeaponTopZ (PLAN-rail-idle-and-crosshair) ---
 
 // idleArmWeaponTopZ's own \brief, spelled out independently of the function under test: the
-// k_right_shoulder held pose's own centre z at a LEVEL heading, plus the box's own up half extent.
+// arm slot's firing-aligned held pose's own centre z at a LEVEL heading, plus the box's own up half
+// extent.
 TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEverySuit) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     for (suit::SuitType suit : k_suits) {
         PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-        WeaponBoxPose const held = weaponPose(state, heading.horizontal, InventorySlot::k_arm,
-                                              WeaponMount::k_right_shoulder);
-        Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
+        WeaponBoxPose const held =
+            firingWeaponPose(state, heading.horizontal, InventorySlot::k_arm);
+        Vec3<Length> const half_extents =
+            weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun));
         Length const expected = held.center.z + half_extents.y;
         EXPECT_QUANTITY_NEAR(expected, idleArmWeaponTopZ(state, aim_dir), k_tol)
             << static_cast<int>(suit);
@@ -374,7 +372,7 @@ TEST(ArmWeaponBoxPoseTest,
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.slots.switched_at = switchStampWithTicksLeft(0);
+            state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
             Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
 
@@ -398,7 +396,7 @@ TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
             PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-            state.slots.switched_at = switchStampWithTicksLeft(0);
+            state.slots.switched_at = switchStampWithTicksLeft(state.suit_type, 0);
             double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
             Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
 
@@ -423,14 +421,15 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
     PlayerState becoming_current =
         makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     becoming_current.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-    becoming_current.slots.switched_at = switchStampWithTicksLeft(k_slot_switch_ticks);
+    becoming_current.slots.switched_at = switchStampWithTicksLeft(
+        becoming_current.suit_type, switchTicks(becoming_current.suit_type));
     ASSERT_NEAR(slotSwitchProgress(becoming_current, k_now), 0.0, 1e-9);
 
     PlayerState never_selected =
         makeArmWeaponState(suit::SuitType::k_medium, weapon::WeaponType::k_railgun);
     never_selected.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     never_selected.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    never_selected.slots.switched_at = switchStampWithTicksLeft(0);
+    never_selected.slots.switched_at = switchStampWithTicksLeft(never_selected.suit_type, 0);
 
     WeaponBoxPose const at_zero = armWeaponBoxPose(becoming_current, aim_dir, k_now);
     WeaponBoxPose const idle = armWeaponBoxPose(never_selected, aim_dir, k_now);
@@ -454,25 +453,12 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGr
 
 Vec3<double> const k_world_up{0.0, 0.0, 1.0};
 
-// Round-5 developer re-shoot correction (2055db5): the root no longer sits at the shoulder
-// thrusters' raw midpoint (which lands on the capsule's own central axis, since the pair is
-// mirrored left/right and their x-fraction cancels to 0) -- it keeps that midpoint's lateral
-// position and height, but is pushed straight back out of the body along -heading.horizontal to
-// the capsule radius plus the root joint sphere's own radius, so the sphere sits on the back
-// surface instead of inside it. PLAN-arm-kinematics keeps this formula verbatim.
+// armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
+// for every default-constructed test state).
 Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {
-    Length const radius = suit::describe(suit).radius;
-    Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
-    Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
-    Vec3<double> const mid_fraction =
-        (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
-    Length const root_joint_radius =
-        k_arm_segment_radius_mm * suitOffsetScale(suit) * k_arm_root_joint_radius_scale;
-    return capsule_center + heading.right * (mid_fraction.x * radius) -
-           heading.horizontal * (radius + root_joint_radius) +
-           k_world_up * (mid_fraction.z * half_segment);
+    PlayerState state;
+    state.suit_type = suit;
+    return detail::bodyPoint(state, detail::headingBasis(aim_dir), suitGeometry(suit).arm.root);
 }
 
 // armPose's own release-target z-clamp (Design "The utility arm on the chain", developer's
@@ -487,48 +473,33 @@ Length clampedZ(suit::SuitType suit, Length z) {
     return std::clamp(z, floor, ceiling);
 }
 
-// Round-5 developer re-shoot correction's own three relations (arm_pose.hpp's armPose \detail),
-// pinned independently of the full formula reconstruction above so a further root retune that
-// keeps these three properties -- outside the capsule, between the shoulder thrusters, at their
-// height -- doesn't need a test rewrite.
-TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHeight) {
-    Vec3<double> const aim{1.0, 0.0, 0.0};
+// The root is the modelling arm root placed in the body frame, and sits behind the body (the
+// ArmGeometry invariant `arm.root.forward < 0`).
+TEST(ArmPoseTest, RootIsTheModellingArmRootInTheBodyFrameBehindTheBody) {
     for (suit::SuitType suit : k_suits) {
-        PlayerState state;
-        state.suit_type = suit;
-        ArmPose const pose = armPose(state, aim, k_now);
-
-        Length const radius = suit::describe(suit).radius;
-        Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
-        Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
-        detail::HeadingBasis const heading = detail::headingBasis(aim);
-        std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
-        Vec3<double> const mid_fraction =
-            (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
-        Length const root_joint_radius =
-            k_arm_segment_radius_mm * suitOffsetScale(suit) * k_arm_root_joint_radius_scale;
-
-        Vec3<Length> const from_center = pose.root - capsule_center;
-
-        EXPECT_QUANTITY_NEAR(radius + root_joint_radius, dot(from_center, -heading.horizontal),
-                             k_tol)
-            << static_cast<int>(suit);
-        EXPECT_QUANTITY_NEAR(mid_fraction.x * radius, dot(from_center, heading.right), k_tol)
-            << static_cast<int>(suit);
-        EXPECT_QUANTITY_NEAR(mid_fraction.z * half_segment, dot(from_center, k_world_up), k_tol)
-            << static_cast<int>(suit);
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState state;
+            state.suit_type = suit;
+            ArmPose const pose = armPose(state, aim, k_now);
+            Vec3<Length> const expected = expectedRoot(suit, aim);
+            EXPECT_QUANTITY_NEAR(expected.x, pose.root.x, k_tol) << static_cast<int>(suit);
+            EXPECT_QUANTITY_NEAR(expected.y, pose.root.y, k_tol) << static_cast<int>(suit);
+            EXPECT_QUANTITY_NEAR(expected.z, pose.root.z, k_tol) << static_cast<int>(suit);
+            detail::HeadingBasis const heading = detail::headingBasis(aim);
+            EXPECT_LT(dot(pose.root, heading.horizontal), 0.0 * mm) << static_cast<int>(suit);
+        }
     }
 }
 
 // Design "The utility arm on the chain": the idle posture is the keyframe triangle
-// (`armKeyframes(item).idle_offsets_mm`, scaled by `suitOffsetScale(suit)` so the picture is
+// (`armKeyframes(item).idle_offsets_mm`, scaled by `armKeyframeScale(suit)` so the picture is
 // identical at every size) placed at `root` and re-scaled to exactly `utilityArmSpec`'s own
 // segment length per segment (`detail::rescaleChainExact`) -- pinned within 1mm per the plan's
 // own acceptance criterion.
 TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
     Length const one_mm = 1.0 * mm;
     for (suit::SuitType suit : k_suits) {
-        double const f = suitOffsetScale(suit);
+        double const f = armKeyframeScale(suit);
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
@@ -541,7 +512,7 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
                 root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
                 detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
                 detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2] * f)};
-            ArmPosture const expected = detail::rescaleChainExact(utilityArmSpec(f), raw);
+            ArmPosture const expected = detail::rescaleChainExact(utilityArmSpec(suit), raw);
 
             EXPECT_QUANTITY_NEAR(expected.joint[1].x, pose.joint_1.x, one_mm)
                 << static_cast<int>(suit);
@@ -558,8 +529,8 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
 }
 
 // Design "The utility arm on the chain": `postureViolation` on the idle posture reports `k_none`
-// -- exact segments (300mm x `suitOffsetScale(suit)`) and both the root cone and both turn angles
-// within their limits ("turn angles ~155 deg / ~115 deg, base direction ~34 deg off straight
+// -- exact segments (`suitGeometry(suit).arm.segment_length`) and both the root cone and both turn
+// angles within their limits ("turn angles ~155 deg / ~115 deg, base direction ~34 deg off straight
 // down" -- angles scale-independent, so identical for every suit).
 TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
     for (suit::SuitType suit : k_suits) {
@@ -568,8 +539,7 @@ TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
             state.suit_type = suit;
             ArmPose const pose = armPose(state, aim, k_now);
             ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
-            EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
-                      ArmPostureViolation::k_none)
+            EXPECT_EQ(postureViolation(utilityArmSpec(suit), posture), ArmPostureViolation::k_none)
                 << static_cast<int>(suit);
         }
     }
@@ -577,14 +547,14 @@ TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
 
 // At the throw release boundary (progress 1) the hand lands within `armPose`'s own documented
 // tolerance of `throwOrigin`, for every suit and the four horizontal cardinal aims: the developer's
-// 2026-09-15 decision suit-scaled the chain's own reach (3x300mm x `suitOffsetScale(suit)`)
+// 2026-09-15 decision suit-scaled the chain's own reach (3 x `arm.segment_length`)
 // alongside `throwOrigin`'s own suit-scaled eye-frame offsets specifically so the hand reaches on
 // every suit, closing the Medium/Heavy reach-sphere carve-out the plan's own acceptance line
 // otherwise requires (`solvePosture`'s own documented contract for an unreachable target still
 // applies as a fallback below, in case a future retune reopens the gap).
 TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReachSphere) {
     for (suit::SuitType suit : k_suits) {
-        Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);
+        Length const reach = 3.0 * MilliMeterF64{suitGeometry(suit).arm.segment_length};
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
@@ -635,7 +605,7 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
     };
 
     for (suit::SuitType suit : k_suits) {
-        Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
+        Length const l = MilliMeterF64{suitGeometry(suit).arm.segment_length};
         std::vector<PlayerState> states;
         for (double frac : fractions) {
             PlayerState idle;
@@ -690,14 +660,14 @@ TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
     EXPECT_TRUE(std::isfinite(pose.hand.z.numerical_value_in(mm)));
 }
 
-TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
+TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         ArmPose const pose = armPose(state, aim, k_now);
-        EXPECT_QUANTITY_NEAR(k_arm_segment_radius_mm * suitOffsetScale(suit), pose.segment_radius,
-                             k_tol);
+        EXPECT_QUANTITY_NEAR(MilliMeterF64{suitGeometry(suit).arm.segment_radius},
+                             pose.segment_radius, k_tol);
     }
 }
 
@@ -795,8 +765,8 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
 }
 
 // No pop: the hand never moves farther in one `k_arm_chain_step_s` tick than that phase's own
-// `armPhaseSpec(phase, f).max_rate_rad_s` lets a 3x300mm x `f` chain sweep in that time (a bound
-// derived from the spec itself, `2 * 3 * k_arm_segment_length_mm * f * sin(max_rate_rad_s *
+// `armPhaseSpec(phase, suit).max_rate_rad_s` lets a 3 x `arm.segment_length` chain sweep in that
+// time (a bound derived from the spec itself, `2 * 3 * arm.segment_length * sin(max_rate_rad_s *
 // step_s / 2)`, so it holds regardless of how those constants are retuned) -- catching a
 // discontinuous jump (e.g. a bend-plane side flip) rather than pinning a specific
 // millisecond-scale animation curve. PLAN-arm-kinematics fix round 1: each phase now paces its
@@ -810,10 +780,9 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
     auto const tick_ns = static_cast<std::int64_t>(k_arm_chain_step_s * 1e9);
 
     for (suit::SuitType suit : k_suits) {
-        double const f = suitOffsetScale(suit);
-        auto const max_step_for = [f](ArmPhase phase) {
-            return 2.0 * 3.0 * k_arm_segment_length_mm * f *
-                   std::sin(armPhaseSpec(phase, f).max_rate_rad_s * k_arm_chain_step_s / 2.0);
+        auto const max_step_for = [suit](ArmPhase phase) {
+            return 2.0 * 3.0 * MilliMeterF64{suitGeometry(suit).arm.segment_length} *
+                   std::sin(armPhaseSpec(phase, suit).max_rate_rad_s * k_arm_chain_step_s / 2.0);
         };
         Length const windup_max_step = max_step_for(ArmPhase::k_windup);
         Length const throw_max_step = max_step_for(ArmPhase::k_throw);
@@ -862,7 +831,7 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // capsule's own (vertical) axis, for every phase and progress. Verified over the four horizontal
 // cardinal aims, a spread of phase progress values, for every suit -- a relation off the header's
 // own constants, never a pinned distance.
-TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
+TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryThrowItemPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
@@ -879,7 +848,7 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
 
     for (suit::SuitType suit : k_suits) {
         Length const clearance = suit::describe(suit).radius +
-                                 k_arm_segment_radius_mm * suitOffsetScale(suit) -
+                                 MilliMeterF64{suitGeometry(suit).arm.segment_radius} -
                                  k_arm_capsule_clip_tolerance_mm;
         for (Vec3<double> const& aim : k_cardinal_aims) {
             std::vector<PlayerState> states;
@@ -905,20 +874,25 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
                 states.push_back(return_state);
             }
 
-            for (PlayerState const& state : states) {
-                ArmPose const pose = armPose(state, aim, k_now);
-                ArmMotion const motion = armMotion(state);
-                std::array<std::pair<Vec3<Length>, Vec3<Length>>, 3> const segments = {
-                    {{pose.root, pose.joint_1},
-                     {pose.joint_1, pose.joint_2},
-                     {pose.joint_2, pose.hand}}};
-                for (auto const& [start, end] : segments) {
-                    for (int i = 0; i <= 10; ++i) {
-                        double const t = static_cast<double>(i) / 10.0;
-                        Vec3<Length> const on_segment = start + (end - start) * t;
-                        EXPECT_GE(axis_distance(on_segment), clearance)
-                            << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
-                            << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+            for (ArmItem const item :
+                 {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_flag}) {
+                for (PlayerState state : states) {
+                    state.arm.item = item;
+                    ArmPose const pose = armPose(state, aim, k_now);
+                    ArmMotion const motion = armMotion(state);
+                    std::array<std::pair<Vec3<Length>, Vec3<Length>>, 3> const segments = {
+                        {{pose.root, pose.joint_1},
+                         {pose.joint_1, pose.joint_2},
+                         {pose.joint_2, pose.hand}}};
+                    for (auto const& [start, end] : segments) {
+                        for (int i = 0; i <= 10; ++i) {
+                            double const t = static_cast<double>(i) / 10.0;
+                            Vec3<Length> const on_segment = start + (end - start) * t;
+                            EXPECT_GE(axis_distance(on_segment), clearance)
+                                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                                << ") phase=" << static_cast<int>(motion.phase) << " t=" << t
+                                << " item=" << static_cast<int>(item);
+                        }
                     }
                 }
             }
@@ -972,7 +946,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
     ArmPose const release_pose = armPose(end_of_swing, aim, k_now);
     Vec3<Length> const raw_target = throwOrigin(end_of_swing, aim);
     Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y, clampedZ(suit, raw_target.z)};
-    Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);
+    Length const reach = 3.0 * MilliMeterF64{suitGeometry(suit).arm.segment_length};
     Length const target_distance = magnitude(z_clamped_target - release_pose.root);
     if (target_distance <= reach) {
         EXPECT_QUANTITY_NEAR(z_clamped_target.x, release_pose.hand.x,
@@ -983,6 +957,77 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
                              k_arm_chain_target_tolerance_mm);
     } else {
         EXPECT_QUANTITY_NEAR(reach, magnitude(release_pose.hand - release_pose.root), 1.0 * mm);
+    }
+}
+
+// --- PLAN-modelling-firing-positions: the arm reaches launchers placed by the firing point ---
+
+std::array<Vec3<double>, 3> const k_launcher_aims = {
+    Vec3<double>{1.0, 0.0, 0.0},
+    normalized(Vec3<double>{0.3, -0.8, 0.4}),
+    normalized(Vec3<double>{-0.6, 0.2, -0.5}),
+};
+
+void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
+}
+
+// A held arm-slot weapon: its muzzle end plus the rotated muzzle offset is the right-shoulder
+// firing point, for every suit.
+TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
+        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        FrameOffsetMm const m = weaponMuzzleOffset(weapon::WeaponType::k_railgun);
+        for (Vec3<double> const& aim : k_launcher_aims) {
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+            Vec3<Length> const muzzle =
+                box.center + box.forward * box.half_extents.z + box.right * MilliMeterF64{m.right} +
+                box.up * MilliMeterF64{m.up} + box.forward * MilliMeterF64{m.forward};
+            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder), muzzle);
+        }
+    }
+}
+
+TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        state.arm.item = ArmItem::k_grapple;
+        for (Vec3<double> const& aim : k_launcher_aims) {
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+            EXPECT_NEAR(dot(box.forward, aim), 1.0, 1e-12);
+            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder),
+                            box.center + box.forward * box.half_extents.z);
+        }
+    }
+}
+
+// The segment lengths and radius come from the suit's arm geometry for the launcher-holding
+// items too, whose hand targets sit at the firing position.
+TEST(ArmPoseTest, LauncherHoldingArmKeepsTheModellingSegmentLengthAndRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        Length const l = MilliMeterF64{suitGeometry(suit).arm.segment_length};
+        PlayerState held = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
+        held.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        held.slots.switched_at = switchStampWithTicksLeft(suit, 0);
+        PlayerState grapple;
+        grapple.suit_type = suit;
+        grapple.arm.item = ArmItem::k_grapple;
+        for (PlayerState const& state : {held, grapple}) {
+            for (Vec3<double> const& aim : k_launcher_aims) {
+                ArmPose const pose = armPose(state, aim, k_now);
+                Length const tol = 0.01 * mm;
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_1 - pose.root), tol);
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.joint_2 - pose.joint_1), tol);
+                EXPECT_QUANTITY_NEAR(l, magnitude(pose.hand - pose.joint_2), tol);
+                EXPECT_QUANTITY_NEAR(MilliMeterF64{suitGeometry(suit).arm.segment_radius},
+                                     pose.segment_radius, k_tol);
+            }
+        }
     }
 }
 

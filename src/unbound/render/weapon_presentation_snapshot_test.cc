@@ -32,10 +32,15 @@ namespace {
 // The tick every pose below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
-// A swap stamp that leaves `ticks_left` ticks of the swap animation at `k_now` (0 = finished).
-std::optional<TickPoint> switchStampWithTicksLeft(int ticks_left) {
+// The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
+int switchTicks(suit::SuitType suit) {
+    return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
+}
+
+// A swap stamp that leaves `ticks_left` ticks of `suit`'s swap animation at `k_now` (0 = finished).
+std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
     return k_now -
-           static_cast<std::int64_t>(k_slot_switch_ticks - ticks_left) * k_physics_tick_ns * ns;
+           static_cast<std::int64_t>(switchTicks(suit) - ticks_left) * k_physics_tick_ns * ns;
 }
 
 using namespace mp_units::si::unit_symbols;
@@ -51,8 +56,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
         weapon::WeaponType::k_shotgun;
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.slots.switched_at =
-        switchStampWithTicksLeft(5);  // mid-swap: previous_slot and current_slot both live
+    state.slots.switched_at = switchStampWithTicksLeft(
+        state.suit_type, 5);  // mid-swap: previous_slot and current_slot both live
     state.melee.cooldown_remaining =
         meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 

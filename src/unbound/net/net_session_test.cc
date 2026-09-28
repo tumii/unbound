@@ -667,7 +667,10 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
 
     std::uint8_t const mortar_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     std::int64_t last_applied = -1;
-    for (int t = 1; t <= 20; ++t) {
+    int const press_tick =
+        1 +
+        static_cast<int>(toNanos(suit::describe(loadout.suit).slot_switch_duration) / k_tick_ns);
+    for (int t = 1; t <= press_tick + 14; ++t) {
         link.advance();
         for (auto const& [from, dg] : link.client().receive()) {
             WorldState const snap = deserializeWorldState(dg);
@@ -680,7 +683,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.select_slot = mortar_slot;
         in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
-        bool const press = (t == 6);  // the slot switch has settled well before this -- one click
+        bool const press = (t == press_tick);  // the first tick the switch gate admits -- one click
         in.intents.fire_held = press;
         in.intents.fire_pressed = press;
         PlayerInputState const stamped = predictStamped(client, in);
