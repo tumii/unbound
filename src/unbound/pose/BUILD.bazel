@@ -43,16 +43,43 @@ cc_library(
     ],
 )
 
+# The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
+# :human_arm reads them without :weapon).
+cc_library(
+    name = "weapon_progress",
+    hdrs = ["weapon_progress.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
+# Drawn-only weapon sizes (the melee pivot, the arm grip inset, the disc render radius).
+cc_library(
+    name = "weapon_parts",
+    hdrs = ["weapon_parts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # How a weapon is drawn (PLAN-extract-6-weapon-pose-split): posed parts, barrel and crossbow spin,
 # idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
 cc_library(
     name = "weapon",
-    hdrs = [
-        "weapon_motion.hpp",
-        "weapon_parts.hpp",
-    ],
+    hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":weapon_parts",
+        ":weapon_progress",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -76,6 +103,7 @@ cc_library(
     deps = [
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
         ":arm_chain",
         ":body_frame",
         ":weapon",
@@ -110,6 +138,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
         ":arm_chain",
         ":pose",
         "//src/unbound/physics:types",
@@ -205,6 +234,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":weapon_parts",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -224,6 +254,7 @@ cc_test(
     srcs = ["weapon_parts_test.cc"],
     deps = [
         ":weapon",
+        ":weapon_parts",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
