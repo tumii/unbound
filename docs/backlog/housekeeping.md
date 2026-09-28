@@ -28,6 +28,7 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
     * mortar is similar to gren, but larger still
     * shuriken are similar to disc but with a 2x2 pixel dot in the middle
     * impaler is like disc but vertical , non-ex-tip has a vertical line in the middle
+  * add marker turret (deployable with laser, marking the closest enemy and thus providing prediction for all teammates), range 100m, one target at a time, physical tower limits apply for turning, line of sight must be given.
   * add aiming help for grapple:
     * while charging, draw a transparent orb around the player with the grapple's range, indicate hit position with little grapple-colored orb which accounts for ego speed and grapple drop
   * third-person view improvements:
