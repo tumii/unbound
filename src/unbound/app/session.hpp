@@ -383,7 +383,8 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   roster and calls `GameHost::changeMap`, which re-Welcomes every joiner bodiless on it (a
 ///   load failure is logged, answered privately to the sender and changes nothing); `/restart`
 ///   and `/mode` rebuild on the active map the same way (`/mode` first applies rulesFor(kind)
-///   keeping the configured friendly_fire and flag_return_s, and finishes with
+///   keeping the configured friendly_fire and flag_return_s, with `ctf_overtime_min`
+///   (GameConfig::ctf_overtime_min) as overtime_min when the new mode is ctf, and finishes with
 ///   `GameHost::resetTeamsForNewMode`); `/bot spawn` places and adds bots (GameHost::addBot) and
 ///   appends them to the roster, but never past k_max_bots: when the roster fills up first, only
 ///   the bots that fit are added and the sender privately gets "bot limit is 32 (<n> present)"
@@ -398,8 +399,9 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   (there is no signal handler on this path today) -- it then simply expires with its lease.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
-                        double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                        int bot_team, bool upnp_enabled);
+                        std::int32_t ctf_overtime_min, double respawn_delay_s,
+                        double spawn_reservation_distance_m, int bots, int bot_team,
+                        bool upnp_enabled);
 
 /// \brief Local single-player (with the simulated-ping client path, see session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
@@ -432,10 +434,11 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured
-///   friendly_fire/flag_return_s and moves the ego to spectators), `/bot spawn` adds bots (capped
-///   at k_max_bots as runDedicatedServer describes), `/kick` removes a bot, `/spec` and `/team`
-///   move the ego (a forced move: a private "you were moved ..." line and `forced_team_moves`
-///   incremented) or replace a bot with a same-suit bot on the new team.
+///   friendly_fire/flag_return_s, overtime_min = `ctf_overtime_min` for ctf, and moves the ego to
+///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
+///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
+///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
+///   the new team.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -446,8 +449,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                       LoopQueue* loop_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                      ModeRules mode_rules, double respawn_delay_s, int bots, int bot_team,
-                      app::TutorialChannels tutorial = {});
+                      ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
+                      int bots, int bot_team, app::TutorialChannels tutorial = {});
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
@@ -486,8 +489,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team, bool upnp_enabled);
+                   std::int32_t ctf_overtime_min, double respawn_delay_s,
+                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.

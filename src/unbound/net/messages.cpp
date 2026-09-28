@@ -569,6 +569,7 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
         payload.push_back(static_cast<std::byte>(state.zone_owners[i]));
     }
     putU32le(payload, state.mode_changes);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.overtime)));
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -604,6 +605,11 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
         state.zone_owners.push_back(owner);
     }
     state.mode_changes = getU32le(datagram, &pos);
+    std::uint8_t const overtime = u8();
+    if (overtime >= k_overtime_kind_count) {
+        throw std::runtime_error("net message: invalid overtime kind");
+    }
+    state.overtime = static_cast<OvertimeKind>(overtime);
     return state;
 }
 
@@ -732,7 +738,7 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
-    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_flag_dropped))
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_overtime))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);

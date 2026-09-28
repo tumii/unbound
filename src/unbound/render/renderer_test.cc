@@ -192,6 +192,25 @@ TEST(MatchBannerTest, ATimedOutRoundIsADrawForEverybody) {
     }
 }
 
+// PLAN-ctf-overtime: the same "OVERTIME" alert for every viewer, whichever kind is entered.
+TEST(MatchBannerTest, OvertimeReadsOvertimeInTheAlertColourForEveryViewer) {
+    constexpr MatchBannerViewer k_teamless{3, 0};
+    for (OvertimeKind const kind : {OvertimeKind::k_sudden_death, OvertimeKind::k_flag_held}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_overtime;
+        event.detail = static_cast<std::uint8_t>(kind);
+        for (MatchBannerViewer const& viewer : {k_duelist, k_opponent, k_spectator, k_teamless}) {
+            MatchBanner const banner = matchBannerFor(event, viewer);
+            EXPECT_EQ(banner.kind, MatchBannerKind::k_overtime);
+            EXPECT_STREQ(banner.text, "OVERTIME");
+            EXPECT_EQ(banner.color.r, k_banner_alert_color.r);
+            EXPECT_EQ(banner.color.g, k_banner_alert_color.g);
+            EXPECT_EQ(banner.color.b, k_banner_alert_color.b);
+            EXPECT_EQ(banner.color.a, k_banner_alert_color.a);
+        }
+    }
+}
+
 TEST(MatchBannerTest, MatchEndFollowsTheWinningTeam) {
     MatchEventData event;
     event.kind = MatchEventKind::k_match_end;

@@ -24,6 +24,7 @@ enum class MatchEventKind : std::uint8_t {
     k_player_left = 10,
     k_team_joined = 11,
     k_flag_dropped = 12,
+    k_overtime = 13,
 };
 
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing -- above
@@ -65,6 +66,9 @@ inline constexpr std::uint8_t k_kill_detail_collision = 252;
 ///                  spectating)
 ///   k_flag_dropped subject = the agent the flag left (death, forced drop or throw),
 ///                  winner_team = the flag's own team, detail = 0 dropped / 1 thrown
+///   k_overtime     a continuous match's live phase entered (or changed) overtime: detail = the
+///                  OvertimeKind being entered as a byte (1 sudden death, 2 flag held),
+///                  round_index = the current round index, winner_team 0, subjects 0
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;
