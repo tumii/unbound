@@ -28,11 +28,11 @@
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 // How a weapon is drawn, never read by the simulation: the posed parts of a weapon box, barrel
-// and crossbow spin, the idle (//unbound/modelling:suit idle positions) and switch-blended box of
-// every slot, the swap progress and the melee blade's swept pose. Built on
-// physics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose, heldWeaponPose), which
-// stays in physics because the muzzle reads the same firing point. Pure, a function of state (plus
-// a caller-supplied aim and time) alone.
+// and crossbow spin, the resting box of every slot on its carrier (//unbound/modelling:suit
+// rests, the posed forearms) and its switch-blended box, the swap progress and the melee blade's
+// swept pose. Built on physics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose,
+// heldWeaponPose), which stays in physics because the muzzle reads the same firing point. Pure, a
+// function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {
 /// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
 ///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
@@ -164,50 +164,88 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
-/// \brief The resting box of the weapon in `slot`: `half_extents` from `weaponBoxHalfExtents`;
-///   `right = detail::headingBasis(aim_dir).right`;
-///   `forward = world_up * cos(tilt) - heading.horizontal * sin(tilt)`;
-///   `up = cross(forward, right)`; `center = rear_face_world + forward * half_extents.z`, where
-///   `rear_face_world = bodyPoint(state, heading, p.rear_face)`, `tilt = p.back_tilt`, and `p` is
-///   the idle position (`suitGeometry(state.suit_type).idle`, //unbound/modelling:suit) of
-///   `idleMount(category of the weapon)`. For `k_back`, `p` is `idle.back[slot index - 1]`
-///   (`k_weapon_1` -> 0 .. `k_weapon_4` -> 3).
-/// \pre `aim_dir` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
-///   rests in the utility arm, `armWeaponBoxPose`).
-/// \detail Depends on `aim_dir` only through its horizontal heading (pitch-invariant). A melee or
-///   sidearm box stands upright at the hip, a small or medium one in the back stack, a large one
-///   tilted behind the left shoulder.
-[[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
-                                                  Vec3<double> const& aim_dir, InventorySlot slot) {
+/// \brief The gap between a strapped sidearm or sword box and its forearm's surface.
+inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
+
+/// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
+///   carrierClass(state.suit_type, state.loadout.weapons, slot)`): `k_side_arm` along the outside
+///   of the right forearm of `humanArmPoses(state, aim, now)`, `k_melee` along the outside of the
+///   left forearm, `k_small`/`k_medium` upright behind the backpack on the right/left, `k_large`
+///   lying back over the left shoulder, muzzle backward. Any other class (`k_arm`, `k_none`,
+///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
+///   `weaponBoxHalfExtents` of the slot's weapon.
+/// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
+///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
+///   k_inventory_slot_count`.
+/// \detail With `h = detail::headingBasis(aim.frame)`, `(x, y, z)` the weapon's half extents and
+///   `P` = `detail::bodyPoint(state, h, .)`: small/medium: `forward` world up, `right = h.right`,
+///   `up = cross(forward, right)` (= `h.horizontal`), `center = P(rest) - h.horizontal*y +
+///   world_up*z` (`rest = suitGeometry(suit).rests.small/.medium`): the rear face on the rest's
+///   height, the body-facing face on the plane through the rest (20 mm behind the backpack).
+///   Large: `forward = -h.horizontal*cos(e) + world_up*sin(e)` (`e = k_large_rest_elevation`),
+///   `right = -h.right`, `up = cross(right, forward)`, `center = P(rests.large) + forward*z +
+///   up*y` (the rear-bottom edge centre on the rest). Forearm (sidearm: right arm, `s = +1`; melee:
+///   left arm, `s = -1`) with elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim,
+///   now)`: `forward = unit(W - E)`, `n` = `s*h.right` minus its `forward` component, normalised
+///   (world up if shorter than 1e-6), `right = s*n`, `up = cross(right, forward)`, `center = (E +
+///   W)/2 + n*(arm_radius*9/10 + x + k_forearm_rest_gap_mm)` (`arm_radius*9/10` in integer mm,
+///   the forearm capsule's radius): the box's inner face 5 mm off the forearm's surface. The
+///   small, medium and large rests depend on `aim.frame` only through its heading; the forearm
+///   rests follow the posed forearm (a switch that moves the arm moves them).
+[[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
+                                                  TickPoint now, InventorySlot slot) {
+    using Category = weapon::WeaponCategoryType;
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    IdlePositions const& idle = suitGeometry(state.suit_type).idle;
-    IdlePosition position = idle.left_side;
-    switch (idleMount(weapon::describe(weapon).category)) {
-        case IdleMount::k_left_side:
-            position = idle.left_side;
-            break;
-        case IdleMount::k_right_side:
-            position = idle.right_side;
-            break;
-        case IdleMount::k_back:
-            position = idle.back[static_cast<std::size_t>(slot) - 1];
-            break;
-        case IdleMount::k_left_shoulder_stowed:
-            position = idle.left_shoulder_stowed;
+    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
+    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    Category const carrier = carrierClass(state.suit_type, state.loadout.weapons, slot);
+
+    switch (carrier) {
+        case Category::k_side_arm:
+        case Category::k_melee: {
+            HumanArmPoses const arms = humanArmPoses(state, aim, now);
+            bool const right_arm = carrier == Category::k_side_arm;
+            HumanArmPose const& arm = right_arm ? arms.right : arms.left;
+            double const side = right_arm ? 1.0 : -1.0;
+            Vec3<double> const forward = normalized(arm.wrist - arm.elbow);
+            Vec3<double> const outward = heading.right * side;
+            Vec3<double> const across = outward - forward * dot(outward, forward);
+            Vec3<double> const n = magnitude(across) < 1e-6 ? world_up : normalized(across);
+            Vec3<double> const right = n * side;
+            Vec3<double> const up = cross(right, forward);
+            Length const offset = MilliMeterF64{geometry.body_proportions.arm_radius * 9 / 10} +
+                                  half_extents.x + k_forearm_rest_gap_mm;
+            Vec3<Length> const center = arm.elbow + (arm.wrist - arm.elbow) * 0.5 + n * offset;
+            return WeaponBoxPose{center, forward, right, up, half_extents};
+        }
+        case Category::k_large: {
+            double const elevation_rad =
+                static_cast<double>(k_large_rest_elevation.numerical_value_in(deg)) *
+                std::numbers::pi_v<double> / 180.0;
+            Vec3<double> const forward =
+                heading.horizontal * -std::cos(elevation_rad) + world_up * std::sin(elevation_rad);
+            Vec3<double> const right = heading.right * -1.0;
+            Vec3<double> const up = cross(right, forward);
+            Vec3<Length> const center = detail::bodyPoint(state, heading, geometry.rests.large) +
+                                        forward * half_extents.z + up * half_extents.y;
+            return WeaponBoxPose{center, forward, right, up, half_extents};
+        }
+        case Category::k_small:
+        case Category::k_medium:
+        case Category::k_arm:
+        case Category::k_none:
+        case Category::k_count:
             break;
     }
-
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
-    double const tilt_rad = static_cast<double>(position.back_tilt.numerical_value_in(deg)) *
-                            std::numbers::pi_v<double> / 180.0;
-    Vec3<double> const forward =
-        world_up * std::cos(tilt_rad) - heading.horizontal * std::sin(tilt_rad);
+    FrameOffsetMm const rest =
+        carrier == Category::k_medium ? geometry.rests.medium : geometry.rests.small;
+    Vec3<double> const forward = world_up;
     Vec3<double> const right = heading.right;
     Vec3<double> const up = cross(forward, right);
-    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
-    Vec3<Length> const center =
-        detail::bodyPoint(state, heading, position.rear_face) + forward * half_extents.z;
+    Vec3<Length> const center = detail::bodyPoint(state, heading, rest) -
+                                heading.horizontal * half_extents.y + world_up * half_extents.z;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 
@@ -283,7 +321,7 @@ struct WeaponPartPoses {
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
-/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim.frame, slot)`:
+/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot)`:
 ///   the melee slot -> `meleeBladePose` while `meleeSwingProgress` is below 1, else its idle pose;
 ///   the current slot -> `blendWeaponPose(idle, heldWeaponPose(state, aim),
 ///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
@@ -306,14 +344,13 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
         if (slot == InventorySlot::k_arm) continue;
 
         if (slot == InventorySlot::k_melee) {
-            result[i] = (swing.has_value() && *swing < 1.0)
-                            ? meleeBladePose(state, *swing)
-                            : idleWeaponPose(state, aim.frame, slot);
+            result[i] = (swing.has_value() && *swing < 1.0) ? meleeBladePose(state, *swing)
+                                                            : idleWeaponPose(state, aim, now, slot);
             continue;
         }
 
         if (i == state.slots.current) {
-            WeaponBoxPose const idle = idleWeaponPose(state, aim.frame, slot);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
             result[i] = blendWeaponPose(idle, held, progress);
             continue;
@@ -322,12 +359,12 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
             progress < 1.0) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
-            WeaponBoxPose const idle = idleWeaponPose(state, aim.frame, slot);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);
             continue;
         }
 
-        result[i] = idleWeaponPose(state, aim.frame, slot);
+        result[i] = idleWeaponPose(state, aim, now, slot);
     }
     return result;
 }

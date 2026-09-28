@@ -19,9 +19,9 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The geometric facts of every suit, in integer mm and whole degrees: the eye height, the
-// thrusters, the utility arm, the five firing positions and the idle positions of unequipped
-// weapons, the static body (body.hpp) and the proportions it and the attachments are derived
-// from, plus which firing and idle position each weapon category uses. Three frames are used;
+// thrusters, the utility arm, the five firing positions, the weapon carrier arms and their rest
+// anchors, the static body (body.hpp) and the proportions it and the attachments are derived
+// from, plus which firing position each carrier class uses. Three frames are used;
 // every field says which: the body frame (origin at the feet, `right`/`forward` along the
 // horizontal heading, `up` world up, independent of pitch), the aim frame (origin at the eye,
 // `forward` the aim direction) and the weapon frame (weapon_geometry.hpp). Constexpr data and
@@ -41,30 +41,6 @@ enum class FiringMount : U8 {
     k_throw,
     k_sidearm,
     k_count
-};
-
-/// \brief Where an unequipped weapon rests: beside the left or right hip, in the back stack, or
-///   stowed behind the left shoulder.
-enum class IdleMount : U8 { k_left_side, k_right_side, k_back, k_left_shoulder_stowed };
-
-/// \brief A resting weapon: `rear_face` is the centre of the box's `-forward` face in the body
-///   frame (origin at the feet; `right`/`forward` along the horizontal heading, `up` world up);
-///   the box's `forward` is world up tilted backward (away from the heading) by `back_tilt`.
-struct IdlePosition {
-    FrameOffsetMm rear_face;
-    DegreeI32 back_tilt;
-};
-
-/// \brief Positions in the back stack, one per numbered weapon slot (`k_weapon_1..4`).
-inline constexpr std::size_t k_back_stack_positions = 4;
-
-/// \brief Every idle position of one suit: the two hip positions, the back stack (index 0 for
-///   `k_weapon_1` .. 3 for `k_weapon_4`) and the stowed position behind the left shoulder.
-struct IdlePositions {
-    IdlePosition left_side;
-    IdlePosition right_side;
-    std::array<IdlePosition, k_back_stack_positions> back;
-    IdlePosition left_shoulder_stowed;
 };
 
 /// \brief The utility arm: `root` joint in the body frame; three segments of `segment_length`
@@ -211,8 +187,8 @@ inline constexpr std::size_t k_max_thrusters = 5;
 ///   the capsule axis. `thrusters` holds `thruster_entries` thrusters (back, shoulder left/right,
 ///   then boot left/right), centres in the body frame. `arm` is the utility arm. `firing[m]` is
 ///   the point the round leaves from for mount `m`, in the aim frame (origin at the eye,
-///   `forward` the aim direction). `idle` are the resting positions, in the body frame.
-///   `body_proportions` are the body's integer proportions and `body` its parts
+///   `forward` the aim direction). `body_proportions` are the body's integer proportions and `body`
+///   its parts
 ///   (`buildBody(body_proportions, eye_height)`), in the body frame. `carriers` are the weapon
 ///   carrier arms and `rests` their rest anchors, in the body frame.
 struct SuitGeometry {
@@ -222,7 +198,6 @@ struct SuitGeometry {
     U8 thruster_entries;
     ArmGeometry arm;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
-    IdlePositions idle;
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
     CarrierArms carriers;
@@ -326,40 +301,6 @@ struct ThrusterFlames {
     return static_cast<I32>(length) * mm;
 }
 
-/// \brief The idle positions derived from `p` (with `L = bodyLandmarks(p)`, `back_r =
-///   backpack_half.right*4/5`): `right_side = (hip_half_width + leg_radius + 90, 0, L.hip_up -
-///   250)`, tilt 0, `left_side` its mirror; `back[i] = ((2*i - 3)*back_r/2, L.backpack_forward -
-///   backpack_half.forward - 40, L.backpack_bottom + back_r + 40)`, tilt 0, for i = 0..3;
-///   `left_shoulder_stowed = (-(shoulder_half_width*3/5), -(chest_half.forward +
-///   2*backpack_half.forward), shoulder_up - 150)`, tilt 20 degrees. Pure integer arithmetic (`/`
-///   truncates toward zero).
-[[nodiscard]] constexpr IdlePositions derivedIdlePositions(BodyProportions const& p) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    MilliMeterI32 const back_r = p.backpack_half.right * 4 / 5;
-    IdlePosition const right_side{.rear_face = {.right = p.hip_half_width + p.leg_radius + 90 * mm,
-                                                .forward = 0 * mm,
-                                                .up = land.hip_up - 250 * mm},
-                                  .back_tilt = 0 * deg};
-    IdlePositions idle{
-        .left_side = {.rear_face = mirroredAcrossRight(right_side.rear_face),
-                      .back_tilt = right_side.back_tilt},
-        .right_side = right_side,
-        .back = {},
-        .left_shoulder_stowed = {
-            .rear_face = {.right = -(p.shoulder_half_width * 3 / 5),
-                          .forward = -(p.chest_half.forward + 2 * p.backpack_half.forward),
-                          .up = p.shoulder_up - 150 * mm},
-            .back_tilt = 20 * deg}};
-    for (std::size_t i = 0; i < k_back_stack_positions; ++i) {
-        idle.back[i] = {
-            .rear_face = {.right = (2 * static_cast<I32>(i) - 3) * back_r / 2,
-                          .forward = land.backpack_forward - p.backpack_half.forward - 40 * mm,
-                          .up = land.backpack_bottom + back_r + 40 * mm},
-            .back_tilt = 0 * deg};
-    }
-    return idle;
-}
-
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
 struct SuitGeometryInputs {
     suit::SuitType type;
@@ -376,10 +317,9 @@ struct SuitGeometryInputs {
 ///   entry is ignored); `thrusters = derivedThrusters(...)` with `thruster_entries` 5 when
 ///   `flames.boot > 0`, else 3; `arm.root = derivedArmRoot(body_proportions, capacity)`,
 ///   `arm.segment_length = derivedArmSegmentLength(body_proportions, arm.root, firing[k_throw],
-///   eye_height)`, `arm.segment_radius = arm_radius * 4 / 5`; `idle =
-///   derivedIdlePositions(...)`; `body = buildBody(body_proportions, eye_height)`; `carriers =
-///   derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`; `rests =
-///   derivedCarrierRests(body_proportions)`.
+///   eye_height)`, `arm.segment_radius = arm_radius * 4 / 5`; `body = buildBody(body_proportions,
+///   eye_height)`; `carriers = derivedCarrierArms(body_proportions, capacity,
+///   carrier_segment_lengths)`; `rests = derivedCarrierRests(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
@@ -398,7 +338,6 @@ struct SuitGeometryInputs {
                     in.eye_height),
                 .segment_radius = in.body_proportions.arm_radius * 4 / 5},
         .firing = firing,
-        .idle = derivedIdlePositions(in.body_proportions),
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions, in.eye_height),
         .carriers = derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
@@ -534,13 +473,6 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///     eye_height, describe(type).radius)`.
 ///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
 ///     describe(type).radius`.
-///   - `idle.left_side == ` its mirror of `idle.right_side` (rear faces mirrored, same tilt), and
-///     `idle.right_side.rear_face.right > hip_half_width + leg_radius` (outside the thigh).
-///   - The four `idle.back` entries share `forward`, `up` and a 0 degree tilt, have strictly
-///     increasing `right`, and `forward < backpack_forward - backpack_half.forward` (behind the
-///     backpack).
-///   - `idle.left_shoulder_stowed`: `back_tilt > 0`, `right < 0`, `forward <
-///     -chest_half.forward`.
 ///   - Body: `body == buildBody(body_proportions, eye_height)`, so exactly `k_body_part_max`
 ///     parts with kinds and sides in the documented order; every left part is
 ///     `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape, radius and half
@@ -576,8 +508,8 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   (`derivedThrowOffset`; developer 2026-09-28, moved in beside the backpack's top, 100 mm
 ///   outside the capsule); the body proportions are an engineering choice
 ///   (PLAN-suit-body-model); thrusters, the utility arm (root, segment length and radius; CSV
-///   "main arm ... same size as a normal arm") and idle positions are derived from them
-///   (`derivedThrusters`, `derivedArmRoot`, `derivedArmSegmentLength`, `derivedIdlePositions`); the
+///   "main arm ... same size as a normal arm") are derived from them (`derivedThrusters`,
+///   `derivedArmRoot`, `derivedArmSegmentLength`); the
 ///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
@@ -613,12 +545,12 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   - every part except forearms and hands lies within `describe(t).radius` of the vertical
 ///     axis;
 ///   - the backpack lies behind the chest.
-///   The suit's thrusters, utility-arm root and idle positions are derived from the same
+///   The suit's thrusters, utility-arm root, carrier arms and rests are derived from the same
 ///   proportions: the back thruster at the backpack's bottom centre, the shoulder thrusters
 ///   behind the shoulder joints, the boot thrusters (medium, heavy) between knee and ankle, the
-///   arm root on the backpack's top (right of centre on a suit with a large carrier), the back
-///   stack behind the backpack, the side mounts
-///   outside the thighs.
+///   arm root on the backpack's top (right of centre on a suit with a large carrier), the carrier
+///   pairs on the backpack's sides, the small and medium rests behind the backpack, the large
+///   rest above the left shoulder.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
 }
@@ -648,28 +580,6 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
             break;
     }
     return FiringMount::k_hand;
-}
-
-/// \brief The idle mount of a weapon of `category`: melee -> `k_left_side`; side arm ->
-///   `k_right_side`; small, medium -> `k_back`; large -> `k_left_shoulder_stowed`; arm, none,
-///   count -> `k_back` (fallback; the arm-slot weapon rests in the utility arm, see
-///   pose/arm_pose.hpp).
-[[nodiscard]] constexpr IdleMount idleMount(weapon::WeaponCategoryType category) {
-    switch (category) {
-        case weapon::WeaponCategoryType::k_melee:
-            return IdleMount::k_left_side;
-        case weapon::WeaponCategoryType::k_side_arm:
-            return IdleMount::k_right_side;
-        case weapon::WeaponCategoryType::k_large:
-            return IdleMount::k_left_shoulder_stowed;
-        case weapon::WeaponCategoryType::k_small:
-        case weapon::WeaponCategoryType::k_medium:
-        case weapon::WeaponCategoryType::k_arm:
-        case weapon::WeaponCategoryType::k_none:
-        case weapon::WeaponCategoryType::k_count:
-            break;
-    }
-    return IdleMount::k_back;
 }
 
 }  // namespace modelling
@@ -852,29 +762,6 @@ namespace detail {
 
     BodyProportions const& p = row.body_proportions;
     BodyLandmarks const land = bodyLandmarks(p);
-    IdlePositions const& idle = row.idle;
-    if (idle.left_side.rear_face != mirroredAcrossRight(idle.right_side.rear_face) ||
-        idle.left_side.back_tilt != idle.right_side.back_tilt ||
-        !(idle.right_side.rear_face.right > p.hip_half_width + p.leg_radius)) {
-        return false;
-    }
-    for (std::size_t i = 0; i < k_back_stack_positions; ++i) {
-        IdlePosition const& slot = idle.back[i];
-        if (slot.rear_face.forward != idle.back[0].rear_face.forward ||
-            slot.rear_face.up != idle.back[0].rear_face.up || slot.back_tilt != 0 * deg) {
-            return false;
-        }
-        if (i > 0 && !(idle.back[i - 1].rear_face.right < slot.rear_face.right)) return false;
-    }
-    if (!(idle.back[0].rear_face.forward < land.backpack_forward - p.backpack_half.forward)) {
-        return false;
-    }
-    IdlePosition const& stowed = idle.left_shoulder_stowed;
-    if (!(stowed.back_tilt > 0 * deg && stowed.rear_face.right < 0 * mm &&
-          stowed.rear_face.forward < -p.chest_half.forward)) {
-        return false;
-    }
-
     if (row.arm.root.up != land.backpack_top || row.arm.root.forward != land.backpack_forward ||
         row.arm.root != derivedArmRoot(p, suit_row.capacity)) {
         return false;

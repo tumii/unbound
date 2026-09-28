@@ -27,7 +27,7 @@
 // pointing from its firing point to the aim point with its muzzles on the drawn barrels, and the
 // melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
 // state, no render types -- so the sim and both renderers compute the identical pose from the
-// identical inputs. How a weapon is drawn (parts, spin, idle positions, switch blends, the melee
+// identical inputs. How a weapon is drawn (parts, spin, carrier rests, switch blends, the melee
 // blade) lives in pose/weapon_motion.hpp.
 namespace unbound {
 
