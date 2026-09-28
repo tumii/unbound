@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1715,6 +1716,41 @@ TEST(LoadGameConfigNamedSetTest, WritesNothingAndIgnoresActiveCfg) {
     EXPECT_EQ(loaded.player_name, "Ada");
     EXPECT_TRUE(loaded.player_uid.empty());
     EXPECT_EQ(snapshotDir(dir), before);
+}
+
+// PLAN-server-commands: the game_mode EnumField's choices are exactly modeName over every kind,
+// in enum order, and each name maps back to its own preset when no override is set.
+TEST(GameConfigTest, GameModeChoicesAreEveryModeNameInEnumOrder) {
+    std::vector<std::string_view> expected;
+    for (ModeKind const kind : k_all_mode_kinds) expected.push_back(modeName(kind));
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "game_mode") continue;
+        found = true;
+        EnumField const* const spec = std::get_if<EnumField>(&field.spec);
+        ASSERT_NE(spec, nullptr);
+        EXPECT_EQ(spec->choices, expected);
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        ModeRules const got = modeRulesFromConfig(config);
+        ModeRules const want = rulesFor(kind);
+        SCOPED_TRACE(modeName(kind));
+        EXPECT_EQ(got.kind, want.kind);
+        EXPECT_EQ(got.team_count, want.team_count);
+        EXPECT_EQ(got.scoring, want.scoring);
+        EXPECT_EQ(got.life, want.life);
+        EXPECT_EQ(got.score_limit, want.score_limit);
+        EXPECT_EQ(got.time_limit_s, want.time_limit_s);
+        EXPECT_EQ(got.warmup_s, want.warmup_s);
+        EXPECT_EQ(got.intermission_s, want.intermission_s);
+        EXPECT_EQ(got.friendly_fire, want.friendly_fire);
+    }
 }
 
 }  // namespace
