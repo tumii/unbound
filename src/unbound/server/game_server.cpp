@@ -363,9 +363,50 @@ void GameServer::rotateQueue(std::uint64_t winner) {
     }
 }
 
+std::vector<CarriedFlag> GameServer::carriedFlags() const {
+    std::vector<CarriedFlag> carried;
+    for (FlagState const& flag : m_world.flags) {
+        if (flag.phase != FlagPhase::k_carried) continue;
+        carried.push_back(CarriedFlag{flag.team_id, teamOf(flag.holder)});
+    }
+    return carried;
+}
+
+OvertimeKind GameServer::currentOvertimeVerdict(bool sudden_death_spent) const {
+    std::vector<CarriedFlag> const carried = carriedFlags();
+    return overtimeVerdict(OvertimeInputs{m_team_scores, m_rules.team_count, carried,
+                                          m_rules.overtime_min, sudden_death_spent});
+}
+
+void GameServer::enterOvertime(OvertimeKind kind) {
+    m_overtime = kind;
+    if (kind == OvertimeKind::k_sudden_death) m_overtime_started_ticks = m_phase_ticks;
+    MatchEventData event{MatchEventKind::k_overtime, m_round_index, 0, 0, 0};
+    event.detail = static_cast<std::uint8_t>(kind);
+    m_match_events.push_back(event);
+}
+
+void GameServer::applyOvertimeVerdict(OvertimeKind verdict) {
+    if (verdict == OvertimeKind::k_none) {
+        endContinuousMatch();
+    } else {
+        enterOvertime(verdict);
+    }
+}
+
+void GameServer::endContinuousMatch() {
+    m_world.phase = MatchPhase::k_intermission;
+    m_phase_ticks = 0;
+    ++m_round_index;
+    m_overtime = OvertimeKind::k_none;
+}
+
 void GameServer::beginRound() {
     m_world.phase = MatchPhase::k_live;
     m_phase_ticks = 0;
+    m_overtime = OvertimeKind::k_none;
+    m_sudden_death_spent = false;
+    m_overtime_started_ticks = 0;
     m_eliminated.clear();
     if (!roundBased()) return;
     std::vector<std::uint64_t> const front = duelists();
@@ -816,6 +857,9 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_pending_match_events.clear();
     m_match_over = false;
     m_match_winner = 0;
+    m_overtime = OvertimeKind::k_none;
+    m_sudden_death_spent = false;
+    m_overtime_started_ticks = 0;
     // roam is pinned live with no clock (today's free play, unchanged);
     // every other mode starts its match at warmup.
     m_world.phase = m_rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
@@ -846,6 +890,15 @@ std::int64_t GameServer::phaseEndsNs() const {
             duration_s = m_rules.warmup_s;
             break;
         case MatchPhase::k_live:
+            if (m_overtime == OvertimeKind::k_flag_held) return 0;
+            if (m_overtime == OvertimeKind::k_sudden_death) {
+                if (m_rules.overtime_min <= 0) return 0;
+                std::int64_t const overtime_ticks =
+                    secondsToTicks(static_cast<std::uint32_t>(m_rules.overtime_min) * 60U);
+                std::int64_t const remaining = std::max<std::int64_t>(
+                    0, m_overtime_started_ticks + overtime_ticks - m_phase_ticks);
+                return toNanos(m_world.tick) + remaining * k_physics_tick_ns;
+            }
             duration_s = m_rules.time_limit_s;
             break;
         case MatchPhase::k_intermission:
@@ -1008,12 +1061,35 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 std::any_of(m_team_scores.begin(), m_team_scores.end(), [&](std::int64_t score) {
                     return score >= static_cast<std::int64_t>(m_rules.score_limit);
                 });
-            bool const time_reached =
-                m_rules.time_limit_s > 0 && m_phase_ticks >= secondsToTicks(m_rules.time_limit_s);
-            if (score_reached || time_reached) {
-                m_world.phase = MatchPhase::k_intermission;
-                m_phase_ticks = 0;
-                ++m_round_index;
+            if (score_reached) {
+                endContinuousMatch();
+                break;
+            }
+            switch (m_overtime) {
+                case OvertimeKind::k_none:
+                    if (m_rules.time_limit_s > 0 &&
+                        m_phase_ticks >= secondsToTicks(m_rules.time_limit_s)) {
+                        applyOvertimeVerdict(currentOvertimeVerdict(false));
+                    }
+                    break;
+                case OvertimeKind::k_sudden_death:
+                    if (!scoresTied(m_team_scores, m_rules.team_count)) {
+                        endContinuousMatch();
+                        break;
+                    }
+                    if (m_rules.overtime_min > 0 &&
+                        m_phase_ticks - m_overtime_started_ticks >=
+                            secondsToTicks(static_cast<std::uint32_t>(m_rules.overtime_min) *
+                                           60U)) {
+                        m_sudden_death_spent = true;
+                        applyOvertimeVerdict(currentOvertimeVerdict(true));
+                    }
+                    break;
+                case OvertimeKind::k_flag_held:
+                    if (!decidingFlagHeld(m_team_scores, m_rules.team_count, carriedFlags())) {
+                        applyOvertimeVerdict(currentOvertimeVerdict(m_sudden_death_spent));
+                    }
+                    break;
             }
             break;
         }
