@@ -5,7 +5,8 @@
 //   - no two rest boxes (`idleWeaponPose`) of different slots overlap;
 //   - no small, medium or large rest box enters the static body (`bodyPartPoses`);
 //   - a sidearm or melee rest box enters no part of `posedBodyPartPoses` other than its own
-//     forearm, elbow and hand.
+//     forearm, elbow and hand and the parts its own posed forearm capsule itself enters (never
+//     excluding the own upper arm; orchestrator decision D2, 2026-09-28).
 // Each box's six faces are sampled on a 9x9 grid; a sample counts when it lies strictly inside
 // (deeper than 1e-6 mm, absorbing rounding on touching faces) another box or a body part.
 
@@ -148,20 +149,36 @@ bool capsuleEnters(P3 a, P3 b, double radius, BodyPartPose const& part) {
     return false;
 }
 
+// Whether `part` is excluded for a forearm rest on `own_side` (orchestrator decision D2): that
+// side's forearm, elbow and hand, and every part the own forearm capsule enters -- except the own
+// upper arm, which is never excluded.
+bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
+                            BodyPartPose const& part) {
+    bool const own = part.side == own_side;
+    if (own && (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
+                part.kind == BodyPartKind::k_hand)) {
+        return true;
+    }
+    if (own && part.kind == BodyPartKind::k_upper_arm) return false;
+    for (std::size_t k = 0; k < body.count; ++k) {
+        BodyPartPose const& forearm = body.parts[k];
+        if (forearm.kind != BodyPartKind::k_forearm || forearm.side != own_side) continue;
+        return capsuleEnters(mmOf(forearm.a), mmOf(forearm.b),
+                             forearm.radius.numerical_value_in(mm), part);
+    }
+    return false;
+}
+
 // The deepest face sample of `box` inside a part of `body`; for a forearm rest (`own_side` left
-// or right) that side's forearm, elbow and hand are skipped. Sets `part_kind` to the index of the
-// part hit.
+// or right) the parts `excludedForForearmRest` names are skipped. Sets `part_kind` to the index of
+// the part hit.
 double bodyDepth(WeaponBoxPose const& box, BodyPartPoses const& body,
                  std::optional<BodySide> own_side, int* part_kind) {
     double deepest = 0.0;
     std::vector<P3> const samples = faceSamples(box);
     for (std::size_t j = 0; j < body.count; ++j) {
         BodyPartPose const& part = body.parts[j];
-        if (own_side.has_value() && part.side == *own_side &&
-            (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
-             part.kind == BodyPartKind::k_hand)) {
-            continue;
-        }
+        if (own_side.has_value() && excludedForForearmRest(body, *own_side, part)) continue;
         for (P3 const& p : samples) {
             double const d = depthInPart(part, p);
             if (d > deepest) {
@@ -392,7 +409,8 @@ TEST(CarrierRestClearanceTest, NoSmallMediumOrLargeRestEntersTheStaticBody) {
         << criterion3().back_body.report();
 }
 
-TEST(CarrierRestClearanceTest, SidearmAndMeleeRestsEnterNoPosedPartButTheirOwnForearmElbowAndHand) {
+TEST(CarrierRestClearanceTest,
+     SidearmAndMeleeRestsEnterNoPosedPartButTheirOwnForearmElbowHandAndWhatTheForearmEnters) {
     EXPECT_TRUE(criterion3().forearm_body.lines.empty())
         << criterion3().forearm_body.lines.size() << " cases:\n"
         << criterion3().forearm_body.report();
