@@ -161,6 +161,23 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Rounds leave the drawn barrel; the aim point is replicated** (landed 2026-09-28 `b5a2f53`,
+PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
+- One aim model for sim and both renderers (`physics/weapon_pose.hpp`): `WeaponAim` = frame
+  (eye → aim point) + target; the held box points from its muzzle anchor to the target
+  (`roundDirection`), rounds leave `muzzlePoint` toward the target. Remote agents are posed with
+  `weaponAimOf`; the side-view peer's gun now follows its cursor for everyone.
+- `PlayerControls::aim_target` (optional, on the wire every tick) replaces the intents field;
+  `step()` copies it to `AgentLook::aim_target`. Wire/snapshot version 49 (presence byte + point).
+  Unset → 1 km along the view (`effectiveAimTarget`).
+- `modelling:weapon` `weaponMuzzles`/`weaponMuzzleAnchor`: chaingun L (two cluster ring tops) and
+  shotgun (two barrels) alternate per shot by the author's spawn count (`muzzleIndexForShot`), no
+  new state. Per-weapon `forward` insets keep every legal suit/weapon pair clear of its own body
+  at pitch 0…+45° (`weapon_clearance_test`); chaingun_m 130, chaingun_l 110 mm, others ≤ 100.
+- The stored projectile velocity is rounded to whole mm/s per axis (documented bound in
+  `spawnFromBasis`). Scene viewer aims from the eye; scenes `weapons_h_chaingun_l_alternate.sh`
+  (top camera), `weapons_i_near_target_side.sh`.
+
 **Suits drawn as a primitive body** (landed 2026-09-28 `98bdca8`, PLAN-suit-body-model; design in
 git history of that plan; PLAYTEST §EE)
 - `modelling:suit` `suit/body.hpp`: per suit 26 parts (head sphere, visor, neck, chest/abdomen
@@ -183,7 +200,8 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   parts, muzzle offsets; per suit the eye height, thrusters, utility-arm root/segments, four
   firing positions (hand, left/right shoulder, throw) and idle positions.
 - Rounds, grapple casts and throws leave from `firingPoint(state, aim, mount)` (aim frame from
-  the eye); the held box is placed so its own muzzle is on that point. Sidearm/small/medium fire
+  the eye); the held box is placed so its own muzzle is on that point (since
+  PLAN-weapon-muzzle-alignment: its muzzle anchor, see above). Sidearm/small/medium fire
   from the hand, large from the left shoulder, arm weapons from the right shoulder. Capsule and
   first-person clipping accepted until the body model (ISSUES "Modelling-firing-positions leftovers").
 - `SuitDescription::height`/`radius` are `MilliMeterI32`; `slot_switch_duration` = 150 ms for
