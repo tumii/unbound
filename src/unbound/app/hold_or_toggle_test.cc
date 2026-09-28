@@ -16,12 +16,12 @@ TEST(UpdateHoldOrToggleTest, HoldModeFollowsTheLevel) {
 
 TEST(UpdateHoldOrToggleTest, ToggleModeFlipsOnTheRisingEdgeOnly) {
     HoldOrToggle key;
-    EXPECT_TRUE(updateHoldOrToggle(&key, true, true));    // press: on
-    EXPECT_TRUE(updateHoldOrToggle(&key, true, true));    // still held: kept
-    EXPECT_TRUE(updateHoldOrToggle(&key, false, true));   // release: kept
-    EXPECT_TRUE(updateHoldOrToggle(&key, false, true));   // released: kept
-    EXPECT_FALSE(updateHoldOrToggle(&key, true, true));   // next press: off
-    EXPECT_FALSE(updateHoldOrToggle(&key, false, true));  // release: kept off
+    EXPECT_TRUE(updateHoldOrToggle(&key, true, true));
+    EXPECT_TRUE(updateHoldOrToggle(&key, true, true));
+    EXPECT_TRUE(updateHoldOrToggle(&key, false, true));
+    EXPECT_TRUE(updateHoldOrToggle(&key, false, true));
+    EXPECT_FALSE(updateHoldOrToggle(&key, true, true));
+    EXPECT_FALSE(updateHoldOrToggle(&key, false, true));
     EXPECT_FALSE(key.active);
 }
 
@@ -35,7 +35,7 @@ TEST(UpdateHoldOrToggleTest, PreviousLevelIsTheLastLevelInBothModes) {
 
 TEST(UpdateHoldOrToggleTest, SwitchingToToggleMidHoldKeepsActiveWithoutAnEdge) {
     HoldOrToggle key;
-    ASSERT_TRUE(updateHoldOrToggle(&key, true, false));  // held in hold mode
+    ASSERT_TRUE(updateHoldOrToggle(&key, true, false));
     // Still held, now toggle mode: no rising edge, so the stored active is kept.
     EXPECT_TRUE(updateHoldOrToggle(&key, true, true));
     // Release in toggle mode: kept.
@@ -45,7 +45,7 @@ TEST(UpdateHoldOrToggleTest, SwitchingToToggleMidHoldKeepsActiveWithoutAnEdge) {
 TEST(UpdateHoldOrToggleTest, SwitchingToHoldAppliesTheLevelOnTheNextUpdate) {
     HoldOrToggle key;
     ASSERT_TRUE(updateHoldOrToggle(&key, true, true));
-    ASSERT_TRUE(updateHoldOrToggle(&key, false, true));  // toggled on, key up
+    ASSERT_TRUE(updateHoldOrToggle(&key, false, true));
     // Hold mode with the key up: active follows the level.
     EXPECT_FALSE(updateHoldOrToggle(&key, false, false));
 }
