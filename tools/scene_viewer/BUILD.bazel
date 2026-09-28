@@ -104,6 +104,7 @@ cc_binary(
         "//src/unbound/app:hud_weapon_keys",
         "//src/unbound/app:loadout_config",
         "//src/unbound/app:loadout_screen",
+        "//src/unbound/app:preview_overlays",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",
