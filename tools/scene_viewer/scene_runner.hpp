@@ -36,8 +36,8 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   against the suit by `parseSceneArgs`); `script.arm_item` then replaces `arm_item` the same
 ///   way, and `sanitizeLoadout` repairs the result -- so `--arm-item weapon` alone (no explicit
 ///   railgun/pistol/... token in the sixth `--weapons` slot, or no `--weapons` at all) still
-///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|grapple` clears
-///   any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
+///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|marker|grapple`
+///   clears any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
 ///   (PLAN-shock-payload-flag-drop's top-level `--grenade <chassis>:<payload>`), then replaces
 ///   the loadout's arm throwable the same way; `nullopt` (the default) keeps the loadout's own
 ///   throwable (its arm weapon when that is a throwable, `weapon::k_default_arm_throw`

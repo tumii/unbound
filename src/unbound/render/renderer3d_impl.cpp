@@ -1015,6 +1015,38 @@ class Renderer3d final : public Renderer {
                         m_entity->addOrientedBox(center, half_extents, forward, right, up,
                                                  deployableColor(hitpoint_fraction));
                         break;
+                    case DeployableKind::k_marker_turret: {
+                        m_entity->addOrientedBox(center, half_extents, forward, right, up,
+                                                 deployableColor(hitpoint_fraction));
+                        unbound::Vec3<Length> const emitter_point = markerEmitterPoint(deployable);
+                        Vec3 const emitter{emitter_point.x.numerical_value_in(mm),
+                                           emitter_point.y.numerical_value_in(mm),
+                                           emitter_point.z.numerical_value_in(mm)};
+                        m_entity->addSphere(emitter, render::k_marker_emitter_draw_radius_mm,
+                                            markerTeamColor(deployable.team_id));
+                        unbound::Vec3<double> const aim_dir = markerAimDirection(deployable);
+                        Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
+                        Vec3 const barrel_right_raw = render3d::cross(barrel_forward, up);
+                        double const barrel_right_length = render3d::length(barrel_right_raw);
+                        Vec3 const barrel_right =
+                            barrel_right_length > 1e-9
+                                ? Vec3{barrel_right_raw.x / barrel_right_length,
+                                       barrel_right_raw.y / barrel_right_length,
+                                       barrel_right_raw.z / barrel_right_length}
+                                : right;
+                        Vec3 const barrel_up = render3d::cross(barrel_right, barrel_forward);
+                        double const half_length_mm = render::k_marker_barrel_length_mm * 0.5;
+                        Vec3 const barrel_center{emitter.x + aim_dir.x * half_length_mm,
+                                                 emitter.y + aim_dir.y * half_length_mm,
+                                                 emitter.z + aim_dir.z * half_length_mm};
+                        m_entity->addOrientedBox(
+                            barrel_center,
+                            Vec3{render::k_marker_barrel_half_width_mm,
+                                 render::k_marker_barrel_half_width_mm, half_length_mm},
+                            barrel_forward, barrel_right, barrel_up,
+                            deployableColor(hitpoint_fraction));
+                        break;
+                    }
                     case DeployableKind::k_mine: {
                         double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                         double const mine_half_thickness_mm =
@@ -1298,10 +1330,11 @@ class Renderer3d final : public Renderer {
             for (TrajectoryTube const& tube : s.trajectory_tubes) {
                 render::addTrajectoryTube(*m_entity, tube);
             }
-            if (s.marker_beam.has_value()) {
-                render::addMarkerBeam(*m_entity, *s.marker_beam, cam.position,
+            for (MarkerBeam const& beam : s.marker_beams) {
+                render::addMarkerBeam(*m_entity, beam, cam.position,
                                       grapple_line_viewport_px_per_radian);
             }
+            if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 
             drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);

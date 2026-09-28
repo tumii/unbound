@@ -115,8 +115,8 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     std::vector<std::string_view> const chassis_choices = {"impact", "bouncy", "sticky", "mine",
                                                            "ground_mine"};
     std::vector<std::string_view> const payload_choices = {"explosive", "impulse", "shock"};
-    std::vector<std::string_view> const arm_item_choices = {"grenade", "protector", "weapon",
-                                                            "grapple"};
+    std::vector<std::string_view> const arm_item_choices = {"grenade", "protector", "marker",
+                                                            "weapon", "grapple"};
     for (std::size_t i = 0; i < rows.size(); ++i) {
         Row const& row = rows[i];
         fields.push_back({keys[i * 11 + 0], ConfigSection::k_loadouts, StringField{row.name}});

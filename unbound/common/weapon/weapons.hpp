@@ -424,6 +424,18 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
         {//
+         .type = WeaponType::k_marker,
+         .name = "marker",
+         .display_name = "Marker Turret",
+         .family = "marker",
+         .category = WeaponCategoryType::k_arm,
+         .projectile = ProjectileType::k_none,
+         .behavior = ImpactBehavior::k_placed,
+         .payload = PayloadType::k_deployable_marker,
+         .cooldown = 0 * ns,
+         .lifetime = k_infinite_lifetime,
+         .firing = {.pellets = 0}},
+        {//
          // arm throwables: one weapon per behavior x payload; mines explode like grenades
          .type = WeaponType::k_grenade_impact_explosive,
          .name = "grenade_impact_explosive",

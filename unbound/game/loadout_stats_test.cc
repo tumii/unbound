@@ -107,6 +107,16 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
 }
 
+// PLAN-arm-aim-aids: the marker gets its own "<count> x Marker turret" line, the count being
+// the pouch capacity the same stats report.
+TEST(LoadoutStatsTest, ArmLineNamesTheMarkerTurretAndItsCapacityWhenArmItemIsMarker) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(loadout, ArmItem::k_marker_turret);
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.arm_capacity, armCapacity(suit::SuitType::k_heavy, ArmItem::k_marker_turret));
+    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Marker turret");
+}
+
 // PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
 // line, per the struct's own field doc.
 TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon) {
@@ -365,7 +375,8 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 }
 
 // arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
-// loadoutStats' own \detail -- true only for the plain grenade and the protector turret.
+// loadoutStats' own \detail -- true only for the plain grenade and the protector and marker
+// turrets.
 // -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
 
 TEST(MeleeStatLinesTest, EmptyForTheDefaultBlade) {
@@ -390,12 +401,13 @@ TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
     Loadout loadout =
         defaultLoadout(suit::SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
-    for (ArmItem const item :
-         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
         setArmItem(loadout, item);
         LoadoutStats const stats = loadoutStats(loadout);
         EXPECT_EQ(stats.arm_can_handle_flag, armCanHandleFlag(item)) << armItemToken(item);
-        if (item == ArmItem::k_grenade || item == ArmItem::k_protector_turret) {
+        if (item == ArmItem::k_grenade || item == ArmItem::k_protector_turret ||
+            item == ArmItem::k_marker_turret) {
             EXPECT_TRUE(stats.arm_can_handle_flag) << armItemToken(item);
         } else {
             EXPECT_FALSE(stats.arm_can_handle_flag) << armItemToken(item);

@@ -76,10 +76,10 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   melee combo (PLAN-night8-shock-lance, `meleeOptionsForLoadout`: blade/shock lance, no `none`
 ///   entry), one weapon combo per numbered position the row's own suit has
 ///   (`suit::weaponPositionCount`) -- a position the suit lacks is not drawn at all -- options
-///   filtered live by `weaponFitsLoadout`, an arm combo (Utility/Protector/Weapon/Grapple,
-///   Protector disabled below `Protector::min_grenade_slots`), a weapon combo next to it while the
-///   arm is `k_weapon`, and -- only while the arm is the plain utility grenade (`k_grenade`) -- the
-///   grenade chassis and payload combos, then a Select button (calls `on_select`, disabled when
+///   filtered live by `weaponFitsLoadout`, an arm combo (Utility/Protector/Marker/Weapon/Grapple,
+///   a turret disabled on a suit whose `armCapacity` for it is 0), a weapon combo next to it while
+///   the arm is `k_weapon`, and -- only while the arm is the plain utility grenade (`k_grenade`) --
+///   the grenade chassis and payload combos, then a Select button (calls `on_select`, disabled when
 ///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change
 ///   (melee included) calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears
 ///   `focused_slot`; every change runs `sanitizeLoadout` on the row immediately, so its other

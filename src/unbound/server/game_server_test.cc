@@ -2064,6 +2064,103 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
     EXPECT_TRUE(found);
 }
 
+// --- resetAgent's pouch (PLAN-arm-aim-aids): capacity minus the owner's live placed items ---
+
+namespace {
+
+DeployableState farAwayOwnedMarker(std::uint64_t owner, double x_mm) {
+    DeployableState marker;
+    marker.kind = DeployableKind::k_marker_turret;
+    marker.owner = owner;
+    marker.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    marker.hitpoints = 100;
+    marker.hitpoints_max = 100;
+    marker.center = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 900 * mm};
+    return marker;
+}
+
+PlayerState const* agentById(GameServer const& server, std::uint64_t id) {
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+PlayerState withMarkerArm(PlayerState p) {
+    p.arm.weapon = weapon::WeaponType::k_marker;
+    p.arm.item = ArmItem::k_marker_turret;
+    return p;
+}
+
+PlayerState withMineArm(PlayerState p) {
+    p.arm.item = ArmItem::k_grenade;
+    p.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    return p;
+}
+
+}  // namespace
+
+TEST(GameServerTest, ResetAgentStartsAMarkerPouchShortByTheOwnersLiveMarkersOnly) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const other_id = server.addAgent(makeAgent(2000.0, 0.0));
+    PlayerState respawned = withMarkerArm(makeAgent(0.0, 0.0, owner_id));
+    int const capacity = armCapacity(respawned.suit_type, respawned.arm.item);
+    ASSERT_GE(capacity, 1) << "test setup: the suit must carry a marker";
+    server.addDeployable(farAwayOwnedMarker(owner_id, 80'000.0));
+    server.addDeployable(farAwayOwnedMarker(other_id, 85'000.0));
+    server.addDeployable(farAwayOwnedMine(owner_id, 90'000.0));
+    respawned.arm.items_ready = 0;
+
+    server.resetAgent(owner_id, respawned);
+    PlayerState const* agent = agentById(server, owner_id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(static_cast<int>(agent->arm.items_ready), capacity - 1);
+}
+
+TEST(GameServerTest, ResetAgentStartsAMinePouchShortByTheOwnersLiveMines) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    PlayerState respawned = withMineArm(makeAgent(0.0, 0.0, owner_id));
+    int const capacity = armCapacity(respawned.suit_type, respawned.arm.item);
+    ASSERT_GE(capacity, 2) << "test setup: the suit must carry two mines";
+    server.addDeployable(farAwayOwnedMine(owner_id, 80'000.0));
+    server.addDeployable(farAwayOwnedMine(owner_id, 90'000.0));
+    server.addDeployable(farAwayOwnedMarker(owner_id, 70'000.0));
+
+    server.resetAgent(owner_id, respawned);
+    PlayerState const* agent = agentById(server, owner_id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(static_cast<int>(agent->arm.items_ready), capacity - 2);
+}
+
+TEST(GameServerTest, ResetAgentWithNoLivePlacedItemsStartsAFullPouchWhateverItHeld) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    PlayerState respawned = withMarkerArm(makeAgent(0.0, 0.0, owner_id));
+    respawned.arm.items_ready = 0;
+    server.resetAgent(owner_id, respawned);
+    PlayerState const* agent = agentById(server, owner_id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(static_cast<int>(agent->arm.items_ready),
+              armCapacity(respawned.suit_type, respawned.arm.item));
+}
+
+TEST(GameServerTest, ResetAgentFloorsThePouchAtZeroWithMoreLiveMarkersThanCapacity) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    PlayerState const respawned = withMarkerArm(makeAgent(0.0, 0.0, owner_id));
+    int const capacity = armCapacity(respawned.suit_type, respawned.arm.item);
+    for (int i = 0; i <= capacity; ++i) {
+        server.addDeployable(farAwayOwnedMarker(owner_id, 60'000.0 + 3000.0 * i));
+    }
+    server.resetAgent(owner_id, respawned);
+    PlayerState const* agent = agentById(server, owner_id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, 0);
+}
+
 // --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
 
 std::array<weapon::WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {

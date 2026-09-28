@@ -17,9 +17,10 @@ struct Protector {
     /// refill of the pouch: 5 x the 10 s grenade reload (50 s), one refill per grenade slot it
     /// occupies (CSV "alternative to grenades ... takes up all grenade slots")
     NanosecondI64 pouch_reload = 0 * ns;
-    /// a suit needs at least this many grenade slots to equip it (CSV "needs at least 5 gren
-    /// slots"), so only the heavy suit may
-    U8 min_grenade_slots = 0;
+    /// grenade slots one protector takes; each unit costs this many, so a suit carries grenades /
+    /// this protectors, rounded down (CSV "needs at least 5 gren slots"; developer 2026-09-28
+    /// "apply logic to protector"), so only the heavy suit may
+    U8 grenade_slots_per_unit = 0;
     /// tower and hemisphere radius (CSV "50cm radius ... tower")
     MilliMeterF64 radius = 0.0 * mm;
     /// tower height; the hemisphere on top adds another \ref radius, so the solid is a 1 m cube
@@ -62,7 +63,7 @@ inline constexpr std::array k_protector_extensions =
             {//
              .key = WeaponType::k_protector,
              .value = {.pouch_reload = 50'000'000'000 * ns,
-                       .min_grenade_slots = 5,
+                       .grenade_slots_per_unit = 5,
                        .radius = 500.0 * mm,
                        .tower_height = 500.0 * mm,
                        .track_radius = 10'000.0 * mm,
