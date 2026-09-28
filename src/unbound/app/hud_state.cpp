@@ -87,7 +87,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.modal_open = input.modal_open;
     hud_state.speed_unit = input.speed_unit;
     hud_state.bar_stat_visible = input.bar_stat_visible;
-    hud_state.live_owned_mines = input.live_owned_mines;
+    hud_state.live_owned_placed = input.live_owned_placed;
     hud_state.match = input.match;
     hud_state.local_team = input.local_team;
     hud_state.flags = input.flags;
@@ -129,9 +129,9 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.modal_open = shell.modal_open;
     input.speed_unit = shell.speed_unit;
     input.bar_stat_visible = shell.bar_stat_visible;
-    std::uint64_t const mine_owner_id =
-        shell.followed != nullptr ? shell.followed->agent_id : view.local.state.agent_id;
-    input.live_owned_mines = liveMineCountForOwner(*view.deployables, mine_owner_id);
+    PlayerState const& shown = shell.followed != nullptr ? *shell.followed : view.local.state;
+    input.live_owned_placed =
+        livePlacedCountForArm(*view.deployables, shown.agent_id, shown.arm.item, shown.arm.weapon);
     input.match = shell.match;
     input.local_team = view.local.server_team;
     input.flags = view.flags.get();

@@ -183,6 +183,8 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     std::string arm_body;
     if (armItem(loadout) == ArmItem::k_protector_turret) {
         arm_body = std::to_string(stats.arm_capacity) + " x Protector turret";
+    } else if (armItem(loadout) == ArmItem::k_marker_turret) {
+        arm_body = std::to_string(stats.arm_capacity) + " x Marker turret";
     } else if (armItem(loadout) == ArmItem::k_weapon &&
                arm_weapon == weapon::WeaponType::k_railgun) {
         arm_body = std::to_string(stats.arm_capacity) + " shots \xC2\xB7 Railgun";

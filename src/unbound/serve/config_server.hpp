@@ -60,7 +60,9 @@ struct StartAction {
 //                                 "reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
 //                                 "shock_damage_percent","overcharge_s"}…],
-//                                 "arm_items":[{"token","name","flag_capable"}…],
+//                                 "arm_items":[{"token","name","flag_capable",
+//                                 "capacity":{"light","medium","heavy"}}…] ("capacity" is
+//                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
 //                                 "payloads":[{"token","description"}…], "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/

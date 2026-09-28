@@ -146,8 +146,8 @@ TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens)
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
     std::vector<std::string_view> const expected_payload = {"explosive", "impulse", "shock"};
-    std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "weapon",
-                                                             "grapple"};
+    std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "marker",
+                                                             "weapon", "grapple"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);
     EXPECT_EQ(choicesFor("loadout_1_grenade_payload"), expected_payload);
     EXPECT_EQ(choicesFor("loadout_1_arm_item"), expected_arm_item);
@@ -195,8 +195,8 @@ TEST(LoadoutFromConfigTest, UnrecognizedArmItemTokenReadsAsGrenade) {
 }
 
 // sanitizeLoadout resets a protector pick that the suit can't carry (fewer than
-// Protector::min_grenade_slots grenade slots) back to grenade -- a light reading "protector" from
-// a hand-edited file must not survive loadoutFromConfig's bridge.
+// Protector::grenade_slots_per_unit grenade slots) back to grenade -- a light reading "protector"
+// from a hand-edited file must not survive loadoutFromConfig's bridge.
 TEST(LoadoutFromConfigTest, ProtectorOnALightSuitIsSanitizedBackToGrenade) {
     GameConfig config;
     config.loadout_2_suit = "light";
