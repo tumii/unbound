@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -184,6 +185,15 @@ inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
     return Vec3<Length>{point.x, point.y, point.z};
 }
 
+/// \brief `point_mm` (untyped whole-world mm, e.g. a renderer's cursor or crosshair pick) as the
+///   aim point the controls carry: each component rounded to the nearest whole mm (std::llround,
+///   input/keymap.cpp's own rounding of the same point), as a sim length vector.
+[[nodiscard]] inline Vec3<Length> roundedAimPoint(Vec3d const& point_mm) {
+    return Vec3<Length>{static_cast<double>(std::llround(point_mm.x)) * mm,
+                        static_cast<double>(std::llround(point_mm.y)) * mm,
+                        static_cast<double>(std::llround(point_mm.z)) * mm};
+}
+
 /// \brief An agent's aim for posing and firing: `frame` is the unit direction the suit's firing
 ///   positions are rigid in, `target` the world point rounds converge on.
 struct WeaponAim {
@@ -284,9 +294,11 @@ struct WeaponAim {
 ///     == F` (the anchor sits on the firing position).
 ///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
 ///   round of `muzzlePoint` flies exactly along `forward`.
-///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit, every
-///   weapon whose category fires from `k_hand` or `k_left_shoulder` (melee excluded) held in a
-///   numbered slot, and the railgun held in `InventorySlot::k_arm`, at every view pitch in
+///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit and every
+///   weapon that suit may carry (`weaponFitsLoadout` of an otherwise empty loadout of that suit
+///   accepts it in the slot, //unbound/game:loadout) -- a weapon whose category fires from
+///   `k_hand` or `k_left_shoulder` (melee excluded) held in a numbered slot, and the railgun held
+///   in `InventorySlot::k_arm` -- at every view pitch in
 ///   [0, +45] degrees with the target on the view ray at least 10 m from the eye
 ///   (`aim = weaponAim(state, eye + view * d, view)`), no point of any part of
 ///   `weaponPartPoses(pose, w, spin)` at any `spin` lies strictly inside any part of

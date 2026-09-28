@@ -138,6 +138,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
