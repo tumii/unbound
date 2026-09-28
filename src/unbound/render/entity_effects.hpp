@@ -63,7 +63,8 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   aim, now)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-///   crossbowSpinAngle(state, slot))` (PLAN-impaler: exactly one of the two is ever nonzero) and
+///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot))` (PLAN-impaler:
+///   exactly one of the two spins is ever nonzero; PLAN-folding-weapons: the fold) and
 ///   draws
 ///   whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
 ///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim`

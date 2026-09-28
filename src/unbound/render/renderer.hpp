@@ -195,7 +195,8 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor point,
 ///   every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`); the body
 ///   faces `aim.frame`'s heading; the melee-swing trail (`drawMeleeSwing`) does not use it, since
-///   `meleeBladePose` is a function of `state` alone. The shield border itself only appears while
+///   `meleeBladeReachPose`, which it draws from, is a function of `state` alone. The shield border
+///   itself only appears while
 ///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
 ///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`

@@ -142,7 +142,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
   (`frame_offset.hpp`: `FrameOffsetMm` (right, up, forward), `mirroredAcrossRight`); `:weapon`
   (`weapon/weapon_part.hpp`, `weapon/weapon_geometry.hpp`: `weaponBoxHalfExtents`, `weaponParts`,
   `k_weapon_part_max`, `chaingunBarrelCount` (per cluster), `crossbowLimbCount`,
-  `weaponMuzzles`/`weaponMuzzleAnchor` (1–2 barrels per weapon, `forward` inset), grapple launcher extents, `k_chaingun_barrel_draw_radius`); `:suit`
+  `weaponMuzzles`/`weaponMuzzleAnchor` (1–2 barrels per weapon, `forward` inset), grapple launcher extents, `k_chaingun_barrel_draw_radius`; PLAN-folding-weapons: impaler limbs are hinged half-limbs (`WeaponPart::folds`), `weaponFoldedHalfExtents` (the rest envelope: impaler limbs folded, melee `k_melee_folded_length` 200 mm), `weaponGripHalfExtents` (the impaler spine)); `:suit`
   (`suit/thruster.hpp`, `suit/suit_geometry.hpp`: `k_suit_geometries` — eye height, thrusters,
   utility-arm root and segments, the four firing positions (`FiringMount`: hand, left/right
   shoulder, throw, sidearm), carrier arms and rests (`CarrierArms`, `CarrierRests`, `derivedCarrierArms`, `derivedCarrierRests`, `maxRestHalfWidth`; since PLAN-weapon-carrier-arms, `:suit → :weapon`) — `suitGeometry`, `suitThrusters`,
@@ -255,7 +255,7 @@ simulation never reads. `:arm_chain` (`ArmChainSpec`/`ArmPosture`, `solvePosture
 `armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
 constants; `grapple_pose.hpp`: `grappleRopeGeometry`), `:weapon` (PLAN-extract-6: `weapon_motion.hpp`,
 the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeaponPose`,
-`blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose`, `weaponBoxPoses`, `slotSwitchProgress`
+`blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose` (extends from 200 mm over the first `k_melee_extend_fraction` of the swing), `meleeBladeReachPose` (the full-length sim-range blade the trail draws), `weaponOpenFraction` (impaler limbs: open in hand, folded at rest and through the reload), `weaponPartPoses(…, fold)`, `weaponBoxPoses`, `slotSwitchProgress`
 (reads `slot_switch_duration`), `detail::bodyPoint`; `weapon_parts.hpp`, drawn-only sizes — disc
 render radius; idle mounts, limb counts and arm segment sizes moved to `//unbound/modelling`),
 `thruster_firing.hpp` (`thrusterFires`, moved from physics in PLAN-modelling-firing-positions). `:body_frame` (`body_frame.hpp`: `detail::bodyPoint`, the heading-frame placement every
