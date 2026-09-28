@@ -34,6 +34,7 @@ cc_library(
 cc_library(
     name = "suit",
     hdrs = [
+        "suit/body.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
     ],
@@ -55,6 +56,19 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "body_test",
+    srcs = ["suit/body_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

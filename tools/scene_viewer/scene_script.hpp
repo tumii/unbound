@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -162,6 +163,10 @@ struct SceneScript {
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
+    /// `--suit-model body|capsule` (PLAN-suit-body-model): how every suit draws
+    ///   (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other value is a
+    ///   parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's default.
+    render::SuitModel suit_model = render::SuitModel::k_body;
     int width = 1280;
     int height = 720;
     SceneSpawn spawn = SceneSpawn::k_ground;
@@ -293,7 +298,8 @@ struct SceneScript {
 ///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
-///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--verify-determinism`, a `<i>:` prefix on a
+///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
+///   `--verify-determinism`, a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
 ///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
 ///   present (built from

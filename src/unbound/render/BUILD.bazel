@@ -24,6 +24,24 @@ cc_library(
     ],
 )
 
+# How suits are drawn (PLAN-suit-body-model): SuitModel and its config tokens. No deps, so
+# tools/scene_viewer's pure script parser can name it without pulling in render:api.
+cc_library(
+    name = "suit_model",
+    hdrs = ["suit_model.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "suit_model_test",
+    srcs = ["suit_model_test.cc"],
+    deps = [
+        ":suit_model",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "api",
     hdrs = [
@@ -38,6 +56,7 @@ cc_library(
         ":ended_round",
         ":hud_layout",
         ":speed_unit",
+        ":suit_model",
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
@@ -378,6 +397,7 @@ cc_library(
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
+        "//unbound/modelling:suit",
         "@imgui",
     ],
 )
@@ -389,6 +409,7 @@ cc_test(
         "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//src/unbound/physics:types",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -990,6 +1011,7 @@ cc_library(
         ":shield_flash",
         ":shield_regen",
         ":spawn_zone_mesh",
+        ":suit_model",
         ":suit_render",
         ":view_tuning",
         ":visuals",
@@ -997,6 +1019,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/pose",
+        "//src/unbound/pose:body",
         "//src/unbound/pose:weapon",
         "//src/unbound/physics:types",
         "//src/unbound/world",
@@ -1430,9 +1453,12 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":melee_trail",
+        ":suit_model",
         ":suit_render",
         ":visuals",
         "//src/unbound/pose",
+        "//src/unbound/pose:body",
+        "//src/unbound/pose:body_frame",
         "//src/unbound/pose:weapon",
         "//src/unbound/physics:types",
         "//src/unbound/world",

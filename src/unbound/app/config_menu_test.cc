@@ -5,9 +5,13 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/suit_model.hpp"
 
 // The field-kind -> widget-kind mapping, headless: no ImGui context needed
 // since widgetKindForField only inspects the FieldSpec variant's alternative.
@@ -127,15 +131,46 @@ TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
     FAIL() << "window_mode missing from the descriptor table";
 }
 
+// PLAN-suit-body-model: suit_model is live despite the graphics section (read off `config`
+// into every frame's scene, fieldAppliesLive's own \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "suit_model") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "suit_model missing from the descriptor table";
+}
+
+// The config's suit_model choices and render::suitModelToken spell the same words, in the
+// SuitModel order (render/suit_model.hpp: config and render may not depend on each other, so the
+// app keeps the two spellings in step).
+TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "suit_model") continue;
+        EnumField const* const enum_field = std::get_if<EnumField>(&field.spec);
+        ASSERT_NE(enum_field, nullptr);
+        std::vector<std::string_view> const expected = {
+            render::suitModelToken(render::SuitModel::k_body),
+            render::suitModelToken(render::SuitModel::k_capsule)};
+        EXPECT_EQ(enum_field->choices, expected);
+        return;
+    }
+    FAIL() << "suit_model missing from the descriptor table";
+}
+
 // PLAN-add-fov: the five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
 // PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
-// live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
+// live SDL_Window* the moment it changes, app/window_mode_apply.hpp). PLAN-suit-body-model:
+// suit_model is read off `config` into every frame's scene.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
         if (field.key == "window_mode") continue;
+        if (field.key == "suit_model") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }

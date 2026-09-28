@@ -10,6 +10,7 @@
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -86,6 +87,31 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
         parseSceneArgs({"--out", "/tmp/s", "--do", "switch:9@0"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
+}
+
+// PLAN-suit-body-model: --suit-model picks how suits are drawn; the game's default is the body.
+TEST(ParseSceneArgsTest, SuitModelDefaultsToTheBody) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_body);
+}
+
+TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {
+    std::variant<SceneScript, std::string> const capsule =
+        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "capsule"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(capsule));
+    EXPECT_EQ(std::get<SceneScript>(capsule).suit_model, unbound::render::SuitModel::k_capsule);
+    std::variant<SceneScript, std::string> const body =
+        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "body"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(body));
+    EXPECT_EQ(std::get<SceneScript>(body).suit_model, unbound::render::SuitModel::k_body);
+}
+
+TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--suit-model"), std::string::npos);
 }
 
 TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {

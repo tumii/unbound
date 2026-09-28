@@ -17,6 +17,32 @@ cc_library(
     ],
 )
 
+# The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
+# body poses (PLAN-suit-body-model).
+cc_library(
+    name = "body_frame",
+    hdrs = ["body_frame.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/modelling:frame_offset",
+    ],
+)
+
+# A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
+cc_library(
+    name = "body",
+    hdrs = ["body_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # How a weapon is drawn (PLAN-extract-6-weapon-pose-split): posed parts, barrel and crossbow spin,
 # idle and switch-blended boxes, the melee blade. Built on physics' envelope and muzzle poses.
 cc_library(
@@ -30,6 +56,7 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        ":body_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -50,6 +77,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":arm_chain",
+        ":body_frame",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -89,6 +117,26 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-suit-body-model: bodyPartPoses, plus the stepWorld smoke scenario.
+cc_test(
+    name = "body_pose_test",
+    srcs = ["body_pose_test.cc"],
+    deps = [
+        ":body",
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
