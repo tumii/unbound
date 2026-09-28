@@ -938,6 +938,9 @@ void putFlag(Bytes& b, FlagState const& f) {
     putU64(b, f.holder);
     putNanos(b, f.return_remaining_ns);
     putU32(b, f.launches);
+    putU8(b, f.grabbed_at.has_value() ? 1 : 0);
+    if (f.grabbed_at.has_value()) putTick(b, *f.grabbed_at);
+    putPoint(b, f.grabbed_from);
 }
 FlagState getFlag(Reader& r) {
     FlagState f;
@@ -949,6 +952,10 @@ FlagState getFlag(Reader& r) {
     f.holder = r.u64();
     f.return_remaining_ns = checkedNonNegativeNanos(r);
     f.launches = r.u32();
+    std::uint8_t const grabbed_raw = r.u8();
+    if (grabbed_raw > 1) throw std::runtime_error("deserialize: bad flag grabbed_at presence");
+    if (grabbed_raw == 1) f.grabbed_at = getTick(r);
+    f.grabbed_from = getPoint(r);
     return f;
 }
 

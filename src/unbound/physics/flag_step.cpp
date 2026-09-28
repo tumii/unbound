@@ -238,10 +238,10 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id == agent.team_id) continue;
-                if (flag.phase != FlagPhase::k_home && flag.phase != FlagPhase::k_dropped) {
-                    continue;
-                }
+                if (!flagHandleable(flag, agent.team_id)) continue;
                 if (!flagTouches(flag, agent.body.position)) continue;
+                flag.grabbed_at = next->tick;
+                flag.grabbed_from = flag.position;
                 agent.arm.item = ArmItem::k_flag;
                 agent.arm.items_ready = 1;
                 agent.arm.refill_remaining_ns = 0 * ns;
@@ -264,7 +264,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id != agent.team_id) continue;
-                if (flag.phase != FlagPhase::k_dropped) continue;
+                if (!flagHandleable(flag, agent.team_id)) continue;
                 if (!flagTouches(flag, agent.body.position)) continue;
                 flag.phase = FlagPhase::k_home;
                 flag.position = flag.stand;

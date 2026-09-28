@@ -91,11 +91,14 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
 ///   `k_dropped` flag of another team (team 0 is another team to every flag) carries it:
 ///   `k_carried`, `holder`, the arm becomes `k_flag` (`arm_weapon` is untouched and still names
-///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3)
+///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed, `grabbed_at =
+///   next->tick` and `grabbed_from` = the flag's `position` before the grab (`k_grabbed`); (3)
 ///   RETURN -- an agent with `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own
 ///   team returns it
 ///   (`k_returned` with `agent` set). A `k_flying` flag is never touched; a carried flag only
-///   changes hands through its holder's throw or death.
+///   changes hands through its holder's throw or death. GRAB and RETURN targets are exactly the
+///   flags with `flagHandleable(flag, agent.team_id)` (GRAB: another team's, RETURN: the own
+///   team's). RETURN and CAPTURE leave `grabbed_at` and `grabbed_from` unchanged.
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
 ///   arm.refill_remaining_ns = 0` (CSV "on flag pickup, grenades are lost"). `events_out` may
 ///   be null. Pure over its inputs.
