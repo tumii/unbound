@@ -3232,5 +3232,417 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     EXPECT_EQ(server.stats().at(k_faller).deaths, 1);
 }
 
+// -- PLAN-ctf-overtime: the overtime state machine, through real captures and drops -----------
+
+constexpr double k_stand_1_x_mm = 0.0;
+constexpr double k_stand_2_x_mm = 20000.0;
+constexpr std::int64_t k_ns_per_minute = 60'000'000'000;
+
+// A 2-team CTF match on a flat map with one stand per team: `red` on team 1, `blue` on team 2,
+// both parked between the stands, the phase already live. time_limit_s = 1 keeps the regular
+// clock short; score_limit is set high enough not to interfere unless a test lowers it.
+struct CtfOvertimeMatch {
+    std::unique_ptr<GameServer> server;
+    std::uint64_t red = 0;
+    std::uint64_t blue = 0;
+};
+
+CtfOvertimeMatch startCtfOvertimeMatch(std::int32_t overtime_min, std::uint32_t score_limit = 10) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 1, k_stand_1_x_mm, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, k_stand_2_x_mm, 0.0, 0.0});
+
+    CtfOvertimeMatch m;
+    m.server = std::make_unique<GameServer>(map, Slice{}, 64);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.time_limit_s = 1;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    rules.score_limit = score_limit;
+    rules.overtime_min = overtime_min;
+    m.server->setModeRules(rules);
+
+    m.red = m.server->addAgent(makeAgent(8000.0, 0.0));
+    m.blue = m.server->addAgent(makeAgent(12000.0, 0.0));
+    EXPECT_TRUE(m.server->assignTeam(m.red, 1));
+    EXPECT_TRUE(m.server->assignTeam(m.blue, 2));
+    EXPECT_TRUE(tickUntilPhase(*m.server, MatchPhase::k_live, 10))
+        << "test setup: the match must go live";
+    return m;
+}
+
+void moveAgentTo(GameServer& server, std::uint64_t id, double x_mm) {
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    PlayerState moved = *agent;
+    moved.body.position =
+        Vec3Point<ExactLength>{static_cast<std::int64_t>(x_mm) * mm, 0 * mm, 0 * mm};
+    server.resetAgent(id, moved);
+}
+
+double enemyStandX(GameServer const& server, std::uint64_t id) {
+    return server.teamOf(id) == 1 ? k_stand_2_x_mm : k_stand_1_x_mm;
+}
+double ownStandX(GameServer const& server, std::uint64_t id) {
+    return server.teamOf(id) == 1 ? k_stand_1_x_mm : k_stand_2_x_mm;
+}
+
+// Puts `id` on the enemy stand for one tick; it keeps carrying that flag afterwards.
+void grabEnemyFlag(GameServer& server, std::uint64_t id) {
+    moveAgentTo(server, id, enemyStandX(server, id));
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the enemy flag";
+}
+
+// Carries the held flag onto the agent's own stand for one tick.
+void captureHeldFlag(GameServer& server, std::uint64_t id) {
+    std::int64_t const before = server.teamScores()[server.teamOf(id)];
+    moveAgentTo(server, id, ownStandX(server, id));
+    server.tick();
+    ASSERT_EQ(server.teamScores()[server.teamOf(id)], before + 1)
+        << "test setup: the capture must bank one score";
+}
+
+void scoreOnce(GameServer& server, std::uint64_t id) {
+    grabEnemyFlag(server, id);
+    captureHeldFlag(server, id);
+    moveAgentTo(server, id, server.teamOf(id) == 1 ? 8000.0 : 12000.0);  // off the stands
+}
+
+// Kills the carrier; its flag drops on that tick.
+void killCarrier(GameServer& server, std::uint64_t id) {
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    PlayerState dying = *agent;
+    dying.vitals.armor = 0;
+    dying.vitals.shield = 0;
+    server.resetAgent(id, dying);
+    server.tick();
+    ASSERT_FALSE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the flag must leave the dead carrier";
+}
+
+// Ticks until the live phase leaves k_none overtime or ends, collecting every k_overtime event.
+struct TickResult {
+    bool changed = false;
+    std::vector<MatchEventData> overtime_events;
+};
+
+TickResult tickUntilOvertimeChangesOrMatchEnds(GameServer& server, int max_ticks) {
+    TickResult r;
+    OvertimeKind const start = server.overtime();
+    for (int t = 0; t < max_ticks; ++t) {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_overtime) r.overtime_events.push_back(e);
+        }
+        if (server.overtime() != start || server.state().phase != MatchPhase::k_live) {
+            r.changed = true;
+            return r;
+        }
+    }
+    return r;
+}
+
+std::int64_t nowNs(GameServer const& server) { return toNanos(server.state().tick); }
+
+// Regular clock runs out: generous budget over time_limit_s = 1.
+constexpr int k_regular_clock_budget_ticks = 400;
+// One minute of sudden death plus slack.
+constexpr int k_one_minute_budget_ticks = 7000;
+
+TEST(GameServerOvertimeTest, ATiedExpiryEntersTimedSuddenDeathWithOneEventAndItsOwnClock) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "no overtime before the clock runs out";
+    std::uint32_t const round = server.roundIndex();
+
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    ASSERT_EQ(r.overtime_events.size(), 1u);
+    EXPECT_EQ(r.overtime_events[0].detail, static_cast<std::uint8_t>(OvertimeKind::k_sudden_death));
+    EXPECT_EQ(r.overtime_events[0].winner_team, 0);
+    EXPECT_EQ(r.overtime_events[0].round_index, round);
+    EXPECT_NEAR(static_cast<double>(server.phaseEndsNs() - nowNs(server)),
+                static_cast<double>(k_ns_per_minute), static_cast<double>(k_tick_ns))
+        << "a timed sudden death ends overtime_min minutes after it began";
+
+    server.tick();
+    EXPECT_TRUE(server.matchEvents().empty() ||
+                server.matchEvents().back().kind != MatchEventKind::k_overtime)
+        << "the event is one-shot";
+}
+
+TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCounts) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+
+    grabEnemyFlag(server, m.blue);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live) << "a grab alone decides nothing";
+    captureHeldFlag(server, m.blue);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "overtime ends with the match";
+}
+
+TEST(GameServerOvertimeTest, ATimedSuddenDeathThatRunsOutTiedWithNoFlagCarriedEndsAsADraw) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.red);
+    scoreOnce(server, m.blue);
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    std::int64_t const ends_ns = server.phaseEndsNs();
+
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_GE(nowNs(server), ends_ns - k_tick_ns) << "not before the sudden death's own clock";
+    EXPECT_EQ(server.teamScores()[1], 1);
+    EXPECT_EQ(server.teamScores()[2], 1);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+    EXPECT_TRUE(r.overtime_events.empty()) << "a draw starts no further overtime";
+}
+
+TEST(GameServerOvertimeTest, UnlimitedSuddenDeathHasNoClockAndEndsOnlyOnACapture) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    GameServer& server = *m.server;
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    EXPECT_EQ(server.phaseEndsNs(), 0);
+
+    EXPECT_FALSE(tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks).changed)
+        << "past any timed length, still in sudden death";
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.phaseEndsNs(), 0);
+
+    scoreOnce(server, m.red);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[1], server.teamScores()[2] + 1);
+}
+
+TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitOnATie) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/0);
+    GameServer& server = *m.server;
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+    EXPECT_TRUE(r.overtime_events.empty());
+}
+
+TEST(GameServerOvertimeTest, ZeroOvertimeEndsAtTheTimeLimitWithADecidingFlagCarried) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/0);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.blue);
+    grabEnemyFlag(server, m.red);  // 0:1, team 1 carrying: deciding under any non-zero overtime
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+    EXPECT_TRUE(r.overtime_events.empty());
+}
+
+// Criterion 6: 1:2, team 1 carries team 2's flag when the clock runs out.
+CtfOvertimeMatch startFlagHeldExtension() {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.red);
+    scoreOnce(server, m.blue);
+    scoreOnce(server, m.blue);
+    grabEnemyFlag(server, m.red);
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    EXPECT_TRUE(r.changed);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_flag_held);
+    EXPECT_EQ(r.overtime_events.size(), 1u);
+    if (!r.overtime_events.empty()) {
+        EXPECT_EQ(r.overtime_events[0].detail,
+                  static_cast<std::uint8_t>(OvertimeKind::k_flag_held));
+        EXPECT_EQ(r.overtime_events[0].winner_team, 0);
+    }
+    return m;
+}
+
+TEST(GameServerOvertimeTest, AnExpiryWhileTheTrailerCarriesADecidingFlagExtendsWithoutAClock) {
+    CtfOvertimeMatch m = startFlagHeldExtension();
+    GameServer& server = *m.server;
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.phaseEndsNs(), 0);
+    EXPECT_FALSE(tickUntilOvertimeChangesOrMatchEnds(server, 200).changed)
+        << "the extension holds while the flag is carried";
+}
+
+TEST(GameServerOvertimeTest, ATyingCaptureInTheExtensionStartsTimedSuddenDeath) {
+    CtfOvertimeMatch m = startFlagHeldExtension();
+    GameServer& server = *m.server;
+    captureHeldFlag(server, m.red);
+    EXPECT_EQ(server.teamScores()[1], server.teamScores()[2]);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    std::vector<MatchEventData> overtime_events;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_overtime) overtime_events.push_back(e);
+    }
+    ASSERT_EQ(overtime_events.size(), 1u) << "a change of kind announces once";
+    EXPECT_EQ(overtime_events[0].detail, static_cast<std::uint8_t>(OvertimeKind::k_sudden_death));
+    EXPECT_NEAR(static_cast<double>(server.phaseEndsNs() - nowNs(server)),
+                static_cast<double>(k_ns_per_minute), static_cast<double>(k_tick_ns));
+}
+
+TEST(GameServerOvertimeTest, TheDecidingCarrierDroppingTheFlagEndsTheMatch) {
+    CtfOvertimeMatch m = startFlagHeldExtension();
+    GameServer& server = *m.server;
+    killCarrier(server, m.red);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[1], 1);
+    EXPECT_EQ(server.teamScores()[2], 2);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+}
+
+TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.red);
+    scoreOnce(server, m.red);
+    scoreOnce(server, m.blue);
+    grabEnemyFlag(server, m.red);  // 2:1, the leader carries
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_TRUE(r.overtime_events.empty());
+}
+
+TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.blue);
+    scoreOnce(server, m.blue);
+    grabEnemyFlag(server, m.red);  // 0:2, the team two behind carries
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_TRUE(r.overtime_events.empty());
+}
+
+// Criterion 8: a timed sudden death runs out tied while a flag is carried.
+CtfOvertimeMatch startExtensionAfterSpentSuddenDeath() {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    EXPECT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    grabEnemyFlag(server, m.red);
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_one_minute_budget_ticks);
+    EXPECT_TRUE(r.changed);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_flag_held);
+    EXPECT_EQ(r.overtime_events.size(), 1u);
+    EXPECT_EQ(server.phaseEndsNs(), 0);
+    return m;
+}
+
+TEST(GameServerOvertimeTest, ASuddenDeathRunningOutWithAFlagCarriedExtendsAndACaptureDecides) {
+    CtfOvertimeMatch m = startExtensionAfterSpentSuddenDeath();
+    GameServer& server = *m.server;
+    captureHeldFlag(server, m.red);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[1], server.teamScores()[2] + 1);
+}
+
+TEST(GameServerOvertimeTest, ADropAfterASpentSuddenDeathEndsTheMatchWithoutANewSuddenDeath) {
+    CtfOvertimeMatch m = startExtensionAfterSpentSuddenDeath();
+    GameServer& server = *m.server;
+    killCarrier(server, m.red);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+    EXPECT_EQ(server.teamScores()[1], server.teamScores()[2]) << "a draw";
+    for (MatchEventData const& e : server.matchEvents()) {
+        EXPECT_NE(e.kind, MatchEventKind::k_overtime) << "sudden death never restarts";
+    }
+}
+
+TEST(GameServerOvertimeTest, OvertimeClearsOnTheNextMatchAndOnSetModeRules) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    GameServer& server = *m.server;
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    server.setModeRules(server.modeRules());
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/restart and /mode go through here";
+
+    // The fresh match can enter overtime again (the spent flag did not leak).
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 10));
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+}
+
+TEST(GameServerOvertimeTest, OvertimeClearsOnResetWorld) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/-1);
+    GameServer& server = *m.server;
+    ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    WorldState fresh;
+    fresh.slice = Slice{};
+    server.resetWorld(server.map(), fresh);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/map goes through here";
+}
+
+TEST(GameServerOvertimeTest, EveryPresetButCtfHasNoOvertime) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (kind == ModeKind::k_ctf) {
+            EXPECT_NE(rulesFor(kind).overtime_min, 0);
+        } else {
+            EXPECT_EQ(rulesFor(kind).overtime_min, 0) << "mode " << static_cast<int>(kind);
+        }
+    }
+}
+
+TEST(GameServerOvertimeTest, RoundBasedModesNeverEnterOvertime) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    ModeRules rules = instantDuelRules(3);
+    rules.time_limit_s = 1;
+    rules.overtime_min = 1;
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    for (int t = 0; t < k_regular_clock_budget_ticks; ++t) {
+        server.tick();
+        ASSERT_EQ(server.overtime(), OvertimeKind::k_none);
+        for (MatchEventData const& e : server.matchEvents()) {
+            ASSERT_NE(e.kind, MatchEventKind::k_overtime);
+        }
+    }
+}
+
+// Smoke (plan): tie, sudden death, a capture from the flag fixtures, intermission one ahead.
+TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCapture) {
+    CtfOvertimeMatch m = startCtfOvertimeMatch(/*overtime_min=*/1);
+    GameServer& server = *m.server;
+    scoreOnce(server, m.red);
+    scoreOnce(server, m.blue);
+    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
+    ASSERT_TRUE(r.changed);
+    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    ASSERT_EQ(r.overtime_events.size(), 1u);
+    std::uint32_t const round = server.roundIndex();
+
+    scoreOnce(server, m.blue);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
+    EXPECT_EQ(server.roundIndex(), round + 1);
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+}
+
 }  // namespace
 }  // namespace unbound
