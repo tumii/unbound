@@ -161,6 +161,17 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Folding impaler limbs, a strapped sword stub** (landed 2026-09-28 `fbc98e0`,
+PLAN-folding-weapons; design in git history of that plan; PLAYTEST §EK)
+- Impaler limbs are pairs of half-limbs hinged on the spine. `weaponOpenFraction` opens them on
+  the switch in, folds them back along the spine on the switch away and at rest, and folds them
+  in over the first 20 % of a magazine reload and out over the last 20 %.
+- Every rest (small, medium, large, forearm straps) uses `weaponFoldedHalfExtents`; the hands
+  grip the impaler's spine (`weaponGripHalfExtents`) on the sidearm, small and medium carriers.
+- The sword is strapped as a 200 mm stub and extends to full reach over the first 20 % of the
+  swing (`meleeBladePose`); the swing trail keeps the full sim-range arc (`meleeBladeReachPose`).
+- 2D draws the fold but, as before, shows no limb length (only the forward/up face).
+
 **Carrier arms, back and forearm rests, a human-sized utility arm** (landed 2026-09-28
 `b26d6ba`, PLAN-weapon-carrier-arms; design in git history of that plan plus run log
 `docs/reports/2026-09-28-weapon-holding.md` D2–D6; PLAYTEST §EJ)
