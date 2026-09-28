@@ -1098,12 +1098,12 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 // the unit cap's meridian (x in [-1, 1], z = R - sqrt(R^2 - x^2)) and its rim chord, scaled by
 // (half_width, height / k_ski_dish_mesh_height), turned so its axis is the profile's (up_along,
 // up_z) in the slice's (along, z) plane, and anchored at the feet (`center_s`, `base_z`), in the
-// effect colour at k_ski_dish_alpha. Fanned from the chord's midpoint, which sees the whole
+// effect colour at `alpha`. Fanned from the chord's midpoint, which sees the whole
 // (convex) region.
 void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
                         double base_z, render::SkiDishProfile const& profile,
-                        SDL_FColor effect_color) {
-    effect_color.a = render::k_ski_dish_alpha;
+                        SDL_FColor effect_color, float alpha) {
+    effect_color.a = alpha;
     double const rim_height = render::k_ski_dish_mesh_height;
     double const sphere_radius = (1.0 + rim_height * rim_height) / (2.0 * rim_height);
     double const height_scale = profile.height_mm / rim_height;
@@ -1445,8 +1445,8 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
-                render::SuitModel suit_model) {
+                render::SkiDishHold& ski_dish_hold, SDL_FColor const& color, char const* name,
+                SDL_FColor const& effect_color, render::SuitModel suit_model) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1511,9 +1511,11 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color);
             break;
     }
-    if (std::optional<render::SkiDishPose> const dish = render::skiDishPose(state, map)) {
+    if (std::optional<render::SkiDishDraw> const dish =
+            render::resolveSkiDish(ski_dish_hold, state, map, now)) {
         drawSkiDishProfile(renderer, camera, s, base_z,
-                           render::skiDishSliceProfile(*dish, slice.direction), effect_color);
+                           render::skiDishSliceProfile(dish->pose, slice.direction), effect_color,
+                           dish->alpha);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim, now);
