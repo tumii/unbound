@@ -30,10 +30,12 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/handover_pose.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -160,6 +162,16 @@ Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierA
            h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm);
 }
 
+// The folded pair's effector: the waypoint raised by `v = -/+ backpack_half.up*2/3` for the
+// small/medium pair.
+Vec3<Length> foldedEffector(PlayerState const& state, WeaponAim const& aim,
+                            CarrierArmPose const& arm) {
+    MilliMeterI32 const q = suitGeometry(state.suit_type).body_proportions.backpack_half.up * 2 / 3;
+    double const v = static_cast<double>(q.numerical_value_in(mm)) *
+                     (arm.carrier == Category::k_small ? -1.0 : 1.0);
+    return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
+}
+
 // The large arm's grip parameter on `box` of `slot` (header \detail).
 Length largeGrip(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& box,
                  InventorySlot slot) {
@@ -198,12 +210,7 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
         return attachPoint(carried->first, arm);
     }
     if (holds != nullptr) *holds = false;
-    // The folded pair's effector: the waypoint raised by `v = -/+ backpack_half.up*2/3` for the
-    // small/medium pair.
-    MilliMeterI32 const q = suitGeometry(state.suit_type).body_proportions.backpack_half.up * 2 / 3;
-    double const v = static_cast<double>(q.numerical_value_in(mm)) *
-                     (arm.carrier == Category::k_small ? -1.0 : 1.0);
-    return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
+    return foldedEffector(state, aim, arm);
 }
 
 // Whether `arm`'s documented target is within the documented reach class: a pair's within 9/10 of
@@ -246,10 +253,20 @@ void expectDocumentedArms(PlayerState const& state, WeaponAim const& aim,
         for (std::size_t j = arm.segment_count + 1; j < arm.joint.size(); ++j) {
             EXPECT_EQ(lengthMm(magnitude(arm.joint[j])), 0.0) << j;
         }
-        Vec3<Length> const target = documentedTarget(state, aim, arm);
+        bool holds = false;
+        Vec3<Length> const target = documentedTarget(state, aim, arm, &holds);
         if (withinReach(state, aim, arm, target)) {
             EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - target)),
                       lengthMm(effectorTolerance(arm.carrier)));
+        }
+        // A pair target beyond four segments of the waypoint leaves the member folded.
+        if (arm.carrier != Category::k_large && holds &&
+            magnitude(target - waypointOf(state, aim, arm)) >
+                MilliMeterF64{g.segment_length} * 4.0) {
+            EXPECT_LE(
+                lengthMm(magnitude(arm.joint[arm.segment_count] - foldedEffector(state, aim, arm))),
+                1e-6)
+                << "a target beyond 4L folds the member";
         }
     }
 }
@@ -601,6 +618,114 @@ TEST(CarrierArmsSmokeTest, AMediumThrowsFromThrowOriginAndItsMediumPairHandsTheD
     EXPECT_LT(lengthMm(magnitude(chaingun->center - chaingun_rest.center)), 1e-6);
 }
 
+// PLAN-utility-arm-rig smoke, through stepWorld: a medium with its default loadout charges and
+// releases a grenade -- the arm moves from the idle toward fling-ready during the charge, its
+// hand is on throwOrigin as the swing starts and the grenade spawns at throwOrigin -- then switches
+// to the small slot, and at half the switch the chaingun is at the hand-over pose with the right
+// wrist on its grip.
+TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheHandOver) {
+    GameMap const map = flatFloor();
+    WorldState world = mediumWorld();
+    auto const small_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    ASSERT_EQ(carrierClass(suit::SuitType::k_medium, world.agents[0].loadout.weapons,
+                           InventorySlot::k_weapon_2),
+              Category::k_small);
+
+    std::int64_t const spinup_ticks =
+        (k_arm_spinup_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    PlayerInputState in;
+    in.controls.view_pitch = pitchToQuantum(0.0);
+    bool thrown = false;
+    double previous_to_ready = -1.0;
+    double first_to_idle = -1.0;
+    bool swing_start_seen = false;
+    for (std::int64_t t = 0; t < spinup_ticks + 200 && !thrown; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        in.intents.throw_held = t < spinup_ticks + 5;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        world = stepWorld(world, wi, map, nullptr, &events);
+        PlayerState const* author = agentIn(world);
+        ASSERT_NE(author, nullptr);
+        WeaponAim const aim = weaponAimOf(*author);
+        ArmPose const arm = armPose(*author, aim, world.tick, world.flags);
+        if (armMotion(*author).phase == ArmPhase::k_windup) {
+            std::array<Length, 3> const lengths = detail::armSegmentLengths(author->suit_type);
+            Vec3<Length> const root = arm.joint[0];
+            auto const fk = [&](ArmKeyframe k) {
+                return armForward(root, aim.frame, armKeyframeDirections(k, author->suit_type, 1.0),
+                                  lengths, 3)[3];
+            };
+            double const to_ready =
+                lengthMm(magnitude(arm.joint[3] - fk(ArmKeyframe::k_fling_ready)));
+            if (first_to_idle < 0.0) {
+                first_to_idle = lengthMm(magnitude(arm.joint[3] - fk(ArmKeyframe::k_idle)));
+            }
+            if (previous_to_ready >= 0.0) EXPECT_LE(to_ready, previous_to_ready + 1e-6) << t;
+            previous_to_ready = to_ready;
+        }
+        if (armMotion(*author).phase == ArmPhase::k_throw && !swing_start_seen) {
+            swing_start_seen = true;
+            EXPECT_NEAR(armMotion(*author).progress, 0.0, 1e-12) << "the first swing tick";
+            Vec3<Length> const origin = throwOrigin(*author, aim.frame);
+            EXPECT_LE(lengthMm(magnitude(arm.joint[3] - origin)), 1e-6)
+                << "the hand is on throwOrigin as the swing starts";
+        }
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id != k_agent || r.action.kind != ActionKind::k_arm_throw) continue;
+            FireEvent const* fire = nullptr;
+            for (FireEvent const& f : events.fires) {
+                if (f.projectile_id == r.action.first_projectile_id) fire = &f;
+            }
+            ASSERT_NE(fire, nullptr);
+            thrown = true;
+            Vec3<Length> const spawn{fire->position.x, fire->position.y, fire->position.z};
+            // throwLaunchBasis rounds throwOrigin to whole mm.
+            EXPECT_LE(lengthMm(magnitude(spawn - throwOrigin(*author, aim.frame))),
+                      std::sqrt(3.0) * 0.5 + 1e-9)
+                << "the grenade spawns at throwOrigin";
+        }
+    }
+    ASSERT_TRUE(thrown);
+    EXPECT_TRUE(swing_start_seen);
+    ASSERT_GE(previous_to_ready, 0.0) << "the charge was seen in the windup";
+    EXPECT_LT(first_to_idle, 50.0) << "the windup starts at the idle pose";
+    EXPECT_LT(previous_to_ready, 1e-6) << "the windup ends at fling-ready";
+
+    // Let the throw finish, then switch to the small slot and stop at half the switch.
+    WorldInput idle_input;
+    idle_input.agent_inputs.push_back(AgentInput(PlayerInputState{}));
+    for (int t = 0; t < 200; ++t) world = stepWorld(world, idle_input, map, nullptr, nullptr);
+    in = PlayerInputState{};
+    in.intents.select_slot = small_slot;
+    in.controls.tick = world.tick + k_physics_tick_ns * ns;
+    WorldInput select;
+    select.agent_inputs.push_back(AgentInput(in));
+    world = stepWorld(world, select, map, nullptr, nullptr);
+    PlayerState const* agent = agentIn(world);
+    ASSERT_NE(agent, nullptr);
+    ASSERT_EQ(agent->slots.current, small_slot);
+    ASSERT_TRUE(agent->slots.switched_at.has_value());
+    // A renderer's frame at exactly half the switch.
+    TickPoint const half =
+        *agent->slots.switched_at + suit::describe(agent->suit_type).slot_switch_duration / 2;
+    ASSERT_NEAR(slotSwitchProgress(*agent, half), 0.5, 1e-12);
+    WeaponAim const aim = weaponAimOf(*agent);
+    std::optional<WeaponBoxPose> const chaingun =
+        weaponBoxPoses(*agent, aim, half)[static_cast<std::size_t>(small_slot)];
+    ASSERT_TRUE(chaingun.has_value());
+    WeaponBoxPose const h = handoverWeaponPose(*agent, aim, InventorySlot::k_weapon_2);
+    EXPECT_LT(lengthMm(magnitude(chaingun->center - h.center)), 1e-6);
+    EXPECT_NEAR(dot(chaingun->forward, h.forward), 1.0, 1e-9);
+    EXPECT_NEAR(dot(chaingun->up, h.up), 1.0, 1e-9);
+    Vec3<Length> const grip =
+        rightGripPoint(detail::loweredBox(h, detail::handRadius(agent->suit_type)));
+    HumanArmPoses const arms = humanArmPoses(*agent, aim, half);
+    EXPECT_LT(lengthMm(magnitude(arms.right.wrist - grip)), 1e-6)
+        << "the right wrist is on the hand-over grip";
+}
+
 // --- hand-over ---
 
 // A pair carries its weapon through the first half of a switch into it, folds after the hand-over,
@@ -752,10 +877,18 @@ TEST(CarrierArmClearanceTest, NoPairSegmentEntersTheTorsoAtRestFoldedOrWithItsWe
                     };
                     for (Case const& c : {Case{"at rest", &weapons, InventorySlot::k_melee},
                                           Case{"drawn", &weapons, slot},
-                                          Case{"empty", &empty, InventorySlot::k_melee}}) {
-                        PlayerState const state =
-                            stateWith(suit, *c.loadout, c.current, 0.0, pitch);
-                        ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
+                                          Case{"empty", &empty, InventorySlot::k_melee},
+                                          Case{"at the hand-over", &weapons, slot}}) {
+                        PlayerState state = stateWith(suit, *c.loadout, c.current, 0.0, pitch);
+                        if (std::string(c.name) == "at the hand-over") {
+                            state.slots.previous =
+                                static_cast<std::uint8_t>(InventorySlot::k_melee);
+                            state.slots.switched_at =
+                                k_now - toNanos(suit::describe(suit).slot_switch_duration) / 2 * ns;
+                            ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
+                        } else {
+                            ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
+                        }
                         WeaponAim const aim = aimOf(state, 0.0, pitch);
                         std::string where;
                         double const d = deepestPairInTorso(
@@ -769,10 +902,12 @@ TEST(CarrierArmClearanceTest, NoPairSegmentEntersTheTorsoAtRestFoldedOrWithItsWe
     }
 }
 
-TEST(CarrierArmClearanceTest, NoRestingPairJointIsBelowTheBackpackBottom) {
+// At rest and folded every pair joint lies within backpack_half.right + 2 * segment_radius of the
+// mirror plane (the body frame's `right`).
+TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthPlusTwoRadii) {
     for (suit::SuitType const suit : k_suits) {
-        Length const bottom_up =
-            MilliMeterF64{bodyLandmarks(suitGeometry(suit).body_proportions).backpack_bottom};
+        Length const half_right =
+            MilliMeterF64{suitGeometry(suit).body_proportions.backpack_half.right};
         for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (capacityOf(suit, carrier) == 0) continue;
             for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
@@ -785,20 +920,25 @@ TEST(CarrierArmClearanceTest, NoRestingPairJointIsBelowTheBackpackBottom) {
                 }
                 if (!inReachSet(own, carrier)) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
-                (void)slot;
                 for (int pitch = -45; pitch <= 45; pitch += 15) {
-                    PlayerState const state =
-                        stateWith(suit, weapons, InventorySlot::k_melee, 40.0, pitch);
-                    WeaponAim const aim = aimOf(state, 40.0, pitch);
-                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
-                    Length const bottom_z = MilliMeterF64{state.body.position.z} + bottom_up;
-                    for (std::size_t a = 0; a < poses.count; ++a) {
-                        CarrierArmPose const& arm = poses.arms[a];
-                        if (arm.carrier == Category::k_large) continue;
-                        for (std::size_t j = 0; j <= arm.segment_count; ++j) {
-                            EXPECT_GE(lengthMm(arm.joint[j].z - bottom_z), -1e-6)
-                                << suit::name(suit) << " " << weapon::name(w) << " arm " << a
-                                << " joint " << j << " pitch " << pitch;
+                    // At rest (another slot drawn) and folded (its own slot drawn and settled).
+                    for (InventorySlot const current : {InventorySlot::k_melee, slot}) {
+                        PlayerState const state = stateWith(suit, weapons, current, 40.0, pitch);
+                        WeaponAim const aim = aimOf(state, 40.0, pitch);
+                        detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                        Vec3<Length> const origin = detail::bodyPoint(state, h, FrameOffsetMm{});
+                        CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                        for (std::size_t a = 0; a < poses.count; ++a) {
+                            CarrierArmPose const& arm = poses.arms[a];
+                            if (arm.carrier == Category::k_large) continue;
+                            Length const bound = half_right + arm.segment_radius * 2.0;
+                            for (std::size_t j = 0; j <= arm.segment_count; ++j) {
+                                Length const right = dot(arm.joint[j] - origin, h.right);
+                                EXPECT_LE(lengthMm(abs(right)), lengthMm(bound) + 1e-6)
+                                    << suit::name(suit) << " " << weapon::name(w) << " arm " << a
+                                    << " joint " << j << " pitch " << pitch
+                                    << (current == slot ? " folded" : " at rest");
+                            }
                         }
                     }
                 }

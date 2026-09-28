@@ -424,6 +424,8 @@ cc_test(
         ":body",
         ":body_frame",
         ":handover",
+        ":human_arm",
+        ":pose",
         ":carrier_arm",
         ":weapon",
         ":weapon_progress",
