@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace unbound {
 
@@ -24,6 +27,47 @@ enum class ModeKind : std::uint8_t {
     k_roughball,
     k_slice_wars,
 };
+
+/// \brief Every ModeKind in enum order.
+inline constexpr std::array<ModeKind, 9> k_all_mode_kinds{
+    ModeKind::k_roam,    ModeKind::k_duel,      ModeKind::k_shootout,
+    ModeKind::k_arena,   ModeKind::k_tdm,       ModeKind::k_ctf,
+    ModeKind::k_control, ModeKind::k_roughball, ModeKind::k_slice_wars,
+};
+
+/// \brief The config token of `kind`: "roam", "duel", "shootout", "arena", "tdm", "ctf",
+///   "control", "roughball", "slice_wars" (the `game_mode` config choices).
+[[nodiscard]] constexpr std::string_view modeName(ModeKind kind) {
+    switch (kind) {
+        case ModeKind::k_roam:
+            return "roam";
+        case ModeKind::k_duel:
+            return "duel";
+        case ModeKind::k_shootout:
+            return "shootout";
+        case ModeKind::k_arena:
+            return "arena";
+        case ModeKind::k_tdm:
+            return "tdm";
+        case ModeKind::k_ctf:
+            return "ctf";
+        case ModeKind::k_control:
+            return "control";
+        case ModeKind::k_roughball:
+            return "roughball";
+        case ModeKind::k_slice_wars:
+            return "slice_wars";
+    }
+    return "";
+}
+
+/// \brief The ModeKind whose modeName equals `name` exactly (case-sensitive), else nullopt.
+[[nodiscard]] constexpr std::optional<ModeKind> modeKindFromName(std::string_view name) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (modeName(kind) == name) return kind;
+    }
+    return std::nullopt;
+}
 
 /// \brief How a score_limit is reached.
 enum class ScoringKind : std::uint8_t {

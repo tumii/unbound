@@ -76,6 +76,27 @@ cc_test(
     ],
 )
 
+# The chat-command result types (PLAN-server-commands): the ServerCommand variant the parser
+# produces and the session thread executes, and the CommandPlayer view it resolves names over.
+cc_library(
+    name = "server_command",
+    hdrs = ["server_command.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
+    ],
+)
+
+# The session thread's bot roster: entries, caps, the suit rotation and the config seed.
+cc_library(
+    name = "bot_roster",
+    srcs = ["bot_roster.cpp"],
+    hdrs = ["bot_roster.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:suit"],
+)
+
 # /-command parsing + execution over a map catalogue -- the seam every chat entry point (local,
 # host, dedicated) dispatches through before an ordinary line reaches GameServer::postChat.
 cc_library(
