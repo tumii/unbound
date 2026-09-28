@@ -2135,5 +2135,22 @@ TEST(SpawnRequestForSmokeTest, JoinerSpawnsOnTheHostWithANonDefaultThrowable) {
     EXPECT_EQ(body.arm.item, ArmItem::k_grenade);
 }
 
+// PLAN-trajectory-preview: the published view carries the constraint the world steps under.
+TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
+    WorldState world;
+    world.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    world.constraint = clampedTo(Slice{});
+    SessionViewBuilder builder;
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    ASSERT_TRUE(builder.current().constraint.clamped());
+    EXPECT_EQ(builder.current().constraint.slice().origin.x, 100.0);
+    EXPECT_EQ(builder.current().constraint.slice().origin.y, 200.0);
+    EXPECT_EQ(builder.current().constraint.slice().direction.y, 1.0);
+
+    world.constraint = freeHeading();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    EXPECT_FALSE(builder.current().constraint.clamped());
+}
+
 }  // namespace
 }  // namespace unbound
