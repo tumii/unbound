@@ -58,8 +58,10 @@ struct PreviewOverlays {
 [[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
                                        std::uint64_t viewer_id);
 
-/// \brief The marker turret's beam colour: `teamColor(turret.team_id)` (render/visuals.hpp) for a
-///   numbered team, else `k_bot_effect_color`; alpha 1. Pure.
+/// \brief The marker turret's beam colour: `markerTeamColor(turret.team_id)` (render/visuals.hpp,
+///   the one rule the 3D emitter sphere uses too): `teamColor(turret.team_id)` for a team with a
+///   hue, else the neutral `k_bot_effect_color` (a teamless mode's team 0, which has no hue, so
+///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
 /// \brief What the frame previews.
@@ -94,8 +96,11 @@ struct PreviewOverlays {
 ///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
 ///   world->agents: that agent's predictTrajectory with inferHeldControls(agent) (same start
 ///   tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s RGB at
-///   k_trajectory_tube_alpha. At most one tube per marked agent (the first turret in order wins),
-///   and none for the agent tube (2) shows (`lasered_agent`).
+///   k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer than
+///   `suit::describe(agent.suit_type).height / 2 + tube radius` to the first centre (the agent's
+///   current capsule centre) are dropped, and with fewer than 2 centres left there is no tube for
+///   that agent (e.g. a standing enemy). At most one tube per marked agent (the first turret in
+///   order wins), and none for the agent tube (2) shows (`lasered_agent`).
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the

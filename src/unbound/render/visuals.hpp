@@ -357,6 +357,13 @@ inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
     return SDL_FColor{hue->r, hue->g, hue->b, 1.0f};
 }
 
+/// \brief A marker turret's colour (beam, path tube, emitter): `teamColor(team_id)` for a team
+///   with a hue, else `k_bot_effect_color` (team 0 in a teamless mode, or a team id without a
+///   hue); alpha 1. Pure.
+inline constexpr SDL_FColor markerTeamColor(std::uint8_t team_id) {
+    return teamColor(team_id).value_or(k_bot_effect_color);
+}
+
 /// \brief `base` pulled `k_team_tint_strength` of the way toward `team_id`'s hue -- the single
 ///   blend both paths use, for capsule bodies and nameplate text alike. `base` unchanged if
 ///   `team_id` has no team hue (see teamColor).

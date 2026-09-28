@@ -2934,10 +2934,9 @@ int main(int argc, char** argv) {
         }
 
         // --- HUD snapshot for the backend's overlays ---
-        // Note: HudStateInput::live_owned_placed now always counts the LOCAL agent's own mines
-        // (hudStateInputFrom's own contract), not whichever agent the HUD ends up showing while
-        // spectating -- a documented simplification from PLAN-session-view's own design (see the
-        // coder's report).
+        // HudStateInput::live_owned_placed counts the live placed items (livePlacedCountForArm:
+        // mines or marker turrets) of whichever agent the HUD shows -- the followed agent while
+        // spectating one, else the local agent (hudStateInputFrom's own contract).
         unbound::app::ShellHudInputs shell_hud_inputs;
         shell_hud_inputs.spectating = spectating;
         shell_hud_inputs.followed = followed;

@@ -242,6 +242,7 @@ cc_library(
         "//src/unbound/render:visuals",
         "//src/unbound/world",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
     ],

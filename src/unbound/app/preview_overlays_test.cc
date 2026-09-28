@@ -642,8 +642,30 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
     }
 }
 
+// A marked agent launched straight up (airborne, +10 m/s): its predicted path leaves its own
+// body, so a marker tube exists once the leading centres inside the body are dropped.
+void launch(PlayerState& agent) {
+    agent.body.grounded = false;
+    agent.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 10'000 * (mm / s)};
+}
+
+// `path` without its leading centres closer than the agent's half height plus the tube radius to
+// its first centre -- the marker tube's documented start rule.
+TrajectoryPreview withoutBodyCentres(TrajectoryPreview path, PlayerState const& agent) {
+    Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
+    Vec3<Length> const start = path.centers.front();
+    std::size_t first = 0;
+    while (first < path.centers.size() && magnitude(path.centers[first] - start) < clearance) {
+        ++first;
+    }
+    path.centers.erase(path.centers.begin(),
+                       path.centers.begin() + static_cast<std::ptrdiff_t>(first));
+    return path;
+}
+
 TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySeeTheMark) {
     Scene scene;
+    launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.marked_agent = 1;
     scene.world.deployables = {turret};
@@ -654,7 +676,9 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
     PreviewOverlays const own = buildPreviewOverlays(in);
     ASSERT_EQ(own.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), own.tubes[0]);
+    expectTubeMatches(
+        withoutBodyCentres(predictFor(scene, target, inferHeldControls(target)), target),
+        own.tubes[0]);
     RenderColor const color = markerBeamColor(turret);
     expectRgb(color.r, color.g, color.b, own.tubes[0].color);
     EXPECT_GT(own.tubes[0].color.a, 0.0f);
@@ -681,6 +705,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTh
 
 TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
     Scene scene;
+    launch(scene.world.agents[1]);
     DeployableState a = markerTurret(1, 1, 7, -3000, 0);
     DeployableState b = markerTurret(2, 1, 8, 0, 3000);
     a.marked_agent = 1;
@@ -693,6 +718,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
 
 TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTube) {
     Scene scene;
+    launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.marked_agent = 1;
     scene.world.deployables = {turret};
@@ -709,6 +735,7 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTu
 
 TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChanges) {
     CacheScene scene;
+    launch(scene.others[0]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.marked_agent = 1;
     scene.deployables = {turret};
