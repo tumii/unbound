@@ -82,7 +82,9 @@ struct CarrierArmPoses {
 ///     `backpack_half.right + 2 * segment_radius` of the mirror plane, and no sample lies within
 ///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box. Otherwise the
 ///     candidate with the smallest (torso depth or width excess, then rest-box depth + 5 mm, both
-///     floored at 0) is taken, earliest on ties. The effector is on `T` within
+///     floored at 0) is taken, earliest on ties. When `joint[1]` itself lies within 5 mm of the
+///     inside of such a box no candidate can clear, and candidate 0 is taken without solving the
+///     others. The effector is on `T` within
 ///     `k_arm_chain_target_tolerance_mm` (for every reach-set weapon at rest and at the hand-over
 ///     pose). A target beyond `4L` leaves the member folded (the left member at the hand-over pose
 ///     on the right flank, typically).
@@ -90,11 +92,14 @@ struct CarrierArmPoses {
 ///   weapon): at rest, folded, at the hand-over pose and fired, no point of a pair member's segment
 ///   axes lies strictly inside the `k_chest`, `k_abdomen` or `k_backpack` part of `bodyPartPoses`,
 ///   and at rest and folded every pair joint lies within `backpack_half.right + 2 *
-///   segment_radius` of the mirror plane. On the light and heavy default loadouts no pair segment
-///   axis lies inside the other carrier's rest box. Not guaranteed on the medium default loadout:
+///   segment_radius` of the mirror plane. Other rest boxes (criterion 16(c)): on the light and
+///   heavy default loadouts, with each slot drawn in turn and settled (so every other pair-carried
+///   slot at rest) and at the hand-over pose, at pitches -45..+45 in 15-degree steps, no point of a
+///   pair member's segment axes lies inside the `idleWeaponPose` box of a slot the other pair
+///   carries (the large weapon's box does not count). Not guaranteed on the medium default loadout:
 ///   the medium pair's right waypoint `joint[1]` lies inside the chaingun S rest box, which is
 ///   wider than the backpack (about 41 mm deep), whatever the hint.
-
+///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2): the joints of
 ///   `weaponArmPose(state, aim.frame, -1, B, g)` with `g* = firingGripParameter(state, aim.frame,
 ///   -1, firingWeaponPose(state, aim, s))`: `g = -z + (g* + z) * t` while `s` is current (`g*` once
