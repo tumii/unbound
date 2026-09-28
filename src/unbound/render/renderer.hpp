@@ -192,20 +192,20 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   (`PlayerState::body.skiing`). `aim` feeds the held weapon box's pose (the ego passes the
 ///   `weaponAim` of its own cursor point, every other agent `physics/weapon_pose.hpp`'s
 ///   `weaponAimOf`) and the arm (`drawArm`); the body faces `aim.frame`'s heading; the melee-swing
-///   trail (`drawMeleeSwing`) does not use it, since `meleeBladePose` is a function of `state`
-///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
-///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
-///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
-///   second, independent border in `render::k_overcharge_color` while
-///   `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally, regardless of
-///   whether the shield border above is currently drawing. `now` is the published world tick those
-///   sim-timed cues read. `k_body` projects every `posedBodyPartPoses(state, aim, now)` part into
-///   the slice (sphere: filled circle; capsule: swept capsule; cylinder: segment rectangle; box:
-///   its forward x up face), in the tone rule of `render::addSuitBody`; the far side (the side
-///   whose shoulder joint lies less toward the viewer, `cross(slice.direction, world_up)`) draws
-///   first, further darkened by `render::k_body_far_side_darken`, then the centre parts, then the
-///   near side. The shield, overcharge and spawn shells, the skiing glow and the status bars stay
-///   capsule-shaped in both modes.
+///   trail (`drawMeleeSwing`) does not use it, since `meleeBladeReachPose`, which it draws from, is
+///   a function of `state` alone. The shield border itself only appears while
+///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
+///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
+///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
+///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
+///   regardless of whether the shield border above is currently drawing. `now` is the published
+///   world tick those sim-timed cues read. `k_body` projects every `posedBodyPartPoses(state, aim,
+///   now)` part into the slice (sphere: filled circle; capsule: swept capsule; cylinder: segment
+///   rectangle; box: its forward x up face), in the tone rule of `render::addSuitBody`; the far
+///   side (the side whose shoulder joint lies less toward the viewer, `cross(slice.direction,
+///   world_up)`) draws first, further darkened by `render::k_body_far_side_darken`, then the centre
+///   parts, then the near side. The shield, overcharge and spawn shells, the skiing glow and the
+///   status bars stay capsule-shaped in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},

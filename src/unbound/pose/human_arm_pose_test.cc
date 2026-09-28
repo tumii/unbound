@@ -26,6 +26,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/body_pose.hpp"
+#include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -38,6 +39,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -772,6 +774,131 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
         }
     }
     EXPECT_TRUE(fired);
+}
+
+// --- PLAN-folding-weapons ---
+
+constexpr std::array<weapon::WeaponType, 3> k_impaler_sizes = {weapon::WeaponType::k_impaler_s,
+                                                               weapon::WeaponType::k_impaler_m,
+                                                               weapon::WeaponType::k_impaler_l};
+
+// The position a weapon of `type`'s own category rides in.
+InventorySlot slotFor(weapon::WeaponType type) {
+    switch (weapon::category(type)) {
+        case Category::k_small:
+            return InventorySlot::k_weapon_2;
+        case Category::k_medium:
+            return InventorySlot::k_weapon_3;
+        default:
+            return InventorySlot::k_weapon_4;
+    }
+}
+
+// humanArmPoses' \detail: the right hand grips the impaler's spine (weaponGripHalfExtents), not
+// its limb envelope, lowered by one hand radius.
+TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const type : k_impaler_sizes) {
+            SlotWeapons weapons = emptyWeapons();
+            InventorySlot const slot = slotFor(type);
+            weapons[static_cast<std::size_t>(slot)] = type;
+            Category const c = carrierClass(suit, weapons, slot);
+            if (c != Category::k_small && c != Category::k_medium && c != Category::k_side_arm) {
+                continue;
+            }
+            PlayerState const state = holding(suit, weapons, slot);
+            WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 0.0));
+            WeaponBoxPose spine = handHeldBox(state, aim, slot);
+            spine.half_extents = weaponFrameVec(weaponGripHalfExtents(type));
+            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(type));
+            EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+            expectReachingFor(suit, arms.right, rightGripPoint(spine));
+            if (reachable(suit, arms.right.shoulder, rightGripPoint(spine))) ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Smoke: a light with an impaler S in its small slot, through stepWorld. At rest it is drawn
+// folded; the switch opens it; emptying the magazine folds it for the reload's middle and the
+// reload's end opens it again.
+TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload) {
+    GameMap const map = flatFloor();
+    PlayerState shooter;
+    shooter.agent_id = k_shooter;
+    shooter.suit_type = suit::SuitType::k_light;
+    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
+    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
+    shooter.body.grounded = true;
+    shooter.loadout.weapons = emptyWeapons();
+    auto const small = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    shooter.loadout.weapons[small] = weapon::WeaponType::k_impaler_s;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+    }
+    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.slots.previous = shooter.slots.current;
+    WorldState world;
+    world.agents.push_back(shooter);
+
+    auto const self = [&]() -> PlayerState const& {
+        for (PlayerState const& a : world.agents) {
+            if (a.agent_id == k_shooter) return a;
+        }
+        ADD_FAILURE() << "shooter gone";
+        return world.agents.front();
+    };
+
+    {
+        PlayerState const& at_rest = self();
+        WeaponAim const aim = weaponAimOf(at_rest);
+        auto const boxes = weaponBoxPoses(at_rest, aim, world.tick);
+        ASSERT_TRUE(boxes[small].has_value());
+        expectVecNear(weaponFrameVec(weaponFoldedHalfExtents(weapon::WeaponType::k_impaler_s)),
+                      boxes[small]->half_extents, k_tol);
+        EXPECT_EQ(weaponOpenFraction(at_rest, world.tick, InventorySlot::k_weapon_2), 0.0);
+    }
+
+    PlayerInputState in;
+    in.intents.select_slot = small;
+    bool opened = false;
+    bool reloading_seen = false;
+    bool reload_done = false;
+    double lowest_during_reload = 1.0;
+    for (int t = 0; t < 4000 && !reload_done; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        in.intents.fire_held = opened;
+        in.intents.fire_pressed = opened;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        world = stepWorld(world, wi, map, nullptr, nullptr);
+        in.intents.select_slot.reset();
+        PlayerState const& me = self();
+        double const open = weaponOpenFraction(me, world.tick, InventorySlot::k_weapon_2);
+        EXPECT_GE(open, 0.0);
+        EXPECT_LE(open, 1.0);
+        if (!opened) {
+            if (me.slots.current == small && slotSwitchProgress(me, world.tick) >= 1.0) {
+                EXPECT_EQ(open, 1.0);
+                opened = true;
+            }
+            continue;
+        }
+        bool const reloading = me.slots.magazine_reload_remaining[small] > 0 * ns;
+        if (reloading) {
+            reloading_seen = true;
+            lowest_during_reload = std::min(lowest_during_reload, open);
+        } else if (reloading_seen) {
+            EXPECT_EQ(open, 1.0);
+            reload_done = true;
+        }
+    }
+    EXPECT_TRUE(opened);
+    EXPECT_TRUE(reloading_seen);
+    EXPECT_EQ(lowest_during_reload, 0.0);
+    EXPECT_TRUE(reload_done);
 }
 
 }  // namespace
