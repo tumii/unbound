@@ -83,7 +83,8 @@ struct AgentBody {
     /// omnidirectionally. Set by step() from values it already computes: the slice direction
     /// while skiing clamped to a slice, the steer axis while skiing with a movement key held
     /// (the held walk direction, or the attached face's line); zero wherever `skiing` is false.
-    /// Never an input and never read by the sim.
+    /// Never an input and never read by the sim. It is an axis, not a direction: its sign carries
+    /// no meaning (the slice and attached-face cases may point either way along the line).
     Vec3<double> ski_axis{};
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt

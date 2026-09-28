@@ -1393,6 +1393,7 @@ int main(int argc, char** argv) {
                     // fly + spectator follow.
                     fly_active = false;
                     spectate = unbound::ui::SpectateState{};
+                    spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
                     leave_mouselook();
                 }
                 std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
@@ -1925,7 +1926,6 @@ int main(int argc, char** argv) {
                     // no view_mode of its own. Third person clamps pitch tighter,
                     // so re-clamp on the way.
                     spectate_view = *requested_view;
-                    spectate.first_person = spectate_view == 0;
                     look_view_pitch =
                         unbound::app::clampMouselookPitch(look_view_pitch, active_view_mode());
                 } else if (view_mode == unbound::ViewMode::k_side) {
@@ -2333,6 +2333,7 @@ int main(int argc, char** argv) {
             // camera that needs no ego (3D backend only -- see ISSUES.md).
             // F6 picks the follow camera up from there.
             spectate = unbound::ui::SpectateState{};
+            spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
             if (renderer->supportsMouselook()) fly_active = watching;
             if (watching) {
                 map_edit_mode = false;
@@ -3018,7 +3019,7 @@ int main(int argc, char** argv) {
         scene_input.agent_frac =
             unbound::subTickFraction(now_ns, snapshot_arrival_ns, unbound::k_physics_tick_ns);
         scene_input.follow_active = followed != nullptr;
-        scene_input.follow_first_person = spectate.first_person;
+        scene_input.follow_first_person = spectate_view == 0;
         if (followed != nullptr) {
             if (spectate_view != 0) scene_input.third_person_rig = third_port_rig(spectate_view);
         } else if (view_mode == unbound::ViewMode::k_third) {

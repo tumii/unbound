@@ -1247,8 +1247,7 @@ TEST(DefaultCrosshairLinesTest,
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
 }
 
-// -- default crosshair groups (PLAN-ego-view-polish)
-// -----------------------------------------------
+// -- default crosshair groups (PLAN-ego-view-polish) -----------------------------
 
 CrosshairSet defaultCrosshairSet() {
     std::string text;

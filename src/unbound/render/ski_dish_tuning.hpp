@@ -21,5 +21,8 @@ inline constexpr float k_ski_dish_alpha = 0.45f;
 /// Beyond this vertical distance from the feet, the layer-0 ground sample is not the surface
 /// under the feet (caves, slabs), and the dish lies level instead.
 inline constexpr double k_ski_dish_ground_tolerance_mm = 500.0;
+/// Clearance kept between the dish surface and the drawn layer-0 terrain when the dish is lifted
+/// out of it, so it never z-fights the ground it lies on.
+inline constexpr double k_ski_dish_ground_clearance_mm = 30.0;
 
 }  // namespace unbound::render

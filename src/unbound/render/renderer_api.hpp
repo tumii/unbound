@@ -142,6 +142,12 @@ struct MarkerBeam {
 };
 
 /// \brief Where a third-person camera sits relative to the body it frames.
+/// \detail The 3D renderer maps a rig onto updateThirdPersonCamera (render/view_cameras.hpp) as:
+///   height_mm = suit::describe(framed.suit_type).height + height_above_head_mm, where `framed` is
+///   FrameScene::follow_state while follow_active and FrameScene::ego otherwise; dolly distance =
+///   distance_mm × the renderer's shared wheel dolly scale (every third-person wheel notch
+///   multiplies or divides it by k_chase_dolly_step, clamped to [k_third_dolly_scale_min,
+///   k_third_dolly_scale_max], starting at 1); side_mm = side_mm.
 struct ThirdPersonRig {
     double distance_mm = 3000.0;          ///< back along the heading
     double height_above_head_mm = 600.0;  ///< above the framed suit's head top (suit height)

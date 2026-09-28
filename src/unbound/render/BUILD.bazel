@@ -880,9 +880,6 @@ cc_test(
     ],
 )
 
-# Pure primitive mesh generators: capsule and UV sphere, in the same
-# TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
-# no mp-units, no I/O -- exercised entirely by gtest.
 # The ski dish's tuning constants (PLAN-ego-view-polish): header-only data, so the entity renderer
 # sizes its cap mesh without depending on physics or world.
 cc_library(
@@ -923,6 +920,9 @@ cc_test(
     ],
 )
 
+# Pure primitive mesh generators: capsule and UV sphere, in the same
+# TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
+# no mp-units, no I/O -- exercised entirely by gtest.
 cc_library(
     name = "primitives",
     srcs = ["primitives.cpp"],

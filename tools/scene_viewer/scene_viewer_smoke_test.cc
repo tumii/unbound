@@ -311,13 +311,13 @@ TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     ASSERT_FALSE(map_path.empty());
 
     int const status = runSceneViewer({"--out", out_dir, "--camera", "third", "--third-port", "3",
-                                       "--map", map_path, "--at", "0"});
+                                       "--map", map_path, "--do", "ski:1000@0", "--at", "500"});
     if (status == 3) {
         GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
                         "no-device path)";
     }
     ASSERT_EQ(status, 0);
-    std::string const shot = out_dir + "/0.png";
+    std::string const shot = out_dir + "/500.png";
     ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
 }
