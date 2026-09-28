@@ -21,25 +21,7 @@
 namespace unbound {
 
 ModeRules modeRulesFromConfig(GameConfig const& config) {
-    // Name -> ModeKind, in the same order as the descriptor table's enum
-    // choices (game_config_fields.cpp), which is what validates the string.
-    ModeKind kind = ModeKind::k_roam;
-    if (config.game_mode == "duel")
-        kind = ModeKind::k_duel;
-    else if (config.game_mode == "shootout")
-        kind = ModeKind::k_shootout;
-    else if (config.game_mode == "arena")
-        kind = ModeKind::k_arena;
-    else if (config.game_mode == "tdm")
-        kind = ModeKind::k_tdm;
-    else if (config.game_mode == "ctf")
-        kind = ModeKind::k_ctf;
-    else if (config.game_mode == "control")
-        kind = ModeKind::k_control;
-    else if (config.game_mode == "roughball")
-        kind = ModeKind::k_roughball;
-    else if (config.game_mode == "slice_wars")
-        kind = ModeKind::k_slice_wars;
+    ModeKind const kind = modeKindFromName(config.game_mode).value_or(ModeKind::k_roam);
 
     ModeRules rules = rulesFor(kind);
     if (config.team_count > 0) rules.team_count = static_cast<std::uint8_t>(config.team_count);
