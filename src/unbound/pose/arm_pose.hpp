@@ -345,6 +345,12 @@ struct IdleWeaponBoxAxes {
     Vec3<double> up;
 };
 
+/// \brief The idle grip inset of a box of `half_extents`: `k_arm_idle_grip_fraction * 2 *
+///   half_extents.z` forward of its rear face.
+[[nodiscard]] inline Length idleArmGripInset(Vec3<Length> const& half_extents) {
+    return half_extents.z * (2.0 * k_arm_idle_grip_fraction);
+}
+
 /// \brief Builds `heading`'s `IdleWeaponBoxAxes`.
 [[nodiscard]] inline IdleWeaponBoxAxes idleWeaponBoxOrientation(HeadingBasis const& heading) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
@@ -363,11 +369,12 @@ struct IdleWeaponBoxAxes {
 ///   own plain keyframe position (`idlePostureFor(state, heading, ArmItem::k_weapon).joint[3]`) so
 ///   the idle box `armWeaponBoxPose` places there no longer towers over the head
 ///   (PLAN-rail-idle-and-crosshair): the UNSHIFTED idle box's own top z (`idleWeaponBoxOrientation
-///   (heading)`'s axes, `weaponBoxHalfExtents` of the arm slot's own weapon, the same grip-inset
-///   convention `armWeaponBoxPose` uses -- top z is `center.z + half_extents.x * |right.z| +
-///   half_extents.y * |up.z| + half_extents.z * |forward.z|`, the axis-aligned-box support-function
-///   identity for the max over the box's eight corners) minus `idleArmWeaponTopZ(state,
-///   heading.horizontal)`, floored at 0 (a box already at or below the cap is never pushed up).
+///   (heading)`'s axes, `weaponBoxHalfExtents` of the arm slot's own weapon, the idle grip inset
+///   `idleArmGripInset` `armWeaponBoxPose` uses while idle -- top z is `center.z + half_extents.x *
+///   |right.z| + half_extents.y * |up.z| + half_extents.z * |forward.z|`, the axis-aligned-box
+///   support-function identity for the max over the box's eight corners) minus
+///   `idleArmWeaponTopZ(state, heading.horizontal)`, floored at 0 (a box already at or below the
+///   cap is never pushed up).
 /// \detail Clamped to the largest drop that keeps the lowered target within the idle chain's own
 ///   `3 * suitGeometry(state.suit_type).arm.segment_length` reach of `armRoot(state,
 ///   heading)` (a fixed-iteration bisection on the drop scalar itself: the squared distance from
@@ -377,9 +384,9 @@ struct IdleWeaponBoxAxes {
 ///   coverage -- letting a plain bisection between 0 and the raw drop converge to its far edge).
 ///   `solvePosture` itself always returns a posture satisfying every chain constraint regardless of
 ///   reachability (its own contract) -- this clamp exists only so the drawn box actually reaches
-///   the intended cap rather than stopping short of it on an unreachable target; since
-///   PLAN-weapon-carrier-arms shortened the utility arm, the light suit's railgun takes this
-///   clamp (its box's top then stays above the cap).
+///   the intended cap rather than stopping short of it on an unreachable target. It is a defensive
+///   fallback: with `k_arm_idle_grip_fraction` every suit's idle railgun reaches the cap without
+///   it.
 /// \pre `state.loadout.weapons[InventorySlot::k_arm] != weapon::WeaponType::k_none`.
 [[nodiscard]] inline Length idleArmWeaponDrop(PlayerState const& state,
                                               HeadingBasis const& heading) {
@@ -391,7 +398,7 @@ struct IdleWeaponBoxAxes {
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
     Vec3<Length> const center =
-        unshifted_hand + axes.forward * (half_extents.z - k_arm_grip_inset_mm);
+        unshifted_hand + axes.forward * (half_extents.z - idleArmGripInset(half_extents));
     Length const top_z_unshifted = center.z + half_extents.x * std::abs(axes.right.z) +
                                    half_extents.y * std::abs(axes.up.z) +
                                    half_extents.z * std::abs(axes.forward.z);
@@ -732,8 +739,13 @@ struct IdleWeaponBoxAxes {
 ///   reaches its grip within `solvePosture`'s tolerance when the grip is within reach, and
 ///   clipping with the capsule is accepted (developer 2026-09-27, the body model replaces the
 ///   capsule in the next plan). `ArmItem::k_weapon` otherwise (idle, or the swap to or from the
-///   arm slot in flight): grip point (`center - forward * (half_extents.z - k_arm_grip_inset_mm)`)
-///   equals `armPose(state, aim, now).hand` bit-exactly, for whatever `hand` numerically is --
+///   arm slot in flight): grip point (`center - forward * (half_extents.z - i)`) equals
+///   `armPose(state, aim, now).hand` bit-exactly, where the grip inset `i` is the idle inset
+///   `detail::idleArmGripInset(half_extents)` (`k_arm_idle_grip_fraction` of the box's length,
+///   developer 2026-09-28: the railgun need not be gripped at its end) while the arm slot is idle,
+///   and blends linearly to `k_arm_grip_inset_mm` with `slotSwitchProgress` while the arm slot is
+///   becoming current (the reverse while it is the just-left previous slot), so the drawn hold is
+///   unchanged; for whatever `hand` numerically is --
 ///   the identity is algebraic (this box's own `center` is built FROM `hand`, and the grip
 ///   un-builds the same offset back off it), so the box never detaches from the drawn hand.
 ///   `forward`/`right`/`up` are `blendWeaponPose`'s own orientation-only interpolation (dummy,
@@ -744,10 +756,7 @@ struct IdleWeaponBoxAxes {
 ///   `solvePosture`'s own convergence tolerance (`k_arm_chain_target_tolerance_mm`) --
 ///   PLAN-rail-idle-and-crosshair, "behind the shoulder, tip no higher than the same box held
 ///   level" -- since `armPose`'s own idle hand target for this item is lowered by
-///   `detail::idleArmWeaponDrop` (`armPose`'s own `\detail`), provided that lowered target lies
-///   within the chain's `3 * arm.segment_length` reach of the root. Where it does not (the light
-///   suit's railgun since PLAN-weapon-carrier-arms shortened the utility arm), the drop is clamped
-///   to that reach (`idleArmWeaponDrop`'s own `\detail`) and the box's top stays above the cap.
+///   `detail::idleArmWeaponDrop` (`armPose`'s own `\detail`); this holds for every suit.
 ///   `ArmItem::k_grapple` (fix round 2, "a grapple launcher held in the firing position"): a fixed
 ///   `k_grapple_launcher_half_extents` box, `forward = roundDirection(grappleMuzzlePoint(state,
 ///   aim.frame), aim)` (no idle/held blend -- the grapple has no slot to switch to/from),
@@ -797,8 +806,14 @@ struct IdleWeaponBoxAxes {
                     : (arm_previous ? blendWeaponPose(held_orientation, idle_orientation, progress)
                                     : idle_orientation);
 
+    Length const idle_inset = detail::idleArmGripInset(half_extents);
+    Length const held_inset = k_arm_grip_inset_mm;
+    Length const inset =
+        arm_current
+            ? idle_inset + (held_inset - idle_inset) * progress
+            : (arm_previous ? held_inset + (idle_inset - held_inset) * progress : idle_inset);
     Vec3<Length> const hand = armPose(state, aim, now).hand;
-    Vec3<Length> const center = hand + oriented.forward * (half_extents.z - k_arm_grip_inset_mm);
+    Vec3<Length> const center = hand + oriented.forward * (half_extents.z - inset);
     return WeaponBoxPose{center, oriented.forward, oriented.right, oriented.up, half_extents};
 }
 
