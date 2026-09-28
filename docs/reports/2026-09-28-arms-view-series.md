@@ -1,6 +1,6 @@
 # Run log 2026-09-28: ego-view-polish, folding-weapons, arm-aim-aids, utility-arm-rig
 
-Next: D9, O4
+Next: D12, O5
 
 The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Order from the plans: ego-view-polish ∥ folding-weapons, then arm-aim-aids (after ego-view: wire version, renderer entity block), then utility-arm-rig (after arm-aim-aids and folding-weapons). arm-aim-aids and utility-arm-rig name the High pair. Agents are briefed from the repo root with the worktree path.
 
@@ -14,12 +14,16 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 - D6. ski-dish hysteresis: no art-critic run. The dish's look is unchanged; the orchestrator checked dense 10 ms frames on raindance (`/tmp/unbound_sv/ski-dish-hold/sheet_dense.png`: a dish on every frame from 820 to 1100 ms, including the landing tick at 1000) and the release sequence (gone by 450 ms after release at 300).
 - D7. arm-aim-aids: `turnYawLimited` keeps its extracted rule (the plan forbids changing protector behaviour). Its Doxygen is rewritten to what the rule does: it may pass the target by up to about |rate|·dt and then cycles within about accel·dt² near the target. A rule change that lands without dither, for both turrets, is an ISSUES follow-up (reviewer_high M2).
 - D8. arm-aim-aids: the respawn or arm-switch pouch refill is fixed in this plan (the pouch starts at capacity minus live placed items) rather than deferred. Without it markers, which never expire, pile up beyond capacity by one per death (reviewer_high M5; criterion 3).
+- D9. The developer went unattended and added PLAN-ctf-overtime to the series, then the debt critic. ctf-overtime starts at once, in parallel with arm-aim-aids' fix rounds; its own sequencing allows that (shared only `game_config_fields.cpp` rows and `net/messages.cpp` in different functions). utility-arm-rig still waits for arm-aim-aids.
+- D10. arm-aim-aids: the respawn pouch trim (D8) also applies to mine arms. A player who dies with all mines standing respawns with an empty pouch that refills as mines go. Accepted: it matches STATUS's living-agent rule (refill only up to capacity minus live mines) and closes the one-pouch-per-death pile-up (reviewer_high F3). Open for the developer as O4.
+- D11. arm-aim-aids: marker tubes start outside the marked body, so a standing marked enemy gets no tube, only the beam. Art critic and reviewer accept it: a standing enemy's path is a point. Plan criterion 6 and playtest step 3 now read "while the marked enemy moves".
 
 ## Open points for the developer (O)
 
 - O1. folding-weapons: does the 200 mm strapped sword stub read as a folded blade, or as a white wrist plate (PLAYTEST 752)? ANSWERED 2026-09-28: fine for now.
 - O2. ego-view-polish: the ski dish follows `body.skiing`, which is measured from the start-of-tick contact, while `grounded` is end-of-tick. So the dish drops for one tick on every landing, and on rolling terrain (raindance) it blinks while the skier hops over crests (art critic should-fix; coder probe in round 2). The plan forbids sim changes to skiing. Accept it ("the dish means skiing this tick"), or ask for a presentation flag (ski held and grounded at end of tick; wire and kernel-hash change) or a render-side hold of a few ticks? ANSWERED 2026-09-28: add visual hysteresis (render-side hold and fade); the start-of-tick/end-of-tick inconsistency gets a backlog item (developer's) to investigate.
 - O3. arm-aim-aids: `armCanHandleFlag(k_marker_turret)` is false, so a marker-turret arm cannot grab, return or capture a flag, unlike the protector arm. The plan does not say. Keep it, or allow flags? ANSWERED 2026-09-28: deployables still use the utility arm, so the marker arm can grab and return flags (`armCanHandleFlag(k_marker_turret)` = true).
+- O4. arm-aim-aids (D10): a respawn with a mine or marker arm now starts with capacity minus your still-standing mines or markers, not a full pouch. Keep it, or restore full pouches for mines only?
 
 ## Plans
 
