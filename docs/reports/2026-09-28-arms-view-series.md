@@ -1,6 +1,6 @@
 # Run log 2026-09-28: ego-view-polish, folding-weapons, arm-aim-aids, utility-arm-rig
 
-Next: D13, O5
+Next: D13, O7
 
 The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Order from the plans: ego-view-polish ∥ folding-weapons, then arm-aim-aids (after ego-view: wire version, renderer entity block), then utility-arm-rig (after arm-aim-aids and folding-weapons). arm-aim-aids and utility-arm-rig name the High pair. Agents are briefed from the repo root with the worktree path.
 
@@ -25,6 +25,8 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 - O2. ego-view-polish: the ski dish follows `body.skiing`, which is measured from the start-of-tick contact, while `grounded` is end-of-tick. So the dish drops for one tick on every landing, and on rolling terrain (raindance) it blinks while the skier hops over crests (art critic should-fix; coder probe in round 2). The plan forbids sim changes to skiing. Accept it ("the dish means skiing this tick"), or ask for a presentation flag (ski held and grounded at end of tick; wire and kernel-hash change) or a render-side hold of a few ticks? ANSWERED 2026-09-28: add visual hysteresis (render-side hold and fade); the start-of-tick/end-of-tick inconsistency gets a backlog item (developer's) to investigate.
 - O3. arm-aim-aids: `armCanHandleFlag(k_marker_turret)` is false, so a marker-turret arm cannot grab, return or capture a flag, unlike the protector arm. The plan does not say. Keep it, or allow flags? ANSWERED 2026-09-28: deployables still use the utility arm, so the marker arm can grab and return flags (`armCanHandleFlag(k_marker_turret)` = true).
 - O4. arm-aim-aids (D10): a respawn with a mine or marker arm now starts with capacity minus your still-standing mines or markers, not a full pouch. Keep it, or restore full pouches for mines only?
+- O5. utility-arm-rig criterion 7: on medium and heavy the two-segment weapon arm (250 + 250 mm) falls up to ~158 mm short of the held railgun and large weapons 9, 12, 15, 24, 25 at the firing mount; it stretches straight toward the grip. Longer weapon-arm segments, or a different mount?
+- O6. utility-arm-rig criterion 16(c): on the medium and heavy default loadouts a carrier pair's waypoint joint lies inside the other gun's rest box (medium: the chaingun S rest; heavy: 26 mm). Move the rests or the waypoint?
 
 ## Plans
 
