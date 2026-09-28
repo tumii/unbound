@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+
+#include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+
+namespace unbound {
+
+/// \brief Load the map `stem` from the catalogue and restart the match on it (`/map`).
+struct ChangeMapCommand {
+    std::string stem;
+};
+
+/// \brief Switch the running match to `kind` on the current map (`/mode`).
+struct SetModeCommand {
+    ModeKind kind = ModeKind::k_roam;
+};
+
+/// \brief Restart the match on the current map, teams kept (`/restart`).
+struct RestartCommand {};
+
+/// \brief Add `count` bots on `team`; `suit` unset rotates light, medium, heavy (`/bot spawn`).
+struct SpawnBotsCommand {
+    std::uint8_t team = 0;
+    int count = 0;
+    std::optional<suit::SuitType> suit;
+};
+
+/// \brief Remove `agent_id` from the session: disconnect a joiner, delete a bot (`/kick`).
+struct KickCommand {
+    std::uint64_t agent_id = 0;
+};
+
+/// \brief Move the human `agent_id` to spectators (`/spec`).
+struct SpectateCommand {
+    std::uint64_t agent_id = 0;
+};
+
+/// \brief Move `agent_id` to `team`; a bot is replaced by one of its suit on `team` (`/team`).
+struct MoveTeamCommand {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team = 0;
+};
+
+/// \brief One resolved chat command, executed by the session thread between ticks.
+using ServerCommand = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand,
+                                   SpawnBotsCommand, KickCommand, SpectateCommand, MoveTeamCommand>;
+
+/// \brief A command awaiting execution on the session thread, with the agent that issued it
+///   (the recipient of any execution-time reply).
+struct PendingCommand {
+    std::uint64_t from_agent = 0;
+    ServerCommand command;
+};
+
+/// \brief One targetable player as the command parser sees it.
+struct CommandPlayer {
+    std::uint64_t agent_id = 0;
+    std::string name;
+    std::uint8_t team = 0;  ///< k_spectator_team while spectating
+    bool is_bot = false;
+    bool is_host = false;  ///< the listen host's or local player's own ego (k_ego_agent_id)
+};
+
+}  // namespace unbound

@@ -509,6 +509,18 @@ TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
     EXPECT_TRUE(empty_round.zone_owners.empty()) << "a map without zones carries none";
 }
 
+// PLAN-server-commands: the /mode counter rides k_match_state, full u32 range included.
+TEST(MessagesTest, MatchStateModeChangesRoundTrips) {
+    for (std::uint32_t const count : {0u, 1u, 0xFFFFFFFFu}) {
+        MatchStateData state;
+        state.mode_changes = count;
+        state.zone_owners = {1, 2};
+        MatchStateData const round = decodeMatchState(encodeMatchState(state));
+        EXPECT_EQ(round.mode_changes, count);
+        EXPECT_EQ(round.zone_owners, state.zone_owners);
+    }
+}
+
 // Capped at 255 entries on the wire, like the queue.
 TEST(MessagesTest, MatchStateZoneOwnersCappedAt255OnTheWire) {
     MatchStateData state;
@@ -866,6 +878,36 @@ TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
     bad_reason[1] = static_cast<std::byte>(0);
     EXPECT_THROW(decodeJoinRefused(bad_reason), std::runtime_error);
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
+}
+
+// PLAN-server-commands: a /kick refusal is its own reason.
+TEST(MessagesTest, JoinRefusalKickedRoundTrips) {
+    std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_kicked);
+    ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
+    EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_kicked);
+}
+
+// PLAN-server-commands: TeamAssignedData's `forced` flag round trips both ways, a forced move to
+// the spectator sentinel is carried, and a forced byte other than 0/1 throws.
+TEST(MessagesTest, TeamAssignedRoundTripsTheForcedFlag) {
+    for (bool const forced : {false, true}) {
+        TeamAssignedData const decoded = decodeTeamAssigned(
+            encodeTeamAssigned(TeamAssignedData{.team_id = 2, .forced = forced}));
+        EXPECT_EQ(decoded.team_id, 2);
+        EXPECT_EQ(decoded.forced, forced);
+    }
+    TeamAssignedData const spec = decodeTeamAssigned(
+        encodeTeamAssigned(TeamAssignedData{.team_id = k_spectator_team, .forced = true}));
+    EXPECT_EQ(spec.team_id, k_spectator_team);
+    EXPECT_TRUE(spec.forced);
+}
+
+TEST(MessagesTest, TeamAssignedRejectsAForcedByteOtherThanZeroOrOne) {
+    std::vector<std::byte> datagram =
+        encodeTeamAssigned(TeamAssignedData{.team_id = 1, .forced = true});
+    ASSERT_GE(datagram.size(), 3u);  // type, team_id, forced
+    datagram[2] = std::byte{2};
+    EXPECT_THROW(decodeTeamAssigned(datagram), std::runtime_error);
 }
 
 // The suicide request carries nothing but its type -- who is asking is the

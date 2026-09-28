@@ -105,6 +105,47 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
     return picked;
 }
 
+/// \brief The server moved this player (a /team or /spec command).
+/// \detail To a playable team (teamPlayable under funnel->team_count): the funnel takes that team
+///   and watching is cleared; whenever the team differs from the funnel's current one (including
+///   an unset one) it lands on the loadout step (has_body false, loadout_confirmed false), and
+///   the same team leaves has_body and loadout_confirmed as they were. To k_spectator_team:
+///   watching true, has_body false, team kept. Any other value (a team the funnel's count does
+///   not have) changes nothing and returns false. Clears auto_pending in both accepted cases.
+///   Returns whether any field of the funnel changed.
+[[nodiscard]] inline bool adoptForcedTeam(JoinFunnel* funnel, std::uint8_t team) {
+    JoinFunnel const before = *funnel;
+    if (team == k_spectator_team) {
+        funnel->watching = true;
+        funnel->has_body = false;
+    } else if (teamPlayable(team, funnel->team_count)) {
+        if (funnel->team != team) {
+            funnel->has_body = false;
+            funnel->loadout_confirmed = false;
+        }
+        funnel->team = team;
+        funnel->watching = false;
+    } else {
+        return false;
+    }
+    funnel->auto_pending = false;
+    return before.team != funnel->team || before.watching != funnel->watching ||
+           before.has_body != funnel->has_body ||
+           before.loadout_confirmed != funnel->loadout_confirmed ||
+           before.auto_pending != funnel->auto_pending;
+}
+
+/// \brief The mode changed: team_count = `team_count`; team unset; loadout_confirmed, has_body,
+///   watching and auto_pending false, so joinStage is k_pick_team.
+inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count) {
+    funnel->team_count = team_count;
+    funnel->team.reset();
+    funnel->loadout_confirmed = false;
+    funnel->has_body = false;
+    funnel->watching = false;
+    funnel->auto_pending = false;
+}
+
 /// \brief A deliberate suicide (bind_respawn): the body is forfeited, but the team
 ///   and loadout already chosen stand, so the funnel lands back on the spawn step
 ///   -- "die and re-pick".

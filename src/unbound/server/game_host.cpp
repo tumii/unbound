@@ -1,8 +1,10 @@
 #include "src/unbound/server/game_host.hpp"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -220,6 +222,7 @@ MatchStateData GameHost::matchState() const {
     data.team_count = m_server.modeRules().team_count;
     data.queue.assign(m_server.queue().begin(), m_server.queue().end());
     data.zone_owners = m_server.zoneOwners();
+    data.mode_changes = m_mode_changes;
     return data;
 }
 
@@ -238,14 +241,55 @@ void GameHost::deliverChat(ChatLine const& line) {
 
 void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                   std::string_view text) {
+    std::vector<CommandPlayer> const players = commandPlayers();
+    std::size_t latched_bots = 0;
+    for (PendingCommand const& pending : m_pending_commands) {
+        if (auto const* spawn = std::get_if<SpawnBotsCommand>(&pending.command)) {
+            latched_bots += static_cast<std::size_t>(spawn->count);
+        }
+    }
+    CommandContext const context{m_map_names, players, m_server.modeRules(),
+                                 m_command_bot_count + latched_bots, m_map_hosts_slice_wars};
     std::variant<std::monostate, ChatLine, CommandReply> result =
-        handleChatOrCommand(m_server, from_agent, scope, text, m_map_names);
+        handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
         deliverChat(*line);
     } else if (auto* reply = std::get_if<CommandReply>(&result)) {
         deliverPrivateChat(from_agent, reply->lines);
-        if (reply->map_to_load) m_pending_map_change = std::move(reply->map_to_load);
+        if (reply->command) {
+            m_pending_commands.push_back(PendingCommand{from_agent, std::move(*reply->command)});
+        }
     }
+}
+
+std::vector<CommandPlayer> GameHost::commandPlayers() const {
+    std::vector<CommandPlayer> players;
+    if (m_local_player_is_playing) {
+        players.push_back(CommandPlayer{k_ego_agent_id, m_server.nameOf(k_ego_agent_id),
+                                        m_server.teamOf(k_ego_agent_id), false, true});
+    }
+    for (Joiner const& joiner : m_joiners) {
+        if (!joiner.agent_id) continue;
+        std::string name = joiner.identity && !joiner.identity->name.empty()
+                               ? joiner.identity->name
+                               : m_server.nameOf(*joiner.agent_id);
+        players.push_back(CommandPlayer{*joiner.agent_id, std::move(name),
+                                        m_server.teamOf(*joiner.agent_id), false, false});
+    }
+    for (PlayerState const& agent : m_server.state().agents) {
+        if (agent.agent_id == k_ego_agent_id) continue;
+        bool const owned = std::ranges::any_of(
+            m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent.agent_id; });
+        if (owned) continue;
+        players.push_back(CommandPlayer{agent.agent_id, m_server.nameOf(agent.agent_id),
+                                        m_server.teamOf(agent.agent_id), true, false});
+    }
+    return players;
+}
+
+void GameHost::setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars) {
+    m_command_bot_count = bot_count;
+    m_map_hosts_slice_wars = map_hosts_slice_wars;
 }
 
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
@@ -269,8 +313,82 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
     }
 }
 
-std::optional<std::string> GameHost::takePendingMapChange() {
-    return std::exchange(m_pending_map_change, std::nullopt);
+bool GameHost::isBot(std::uint64_t agent_id) const {
+    if (agent_id == k_ego_agent_id) return false;
+    if (std::ranges::any_of(m_joiners,
+                            [&](Joiner const& joiner) { return joiner.agent_id == agent_id; })) {
+        return false;
+    }
+    return std::ranges::any_of(m_server.state().agents, [&](PlayerState const& agent) {
+        return agent.agent_id == agent_id;
+    });
+}
+
+bool GameHost::kickAgent(std::uint64_t agent_id) {
+    constexpr int k_kick_refusal_repeats = 3;
+    if (Joiner const* const joiner = joinerForAgent(agent_id)) {
+        PeerId const peer = joiner->peer;
+        std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
+        for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
+            m_link->sendTo(peer, refusal);
+        }
+        releaseJoinerByPeer(peer);
+        return true;
+    }
+    if (!isBot(agent_id)) return false;
+    m_server.removeAgent(agent_id);
+    return true;
+}
+
+bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
+    Joiner* const joiner = joinerForAgent(agent_id);
+    bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
+    if (joiner == nullptr && !is_local_ego) return false;
+    if (!m_server.assignTeam(agent_id, team)) return false;
+    if (joiner != nullptr) {
+        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team, true}));
+    }
+    std::array<std::string, 1> const line{"you were moved to team " + std::to_string(team)};
+    deliverPrivateChat(agent_id, line);
+    return true;
+}
+
+bool GameHost::forceSpectate(std::uint64_t agent_id) {
+    Joiner* const joiner = joinerForAgent(agent_id);
+    bool const is_local_ego = agent_id == k_ego_agent_id && m_local_player_is_playing;
+    if (joiner == nullptr && !is_local_ego) return false;
+    m_server.assignSpectator(agent_id);
+    if (joiner != nullptr) {
+        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{k_spectator_team, true}));
+    }
+    std::array<std::string, 1> const line{"you were moved to spectators"};
+    deliverPrivateChat(agent_id, line);
+    return true;
+}
+
+std::uint64_t GameHost::addBot(PlayerState bot) {
+    std::uint8_t const team = bot.team_id;
+    std::uint64_t const id = m_server.addAgent(std::move(bot));
+    if (team != 0) (void)m_server.assignTeam(id, team);
+    return id;
+}
+
+void GameHost::resetTeamsForNewMode() {
+    ++m_mode_changes;
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id) m_server.assignSpectator(*joiner.agent_id);
+        joiner.pending_team.reset();
+        joiner.spawn_marker.reset();
+        joiner.last_spawn_request.reset();
+    }
+    if (m_local_player_is_playing) m_server.assignSpectator(k_ego_agent_id);
+    m_local_spawn_marker.reset();
+    m_local_last_spawn_request.reset();
+    m_spawn_markers_dirty = true;
+}
+
+std::vector<PendingCommand> GameHost::takePendingCommands() {
+    return std::exchange(m_pending_commands, {});
 }
 
 void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
@@ -669,7 +787,7 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
         // queued/set here and consumed on the very next tick() (a match event can only be built
         // there; m_roster_dirty is read at the top of the next broadcast pass).
         if (m_joiners[i].agent_id) {
-            m_stale_takeover_left_agent_ids.push_back(*m_joiners[i].agent_id);
+            m_released_left_agent_ids.push_back(*m_joiners[i].agent_id);
         }
         releaseJoiner(m_joiners[i]);
         m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
@@ -752,10 +870,10 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     std::vector<MatchEventData> host_events;
     // A stale-uid takeover already released its joiner during poll() (releaseJoinerByPeer) --
     // its own k_player_left rides this exact tick's batch, "as if timed out".
-    for (std::uint64_t const agent_id : m_stale_takeover_left_agent_ids) {
+    for (std::uint64_t const agent_id : m_released_left_agent_ids) {
         host_events.push_back(MatchEventData{MatchEventKind::k_player_left, 0, agent_id});
     }
-    m_stale_takeover_left_agent_ids.clear();
+    m_released_left_agent_ids.clear();
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;
