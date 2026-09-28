@@ -1,0 +1,141 @@
+#include "src/unbound/preview/marker_laser.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
+
+constexpr double k_range_mm = 50'000.0;
+Vec3<double> const k_plus_x{1.0, 0.0, 0.0};
+// Inside flatFloor's 16 m square, on the cylinder part of a light suit standing on the floor.
+Vec3<Length> const k_eye{0.0 * mm, 0.0 * mm, 1000.0 * mm};
+
+PlayerState agentAt(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm = 0) {
+    PlayerState agent;
+    agent.agent_id = id;
+    agent.suit_type = suit::SuitType::k_light;
+    agent.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
+    return agent;
+}
+
+WorldState worldWith(std::initializer_list<PlayerState> agents) {
+    WorldState world;
+    world.agents = agents;
+    return world;
+}
+
+void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual,
+                     MilliMeterF64 tol = 1e-6 * mm) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, tol);
+}
+
+TEST(CastMarkerLaserTest, EmptyWorldAimedDownEndsOnTheGroundWithinOneSolidStep) {
+    GameMap const map = flatFloor();
+    MarkerLaserHit const hit =
+        castMarkerLaser(WorldState{}, map, 0, k_eye, Vec3<double>{0.0, 0.0, -1.0}, k_range_mm);
+    EXPECT_FALSE(hit.agent_id.has_value());
+    EXPECT_QUANTITY_NEAR(0.0 * mm, hit.end.z, k_marker_laser_solid_step_mm * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, hit.end.x, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, hit.end.y, 1e-6 * mm);
+}
+
+TEST(CastMarkerLaserTest, AimedAtTheSkyEndsAtFullRangeWithNoAgent) {
+    GameMap const map = flatFloor();
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    MarkerLaserHit const hit = castMarkerLaser(WorldState{}, map, 0, k_eye, up, k_range_mm);
+    EXPECT_FALSE(hit.agent_id.has_value());
+    expectPointNear(k_eye + up * (k_range_mm * mm), hit.end);
+}
+
+TEST(CastMarkerLaserTest, OneAgentAheadIsHitOnItsCapsuleSurface) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldWith({agentAt(0, 0), agentAt(4, 5000)});
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 0, k_eye, k_plus_x, k_range_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    EXPECT_EQ(*hit.agent_id, 4u);
+    Length const to_axis = magnitude(Vec3<Length>{hit.end.x - 5000.0 * mm, hit.end.y, 0.0 * mm});
+    EXPECT_QUANTITY_NEAR(suitCapsule(suit::SuitType::k_light).radius_mm, to_axis, 1.0 * mm);
+    EXPECT_LT(hit.end.x, 5000.0 * mm);
+}
+
+TEST(CastMarkerLaserTest, TwoAgentsInLineGiveTheNearer) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldWith({agentAt(0, 0), agentAt(9, 6000), agentAt(5, 3000)});
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 0, k_eye, k_plus_x, k_range_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    EXPECT_EQ(*hit.agent_id, 5u);
+}
+
+TEST(CastMarkerLaserTest, AnAgentBehindAStructureGivesTheStructure) {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 2500.0;
+    wall.center_z_mm = 1500.0;
+    wall.half_x_mm = 250.0;
+    wall.half_y_mm = 2000.0;
+    wall.half_z_mm = 1500.0;
+    map.structures.push_back(wall);
+    WorldState const world = worldWith({agentAt(0, 0), agentAt(4, 5000)});
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 0, k_eye, k_plus_x, k_range_mm);
+    EXPECT_FALSE(hit.agent_id.has_value());
+    // The wall's near face is at x = 2250: the end is a solid sample within a step of it.
+    EXPECT_LE(hit.end.x, (2250.0 + k_marker_laser_solid_step_mm) * mm);
+    EXPECT_GE(hit.end.x, (2250.0 - k_marker_laser_solid_step_mm) * mm);
+}
+
+TEST(CastMarkerLaserTest, AnAgentBeyondRangeIsNotHit) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldWith({agentAt(4, 5000)});
+    double const short_range_mm = 3000.0;
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 0, k_eye, k_plus_x, short_range_mm);
+    EXPECT_FALSE(hit.agent_id.has_value());
+    expectPointNear(k_eye + k_plus_x * (short_range_mm * mm), hit.end);
+}
+
+TEST(CastMarkerLaserTest, TheShootersOwnCapsuleAroundTheEyeIsIgnored) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldWith({agentAt(2, 0), agentAt(4, 5000)});
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 2, k_eye, k_plus_x, k_range_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    EXPECT_EQ(*hit.agent_id, 4u);
+}
+
+TEST(CastMarkerLaserTest, ARayStartingInsideAnotherAgentsCapsuleDoesNotHitIt) {
+    GameMap const map = flatFloor();
+    // Agent 7 stands where the eye is; the shooter (id 1) is not in the world at all.
+    WorldState const world = worldWith({agentAt(7, 0), agentAt(4, 5000)});
+    MarkerLaserHit const hit = castMarkerLaser(world, map, 1, k_eye, k_plus_x, k_range_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    EXPECT_EQ(*hit.agent_id, 4u);
+}
+
+TEST(CastMarkerLaserTest, TwoCallsWithEqualInputsAreEqual) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldWith({agentAt(0, 0), agentAt(4, 5000, 150)});
+    Vec3<double> const aim = normalized(Vec3<double>{1.0, 0.02, -0.05});
+    MarkerLaserHit const a = castMarkerLaser(world, map, 0, k_eye, aim, k_range_mm);
+    MarkerLaserHit const b = castMarkerLaser(world, map, 0, k_eye, aim, k_range_mm);
+    EXPECT_EQ(a.agent_id, b.agent_id);
+    expectPointNear(a.end, b.end, 0.0 * mm);
+}
+
+}  // namespace
+}  // namespace unbound
