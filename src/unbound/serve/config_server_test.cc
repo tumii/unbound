@@ -805,9 +805,8 @@ TEST(ConfigServerTest, LoadoutTablesArmItemObjectsCarryEveryDocumentedKeyInOrder
     });
 }
 
-// The endpoint's own updated Doxygen: "flag_capable" is true only for the two arm items
-// armCanHandleFlag (physics/flag.hpp) allows -- the plan's own acceptance criterion ("four arm
-// items with flag_capable true only for grenade/protector").
+// The endpoint's own Doxygen: "flag_capable" is true only for the arm items armCanHandleFlag
+// allows (grenade, protector and marker since PLAN-arm-aim-aids).
 TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_flag_capable");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -828,6 +827,40 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
                 std::string("\"flag_capable\":") + (armCanHandleFlag(item) ? "true" : "false");
             EXPECT_EQ(response->compare(flag_pos, expected.size(), expected), 0)
                 << armItemToken(item) << ": " << *response;
+        }
+    });
+}
+
+// The endpoint's Doxygen: each arm item's "capacity" object holds armCapacity(suit, item) per
+// suit, keyed "light", "medium", "heavy".
+TEST(ConfigServerTest, LoadoutTablesArmItemCapacityMatchesArmCapacityPerSuit) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_arm_capacity");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const arm_items_pos = response->find("\"arm_items\"");
+        ASSERT_NE(arm_items_pos, std::string::npos) << *response;
+        for (ArmItem const item :
+             {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+              ArmItem::k_weapon, ArmItem::k_grapple}) {
+            std::string const token_key = "\"token\":\"" + std::string(armItemToken(item)) + "\"";
+            std::size_t const pos = response->find(token_key, arm_items_pos);
+            ASSERT_NE(pos, std::string::npos) << "missing arm item token: " << armItemToken(item);
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            std::size_t const capacity_pos = response->find("\"capacity\":{", pos);
+            ASSERT_LT(capacity_pos, next_token)
+                << "capacity not inside " << armItemToken(item) << "'s own object";
+            for (auto const& [key, suit] : {std::pair{"light", suit::SuitType::k_light},
+                                            std::pair{"medium", suit::SuitType::k_medium},
+                                            std::pair{"heavy", suit::SuitType::k_heavy}}) {
+                std::string const key_text = "\"" + std::string(key) + "\":";
+                std::size_t const found = response->find(key_text, capacity_pos);
+                ASSERT_LT(found, next_token)
+                    << armItemToken(item) << " " << key << ": " << *response;
+                EXPECT_EQ(std::stoi(response->substr(found + key_text.size())),
+                          armCapacity(suit, item))
+                    << armItemToken(item) << " " << key;
+            }
         }
     });
 }
