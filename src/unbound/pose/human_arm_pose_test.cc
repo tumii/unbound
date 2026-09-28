@@ -222,6 +222,14 @@ TEST(LeftSteadyPointTest, OnlyTheRearEndAtExactlyTheReachIsThatEnd) {
     expectVecNear(k_edge_a, *p, k_tol);
 }
 
+TEST(LeftSteadyPointTest, TheFrontEndAtExactlyTheReachIsThatEnd) {
+    Vec3<Length> const shoulder{200.0 * mm, 30.0 * mm, 960.0 * mm};
+    std::optional<Vec3<Length>> const p =
+        leftSteadyPoint(k_steady_box, shoulder, magnitude(k_edge_f - shoulder));
+    ASSERT_TRUE(p.has_value());
+    expectVecNear(k_edge_f, *p, k_tol);
+}
+
 // --- meleeHandPoint ---
 
 PlayerState swinging(suit::SuitType suit, double yaw_rad, double pitch_rad) {
@@ -479,6 +487,60 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             expectReachingFor(hc.suit, arm, ready_wrist + (full_target - ready_wrist) * 0.5);
         }
     }
+}
+
+// Distance from `p` to the solid `box` (0 inside).
+Length distanceToBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
+    Vec3<Length> const d = p - box.center;
+    auto outside = [](Length along, Length half) {
+        Length const excess = abs(along) - half;
+        return excess > 0.0 * mm ? excess : Length{0.0 * mm};
+    };
+    Length const x = outside(dot(d, box.right), box.half_extents.x);
+    Length const y = outside(dot(d, box.up), box.half_extents.y);
+    Length const z = outside(dot(d, box.forward), box.half_extents.z);
+    return sqrt(x * x + y * y + z * z);
+}
+
+// humanArmPoses' \detail: a hand sphere centred on its grip or steady target (B_h's face) touches
+// the held box B from below and never shows through it.
+TEST(HumanArmPosesTest, AHandOnItsGripOrSteadyTargetStaysOutsideTheHeldBox) {
+    int checked = 0;
+    for (HoldCase const& hc : holdCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        for (double const yaw_deg : {0.0, 125.0}) {
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                WeaponAim const aim =
+                    aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
+                WeaponBoxPose const lowered = handHeldBox(state, aim, hc.slot);
+                for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
+                                                std::pair{arms.right, BodySide::k_right}}) {
+                    Vec3<Length> target{};
+                    if (arm.hold == HandHold::k_grip) {
+                        target = rightGripPoint(lowered);
+                    } else if (arm.hold == HandHold::k_steady) {
+                        std::optional<Vec3<Length>> const steady = leftSteadyPoint(
+                            lowered, arm.shoulder, reachOf(hc.suit) * k_steady_reach_fraction);
+                        ASSERT_TRUE(steady.has_value());
+                        target = *steady;
+                    } else {
+                        continue;
+                    }
+                    if (!reachable(hc.suit, arm.shoulder, target)) continue;
+                    ++checked;
+                    Length const radius = partOf(body, BodyPartKind::k_hand, side).radius;
+                    EXPECT_GE(distanceToBox(held, arm.wrist), radius - 1e-3 * mm)
+                        << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " yaw "
+                        << yaw_deg << " pitch " << pitch_deg << " hold "
+                        << static_cast<int>(arm.hold);
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 // --- reach (criterion 8) ---
