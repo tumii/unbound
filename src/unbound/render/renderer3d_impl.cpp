@@ -38,6 +38,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_flash.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
@@ -1247,7 +1248,8 @@ class Renderer3d final : public Renderer {
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
-                render::addSkiDish(*m_entity, agent.state, *m_map, effect);
+                render::addSkiDish(*m_entity, m_ski_dish_hold, agent.state, *m_map, frame_tick,
+                                   effect);
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
@@ -1286,7 +1288,8 @@ class Renderer3d final : public Renderer {
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
-                render::addSkiDish(*m_entity, s.ego, *m_map, player_effect_color);
+                render::addSkiDish(*m_entity, m_ski_dish_hold, s.ego, *m_map, frame_tick,
+                                   player_effect_color);
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
                                                     : s.look_heading_yaw;
@@ -1299,6 +1302,7 @@ class Renderer3d final : public Renderer {
                                       /*draw_capsule=*/true);
                 }
             }
+            render::pruneSkiDishHold(m_ski_dish_hold);
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
@@ -1592,6 +1596,7 @@ class Renderer3d final : public Renderer {
     }
 
     GameMap const* m_map = nullptr;
+    render::SkiDishHold m_ski_dish_hold;
     int m_width = 0;
     int m_height = 0;
 

@@ -20,6 +20,7 @@
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -189,14 +190,15 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the ski dish drawn under the feet while the agent is skiing
-///   (`PlayerState::body.skiing`): the profile of `render::skiDishPose(state, map)` in the slice
-///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup at
-///   `render::k_ski_dish_alpha`; `map` gives the ground under the feet the dish lies on. `aim`
-///   feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor point,
-///   every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`); the body
-///   faces `aim.frame`'s heading; the melee-swing trail (`drawMeleeSwing`) does not use it, since
-///   `meleeBladeReachPose`, which it draws from, is a function of `state` alone. The shield border
-///   itself only appears while
+///   (`PlayerState::body.skiing`): the profile of the dish pose in the slice
+///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup, whose pose and
+///   alpha are `render::resolveSkiDish(ski_dish_hold, state, map, now)` (held and faded briefly
+///   after skiing stops; the caller prunes `ski_dish_hold` once per frame); `map` gives the ground
+///   under the feet the dish lies on. `aim` feeds the held weapon box's pose (the ego passes the
+///   `weaponAim` of its own cursor point, every other agent `physics/weapon_pose.hpp`'s
+///   `weaponAimOf`) and the arm (`drawArm`); the body faces `aim.frame`'s heading; the melee-swing
+///   trail (`drawMeleeSwing`) does not use it, since `meleeBladeReachPose`, which it draws from, is
+///   a function of `state` alone. The shield border itself only appears while
 ///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
 ///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
@@ -211,6 +213,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   status bars are the same in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                render::SkiDishHold& ski_dish_hold,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
                 render::SuitModel suit_model = render::SuitModel::k_body);

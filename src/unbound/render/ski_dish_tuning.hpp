@@ -3,6 +3,8 @@
 // The ski dish's tuning (PLAN-ego-view-polish): plain constants, apart from render/ski_dish.hpp's
 // pose functions, so the 3D entity renderer can size its shared cap mesh without depending on
 // physics or world. render/ski_dish.hpp re-exports this header.
+#include <cstdint>
+
 namespace unbound::render {
 
 /// Omnidirectional dish radius, in suit capsule radii (draft: "maybe twice the models radius").
@@ -24,5 +26,11 @@ inline constexpr double k_ski_dish_ground_tolerance_mm = 500.0;
 /// Clearance kept between the dish surface and the drawn layer-0 terrain when the dish is lifted
 /// out of it, so it never z-fights the ground it lies on.
 inline constexpr double k_ski_dish_ground_clearance_mm = 30.0;
+/// How long a shown dish stays at full alpha after its agent stops skiing, in ns: bridges the
+/// landing ticks on which the sim reports `skiing` false and short hops over crests.
+inline constexpr std::int64_t k_ski_dish_hold_ns = 100'000'000;
+/// How long the dish then fades linearly to nothing, in ns. Hold plus fade (150 ms) bounds how
+/// long a dish outlives a released ski key.
+inline constexpr std::int64_t k_ski_dish_fade_ns = 50'000'000;
 
 }  // namespace unbound::render
