@@ -1067,6 +1067,7 @@ cc_binary(
         ":tutorial_channels",
         ":tutorial_input",
         ":tutorial_shell",
+        ":view_cycle",
         ":view_policy",
         ":window_mode_apply",
         "//src/unbound/audio:sound",

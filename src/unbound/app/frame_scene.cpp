@@ -45,6 +45,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.fov_transition_ms = input.fov_transition_ms;
     scene.third_person_camera_yaw = input.third_person_camera_yaw;
     scene.third_person_camera_pitch = input.third_person_camera_pitch;
+    scene.third_person_rig = input.third_person_rig;
     scene.ego_aim_point = input.ego_aim_point;
 
     auto const interpolate_agent = [frac = input.agent_frac](PlayerState agent) {
