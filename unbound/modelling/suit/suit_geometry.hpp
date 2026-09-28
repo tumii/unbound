@@ -43,13 +43,35 @@ enum class FiringMount : U8 {
     k_count
 };
 
-/// \brief The utility arm: `root` joint in the body frame; three segments of `segment_length`
-///   and drawn `segment_radius`.
+/// \brief The utility arm: `root` in the body frame; segments `segment_lengths` (joint 1, between
+///   the two short ones, is a hinge) drawn with `segment_radius`; `idle_hang_back` the idle
+///   segment 3's (and a hanging weapon's) angle from straight down toward the back.
+///   `segment_length` is the former uniform segment length, kept until the keyframe rig replaces
+///   the chain.
 struct ArmGeometry {
     FrameOffsetMm root;
     MilliMeterI32 segment_length;
+    std::array<MilliMeterI32, 3> segment_lengths;
     MilliMeterI32 segment_radius;
+    DegreeI32 idle_hang_back;
 };
+
+/// \brief The utility arm's segments, root to hand: {250, 250, 500} mm on every suit (backlog
+///   fix-arms "short-short-long").
+inline constexpr std::array<MilliMeterI32, 3> k_utility_arm_segment_lengths{250 * mm, 250 * mm,
+                                                                            500 * mm};
+
+/// \brief The utility arm's (and the heavy's large arm's) drawn segment radius, every suit: the
+///   artwork's ~100 mm-thick arm (docs/art/core/core_medium_suit_draft.png), capped by the light's
+///   head clearance: its root is 170 mm behind the head centre and the head radius is 130 mm,
+///   which leaves 40 mm; minus a 5 mm margin.
+inline constexpr MilliMeterI32 k_utility_arm_segment_radius = 35 * mm;
+
+/// \brief The fling-end tip relative to the arm root at level aim, body frame: segments 1 and 2
+///   leaning 20 degrees right (developer 2026-09-28), segment 3 (500 mm) straight ahead:
+///   `(round(500 sin 20 deg), 500, round(500 cos 20 deg)) = (171, 500, 470)` mm.
+inline constexpr FrameOffsetMm k_arm_release_offset{
+    .right = 171 * mm, .forward = 500 * mm, .up = 470 * mm};
 
 /// \brief One carrier arm in the body frame: `root` (for a pair: the right member's; the left
 ///   member's is `mirroredAcrossRight(root)`), `segment_count` segments of `segment_length` drawn
@@ -95,6 +117,10 @@ inline constexpr DegreeI32 k_large_rest_elevation = 20 * deg;
 /// \brief The gap of `derivedCarrierRests`: between a back rest box and the mirror plane and the
 ///   backpack's rear face, and between the large rest and the shoulder.
 inline constexpr MilliMeterI32 k_carrier_rest_gap = 20 * mm;
+
+/// \brief The gap between each small/medium rest box's top face and the mirror plane when a suit
+///   carries both (20 mm between the two tops; draft "almost touch").
+inline constexpr MilliMeterI32 k_carrier_rest_top_gap = 10 * mm;
 
 /// \brief The largest `weaponBoxHalfExtents(w).up` over every weapon `w` whose category ranks
 ///   at most `category` (side arm, small or medium) in the `slotMeetsCapacity` ranking, i.e. over
@@ -182,6 +208,18 @@ inline constexpr MilliMeterI32 k_carrier_rest_gap = 20 * mm;
     };
 }
 
+/// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (arm_radius * 6 / 5),
+///   bodyLandmarks(p).backpack_forward, bodyLandmarks(p).abdomen_center_up)` -- the inner face of
+///   a gun handed from its carrier pair to the right hand, beside the right flank (two hand radii
+///   outside the shoulder joint), level with the backpack's depth centre, at waist height. Pure
+///   integer arithmetic (`/` truncates).
+[[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
+    BodyLandmarks const land = bodyLandmarks(p);
+    return {.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
+            .forward = land.backpack_forward,
+            .up = land.abdomen_center_up};
+}
+
 /// \brief Capacity of `SuitGeometry::thrusters`; `thruster_entries` says how many are used.
 inline constexpr std::size_t k_max_thrusters = 5;
 
@@ -192,7 +230,8 @@ inline constexpr std::size_t k_max_thrusters = 5;
 ///   `forward` the aim direction). `body_proportions` are the body's integer proportions and `body`
 ///   its parts
 ///   (`buildBody(body_proportions, eye_height)`), in the body frame. `carriers` are the weapon
-///   carrier arms and `rests` their rest anchors, in the body frame.
+///   carrier arms and `rests` their rest anchors, in the body frame. `handover` is the hand-over
+///   anchor (`derivedHandover(body_proportions)`), in the body frame.
 struct SuitGeometry {
     suit::SuitType type;
     MilliMeterI32 eye_height;
@@ -204,6 +243,7 @@ struct SuitGeometry {
     std::array<BodyPart, k_body_part_max> body;
     CarrierArms carriers;
     CarrierRests rests;
+    FrameOffsetMm handover;
 };
 
 /// \brief Flame counts of a suit's thrusters: back, each shoulder, each boot (`boot == 0`: the
@@ -281,6 +321,16 @@ struct ThrusterFlames {
             .up = land.backpack_top + 200 * mm - eye_height};
 }
 
+/// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`:
+///   `(root.right + 171, root.forward + 500, root.up + 470 - eye_height)`, i.e. `root +
+///   k_arm_release_offset` moved from the body frame to the eye. Pure integer arithmetic.
+[[nodiscard]] constexpr FrameOffsetMm derivedThrowOffset(FrameOffsetMm root,
+                                                         MilliMeterI32 eye_height) {
+    return {.right = root.right + k_arm_release_offset.right,
+            .forward = root.forward + k_arm_release_offset.forward,
+            .up = root.up + k_arm_release_offset.up - eye_height};
+}
+
 /// \brief The utility arm's segment length: the larger of the smallest multiple of 10 mm at least
 ///   `(upper_arm_length + forearm_length) / 3` (exact rational comparison, no truncation) and the
 ///   smallest multiple of 10 mm `s` with `(27 s)^2 >= 100 |T - root|^2`, `T = (throw_offset.right,
@@ -311,6 +361,7 @@ struct SuitGeometryInputs {
     ThrusterFlames flames;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
     std::array<MilliMeterI32, 3> carrier_segment_lengths;
+    DegreeI32 idle_hang_back;
 };
 
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `radius =
@@ -338,13 +389,16 @@ struct SuitGeometryInputs {
                 .segment_length = derivedArmSegmentLength(
                     in.body_proportions, arm_root, firing[toUnderlying(FiringMount::k_throw)],
                     in.eye_height),
-                .segment_radius = in.body_proportions.arm_radius * 4 / 5},
+                .segment_lengths = k_utility_arm_segment_lengths,
+                .segment_radius = in.body_proportions.arm_radius * 4 / 5,
+                .idle_hang_back = in.idle_hang_back},
         .firing = firing,
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions, in.eye_height),
         .carriers = derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                        in.carrier_segment_lengths),
         .rests = derivedCarrierRests(in.body_proportions),
+        .handover = derivedHandover(in.body_proportions),
     };
 }
 
@@ -386,6 +440,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
             }},
             .carrier_segment_lengths = {{340 * mm, 0 * mm, 0 * mm}},
+            .idle_hang_back = 45 * deg,
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_medium,
@@ -420,6 +475,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
             }},
             .carrier_segment_lengths = {{390 * mm, 410 * mm, 0 * mm}},
+            .idle_hang_back = 45 * deg,
         },
         SuitGeometryInputs{
             .type = suit::SuitType::k_heavy,
@@ -454,6 +510,7 @@ inline constexpr std::array k_suit_geometry_inputs =
                 {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
             }},
             .carrier_segment_lengths = {{450 * mm, 460 * mm, 450 * mm}},
+            .idle_hang_back = 45 * deg,
         },
     });
 
@@ -488,7 +545,8 @@ inline constexpr std::array k_suit_geometry_inputs =
 ///   - Attachments: `arm.root.up == backpack_top` and `arm.root.forward == backpack_forward`, root
 ///     right as `derivedArmRoot` (`backpack_half.right / 2` when `describe(type).capacity.large >
 ///     0`, else 0); `arm.segment_length == derivedArmSegmentLength(body_proportions, arm.root,
-///     firing[k_throw], eye_height)` and `arm.segment_radius == arm_radius * 4 / 5`; the
+///     firing[k_throw], eye_height)` and `arm.segment_radius == arm_radius * 4 / 5`;
+///     `handover == derivedHandover(body_proportions)`; the
 ///     back thruster centre `up == backpack_bottom`; boot thruster centres lie between
 ///     `ankle_up` and `knee_up`.
 ///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 3, 3, 2)
@@ -782,6 +840,7 @@ namespace detail {
         row.arm.segment_radius != p.arm_radius * 4 / 5) {
         return false;
     }
+    if (row.handover != derivedHandover(p)) return false;
     if (thrusters[0].center.up != land.backpack_bottom) return false;
     if (thrusters.size() == 5) {
         MilliMeterI32 const boot_up = thrusters[3].center.up;
