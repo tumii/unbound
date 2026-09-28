@@ -75,7 +75,8 @@ double terrainLiftMm(SkiDishPose const& pose, GameMap const& map) {
             deficit = std::max(deficit, groundHeightMm(map, point.x, point.y) - point.z);
         }
     }
-    return std::max(0.0, deficit + k_ski_dish_ground_clearance_mm);
+    return std::clamp(deficit + k_ski_dish_ground_clearance_mm, 0.0,
+                      pose.height_mm + k_ski_dish_ground_clearance_mm);
 }
 
 }  // namespace
