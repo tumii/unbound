@@ -706,6 +706,7 @@ MatchStateData matchStateFromServer(GameServer const& server) {
     data.team_count = server.modeRules().team_count;
     data.queue.assign(server.queue().begin(), server.queue().end());
     data.zone_owners = server.zoneOwners();
+    data.overtime = server.overtime();
     return data;
 }
 

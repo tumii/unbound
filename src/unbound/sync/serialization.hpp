@@ -110,8 +110,10 @@ namespace unbound {
 ///   followed, when present, by the point in the `putPoint` layout; `PlayerIntents` no longer
 ///   carries an aim point. Bumped to 50 (PLAN-ego-view-polish): each snapshot agent's body carries
 ///   `ski_axis` (three `i16` axes scaled by k_attach_normal_scale, the `attach_normal` codec)
-///   right after `skiing`.
-inline constexpr std::uint8_t k_snapshot_format_version = 50;
+///   right after `skiing`. Bumped to 51 (PLAN-ctf-overtime): `MatchEventKind` grew `k_overtime`
+///   (13), read by `net/messages.cpp`'s `decodeMatchEvent` range check, and `MatchStateData`
+///   appends the overtime kind byte after `mode_changes`.
+inline constexpr std::uint8_t k_snapshot_format_version = 51;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
