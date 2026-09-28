@@ -494,6 +494,30 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     }
 }
 
+// PLAN-server-commands: both counters are published at once and survive a later setWorld, which
+// otherwise rebuilds `local` from the world alone.
+TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
+    SessionViewBuilder builder;
+    builder.setForcedTeamMoves(3);
+    builder.setModeChanges(5);
+    EXPECT_EQ(builder.current().local.forced_team_moves, 3u);
+    EXPECT_EQ(builder.current().local.mode_changes, 5u);
+
+    WorldState world;
+    PlayerState ego;
+    ego.agent_id = k_ego_agent_id;
+    world.agents = {ego};
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    EXPECT_EQ(builder.current().local.forced_team_moves, 3u);
+    EXPECT_EQ(builder.current().local.mode_changes, 5u);
+
+    SnapshotBuffer<SessionView> buffer;
+    builder.setModeChanges(6);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().local.mode_changes, 6u);
+    EXPECT_EQ(buffer.read().local.forced_team_moves, 3u);
+}
+
 // PLAN-server-commands: one body per roster entry, carrying that entry's own id, team and suit
 // (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
 TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {

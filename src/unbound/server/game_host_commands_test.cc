@@ -315,7 +315,9 @@ TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
     rig.join(a, {&a}, "alpha", 2);
 
     rig.host.changeMap("flat", makeFlatMap(), egoAndBotWorld());
+    std::uint32_t const changes_before = rig.host.matchState().mode_changes;
     rig.host.resetTeamsForNewMode();
+    EXPECT_EQ(rig.host.matchState().mode_changes, changes_before + 1);
     EXPECT_EQ(rig.player(a.agent_id)->team, k_spectator_team);
     EXPECT_EQ(rig.host.localTeam(), k_spectator_team);
     EXPECT_FALSE(hasAgent(rig.host.state(), a.agent_id));
@@ -378,6 +380,23 @@ TEST(GameHostCommandsTest, ASameMapChangeRaisesTheWelcomeGeneration) {
     ASSERT_FALSE(a.welcome_generations.empty()) << "no Welcome after the map change";
     EXPECT_GT(*std::min_element(a.welcome_generations.begin(), a.welcome_generations.end()),
               before);
+}
+
+// Two /bot spawn lines before the session thread drains the first: the second is parsed against
+// the roster plus the still-pending spawn, so together they cannot pass k_max_bots.
+TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
+    Rig rig(egoWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    rig.host.setCommandSessionFacts(30, false);
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    (void)rig.host.takeLocalChat();
+    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 1");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(std::get<SpawnBotsCommand>(pending[0].command).count, 2);
+    std::vector<ChatLine> const replies = rig.host.takeLocalChat();
+    ASSERT_EQ(replies.size(), 1u);
+    EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present)");
 }
 
 TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
@@ -470,7 +489,20 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     EXPECT_TRUE(a.assigned.back().forced);
     EXPECT_EQ(a.assigned.back().team_id, 1);
 
-    // 3. A: /restart -- rebuild the world from the roster and reload the same map.
+    // 3. A: /restart -- rebuild the world from the roster and reload the same map. First give the
+    // scoreboard something to clear: the host's own death.
+    ASSERT_TRUE(rig.host.killLocal());
+    rig.pump(both, 2);
+    auto const any_nonzero_row = [&] {
+        std::vector<ScoreEntryData> const rows = rig.host.scores();
+        return std::any_of(rows.begin(), rows.end(), [](ScoreEntryData const& r) {
+            return r.kills != 0 || r.deaths != 0 || r.score != 0;
+        });
+    };
+    std::vector<ScoreEntryData> const before_restart = rig.host.scores();
+    ASSERT_TRUE(std::any_of(before_restart.begin(), before_restart.end(),
+                            [](ScoreEntryData const& r) { return r.deaths > 0; }))
+        << "test setup: the death was not recorded";
     rig.say(a, both, "/restart");
     ASSERT_TRUE(std::holds_alternative<RestartCommand>(drain_one().command));
     WorldState rebuilt;
@@ -490,6 +522,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
         EXPECT_TRUE(hasAgent(rig.host.state(), entry.agent_id)) << "bot lost on restart";
     }
     rig.pump(both, 4);
+    EXPECT_FALSE(any_nonzero_row()) << "the restart kept a stat";
     EXPECT_EQ(rig.player(a.agent_id)->team, 1) << "a restart keeps teams";
 
     // 4. A: /kick bravo
