@@ -84,6 +84,14 @@ struct WorldState {
     NanosecondI64 flag_return_ns = k_flag_return_default_ns;
 };
 
+/// \brief The movement constraint stepWorld threads into every agent's step() for `world`:
+///   `clampedTo(world.slice)` when `world.constraint.clamped()`, else `freeHeading()`.
+/// \detail `world.slice` is the single source of truth for the clamped plane; a plane stored in
+///   `world.constraint` itself is ignored.
+[[nodiscard]] constexpr MovementConstraint effectiveConstraint(WorldState const& world) {
+    return world.constraint.clamped() ? clampedTo(world.slice) : freeHeading();
+}
+
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
 /// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held,
 ///   deciding) input -- e.g. the uncontrolled bots.

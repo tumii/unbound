@@ -283,6 +283,26 @@ struct WeaponAim {
            basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
 }
 
+/// \brief Where the marker laser leaves the suit: the left wrist, i.e. firingPoint's
+///   construction with the offset `m = mirroredAcrossRight(firingOffset(state.suit_type,
+///   FiringMount::k_hand))`: `eyePoint(state) + b.right * m.right + b.up * m.up + b.forward *
+///   m.forward`, `b = detail::aimBasis(aim_dir)`.
+/// \pre `aim_dir` is a unit vector; `state.suit_type` valid.
+/// \detail Rigid in the aim frame like firingPoint: `|result - eyePoint(state)|` equals
+///   `|firingOffset(suit, k_hand)|` for every unit aim; translating `state.body.position`
+///   translates the result by the same vector. For a level aim along world +x the result is
+///   `eye + (o.forward, +o.right, o.up)` with `o` the hand offset (firingPoint(k_hand) gives
+///   `eye + (o.forward, -o.right, o.up)`): the mirror of the right-hand firing point across the
+///   vertical plane through the eye along the aim.
+[[nodiscard]] inline Vec3<Length> markerLaserOrigin(PlayerState const& state,
+                                                    Vec3<double> const& aim_dir) {
+    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    FrameOffsetMm const offset =
+        mirroredAcrossRight(firingOffset(state.suit_type, FiringMount::k_hand));
+    return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
+           basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
+}
+
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
 /// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.loadout.weapons[slot]` is not
 ///   `k_none` (for `k_none` the result is finite with zero half extents).
