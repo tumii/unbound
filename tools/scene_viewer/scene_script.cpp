@@ -492,6 +492,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 script.arm_item = ArmItem::k_grenade;
             } else if (value == "protector") {
                 script.arm_item = ArmItem::k_protector_turret;
+            } else if (value == "marker") {
+                script.arm_item = ArmItem::k_marker_turret;
             } else if (value == "weapon") {
                 script.arm_item = ArmItem::k_weapon;
             } else if (value == "grapple") {

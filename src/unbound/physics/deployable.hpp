@@ -1,9 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/angle.hpp"
@@ -11,13 +13,17 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/weapon/payload_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 
 namespace unbound {
 
 /// \brief The solid half extents each kind is created with: mine {300, 300, 50} mm (a 30 cm disc
 ///   10 cm thick), protector {500, 500, 500} mm (50 cm tower + 50 cm hemisphere, 1 m cube),
-///   box {0, 0, 0} (the caller decides). Pure.
+///   marker {250, 250, 500} mm (a 0.5 m x 0.5 m x 1 m mast), box {0, 0, 0} (the caller decides).
+///   Pure.
 [[nodiscard]] constexpr Vec3<ExactLength> deployableHalfExtents(DeployableKind kind) {
     switch (kind) {
         case DeployableKind::k_mine:
@@ -25,6 +31,9 @@ namespace unbound {
                                      exactLengthFromMm(50)};
         case DeployableKind::k_protector_turret:
             return Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500),
+                                     exactLengthFromMm(500)};
+        case DeployableKind::k_marker_turret:
+            return Vec3<ExactLength>{exactLengthFromMm(250), exactLengthFromMm(250),
                                      exactLengthFromMm(500)};
         case DeployableKind::k_box:
             return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
@@ -34,14 +43,15 @@ namespace unbound {
 }
 
 /// \brief One placed, static, destructible object: the element type of WorldState::deployables --
-///   today's plain box (`k_box`), a mine (`k_mine`), or the protector turret
-///   (`k_protector_turret`).
+///   today's plain box (`k_box`), a mine (`k_mine`), the protector turret (`k_protector_turret`)
+///   or the marker turret (`k_marker_turret`).
 /// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
 ///   exact mm (> 0 on every axis), `yaw` a quantized turn (core/angle.hpp, 65536 units per
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
-///   world/game_mode.hpp (0 = no team) for `k_protector_turret` and `k_box`, taking the placer's
+///   world/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
+///   taking the placer's
 ///   team; a `k_mine` is always team 0 regardless of the placer's own team (PLAN-night5-mines-
 ///   neutral: a mine is team-less, so `physics_world.hpp`'s `damageLands` lets any team's shot
 ///   damage it and any agent's contact arm/detonate it, see `stepMine`). `owner` is the agent that
@@ -100,17 +110,18 @@ struct DeployableState {
     /// (`render/hover_mine_pose.hpp`'s `hoverMinePose`) instead of the single flat disc a ground
     /// mine keeps.
     bool mine_hovers = false;
-    /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret only.
+    /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret and
+    /// k_marker_turret.
     std::uint16_t aim_yaw = 0;
     /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
-    /// k_protector_turret only.
+    /// k_protector_turret and k_marker_turret.
     std::int16_t aim_pitch = 0;
     /// The turret's current YAW turn rate, signed quantized angle units/second
     /// (`core/angle.hpp`'s `angleUnitsPerSecondFromRadians`, the same unit family `aim_yaw`
-    /// itself is quantized in) -- k_protector_turret only; magnitude never exceeds
-    /// `angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)`. Only yaw is turn-rate/
-    /// turn-acceleration limited; `aim_pitch` still tracks its target instantly. See
-    /// `stepProtector`.
+    /// itself is quantized in) -- k_protector_turret and k_marker_turret; magnitude never exceeds
+    /// `angleUnitsPerSecondFromRadians(turn_rate_max_rad_per_s)` of the kind's extension
+    /// (`Protector`, `Marker`). Only yaw is turn-rate/turn-acceleration limited; `aim_pitch` still
+    /// tracks its target instantly. See `stepProtector`, `stepMarker`.
     std::int32_t aim_yaw_rate = 0;
     /// Countdown to the turret's next round -- k_protector_turret only; see `stepProtector`.
     NanosecondI64 fire_cooldown_remaining_ns = 0 * ns;
@@ -122,7 +133,27 @@ struct DeployableState {
     /// `Protector::burst_shots_after_target_lost` every tick a live target exists, decremented by
     /// one each tick a burst round fires with none, 0 once the burst is spent. See `stepProtector`.
     std::uint8_t burst_remaining = 0;
+    /// The hostile agent the marker's beam rests on this tick, empty when the beam's first hit is
+    /// no hostile agent -- k_marker_turret only; see `stepMarker`.
+    std::optional<std::uint64_t> marked_agent;
 };
+
+/// \brief The marker turret's laser emitter: the top-face centre, `center + (0, 0,
+///   half_extents.z)`. Pure.
+[[nodiscard]] inline Vec3<Length> markerEmitterPoint(DeployableState const& turret) {
+    return Vec3<Length>{turret.center.x, turret.center.y, turret.center.z + turret.half_extents.z};
+}
+
+/// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
+///   `y = yawFromQuantum(aim_yaw)` and `p = pitchFromQuantum(aim_pitch)` (core/angle.hpp; + pitch
+///   is up). Pure.
+[[nodiscard]] inline Vec3<double> markerAimDirection(DeployableState const& turret) {
+    double const yaw_rad = yawFromQuantum(turret.aim_yaw);
+    double const pitch_rad = pitchFromQuantum(turret.aim_pitch);
+    double const cos_pitch = std::cos(pitch_rad);
+    return Vec3<double>{cos_pitch * std::cos(yaw_rad), cos_pitch * std::sin(yaw_rad),
+                        std::sin(pitch_rad)};
+}
 
 /// \brief The solid a deployable presents to the kernel: a StructureKind::k_box at `center`,
 ///   half extents and yaw (yawFromQuantum) copied over, every arc field left default.
@@ -141,22 +172,49 @@ struct DeployableState {
     return solid;
 }
 
-/// \brief Count of live (`hitpoints > 0`) `DeployableKind::k_mine` deployables in `deployables`
-///   owned by `owner`.
-/// \detail Feeds two consumers off the one count: `physics_world.cpp`'s grenade-pouch refill cap
-///   (2026-09-07 developer finding "do not regenerate mines that are placed but cross out those
-///   fields") and the HUD arm row's own crossed-out pips (`app::HudStateInput::live_owned_mines`).
-///   Saturates at 255 rather than wrapping, though no loadout's own carry capacity comes close.
-///   Pure; header-only (`:types`, physics/BUILD.bazel) since it is a plain data query, not part of
-///   the simulation kernel proper -- reviewer nit, 2026-09-07 art-critic fix round 1: the HUD's
-///   own read of it no longer needs `:sim`'s object code just for this one function.
-[[nodiscard]] inline std::uint8_t liveMineCountForOwner(
-    std::vector<DeployableState> const& deployables, std::uint64_t owner) {
+/// \brief Count of live (`hitpoints > 0`) deployables of `kind` in `deployables` owned by
+///   `owner`, saturating at 255 rather than wrapping.
+/// \detail Feeds two consumers off the one count: `stepWorld`'s arm-pouch refill cap (the live
+///   placed items the pouch is tied to: mines, marker turrets) and the HUD arm row's own
+///   crossed-out pips (`app::HudStateInput::live_owned_placed`). Pure; header-only (`:types`) since
+///   it is a plain data query, not part of the simulation kernel proper.
+[[nodiscard]] inline std::uint8_t liveDeployableCountForOwner(
+    std::span<DeployableState const> deployables, std::uint64_t owner, DeployableKind kind) {
     std::size_t count = 0;
     for (DeployableState const& d : deployables) {
-        if (d.kind == DeployableKind::k_mine && d.owner == owner && d.hitpoints > 0) ++count;
+        if (d.kind == kind && d.owner == owner && d.hitpoints > 0) ++count;
     }
     return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
+}
+
+/// \brief `liveDeployableCountForOwner(deployables, owner, DeployableKind::k_mine)`: the live mines
+///   `owner` placed (2026-09-07 developer finding "do not regenerate mines that are placed but
+///   cross out those fields"). Pure.
+[[nodiscard]] inline std::uint8_t liveMineCountForOwner(
+    std::vector<DeployableState> const& deployables, std::uint64_t owner) {
+    return liveDeployableCountForOwner(deployables, owner, DeployableKind::k_mine);
+}
+
+/// \brief The live placed items an arm of `owner` holding `item` with `arm_weapon` is tied to:
+///   `liveDeployableCountForOwner(deployables, owner, k_mine)` while `armCarriesMines(item,
+///   arm_weapon)`, `liveDeployableCountForOwner(deployables, owner, k_marker_turret)` while
+///   `item == ArmItem::k_marker_turret`, else 0.
+/// \pre `arm_weapon` is a valid `weapon::WeaponType` (below `k_count`): `armCarriesMines` reads
+///   its catalogue row.
+/// \detail The one count both the arm-pouch refill cap (`stepWorld` passes it to `step` as
+///   `live_owned_placed_count`) and the HUD arm row's crossed-out pips
+///   (`app::HudStateInput::live_owned_placed`) read. The protector is not tied: a new protector
+///   destroys the owner's old one instead. Pure.
+[[nodiscard]] inline std::uint8_t livePlacedCountForArm(
+    std::span<DeployableState const> deployables, std::uint64_t owner, ArmItem item,
+    weapon::WeaponType arm_weapon) {
+    if (armCarriesMines(item, arm_weapon)) {
+        return liveDeployableCountForOwner(deployables, owner, DeployableKind::k_mine);
+    }
+    if (item == ArmItem::k_marker_turret) {
+        return liveDeployableCountForOwner(deployables, owner, DeployableKind::k_marker_turret);
+    }
+    return 0;
 }
 
 }  // namespace unbound

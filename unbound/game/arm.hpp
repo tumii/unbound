@@ -7,6 +7,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -38,9 +39,15 @@ static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
                   weapon::describe(weapon::k_default_arm_throw).cooldown,
               "the throw+return cycle must finish inside one arm reload");
 
-static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload ==
-                  5 * k_grenade_reload_ns,
-              "the protector refills once per grenade slot it occupies (5 slots)");
+static_assert(
+    extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload ==
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->grenade_slots_per_unit *
+            k_grenade_reload_ns,
+    "the protector refills once per grenade slot it occupies");
+static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_reload ==
+                  extension<weapon::Marker>(weapon::WeaponType::k_marker)->grenade_slots_per_unit *
+                      k_grenade_reload_ns,
+              "the marker refills once per grenade slot it occupies");
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
 ///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw
@@ -52,6 +59,8 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
             return "Grenade";
         case ArmItem::k_protector_turret:
             return "Protector";
+        case ArmItem::k_marker_turret:
+            return "Marker";
         case ArmItem::k_weapon:
             return "Arm weapon";
         case ArmItem::k_grapple:
@@ -63,17 +72,24 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 }
 
 /// \brief How many of `item` a `suit` carries when full: `suit::describe(suit).grenades` for
-///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade
-///   slot), `suit::describe(suit).grenades` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
-///   carry "3/4/5" shots, the same pouch-sized ladder as grenades), 1 for `k_flag` (a carrier holds
-///   exactly one flag).
+///   `k_grenade` (3/4/5), `k_weapon` and `k_grapple` (draft: railgun/grapple carry "3/4/5" shots,
+///   the same pouch-sized ladder as grenades); for a placed turret (`k_protector_turret`,
+///   `k_marker_turret`) `suit::describe(suit).grenades / grenade_slots_per_unit` of its extension
+///   (`weapon::Protector`, `weapon::Marker`), rounded down (marker 1/2/2, protector 0/0/1 for
+///   light/medium/heavy; developer 2026-09-28: deployables cost grenade slots per unit); 1 for
+///   `k_flag` (a carrier holds exactly one flag).
 /// \pre `suit` is a valid suit (`suit < suit::SuitType::k_count`, see suit::describe).
 [[nodiscard]] constexpr std::uint8_t armCapacity(suit::SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return suit::describe(suit).grenades;
         case ArmItem::k_protector_turret:
-            return 1;
+            return suit::describe(suit).grenades /
+                   extension<weapon::Protector>(weapon::WeaponType::k_protector)
+                       ->grenade_slots_per_unit;
+        case ArmItem::k_marker_turret:
+            return suit::describe(suit).grenades /
+                   extension<weapon::Marker>(weapon::WeaponType::k_marker)->grenade_slots_per_unit;
         case ArmItem::k_weapon:
             return suit::describe(suit).grenades;
         case ArmItem::k_grapple:
@@ -85,7 +101,8 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 }
 
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
-///   `weapon::Protector::pouch_reload` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for
+///   `weapon::Protector::pouch_reload` (50 s) for the protector, `weapon::Marker::pouch_reload`
+///   (20 s) for the marker, `k_railgun_reload_ns` (30 s) for
 ///   the arm weapon's pouch, `weapon::Grapple::pouch_reload` (30 s) for the grapple's pouch,
 ///   `k_grenade_reload_ns` for `k_flag` (unread: `armCapacity`/`arm.items_ready` are both 1 for the
 ///   whole time the arm holds the flag, so the refill rule never fires -- documented rather than
@@ -96,6 +113,8 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
             return k_grenade_reload_ns;
         case ArmItem::k_protector_turret:
             return extension<weapon::Protector>(weapon::WeaponType::k_protector)->pouch_reload;
+        case ArmItem::k_marker_turret:
+            return extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_reload;
         case ArmItem::k_weapon:
             return k_railgun_reload_ns;
         case ArmItem::k_grapple:
@@ -107,14 +126,15 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 }
 
 /// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade, the
-///   protector, or the flag (CSV "throw the flag like a grenade"), 0 for the grapple (fires on
-///   release, no spin-up -- draft) and for `k_weapon` (never spun up -- the arm weapon fires
-///   through the ordinary hand-weapon fire path, not `stepArm`, so this value is unread for it,
-///   documented rather than left undefined).
+///   protector, the marker, or the flag (CSV "throw the flag like a grenade"), 0 for the grapple
+///   (fires on release, no spin-up -- draft) and for `k_weapon` (never spun up -- the arm weapon
+///   fires through the ordinary hand-weapon fire path, not `stepArm`, so this value is unread for
+///   it, documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
+        case ArmItem::k_marker_turret:
         case ArmItem::k_flag:
             return k_arm_spinup_ns;
         case ArmItem::k_grapple:
@@ -126,15 +146,17 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 
 /// \brief The arm's own reload after launching `item`: `weapon::describe(an arm
 /// throwable).cooldown`
-///   for a grenade or the protector, `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown`
-///   for the flag, `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s, draft "as
-///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
+///   for a grenade, the protector or the marker,
+///   `weapon::describe(weapon::WeaponType::k_flag_throw).cooldown` for the flag,
+///   `weapon::describe(weapon::WeaponType::k_grapple).cooldown` (1.5s, draft "as railgun") for the
+///   grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slots.cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armFireCooldownNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
+        case ArmItem::k_marker_turret:
             return weapon::describe(weapon::k_default_arm_throw).cooldown;
         case ArmItem::k_flag:
             return weapon::describe(weapon::WeaponType::k_flag_throw).cooldown;
@@ -149,16 +171,17 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 /// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)
 ///   through `stepArm`: false for `k_weapon` (F instead selects `InventorySlot::k_arm`, and fire
 ///   fires it through the ordinary weapon-slot path), true for every other item (grenade,
-///   protector, grapple, flag).
+///   protector, marker, grapple, flag).
 [[nodiscard]] constexpr bool armUsesThrowKey(ArmItem item) { return item != ArmItem::k_weapon; }
 
 /// \brief True when launching `item` with `arm_weapon` places a deployable instead of throwing:
-///   `item == k_protector_turret` (whatever `arm_weapon` is), or `item == k_grenade` with an arm
+///   `item == k_protector_turret` or `item == k_marker_turret` (whatever `arm_weapon` is), or
+///   `item == k_grenade` with an arm
 ///   throwable (`weapon::isArmThrowable`) whose behavior is `k_placed` (a ground mine); false for
 ///   `k_flag` and every other combination (`stepWorld`'s throw loop branches on `k_flag` before
 ///   this is ever consulted, so that case is belt-and-braces).
 [[nodiscard]] constexpr bool armPlaces(ArmItem item, weapon::WeaponType arm_weapon) {
-    if (item == ArmItem::k_protector_turret) return true;
+    if (item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret) return true;
     return item == ArmItem::k_grenade && weapon::isArmThrowable(arm_weapon) &&
            weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed;
 }

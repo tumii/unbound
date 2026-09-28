@@ -22,6 +22,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/arm.hpp"
@@ -7618,7 +7619,7 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
 }
 
 // ---------------------------------------------------------------------------
-// physics_world.hpp step()'s live_owned_mines_count parameter (PLAN-protector-arm-mines-findings
+// physics_world.hpp step()'s live_owned_placed_count parameter (PLAN-protector-arm-mines-findings
 // finding 4, "do not regenerate mines that are placed but cross out those fields"): a mine
 // loadout's pouch refill treats the carry capacity as reduced by the caller's own count of that
 // agent's still-live mines. Uses the 7-argument overload directly, with an empty solids span --
@@ -7685,7 +7686,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     std::int64_t const ticks_per_reload =
         k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
-    // A live_owned_mines_count as large as the whole capacity must have no effect at all for a
+    // A live_owned_placed_count as large as the whole capacity must have no effect at all for a
     // loadout that does not carry mines.
     for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
         state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, capacity).state;
@@ -7694,7 +7695,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
 }
 
 // "resumes when one is destroyed": a mine loadout capped below full capacity by a nonzero
-// live_owned_mines_count refills further once the caller reports fewer live mines (as it would
+// live_owned_placed_count refills further once the caller reports fewer live mines (as it would
 // the tick after one of them is destroyed).
 TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     GameMap const map = makeFlatTestMap();
@@ -9554,6 +9555,181 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
         EXPECT_EQ(world.agents[i].suit_type, suits[i]);
         EXPECT_GT(fired[i], 0) << suit::name(suits[i]);
     }
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-arm-aim-aids: the marker arm's pouch is tied to its live markers (step()'s
+// live_owned_placed_count), the protector's is not; and the stepWorld smoke of the plan's own
+// test contract.
+// ---------------------------------------------------------------------------
+
+TEST(StepLiveOwnedPlacedTest, MarkerArmRefillStopsAtCapacityMinusLiveMarkers) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state = freshAgent();
+    state.suit_type = suit::SuitType::k_medium;
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm.item = ArmItem::k_marker_turret;
+    state.arm.weapon = weapon::WeaponType::k_marker;
+    state.arm.items_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
+    ASSERT_GE(capacity, 2) << "test needs room for a live count below full capacity";
+    std::uint8_t const live = static_cast<std::uint8_t>(capacity - 1);
+    std::int64_t const ticks_per_reload =
+        armReloadNs(ArmItem::k_marker_turret).numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, live).state;
+    }
+    EXPECT_EQ(state.arm.items_ready, capacity - live);
+}
+
+TEST(StepLiveOwnedPlacedTest, ProtectorArmIgnoresTheLiveOwnedPlacedCount) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state = freshAgent();
+    state.suit_type = suit::SuitType::k_heavy;
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm.item = ArmItem::k_protector_turret;
+    state.arm.weapon = weapon::WeaponType::k_protector;
+    state.arm.items_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
+    ASSERT_GE(capacity, 1);
+    std::int64_t const ticks_per_reload =
+        armReloadNs(ArmItem::k_protector_turret).numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, k_step_now, map, MovementConstraint{}, no_solids, capacity).state;
+    }
+    EXPECT_EQ(state.arm.items_ready, capacity);
+}
+
+// Holds the placer's (agents[0]) throw key `ticks` ticks aimed 5 m ahead along +x, then releases
+// it through the arm swing; every other agent idles.
+WorldState placeWithFirstAgent(WorldState world, GameMap const& map, int ticks) {
+    Vec3Point<ExactLength> const& p = world.agents[0].body.position;
+    PlayerInputState held;
+    held.intents.throw_held = true;
+    held.controls.aim_target = Vec3Point<ExactLength>{p.x + 5000 * mm, p.y, p.z + 900 * mm};
+    PlayerInputState released = held;
+    released.intents.throw_held = false;
+    WorldInput held_input;
+    WorldInput released_input;
+    held_input.agent_inputs.push_back(held);
+    released_input.agent_inputs.push_back(released);
+    for (std::size_t i = 1; i < world.agents.size(); ++i) {
+        held_input.agent_inputs.push_back(PlayerInputState{});
+        released_input.agent_inputs.push_back(PlayerInputState{});
+    }
+    for (int i = 0; i < ticks; ++i) world = stepWorld(world, held_input, map);
+    for (std::int64_t i = 0; i <= deployableArmSwingTicksAfterCommit(); ++i) {
+        world = stepWorld(world, released_input, map);
+    }
+    return world;
+}
+
+WorldInput idleInputs(std::size_t agents) {
+    WorldInput in;
+    in.agent_inputs.assign(agents, AgentInput{PlayerInputState{}});
+    return in;
+}
+
+DeployableState const* firstMarker(WorldState const& world) {
+    for (DeployableState const& d : world.deployables) {
+        if (d.kind == DeployableKind::k_marker_turret) return &d;
+    }
+    return nullptr;
+}
+
+// The plan's smoke: a light-suit marker is placed, marks an enemy 50 m away in the open, holds
+// its pouch slot while it lives, and the slot refills one pouch reload after it is destroyed.
+TEST(StepWorldMarkerSmokeTest, PlaceMarkHoldTheSlotAndRefillAfterDestruction) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState placer = freshAgent();
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.suit_type = suit::SuitType::k_light;
+    placer.arm.item = ArmItem::k_marker_turret;
+    placer.arm.weapon = weapon::WeaponType::k_marker;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_marker_turret);
+    placer.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
+    PlayerState enemy = freshAgent();
+    enemy.agent_id = 2;
+    enemy.team_id = 2;
+    enemy.body.position = Vec3Point<ExactLength>{30'000 * mm, 0 * mm, 0 * mm};
+    world.agents = {placer, enemy};
+    ASSERT_EQ(placer.arm.items_ready, 1) << "a light suit carries one marker";
+
+    world = placeWithFirstAgent(world, map, 60);
+    ASSERT_NE(firstMarker(world), nullptr) << "no marker placed";
+    EXPECT_EQ(world.agents[0].arm.items_ready, 0);
+
+    weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
+    WorldInput const idle = idleInputs(world.agents.size());
+    int const mark_bound_ticks = static_cast<int>(2'000'000'000 / k_physics_tick_ns);
+    for (int i = 0; i < mark_bound_ticks && !firstMarker(world)->marked_agent.has_value(); ++i) {
+        world = stepWorld(world, idle, map);
+    }
+    ASSERT_EQ(firstMarker(world)->marked_agent, std::optional<std::uint64_t>{2u});
+
+    std::int64_t const reload_ticks =
+        marker.pouch_reload.numerical_value_in(ns) / k_physics_tick_ns;
+    std::int64_t const margin_ticks = 100;
+    for (std::int64_t i = 0; i < reload_ticks + margin_ticks; ++i) {
+        world = stepWorld(world, idle, map);
+    }
+    ASSERT_NE(firstMarker(world), nullptr) << "the marker died on its own";
+    EXPECT_EQ(world.agents[0].arm.items_ready, 0) << "a live marker must not refill its slot";
+
+    for (DeployableState& d : world.deployables) {
+        if (d.kind == DeployableKind::k_marker_turret) {
+            (void)applyDeployableDamage(d, d.hitpoints + d.shield, world.tick);
+        }
+    }
+    bool refilled = false;
+    for (std::int64_t i = 0; i < reload_ticks + margin_ticks && !refilled; ++i) {
+        world = stepWorld(world, idle, map);
+        refilled = world.agents[0].arm.items_ready == 1;
+    }
+    EXPECT_EQ(firstMarker(world), nullptr);
+    EXPECT_TRUE(refilled) << "the slot did not refill within a pouch reload of the destruction";
+}
+
+// Criterion 4: placing a second marker never destroys the first.
+TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState placer = freshAgent();
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.suit_type = suit::SuitType::k_medium;
+    placer.arm.item = ArmItem::k_marker_turret;
+    placer.arm.weapon = weapon::WeaponType::k_marker;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret);
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_GE(placer.arm.items_ready, 2) << "a medium suit carries two markers";
+    world.agents = {placer};
+
+    world = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(world.deployables.size(), 1u);
+    std::uint64_t const first_id = world.deployables[0].id;
+    // Walk the aim sideways for the second one so the two do not share a spot.
+    world.agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 3000 * mm, 0 * mm};
+    world.agents[0].body.prev_position = world.agents[0].body.position;
+    // Let the arm's own reload after the first launch run out.
+    std::int64_t const cooldown_ticks =
+        armFireCooldownNs(ArmItem::k_marker_turret).numerical_value_in(ns) / k_physics_tick_ns + 10;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) world = stepWorld(world, idleInputs(1), map);
+    ASSERT_GE(world.agents[0].arm.items_ready, 1);
+    WorldState const after = placeWithFirstAgent(world, map, 60);
+    EXPECT_EQ(liveDeployableCountForOwner(after.deployables, 1, DeployableKind::k_marker_turret),
+              2u);
+    bool first_alive = false;
+    for (DeployableState const& d : after.deployables) first_alive |= d.id == first_id;
+    EXPECT_TRUE(first_alive);
 }
 
 }  // namespace

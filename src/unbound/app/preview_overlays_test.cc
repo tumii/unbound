@@ -12,13 +12,22 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/marker.hpp"
+#include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
 
 namespace unbound::app {
 namespace {
@@ -208,12 +217,14 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
 TEST(PreviewWorldTest, PutsTheEgoFirstThenTheOthersAtTheFramesTick) {
     std::vector<PlayerState> const others{agentAt(4, 3000), agentAt(2, 6000)};
     std::vector<DeployableState> const deployables(1);
+    std::vector<FlagState> const flags;
     PreviewFrame frame;
     frame.tick = tickFromNanos(7'000'000'000);
     frame.ego_has_body = true;
     frame.ego = agentAt(9, 0);
     frame.others = &others;
     frame.deployables = &deployables;
+    frame.flags = &flags;
     WorldState const world = previewWorld(frame);
     EXPECT_EQ(world.tick, frame.tick);
     ASSERT_EQ(world.agents.size(), 3u);
@@ -226,11 +237,13 @@ TEST(PreviewWorldTest, PutsTheEgoFirstThenTheOthersAtTheFramesTick) {
 TEST(PreviewWorldTest, LeavesTheEgoOutWithoutABody) {
     std::vector<PlayerState> const others{agentAt(4, 3000)};
     std::vector<DeployableState> const deployables;
+    std::vector<FlagState> const flags;
     PreviewFrame frame;
     frame.ego_has_body = false;
     frame.ego = agentAt(9, 0);
     frame.others = &others;
     frame.deployables = &deployables;
+    frame.flags = &flags;
     WorldState const world = previewWorld(frame);
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].agent_id, 4u);
@@ -243,6 +256,7 @@ struct CacheScene {
     GameMap map = flatFloor();
     std::vector<PlayerState> others{agentAt(1, 5000)};
     std::vector<DeployableState> deployables;
+    std::vector<FlagState> flags;
     PreviewFrame frame() const {
         PreviewFrame f;
         f.tick = tickFromNanos(2'000'000'000);
@@ -252,6 +266,7 @@ struct CacheScene {
         f.ego = agentAt(0, 0);
         f.others = &others;
         f.deployables = &deployables;
+        f.flags = &flags;
         f.effect_color = k_effect;
         return f;
     }
@@ -451,6 +466,323 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
     (void)cache.update(f);
     EXPECT_EQ(cache.pathBuilds(), 2u);
     EXPECT_EQ(cache.laserBuilds(), 2u);
+}
+
+// --- PLAN-arm-aim-aids: the grapple aim part ---
+
+PlayerState chargingGrappler(PlayerState ego) {
+    ego.arm.item = ArmItem::k_grapple;
+    ego.arm.weapon = weapon::WeaponType::k_grapple;
+    ego.arm.charge_ns = 100'000'000 * ns;
+    return ego;
+}
+
+void expectRgb(float r, float g, float b, RenderColor const& c) {
+    EXPECT_EQ(c.r, r);
+    EXPECT_EQ(c.g, g);
+    EXPECT_EQ(c.b, b);
+}
+
+// Charging with the aim on agent 1: the shell in the grapple colour, an opaque grapple-coloured
+// orb at the preview's anchor, sized by grappleAimOrbRadiusMm of its distance.
+TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColouredOrb) {
+    Scene scene;
+    scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
+    PreviewOverlayInputs in = scene.inputs();
+    in.held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    std::optional<GrappleAimPreview> const expected =
+        previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target);
+    ASSERT_TRUE(expected.has_value());
+    ASSERT_EQ(expected->hit.outcome, GrappleCastOutcome::k_attached);
+
+    ASSERT_TRUE(out.grapple_aim.has_value());
+    EXPECT_NEAR(out.grapple_aim->origin_mm.x, expected->origin.x.numerical_value_in(mm), k_tol_mm);
+    EXPECT_NEAR(out.grapple_aim->origin_mm.z, expected->origin.z.numerical_value_in(mm), k_tol_mm);
+    EXPECT_NEAR(out.grapple_aim->range_mm, expected->range.numerical_value_in(mm), k_tol_mm);
+    expectRgb(k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b,
+              out.grapple_aim->shell_color);
+    EXPECT_EQ(out.grapple_aim->shell_color.a, render::k_grapple_aim_shell_alpha);
+
+    ASSERT_TRUE(out.grapple_aim->orb.has_value());
+    GrappleAimOverlay::Orb const& orb = *out.grapple_aim->orb;
+    double const ax = static_cast<double>(toMillimeters(expected->hit.anchor.x));
+    double const ay = static_cast<double>(toMillimeters(expected->hit.anchor.y));
+    double const az = static_cast<double>(toMillimeters(expected->hit.anchor.z));
+    EXPECT_NEAR(orb.center_mm.x, ax, k_tol_mm);
+    EXPECT_NEAR(orb.center_mm.y, ay, k_tol_mm);
+    EXPECT_NEAR(orb.center_mm.z, az, k_tol_mm);
+    Vec3<Length> const delta =
+        Vec3<Length>{expected->hit.anchor.x, expected->hit.anchor.y, expected->hit.anchor.z} -
+        expected->origin;
+    EXPECT_NEAR(orb.radius_mm, grappleAimOrbRadiusMm(magnitude(delta).numerical_value_in(mm)),
+                1e-3);
+    expectRgb(k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b, orb.color);
+    EXPECT_EQ(orb.color.a, 1.0f);
+    EXPECT_TRUE(orb.opaque);
+}
+
+TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColouredOrb) {
+    Scene scene;
+    scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
+    PreviewOverlayInputs in = scene.inputs();
+    in.held.aim_target = Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm};
+    ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
+              GrappleCastOutcome::k_ground);
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_TRUE(out.grapple_aim.has_value());
+    ASSERT_TRUE(out.grapple_aim->orb.has_value());
+    expectRgb(render::k_grapple_aim_ground_color.r, render::k_grapple_aim_ground_color.g,
+              render::k_grapple_aim_ground_color.b, out.grapple_aim->orb->color);
+    EXPECT_FALSE(out.grapple_aim->orb->opaque);
+}
+
+TEST(BuildPreviewOverlaysGrappleTest, AMissGivesTheShellWithoutAnOrb) {
+    Scene scene;
+    scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
+    PreviewOverlayInputs in = scene.inputs();
+    in.held.aim_target = Vec3Point<ExactLength>{0 * mm, 1000 * mm, 100'000 * mm};
+    ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
+              GrappleCastOutcome::k_miss);
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_TRUE(out.grapple_aim.has_value());
+    EXPECT_FALSE(out.grapple_aim->orb.has_value());
+}
+
+TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
+    Scene scene;
+    PreviewOverlayInputs idle = scene.inputs();
+    idle.ego.arm.item = ArmItem::k_grapple;
+    idle.ego.arm.charge_ns = 0 * ns;
+    EXPECT_FALSE(buildPreviewOverlays(idle).grapple_aim.has_value());
+
+    scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
+    PreviewOverlayInputs bodiless = scene.inputs();
+    bodiless.ego_has_body = false;
+    EXPECT_FALSE(buildPreviewOverlays(bodiless).grapple_aim.has_value());
+
+    PreviewOverlayInputs charging = scene.inputs();
+    EXPECT_TRUE(buildPreviewOverlays(charging).grapple_aim.has_value())
+        << "independent of show_path and laser_on, both off here";
+}
+
+// --- PLAN-arm-aim-aids: markerMarkVisibleTo / markerBeamColor ---
+
+DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
+                             std::int64_t x_mm, std::int64_t y_mm) {
+    DeployableState d;
+    d.id = id;
+    d.kind = DeployableKind::k_marker_turret;
+    d.team_id = team;
+    d.owner = owner;
+    d.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    d.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.half_extents.z};
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    return d;
+}
+
+TEST(MarkerMarkVisibleToTest, ATeamTurretsMarkIsSeenByItsTeamOnly) {
+    DeployableState const turret = markerTurret(1, 1, 7, 0, 0);
+    EXPECT_TRUE(markerMarkVisibleTo(turret, 1, 99));
+    EXPECT_FALSE(markerMarkVisibleTo(turret, 2, 99));
+    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, 99));
+    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, turret.owner));
+}
+
+TEST(MarkerMarkVisibleToTest, ATeamlessTurretsMarkIsSeenByItsOwnerOnly) {
+    DeployableState const turret = markerTurret(1, 0, 7, 0, 0);
+    EXPECT_TRUE(markerMarkVisibleTo(turret, 0, 7));
+    EXPECT_FALSE(markerMarkVisibleTo(turret, 0, 8));
+}
+
+TEST(MarkerBeamColorTest, ATeamTurretIsInItsTeamColourATeamlessOneInTheBotEffectColour) {
+    RenderColor const team = markerBeamColor(markerTurret(1, 1, 7, 0, 0));
+    ASSERT_TRUE(teamColor(1).has_value());
+    expectRgb(teamColor(1)->r, teamColor(1)->g, teamColor(1)->b, team);
+    EXPECT_EQ(team.a, 1.0f);
+    RenderColor const teamless = markerBeamColor(markerTurret(1, 0, 7, 0, 0));
+    expectRgb(k_bot_effect_color.r, k_bot_effect_color.g, k_bot_effect_color.b, teamless);
+    EXPECT_EQ(teamless.a, 1.0f);
+}
+
+// --- PLAN-arm-aim-aids: the marker part of buildPreviewOverlays ---
+
+TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterToItsRayEnd) {
+    Scene scene;
+    DeployableState dead = markerTurret(3, 1, 7, 2000, 2000);
+    dead.hitpoints = 0;
+    DeployableState protector = markerTurret(4, 1, 7, 2000, -2000);
+    protector.kind = DeployableKind::k_protector_turret;
+    DeployableState a = markerTurret(1, 1, 7, -3000, 0);
+    DeployableState b = markerTurret(2, 2, 8, 0, -4000);
+    b.aim_yaw = yawToQuantum(1.2);
+    scene.world.deployables = {a, dead, protector, b};
+    PreviewOverlayInputs in = scene.inputs();
+    // Beams show for every viewer, with or without a body.
+    in.ego_has_body = false;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.turret_beams.size(), 2u);
+    double const range_mm =
+        extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
+    DeployableState const* expected[] = {&a, &b};
+    for (std::size_t i = 0; i < 2; ++i) {
+        DeployableState const& d = *expected[i];
+        Vec3<Length> const start = markerEmitterPoint(d);
+        LaserRayHit const hit =
+            castLaserRay(scene.world.agents, scene.map, std::nullopt, start, markerAimDirection(d),
+                         range_mm, k_marker_laser_solid_step_mm);
+        MarkerBeam const& beam = out.turret_beams[i];
+        EXPECT_NEAR(beam.start_mm.x, start.x.numerical_value_in(mm), k_tol_mm) << i;
+        EXPECT_NEAR(beam.start_mm.z, start.z.numerical_value_in(mm), k_tol_mm) << i;
+        EXPECT_NEAR(beam.end_mm.x, hit.end.x.numerical_value_in(mm), k_tol_mm) << i;
+        EXPECT_NEAR(beam.end_mm.y, hit.end.y.numerical_value_in(mm), k_tol_mm) << i;
+        EXPECT_NEAR(beam.end_mm.z, hit.end.z.numerical_value_in(mm), k_tol_mm) << i;
+        RenderColor const color = markerBeamColor(d);
+        expectRgb(color.r, color.g, color.b, beam.color);
+    }
+}
+
+// A marked agent launched straight up (airborne, +10 m/s): its predicted path leaves its own
+// body, so a marker tube exists once the leading centres inside the body are dropped.
+void launch(PlayerState& agent) {
+    agent.body.grounded = false;
+    agent.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 10'000 * (mm / s)};
+}
+
+// `path` without its leading centres closer than the agent's half height plus the tube radius to
+// its first centre -- the marker tube's documented start rule.
+TrajectoryPreview withoutBodyCentres(TrajectoryPreview path, PlayerState const& agent) {
+    Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
+    Vec3<Length> const start = path.centers.front();
+    std::size_t first = 0;
+    while (first < path.centers.size() && magnitude(path.centers[first] - start) < clearance) {
+        ++first;
+    }
+    path.centers.erase(path.centers.begin(),
+                       path.centers.begin() + static_cast<std::ptrdiff_t>(first));
+    return path;
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySeeTheMark) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+
+    in.viewer_team = 1;
+    in.viewer_id = 0;
+    PreviewOverlays const own = buildPreviewOverlays(in);
+    ASSERT_EQ(own.tubes.size(), 1u);
+    PlayerState const& target = scene.world.agents[1];
+    expectTubeMatches(
+        withoutBodyCentres(predictFor(scene, target, inferHeldControls(target)), target),
+        own.tubes[0]);
+    RenderColor const color = markerBeamColor(turret);
+    expectRgb(color.r, color.g, color.b, own.tubes[0].color);
+    EXPECT_GT(own.tubes[0].color.a, 0.0f);
+    EXPECT_LT(own.tubes[0].color.a, 1.0f);
+
+    in.viewer_team = 2;
+    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty()) << "enemy team";
+    in.viewer_team = k_spectator_team;
+    PreviewOverlays const spectator = buildPreviewOverlays(in);
+    EXPECT_TRUE(spectator.tubes.empty()) << "spectator";
+    EXPECT_EQ(spectator.turret_beams.size(), 1u) << "a spectator still sees the beam";
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTheWorldGivesNoTube) {
+    Scene scene;
+    DeployableState unmarked = markerTurret(1, 1, 7, -3000, 0);
+    DeployableState ghost = markerTurret(2, 1, 7, 0, 3000);
+    // Agent 42 is not in world.agents.
+    ghost.marked_agent = 42;
+    scene.world.deployables = {unmarked, ghost};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretStillBeams) {
+    Scene scene;
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    EXPECT_TRUE(out.tubes.empty());
+    EXPECT_EQ(out.turret_beams.size(), 1u);
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    DeployableState a = markerTurret(1, 1, 7, -3000, 0);
+    DeployableState b = markerTurret(2, 1, 8, 0, 3000);
+    a.marked_agent = 1;
+    b.marked_agent = 1;
+    scene.world.deployables = {a, b};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    EXPECT_EQ(buildPreviewOverlays(in).tubes.size(), 1u);
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTube) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    in.laser_on = true;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
+    ASSERT_EQ(out.tubes.size(), 1u);
+    expectRgb(k_effect.r, k_effect.g, k_effect.b, out.tubes[0].color);
+}
+
+// --- PLAN-arm-aim-aids: the cache's marker part ---
+
+TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChanges) {
+    CacheScene scene;
+    launch(scene.others[0]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.deployables = {turret};
+    PreviewFrame f = scene.frame();
+    f.viewer_team = 1;
+    PreviewOverlayCache cache;
+    PreviewOverlays const& first = cache.update(f);
+    EXPECT_EQ(cache.markerBuilds(), 1u);
+    EXPECT_EQ(first.turret_beams.size(), 1u);
+    EXPECT_EQ(first.tubes.size(), 1u);
+
+    f.effect_color.r = 0.1f;
+    f.held.move_left = true;
+    f.viewer_team = 2;
+    f.viewer_id = 5;
+    (void)cache.update(f);
+    EXPECT_EQ(cache.markerBuilds(), 1u) << "colour, keys and viewer within a tick";
+
+    f.tick = nextTick(f.tick);
+    (void)cache.update(f);
+    EXPECT_EQ(cache.markerBuilds(), 2u);
+    (void)cache.update(f);
+    EXPECT_EQ(cache.markerBuilds(), 2u);
+}
+
+TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    f.ego = chargingGrappler(f.ego);
+    PreviewOverlayCache cache;
+    EXPECT_TRUE(cache.update(f).grapple_aim.has_value());
+    f.ego.arm.charge_ns = 0 * ns;
+    EXPECT_FALSE(cache.update(f).grapple_aim.has_value()) << "released within the same tick";
 }
 
 }  // namespace

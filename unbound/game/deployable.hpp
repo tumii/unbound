@@ -13,13 +13,15 @@ namespace unbound {
 inline namespace game {
 
 /// \brief What a deployable is: `k_box` (a plain destructible block, the tutorial's), `k_mine`
-///   (a settled hover mine or a placed ground mine: explodes with the grenade yield), or
-///   `k_protector_turret` (tracks and shoots hostile large projectiles within 10 m).
-enum class DeployableKind : std::uint8_t { k_box, k_mine, k_protector_turret };
+///   (a settled hover mine or a placed ground mine: explodes with the grenade yield),
+///   `k_protector_turret` (tracks and shoots hostile large projectiles within 10 m), or
+///   `k_marker_turret` (PLAN-arm-aim-aids: lasers and marks the closest visible hostile agent
+///   within 100 m).
+enum class DeployableKind : std::uint8_t { k_box, k_mine, k_protector_turret, k_marker_turret };
 
 /// \brief Number of `DeployableKind` values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_deployable_kind_count = 3;
+inline constexpr std::size_t k_deployable_kind_count = 4;
 
 /// \brief A 30cm-radius, 10cm-thick disc for a mine (engineering choice): CSV "model es 30cm
 ///   Radius disc".

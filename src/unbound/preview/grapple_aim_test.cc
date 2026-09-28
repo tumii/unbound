@@ -1,0 +1,248 @@
+#include "src/unbound/preview/grapple_aim.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grapple_state.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/grapple.hpp"
+#include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
+
+// grapple_aim.hpp's contract (PLAN-arm-aim-aids): previewGrappleAim's hit is what a stepWorld tick
+// releasing the throw key produces in agent.grapple, for an agent that does not move that tick.
+// The equivalence is asserted, never coordinates.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
+
+Vec3Point<ExactLength> pointAt(std::int64_t x_mm, std::int64_t y_mm, std::int64_t z_mm) {
+    return Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, z_mm * mm};
+}
+
+PlayerState standingAgent(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm) {
+    PlayerState p;
+    p.agent_id = id;
+    p.suit_type = suit::SuitType::k_light;
+    p.vitals.energy = suit::describe(p.suit_type).energy;
+    p.vitals.armor = suit::describe(p.suit_type).armor;
+    p.body.position = pointAt(x_mm, y_mm, 0);
+    p.body.prev_position = p.body.position;
+    return p;
+}
+
+PlayerState grappler() {
+    PlayerState p = standingAgent(1, 0, 0);
+    p.arm.item = ArmItem::k_grapple;
+    p.arm.weapon = weapon::WeaponType::k_grapple;
+    p.arm.items_ready = armCapacity(p.suit_type, ArmItem::k_grapple);
+    return p;
+}
+
+// A 100 m flat plane (the same shape grapple_step_test.cc's own bigFlatMap uses).
+GameMap bigFlatMap() {
+    GameMap map;
+    map.width_m = 100.0;
+    map.depth_m = 100.0;
+    map.cell_size_m = 50.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
+    return map;
+}
+
+bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+WorldInput inputFor(std::size_t agents, std::optional<Vec3Point<ExactLength>> aim,
+                    bool throw_held) {
+    WorldInput in;
+    for (std::size_t i = 0; i < agents; ++i) {
+        PlayerInputState state;
+        if (i == 0) {
+            state.controls.aim_target = aim;
+            state.intents.throw_held = throw_held;
+        }
+        in.agent_inputs.push_back(state);
+    }
+    return in;
+}
+
+// Charges the grapple for one tick, then compares the preview of the charged state with what the
+// release tick does. The agent must not move in the release tick (the exact-equivalence case).
+void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point<ExactLength> aim,
+                                 GrappleCastOutcome expected_outcome, std::string const& label) {
+    SCOPED_TRACE(label);
+    std::size_t const n = world.agents.size();
+    WorldState const charging = stepWorld(world, inputFor(n, aim, true), map);
+    PlayerState const& ego = charging.agents[0];
+    ASSERT_GT(ego.arm.charge_ns, 0 * ns) << "one held tick should be charging";
+
+    std::optional<GrappleAimPreview> const preview = previewGrappleAim(charging, map, ego, aim);
+    ASSERT_TRUE(preview.has_value());
+    EXPECT_EQ(preview->hit.outcome, expected_outcome);
+    Vec3Point<ExactLength> const basis_origin = grappleLaunchBasis(ego, aim).origin;
+    EXPECT_QUANTITY_EQ(preview->origin.x, Length{basis_origin.x});
+    EXPECT_QUANTITY_EQ(preview->origin.y, Length{basis_origin.y});
+    EXPECT_QUANTITY_EQ(preview->origin.z, Length{basis_origin.z});
+    EXPECT_QUANTITY_EQ(preview->range,
+                       extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range);
+
+    WorldState const released = stepWorld(charging, inputFor(n, aim, false), map);
+    PlayerState const& after = released.agents[0];
+    ASSERT_TRUE(samePoint(after.body.position, ego.body.position))
+        << "the ego moved in the release tick";
+
+    AgentGrapple const& g = after.grapple;
+    switch (preview->hit.outcome) {
+        case GrappleCastOutcome::k_attached:
+            EXPECT_EQ(g.target, preview->hit.kind);
+            EXPECT_EQ(g.target_id, preview->hit.target_id);
+            EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+            break;
+        case GrappleCastOutcome::k_ground:
+            EXPECT_EQ(g.target, GrappleTargetKind::k_none);
+            EXPECT_EQ(g.miss, GrappleMissKind::k_retracting);
+            EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+            break;
+        case GrappleCastOutcome::k_miss:
+            EXPECT_EQ(g.target, GrappleTargetKind::k_none);
+            EXPECT_EQ(g.miss, GrappleMissKind::k_flying_off);
+            EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+            break;
+    }
+}
+
+WorldState worldOf(std::vector<PlayerState> agents) {
+    WorldState w;
+    w.agents = std::move(agents);
+    return w;
+}
+
+TEST(PreviewGrappleAimTest, AMapBoxMatchesTheReleaseTick) {
+    GameMap map = bigFlatMap();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 8000.0;
+    box.center_z_mm = 2000.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 1000.0;
+    box.half_z_mm = 2000.0;
+    map.structures.push_back(box);
+    expectPreviewMatchesRelease(worldOf({grappler()}), map, pointAt(8000, 0, 1500),
+                                GrappleCastOutcome::k_attached, "box");
+}
+
+TEST(PreviewGrappleAimTest, ADeployableMatchesTheReleaseTick) {
+    GameMap const map = bigFlatMap();
+    WorldState world = worldOf({grappler()});
+    DeployableState d;
+    d.id = 5;
+    d.kind = DeployableKind::k_box;
+    d.center = pointAt(8000, 0, 1000);
+    d.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 1000 * mm};
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    world.deployables.push_back(d);
+    world.next_deployable_id = 6;
+    expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 1000), GrappleCastOutcome::k_attached,
+                                "deployable");
+}
+
+TEST(PreviewGrappleAimTest, AnotherAgentMatchesTheReleaseTick) {
+    GameMap const map = bigFlatMap();
+    PlayerState const other = standingAgent(2, 8000, 0);
+    expectPreviewMatchesRelease(
+        worldOf({grappler(), other}), map,
+        pointAt(8000, 0,
+                static_cast<std::int64_t>(
+                    suit::describe(other.suit_type).height.numerical_value_in(mm) / 2)),
+        GrappleCastOutcome::k_attached, "agent");
+}
+
+TEST(PreviewGrappleAimTest, ADroppedFlagMatchesTheReleaseTick) {
+    GameMap const map = bigFlatMap();
+    WorldState world = worldOf({grappler()});
+    FlagState flag;
+    flag.team_id = 2;
+    flag.phase = FlagPhase::k_dropped;
+    flag.stand = pointAt(20000, 20000, 0);
+    flag.position = pointAt(8000, 0, 0);
+    // Stays dropped through both ticks.
+    flag.return_remaining_ns = 30'000'000'000 * ns;
+    world.flags.push_back(flag);
+    expectPreviewMatchesRelease(world, map, pointAt(8000, 0, 800), GrappleCastOutcome::k_attached,
+                                "flag");
+}
+
+TEST(PreviewGrappleAimTest, OpenSkyIsAMissThatMatchesTheReleaseTick) {
+    GameMap const map = bigFlatMap();
+    expectPreviewMatchesRelease(worldOf({grappler()}), map, pointAt(1000, 0, 100'000),
+                                GrappleCastOutcome::k_miss, "sky");
+}
+
+TEST(PreviewGrappleAimTest, TheGroundMatchesTheReleaseTick) {
+    GameMap const map = bigFlatMap();
+    expectPreviewMatchesRelease(worldOf({grappler()}), map, pointAt(6000, 0, 0),
+                                GrappleCastOutcome::k_ground, "ground");
+}
+
+TEST(PreviewGrappleAimTest, NulloptWhenNotChargingOrNotTheGrapple) {
+    GameMap const map = bigFlatMap();
+    WorldState const world = worldOf({grappler()});
+    PlayerState idle = world.agents[0];
+    idle.arm.charge_ns = 0 * ns;
+    EXPECT_FALSE(previewGrappleAim(world, map, idle, pointAt(8000, 0, 1000)).has_value());
+
+    PlayerState grenade = world.agents[0];
+    grenade.arm.item = ArmItem::k_grenade;
+    grenade.arm.charge_ns = 100'000'000 * ns;
+    EXPECT_FALSE(previewGrappleAim(world, map, grenade, pointAt(8000, 0, 1000)).has_value());
+
+    PlayerState charging = world.agents[0];
+    charging.arm.charge_ns = 100'000'000 * ns;
+    EXPECT_TRUE(previewGrappleAim(world, map, charging, pointAt(8000, 0, 1000)).has_value());
+}
+
+// --- grappleAimOrbRadiusMm: max(min radius, distance * angular radius) ---
+
+TEST(GrappleAimOrbRadiusMmTest, AtZeroItIsTheMinimumRadius) {
+    EXPECT_DOUBLE_EQ(grappleAimOrbRadiusMm(0.0), k_grapple_aim_orb_min_radius_mm);
+}
+
+TEST(GrappleAimOrbRadiusMmTest, BelowTheCrossoverItIsTheMinimumRadius) {
+    double const crossover = k_grapple_aim_orb_min_radius_mm / k_grapple_aim_orb_angular_radius;
+    EXPECT_DOUBLE_EQ(grappleAimOrbRadiusMm(crossover * 0.5), k_grapple_aim_orb_min_radius_mm);
+}
+
+TEST(GrappleAimOrbRadiusMmTest, AboveTheCrossoverItGrowsInProportionToDistance) {
+    double const crossover = k_grapple_aim_orb_min_radius_mm / k_grapple_aim_orb_angular_radius;
+    double const near = grappleAimOrbRadiusMm(crossover * 2.0);
+    double const far = grappleAimOrbRadiusMm(crossover * 4.0);
+    EXPECT_GT(near, k_grapple_aim_orb_min_radius_mm);
+    EXPECT_DOUBLE_EQ(far, 2.0 * near);
+    EXPECT_DOUBLE_EQ(near, crossover * 2.0 * k_grapple_aim_orb_angular_radius);
+}
+
+}  // namespace
+}  // namespace unbound

@@ -68,9 +68,10 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
     } else if (author.arm.item == ArmItem::k_flag) {
         server = flagThrowLaunchBasis(viewer, aim);
     } else if (armPlaces(author.arm.item, author.arm.weapon)) {
-        DeployableKind const kind = author.arm.item == ArmItem::k_protector_turret
-                                        ? DeployableKind::k_protector_turret
-                                        : DeployableKind::k_mine;
+        DeployableKind const kind =
+            author.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
+            : author.arm.item == ArmItem::k_marker_turret  ? DeployableKind::k_marker_turret
+                                                           : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
         server = throwLaunchBasis(viewer, aim);
@@ -119,11 +120,11 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
                        MovementConstraint const& constraint,
                        std::span<StructurePrimitive const> solids,
-                       std::uint8_t live_owned_mines_count) {
+                       std::uint8_t live_owned_placed_count) {
     std::vector<RejectedAction> implausible;
     while (true) {
         AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
-                                live_owned_mines_count);
+                                live_owned_placed_count);
         std::vector<AgentAction const*> spawning;
         for (AgentAction const& action : result.output.actions) {
             if (spawns(action.kind) && action.tick < now) spawning.push_back(&action);

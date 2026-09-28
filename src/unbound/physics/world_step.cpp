@@ -152,16 +152,17 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         AgentInput const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        std::uint8_t const live_owned_mines_count =
-            liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
+        std::uint8_t const live_owned_placed_count =
+            livePlacedCountForArm(next.deployables, prev.agents[i].agent_id,
+                                  prev.agents[i].arm.item, prev.agents[i].arm.weapon);
         std::vector<AgentAction> const* const authored_list =
             std::get_if<std::vector<AgentAction>>(&in.decisions);
         AgentStep step_result =
             authored_list != nullptr
                 ? stepAuthored(prev.agents[i], in.controls, *authored_list, next.tick, map,
-                               constraint, solids, live_owned_mines_count)
+                               constraint, solids, live_owned_placed_count)
                 : step(prev.agents[i], in, next.tick, map, constraint, solids,
-                       live_owned_mines_count);
+                       live_owned_placed_count);
         PlayerState stepped = std::move(step_result.state);
         AgentStepOutput& output = step_result.output;
         if (output.impact_hitpoints > 0) {
@@ -254,11 +255,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
     // projectiles_spawned counter) and each its own FireEvent -- see
     // AgentStepOutput::throw_released. armPlaces (weapon.hpp) decides whether this is a
-    // PLACEMENT (the protector, or a ground mine: an arm throwable with behavior k_placed) instead
-    // of a throw: a protector placement first destroys the placer's own previous protector, if any
-    // (cap replacement, "placing a new one destroys the owner's previous one") -- its own
-    // DeployableDestroyedEvent is pushed here, before any later pass this tick, since it is
-    // skipped by every one of them once hitpoints <= 0.
+    // PLACEMENT (the protector, the marker, or a ground mine: an arm throwable with behavior
+    // k_placed) instead of a throw: a protector placement (never a marker's) first destroys the
+    // placer's own previous protector, if any (cap replacement, "placing a new one destroys the
+    // owner's previous one") -- its own DeployableDestroyedEvent is pushed here, before any later
+    // pass this tick, since it is skipped by every one of them once hitpoints <= 0.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         for (AgentAction& arm_throw : outputs[i].actions) {
@@ -276,6 +277,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (armPlaces(agent.arm.item, agent.arm.weapon)) {
                 DeployableKind const kind = agent.arm.item == ArmItem::k_protector_turret
                                                 ? DeployableKind::k_protector_turret
+                                            : agent.arm.item == ArmItem::k_marker_turret
+                                                ? DeployableKind::k_marker_turret
                                                 : DeployableKind::k_mine;
                 if (kind == DeployableKind::k_protector_turret) {
                     for (DeployableState& existing : next.deployables) {
@@ -411,6 +414,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   round.position, round.velocity});
         }
         next.projectiles.push_back(round);
+    }
+
+    // The marker pass (PLAN-arm-aim-aids): every alive marker turret picks the closest visible
+    // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
+    // hostile agent its beam rests on.
+    for (DeployableState& marker : next.deployables) {
+        if (marker.kind != DeployableKind::k_marker_turret || marker.hitpoints <= 0) continue;
+        marker = stepMarker(marker, next.agents, map, dt);
     }
 
     for (ProjectileState& projectile : next.projectiles) {

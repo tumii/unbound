@@ -11,10 +11,10 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"
-#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 
 namespace unbound {
@@ -200,7 +200,8 @@ struct Loadout {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 };
 
-/// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector), the
+/// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector,
+///   marker), the
 ///   railgun, or a sidearm/small weapon; never `weapon::WeaponType::k_flag_throw` (the flag is
 ///   picked up, never equipped).
 [[nodiscard]] constexpr bool fitsArmSlot(weapon::WeaponType t) {
@@ -218,11 +219,12 @@ struct Loadout {
     return w != weapon::WeaponType::k_none ? w : weapon::k_default_arm_throw;
 }
 
-/// \brief What the arm does with `w`: throw it (a grenade or mine), place a protector, cast the
-///   grapple, or fire it as a weapon (the railgun, a sidearm/small weapon).
+/// \brief What the arm does with `w`: throw it (a grenade or mine), place a protector or a marker
+///   turret, cast the grapple, or fire it as a weapon (the railgun, a sidearm/small weapon).
 [[nodiscard]] constexpr ArmItem armItemForWeapon(weapon::WeaponType w) {
     if (weapon::isArmThrowable(w)) return ArmItem::k_grenade;
     if (w == weapon::WeaponType::k_protector) return ArmItem::k_protector_turret;
+    if (w == weapon::WeaponType::k_marker) return ArmItem::k_marker_turret;
     if (w == weapon::WeaponType::k_grapple) return ArmItem::k_grapple;
     return ArmItem::k_weapon;
 }
@@ -327,9 +329,9 @@ static_assert(
 
 /// \brief The arm weapon a loadout screen's separate choices name: the throwable of `behavior` x
 ///   `payload` for `k_grenade` (`weapon::k_default_arm_throw` if no throwable has that pair), the
-///   protector/grapple for theirs, `fired` for `k_weapon` (`k_railgun` if `fired` is `k_none`, an
-///   arm item or does not fit the arm slot); `weapon::k_default_arm_throw` for anything else (the
-///   flag).
+///   protector/marker/grapple for theirs, `fired` for `k_weapon` (`k_railgun` if `fired` is
+///   `k_none`, an arm item or does not fit the arm slot); `weapon::k_default_arm_throw` for
+///   anything else (the flag).
 [[nodiscard]] constexpr weapon::WeaponType armWeaponForChoices(ArmItem item,
                                                                weapon::ImpactBehavior behavior,
                                                                weapon::PayloadType payload,
@@ -341,6 +343,8 @@ static_assert(
         }
         case ArmItem::k_protector_turret:
             return weapon::WeaponType::k_protector;
+        case ArmItem::k_marker_turret:
+            return weapon::WeaponType::k_marker;
         case ArmItem::k_grapple:
             return weapon::WeaponType::k_grapple;
         case ArmItem::k_weapon:
@@ -390,8 +394,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 
 /// \brief Whether putting `t` into `slot` of `loadout` keeps the per-slot rules (`suit` has
 ///   `slot`; `k_none` always fits a slot the suit has; the arm slot takes exactly what
-///   `fitsArmSlot` allows -- the protector only on a suit with at least
-///   `Protector::min_grenade_slots` grenade slots; an arm item or the railgun never fits any
+///   `fitsArmSlot` allows -- a placed turret (protector, marker) only on a suit whose
+///   `armCapacity` for it is at least 1; an arm item or the railgun never fits any
 ///   other slot; a melee-category weapon only in `k_melee`) and, for the four numbered positions,
 ///   `capacityHolds` once `t` is placed there -- the loadout screen's live option filter.
 /// \pre `loadout.weapons`' entries and `t` are valid `weapon::WeaponType`s; `loadout.suit` is a
@@ -405,9 +409,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     if (t == weapon::WeaponType::k_none) return true;
     if (slot == InventorySlot::k_arm) {
         if (!fitsArmSlot(t)) return false;
-        return t != weapon::WeaponType::k_protector ||
-               suit::describe(loadout.suit).grenades >=
-                   extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
+        return armCapacity(loadout.suit, armItemForWeapon(t)) >= 1;
     }
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return false;
     weapon::WeaponDescription const& spec = weapon::describe(t);
@@ -421,7 +423,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 /// \brief The server's admission rule for a loadout: whether `loadout` may be spawned as-is.
 /// \detail True iff, for every slot `i`: the weapon byte is a valid `weapon::WeaponType`; a slot
 ///   the suit lacks is empty; and a non-empty slot passes `weaponFitsLoadout`'s per-slot rules
-///   (the arm slot `fitsArmSlot` plus the protector's grenade-slot minimum; an arm item or the
+///   (the arm slot `fitsArmSlot` plus a placed turret's `armCapacity >= 1`; an arm item or the
 ///   railgun in no other slot; the melee slot melee-category). Once every slot passes,
 ///   `capacityHolds(loadout.suit, loadout.weapons)` must hold across the four numbered positions,
 ///   and the melee slot must not be empty. An empty arm slot is valid (the default grenade). Pure.
@@ -439,12 +441,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (w == weapon::WeaponType::k_none) continue;
         if (slot == InventorySlot::k_arm) {
             if (!fitsArmSlot(w)) return false;
-            if (w == weapon::WeaponType::k_protector &&
-                suit::describe(loadout.suit).grenades <
-                    extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                        ->min_grenade_slots) {
-                return false;
-            }
+            if (armCapacity(loadout.suit, armItemForWeapon(w)) < 1) return false;
             continue;
         }
         if (weapon::isArmItemWeapon(w) || weapon::isArmOnly(w)) return false;
@@ -460,8 +457,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 
 /// \brief Repairs `loadout` so `validateLoadout` holds on the result. Pure.
 /// \detail Per slot: an out-of-range weapon byte, a weapon in a slot the suit lacks, anything in
-///   the arm slot `fitsArmSlot` rejects (or the protector on a suit with fewer than
-///   `Protector::min_grenade_slots` grenade slots), an arm item or the railgun outside the arm
+///   the arm slot `fitsArmSlot` rejects (or a placed turret whose `armCapacity` on the suit is 0:
+///   the protector below the heavy), an arm item or the railgun outside the arm
 ///   slot, or a non-melee weapon in the melee slot becomes `k_none` (an emptied arm slot throws the
 ///   default grenade, which is also canonically stored as an empty arm slot). After every slot is
 ///   fixed, an empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the
@@ -483,13 +480,9 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         }
         if (w == weapon::WeaponType::k_none) continue;
         if (slot == InventorySlot::k_arm) {
-            bool const protector_without_slots =
-                w == weapon::WeaponType::k_protector &&
-                suit::describe(result.suit).grenades <
-                    extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                        ->min_grenade_slots;
             // the default grenade's canonical form is an empty arm slot
-            if (!fitsArmSlot(w) || protector_without_slots || w == weapon::k_default_arm_throw) {
+            if (!fitsArmSlot(w) || armCapacity(result.suit, armItemForWeapon(w)) < 1 ||
+                w == weapon::k_default_arm_throw) {
                 w = weapon::WeaponType::k_none;
             }
             continue;
