@@ -2232,5 +2232,113 @@ TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
     EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-weapon-muzzle-alignment: the aim point on the wire, format v49 (k_snapshot_format_version's
+// own doc comment): a presence byte (0 none, 1 present, anything else rejected) then the point.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, FormatVersionIs49AtTheVersionOffset) {
+    EXPECT_EQ(k_snapshot_format_version, 49);
+    std::vector<std::byte> const bytes = serializeWorldState(makeVariedWorld());
+    ASSERT_GT(bytes.size(), 4u);
+    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), 49);
+}
+
+// The index of the first byte where two encodings differ: with only the aim point's presence
+// changed between them, the presence byte itself (0 vs 1).
+std::size_t firstDifference(std::vector<std::byte> const& a, std::vector<std::byte> const& b) {
+    std::size_t i = 0;
+    while (i < a.size() && i < b.size() && a[i] == b[i]) ++i;
+    return i;
+}
+
+Vec3Point<ExactLength> const k_aim_point{-123'456 * mm, 7890 * mm, 42 * mm};
+
+TEST(SerializationTest, AControlsBatchRoundTripsPresentAndAbsentAimPoints) {
+    std::vector<PlayerControls> in = variedControls();
+    in[1].aim_target = k_aim_point;
+    in[3].aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<PlayerControls> const out = deserializePlayerControls(serializePlayerControls(in));
+    ASSERT_EQ(out.size(), in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        expectSameControls(out[i], in[i]);
+        ASSERT_EQ(out[i].aim_target.has_value(), in[i].aim_target.has_value()) << i;
+        if (in[i].aim_target.has_value()) {
+            EXPECT_EQ(out[i].aim_target->x, in[i].aim_target->x) << i;
+            EXPECT_EQ(out[i].aim_target->y, in[i].aim_target->y) << i;
+            EXPECT_EQ(out[i].aim_target->z, in[i].aim_target->z) << i;
+        }
+    }
+}
+
+TEST(SerializationTest, AControlsBatchRejectsAnAimPresenceByteOtherThanZeroOrOne) {
+    std::vector<PlayerControls> absent = variedControls();
+    std::vector<PlayerControls> present = absent;
+    present[2].aim_target = k_aim_point;
+    std::vector<std::byte> bytes = serializePlayerControls(absent);
+    std::size_t const at = firstDifference(bytes, serializePlayerControls(present));
+    ASSERT_LT(at, bytes.size());
+    ASSERT_EQ(static_cast<std::uint8_t>(bytes[at]), 0);
+    bytes[at] = std::byte{2};
+    EXPECT_THROW((void)deserializePlayerControls(bytes), std::runtime_error);
+}
+
+TEST(SerializationTest, ASnapshotAgentsLookRoundTripsPresentAndAbsentAimPoints) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].look.aim_target = k_aim_point;
+    for (std::size_t i = 1; i < world.agents.size(); ++i) world.agents[i].look.aim_target.reset();
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.agents.size(), world.agents.size());
+    ASSERT_TRUE(restored.agents[0].look.aim_target.has_value());
+    EXPECT_EQ(restored.agents[0].look.aim_target->x, k_aim_point.x);
+    EXPECT_EQ(restored.agents[0].look.aim_target->y, k_aim_point.y);
+    EXPECT_EQ(restored.agents[0].look.aim_target->z, k_aim_point.z);
+    for (std::size_t i = 1; i < world.agents.size(); ++i) {
+        EXPECT_FALSE(restored.agents[i].look.aim_target.has_value()) << i;
+    }
+}
+
+TEST(SerializationTest, ASnapshotRejectsALookAimPresenceByteOtherThanZeroOrOne) {
+    WorldState absent = makeVariedWorld();
+    ASSERT_FALSE(absent.agents.empty());
+    for (PlayerState& a : absent.agents) a.look.aim_target.reset();
+    WorldState present = absent;
+    present.agents[0].look.aim_target = k_aim_point;
+    std::vector<std::byte> bytes = serializeWorldState(absent);
+    std::size_t const at = firstDifference(bytes, serializeWorldState(present));
+    ASSERT_LT(at, bytes.size());
+    ASSERT_EQ(static_cast<std::uint8_t>(bytes[at]), 0);
+    bytes[at] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
+}
+
+TEST(SerializationTest, PlayerAndWorldInputsRoundTripAnAbsentAimPointAndRejectPresenceTwo) {
+    PlayerInputState absent;
+    absent.controls.view_yaw = 1234;
+    PlayerInputState present = absent;
+    present.controls.aim_target = k_aim_point;
+
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(absent)).controls.aim_target);
+    std::vector<std::byte> player = serializePlayerInput(absent);
+    std::size_t const p_at = firstDifference(player, serializePlayerInput(present));
+    ASSERT_LT(p_at, player.size());
+    player[p_at] = std::byte{2};
+    EXPECT_THROW((void)deserializePlayerInput(player), std::runtime_error);
+
+    WorldInput absent_world;
+    absent_world.agent_inputs.push_back(absent);
+    WorldInput present_world;
+    present_world.agent_inputs.push_back(present);
+    WorldInput const decoded = deserializeWorldInput(serializeWorldInput(absent_world));
+    ASSERT_EQ(decoded.agent_inputs.size(), 1u);
+    EXPECT_FALSE(decoded.agent_inputs[0].controls.aim_target.has_value());
+    std::vector<std::byte> world = serializeWorldInput(absent_world);
+    std::size_t const w_at = firstDifference(world, serializeWorldInput(present_world));
+    ASSERT_LT(w_at, world.size());
+    world[w_at] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldInput(world), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace unbound
