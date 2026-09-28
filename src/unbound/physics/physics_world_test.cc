@@ -6382,6 +6382,28 @@ TEST(StepViewAnglesTest, OutputStateCarriesTheInputsViewYawAndPitchVerbatim) {
     }
 }
 
+// state.hpp's AgentLook: step() copies the controls' aim point (present or absent) into the look.
+TEST(StepViewAnglesTest, OutputLookCarriesTheControlsAimPointOrNone) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = freshAgent();
+    PlayerInputState with;
+    with.controls.aim_target = Vec3Point<ExactLength>{8000 * mm, -2500 * mm, 1300 * mm};
+    PlayerState const aimed = step(state, with, k_step_now, map).state;
+    ASSERT_TRUE(aimed.look.aim_target.has_value());
+    EXPECT_EQ(aimed.look.aim_target->x, with.controls.aim_target->x);
+    EXPECT_EQ(aimed.look.aim_target->y, with.controls.aim_target->y);
+    EXPECT_EQ(aimed.look.aim_target->z, with.controls.aim_target->z);
+
+    PlayerState const unaimed = step(aimed, PlayerInputState{}, k_step_now, map).state;
+    EXPECT_FALSE(unaimed.look.aim_target.has_value());
+
+    PlayerState held = freshAgent();
+    held.vitals.spawn_hold_remaining_ns = 100'000'000 * ns;
+    PlayerState const held_aimed = step(held, with, k_step_now, map).state;
+    ASSERT_TRUE(held_aimed.look.aim_target.has_value());
+    EXPECT_EQ(held_aimed.look.aim_target->x, with.controls.aim_target->x);
+}
+
 TEST(StepViewAnglesTest, AHeldBodyStillCarriesTheInputsViewAngles) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
