@@ -108,8 +108,10 @@ namespace unbound {
 ///   (in each snapshot agent, after `view_pitch`) append the aim target: a presence byte (0 =
 ///   none, 1 = present; any other value is rejected with std::runtime_error by every decoder),
 ///   followed, when present, by the point in the `putPoint` layout; `PlayerIntents` no longer
-///   carries an aim point.
-inline constexpr std::uint8_t k_snapshot_format_version = 49;
+///   carries an aim point. Bumped to 50 (PLAN-ego-view-polish): each snapshot agent's body carries
+///   `ski_axis` (three `i16` axes scaled by k_attach_normal_scale, the `attach_normal` codec)
+///   right after `skiing`.
+inline constexpr std::uint8_t k_snapshot_format_version = 50;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

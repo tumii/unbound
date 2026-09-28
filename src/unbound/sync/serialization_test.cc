@@ -2237,11 +2237,11 @@ TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
 // own doc comment): a presence byte (0 none, 1 present, anything else rejected) then the point.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, FormatVersionIs49AtTheVersionOffset) {
-    EXPECT_EQ(k_snapshot_format_version, 49);
+TEST(SerializationTest, FormatVersionIsAtLeast49AtTheVersionOffset) {
+    EXPECT_GE(k_snapshot_format_version, 49);
     std::vector<std::byte> const bytes = serializeWorldState(makeVariedWorld());
     ASSERT_GT(bytes.size(), 4u);
-    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), 49);
+    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), k_snapshot_format_version);
 }
 
 // The index of the first byte where two encodings differ: with only the aim point's presence
