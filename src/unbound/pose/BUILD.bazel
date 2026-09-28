@@ -17,6 +17,24 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-rig: the utility arm's keyframes, forward kinematics and slerp blends, and the
+# two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
+# other pose target except :arm_chain and :body_frame.
+cc_library(
+    name = "arm_rig",
+    hdrs = ["arm_rig.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses (PLAN-suit-body-model).
 cc_library(
@@ -140,6 +158,7 @@ cc_library(
     name = "pose",
     hdrs = [
         "arm_pose.hpp",
+        "flag_grip.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
         "thruster_firing.hpp",
@@ -150,8 +169,10 @@ cc_library(
         "//unbound/modelling:weapon",
         ":weapon_parts",
         ":arm_chain",
+        ":arm_rig",
         ":body_frame",
         ":weapon",
+        ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
@@ -162,9 +183,8 @@ cc_library(
     ],
 )
 
-# PLAN-arm-kinematics's own Test contract for the chain kernel (postureViolation, solvePosture,
-# advancePosture, posturePath) -- :arm_chain + core only, no state/map/render types, matching the
-# library's own dependency direction.
+# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + core only, no
+# state/map/render types, matching the library's own dependency direction.
 cc_test(
     name = "arm_chain_test",
     srcs = ["arm_chain_test.cc"],

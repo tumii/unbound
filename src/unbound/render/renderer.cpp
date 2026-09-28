@@ -8,6 +8,7 @@
 #include <deque>
 #include <limits>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/shield.hpp"
 
@@ -446,8 +448,8 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
 
 // A plain rectangle (no rounded caps, unlike drawSweptCapsule) of half width `half_width`
 // connecting two points in the slice+z render plane -- the arm's own segment shape (drawArm), so
-// two segments meeting at a joint don't double up a rounded cap where the root/joint_1/joint_2
-// sphere already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
+// two segments meeting at a joint don't double up a rounded cap where the joint's circle already
+// reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
 void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s, double from_z,
                      double to_s, double to_z, double half_width, SDL_FColor const& color) {
     double const ds = to_s - from_s;
@@ -1040,7 +1042,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
                 holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
-            pose = heldFlagPose(*holder, aim_frame, now);
+            pose = heldFlagPose(*holder, flag, aim_frame, now);
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1263,58 +1265,57 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
                     trimmed_end_z, segment_radius_mm, color);
 }
 
-// The throwing arm (2D): pose/arm_pose.hpp's armPose(state, aim, now) projected the same way
-// the melee trail and weapon boxes are -- the three segments as slice-projected rects of half
-// width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
-// colours as the 3D addArm -- the root/joints and every segment in body_color darkened by
-// render::k_arm_darken_scale, the hand in the plain body_color (undarkened, distinguishable from
-// the joints) whenever something hangs off it (state.arm.item is k_weapon/k_grapple/k_flag,
-// PLAN-weapon-presentation), the darkened colour otherwise (k_grenade/k_protector_turret, an
-// empty throwing hand; effect_color is unused here but kept for the same signature every other
-// draw* function in this file shares). From state alone, so a joined client draws a remote throw
-// identically. The root joint draws as a filled circle of
-// segment_radius * k_arm_root_joint_radius_scale (matching the 3D backend's larger root sphere),
-// joint_1/joint_2 draw at segment_radius * k_arm_elbow_joint_radius_scale, and each segment's
-// rect is trimmed to start and end at its own joints' circle edges rather than at the joint
-// points themselves.
+// The utility arm (2D): pose/arm_pose.hpp's armPose(state, aim, now, flags) projected the same way
+// the melee trail and weapon boxes are -- each of its segment_count segments as a slice-projected
+// rect of half width segment_radius, trimmed to start and end at its own joints' circle edges (the
+// last one untrimmed at the hand), the root as a filled circle of segment_radius *
+// k_arm_root_joint_radius_scale, the inner joints at segment_radius *
+// k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
+// k_arm_hand_radius_scale; colours as the 3D addArm (the hand undarkened whenever something hangs
+// off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a joined client
+// draws a remote throw identically.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
-             SDL_FColor const& body_color, SDL_FColor const& effect_color) {
-    ArmPose const pose = armPose(state, aim, now);
+             std::span<FlagState const> flags, SDL_FColor const& body_color,
+             SDL_FColor const& effect_color) {
+    ArmPose const pose = armPose(state, aim, now, flags);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
-    bool const hand_holds_something = state.arm.item == ArmItem::k_weapon ||
-                                      state.arm.item == ArmItem::k_grapple ||
-                                      state.arm.item == ArmItem::k_flag;
+    bool const hand_holds_something =
+        state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple ||
+        state.arm.item == ArmItem::k_flag || armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
         return sliceCoordinate(slice, p.x.numerical_value_in(mm), p.y.numerical_value_in(mm));
     };
-    double const root_s = slice_coord(pose.root);
-    double const root_z = pose.root.z.numerical_value_in(mm);
-    double const joint_1_s = slice_coord(pose.joint_1);
-    double const joint_1_z = pose.joint_1.z.numerical_value_in(mm);
-    double const joint_2_s = slice_coord(pose.joint_2);
-    double const joint_2_z = pose.joint_2.z.numerical_value_in(mm);
-    double const hand_s = slice_coord(pose.hand);
-    double const hand_z = pose.hand.z.numerical_value_in(mm);
+    for (std::size_t i = 0; i < pose.segment_count; ++i) {
+        double const start_s = slice_coord(pose.joint[i]);
+        double const start_z = pose.joint[i].z.numerical_value_in(mm);
+        double const end_s = slice_coord(pose.joint[i + 1]);
+        double const end_z = pose.joint[i + 1].z.numerical_value_in(mm);
+        double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
+        bool const last = i + 1 == pose.segment_count;
+        drawArmJointCircle(renderer, camera, start_s, start_z, start_radius_mm, darkened);
+        drawArmSegmentRect(renderer, camera, start_s, start_z, end_s, end_z, start_radius_mm,
+                           last ? 0.0 : joint_radius_mm, segment_radius_mm, darkened);
+    }
+    Vec3<Length> const& hand = pose.joint[pose.segment_count];
+    drawArmJointCircle(renderer, camera, slice_coord(hand), hand.z.numerical_value_in(mm),
+                       hand_radius_mm, hand_color);
+}
 
-    drawArmJointCircle(renderer, camera, root_s, root_z, root_joint_radius_mm, darkened);
-    drawArmJointCircle(renderer, camera, joint_1_s, joint_1_z, joint_radius_mm, darkened);
-    drawArmJointCircle(renderer, camera, joint_2_s, joint_2_z, joint_radius_mm, darkened);
-
-    drawArmSegmentRect(renderer, camera, root_s, root_z, joint_1_s, joint_1_z, root_joint_radius_mm,
-                       joint_radius_mm, segment_radius_mm, darkened);
-    drawArmSegmentRect(renderer, camera, joint_1_s, joint_1_z, joint_2_s, joint_2_z,
-                       joint_radius_mm, joint_radius_mm, segment_radius_mm, darkened);
-    drawArmSegmentRect(renderer, camera, joint_2_s, joint_2_z, hand_s, hand_z, joint_radius_mm, 0.0,
-                       segment_radius_mm, darkened);
-
-    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, hand_color);
+// The deployable held into view while it is charged for placing (2D): pose/arm_pose.hpp's
+// heldPlaceablePose(state, aim, now) projected like the arm-held weapon box, in
+// deployableColor(1.0); nothing when it is nullopt.
+void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                       PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+    std::optional<WeaponBoxPose> const pose = heldPlaceablePose(state, aim, now);
+    if (!pose.has_value()) return;
+    drawWeaponBoxRect(renderer, camera, slice, *pose, deployableColor(1.0));
 }
 
 // The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
@@ -1445,8 +1446,9 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                render::SkiDishHold& ski_dish_hold, SDL_FColor const& color, char const* name,
-                SDL_FColor const& effect_color, render::SuitModel suit_model) {
+                std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
+                render::SuitModel suit_model) {
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1520,7 +1522,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim, now);
     drawArmWeaponBox(renderer, camera, slice, state, aim, now);
-    drawArm(renderer, camera, slice, state, aim, now, color, effect_color);
+    drawHeldPlaceable(renderer, camera, slice, state, aim, now);
+    drawArm(renderer, camera, slice, state, aim, now, flags, color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, aim);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }

@@ -215,7 +215,8 @@ class Renderer2d final : public Renderer {
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
-                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns), m_ski_dish_hold,
+                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns), s.flags,
+                           m_ski_dish_hold,
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
@@ -225,7 +226,7 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.snapshot_ns), m_ski_dish_hold, player_color,
+                           tickFromNanos(s.snapshot_ns), s.flags, m_ski_dish_hold, player_color,
                            s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);

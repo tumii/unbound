@@ -93,9 +93,9 @@ constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
 constexpr double k_thruster_backfire_min_radius_mm = 50.0;
 constexpr float k_thruster_backfire_alpha = 0.18f;
 
-// Throwing arm (physics/arm_pose.hpp's armPose, PLAN-arm-kinematics): the three segments and
-// root/joint_1/joint_2 spheres darken the body colour by this scale (thruster bodies use 0.7;
-// the arm sits between body and thruster).
+// Utility arm (pose/arm_pose.hpp's armPose) and carrier arms: the segments and joint spheres
+// darken the body colour by this scale (thruster bodies use 0.7; the arm sits between body and
+// thruster).
 constexpr double k_arm_darken_scale = 0.8;
 
 // 2D suit body (PLAN-suit-body-model, renderer.cpp's drawPlayer): the far side's arm and leg
