@@ -23,12 +23,12 @@
 // The weapon geometry the simulation reads: the eye point, the aim model (an aim frame from the
 // eye toward the aim point, and the direction a round flies toward that point), the firing points
 // a round, grapple cast or thrown item leaves from (the suit's firing positions in
-// //unbound/modelling:suit, rigid in the aim frame), the held weapon box pointing from its firing
-// point to the aim point with its muzzles on the drawn barrels, and the melee swing frame.
-// Pure, and a function of state (plus a caller-supplied aim) alone -- no camera state,
-// no render types -- so the sim and both renderers compute the identical pose from the identical
-// inputs. How a weapon is drawn (parts, spin, idle positions, switch blends, the melee blade)
-// lives in pose/weapon_motion.hpp.
+// //unbound/modelling:suit, turning with the aim about the shoulder line), the held weapon box
+// pointing from its firing point to the aim point with its muzzles on the drawn barrels, and the
+// melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
+// state, no render types -- so the sim and both renderers compute the identical pose from the
+// identical inputs. How a weapon is drawn (parts, spin, idle positions, switch blends, the melee
+// blade) lives in pose/weapon_motion.hpp.
 namespace unbound {
 
 /// \brief One weapon box in world space: an orthonormal basis (`forward`/`right`/`up`, unit
@@ -254,33 +254,50 @@ struct WeaponAim {
     return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
 }
 
-/// \brief The firing mount of the weapon in `slot`: `FiringMount::k_right_shoulder` for
-///   `InventorySlot::k_arm` whatever it holds, otherwise
-///   `firingMount(weapon::describe(weapons[slot]).category)` (//unbound/modelling:suit). Keys on
-///   the weapon's own catalogue category, not on the numbered position: a large weapon in
-///   `k_weapon_1` fires from the left shoulder.
-/// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] constexpr FiringMount firingMountForSlot(InventorySlot slot,
+/// \brief The firing mount of the weapon in `slot` of a `suit` loadout: `k_right_shoulder` for
+///   `InventorySlot::k_arm` whatever it holds; otherwise `firingMount(carrierClass(suit, weapons,
+///   slot))` -- keyed on the carrier that holds it, not on the weapon's own category: a medium
+///   weapon riding the heavy's large carrier fires from the left shoulder, a pistol riding the
+///   small carrier fires from `k_hand`. An empty slot or the melee slot gives `k_hand`
+///   (`firingMount`'s placeholder).
+/// \pre `suit` valid; `slot < k_inventory_slot_count`; every entry of `weapons` a valid
+///   `weapon::WeaponType`.
+[[nodiscard]] constexpr FiringMount firingMountForSlot(suit::SuitType suit, InventorySlot slot,
                                                        SlotWeapons const& weapons) {
     if (slot == InventorySlot::k_arm) return FiringMount::k_right_shoulder;
-    return firingMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
+    return firingMount(carrierClass(suit, weapons, slot));
 }
 
-/// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`:
-///   `eyePoint(state) + b.right * o.right + b.up * o.up + b.forward * o.forward`, with
-///   `b = detail::aimBasis(aim_dir)` and `o = firingOffset(state.suit_type, mount)`.
-/// \pre `aim_dir` is a unit vector; `mount != FiringMount::k_count`; `state.suit_type` valid.
-/// \detail Rigid in the aim frame: `|firingPoint - eyePoint| == |o|` for every unit aim (the
-///   basis is orthonormal everywhere, near-vertical aims included, see `detail::aimBasis`);
-///   translating `state.body.position` translates the result by the same vector; for a level aim
-///   along world +x the result is `eye + (o.forward, -o.right, o.up)`; for the vertical aims
-///   `(0, 0, +-1)` `right` is world +x.
+/// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
+///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
+///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward` with `pivot =
+///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir)`, `o = firingOffset(state.suit_type,
+///   mount)`, `e = eyeHeightMm(state.suit_type)`, `s =
+///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
+/// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
+/// \detail For a level aim along world +x every mount gives `eye + (o.forward, -o.right, o.up)`.
+///   For every non-throw mount the point turns about the horizontal line through both shoulder
+///   joint centres (`(+-shoulder_half_width, 0, shoulder_up)` in the body frame): for two aims of
+///   the same yaw whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about
+///   +-87 degrees, where `b.right` is horizontal), the distance from either shoulder joint centre
+///   to the result is the same. `k_throw` is rigid about the eye (`|result - eye| == |o|`).
+///   Translating `state.body.position` translates the result by the same vector. For the
+///   vertical aims `(0, 0, +-1)` `b.right` is world +x and the result is finite.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
     detail::AimBasis const basis = detail::aimBasis(aim_dir);
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
-    return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
-           basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
+    if (mount == FiringMount::k_throw) {
+        return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
+               basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
+    }
+    MilliMeterF64 const shoulder_up{suitGeometry(state.suit_type).body_proportions.shoulder_up};
+    MilliMeterF64 const eye_above_shoulder = eyeHeightMm(state.suit_type) - shoulder_up;
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
+    return pivot + basis.right * MilliMeterF64{offset.right} +
+           basis.up * (MilliMeterF64{offset.up} + eye_above_shoulder) +
+           basis.forward * MilliMeterF64{offset.forward};
 }
 
 /// \brief Where the marker laser leaves the suit: the left wrist, i.e. firingPoint's
@@ -306,29 +323,31 @@ struct WeaponAim {
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
 /// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.loadout.weapons[slot]` is not
 ///   `k_none` (for `k_none` the result is finite with zero half extents).
-/// \detail With `w` the weapon, `F = firingPoint(state, aim.frame, firingMountForSlot(slot,
-///   state.loadout.weapons))`, `a = weaponMuzzleAnchor(w)`:
+/// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
+///   firingMountForSlot(state.suit_type, slot, state.loadout.weapons))`, `a =
+///   weaponMuzzleAnchor(w)`:
 ///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward)`'s;
 ///     `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`;
 ///   - `center + forward * half_extents.z + right * a.right + up * a.up + forward * a.forward
 ///     == F` (the anchor sits on the firing position).
 ///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
 ///   round of `muzzlePoint` flies exactly along `forward`.
-///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit and every
-///   weapon that suit may carry (`weaponFitsLoadout` of an otherwise empty loadout of that suit
-///   accepts it in the slot, //unbound/game:loadout) -- a weapon whose category fires from
-///   `k_hand` or `k_left_shoulder` (melee excluded) held in a numbered slot, and the railgun held
-///   in `InventorySlot::k_arm` -- at every view pitch in
-///   [0, +45] degrees with the target on the view ray at least 10 m from the eye
-///   (`aim = weaponAim(state, eye + view * d, view)`), no point of any part of
-///   `weaponPartPoses(pose, w, spin)` at any `spin` lies strictly inside any part of
-///   `bodyPartPoses(state, aim.frame)` (spheres; capsules, with cylinders taken as capsules of
-///   the same radius; boxes as oriented boxes).
+///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit, every
+///   carrier class `c` that suit has (side arm, small, medium, large per
+///   `suit::describe(suit).capacity`, and `k_arm`), and every weapon `w` whose category ranks
+///   `<= c` (for `c = k_arm`: the railgun), held at the mount `firingMount(c)` -- in a loadout
+///   where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [0, +45] degrees
+///   with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state, eye +
+///   view * d, view)`), no point of any part of `weaponPartPoses(pose, w, spin)` at any `spin`
+///   lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other than the kinds
+///   `k_upper_arm`, `k_elbow_joint`, `k_forearm` and `k_hand` (the arm parts that hold the
+///   weapon) -- spheres; capsules, with cylinders taken as capsules of the same radius; boxes as
+///   oriented boxes.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing =
-        firingPoint(state, aim.frame, firingMountForSlot(slot, state.loadout.weapons));
+    Vec3<Length> const firing = firingPoint(
+        state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
     detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
     Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
@@ -359,8 +378,8 @@ struct WeaponAim {
                                               std::uint64_t spawned_before) {
     auto const slot = static_cast<InventorySlot>(state.slots.current);
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing =
-        firingPoint(state, aim.frame, firingMountForSlot(slot, state.loadout.weapons));
+    Vec3<Length> const firing = firingPoint(
+        state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
     detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
     FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
