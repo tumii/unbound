@@ -182,6 +182,25 @@ TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheEye) {
     EXPECT_QUANTITY_NEAR(0.0 * mm, offset.z, 1.0 * mm);
 }
 
+TEST(AimTargetForTest, LiesOnTheEyeRayWhenLookingLevelUpAndDown) {
+    PlayerState agent;
+    agent.suit_type = unbound::suit::SuitType::k_medium;
+    agent.body.position = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 300 * mm};
+    for (double const pitch : {0.0, std::numbers::pi / 4.0, -std::numbers::pi / 4.0}) {
+        std::uint16_t const yaw = yawToQuantum(0.7);
+        std::int16_t const pitch_q = unbound::pitchToQuantum(pitch);
+        Vec3Point<ExactLength> const target = aimTargetFor(agent, yaw, pitch_q);
+        Vec3<unbound::Length> const eye = eyePoint(agent);
+        Vec3<double> const dir = unbound::aimDirFromYawPitch(unbound::yawFromQuantum(yaw),
+                                                             unbound::pitchFromQuantum(pitch_q));
+        Vec3<unbound::Length> const offset =
+            Vec3<unbound::Length>{target.x, target.y, target.z} - eye;
+        Vec3<unbound::Length> const off_ray = offset - dir * dot(offset, dir);
+        EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(off_ray), 1.0 * mm) << pitch;
+        EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, dot(offset, dir), 1.0 * mm) << pitch;
+    }
+}
+
 // -- sceneInputsForTick -------------------------------------------------------------------------
 
 TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
