@@ -2875,8 +2875,8 @@ int main(int argc, char** argv) {
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
             // The centre banner still lives here (out of PLAN-session-view's scope): the round-
-            // taxonomy kinds (0-4) it draws from are exactly the ones ui::announcementsFrom/
-            // ui::eventLogFrom skip.
+            // taxonomy kinds (0-4) and k_overtime it draws from are exactly the ones
+            // ui::announcementsFrom/ui::eventLogFrom skip.
             for (unbound::MatchEventTag const& tag : match.events) {
                 double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
                 unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);

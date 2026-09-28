@@ -429,7 +429,8 @@ class GameServer {
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
     ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/
-    ///   thrown.
+    ///   thrown. k_overtime appears only in a continuous (non-round-based) mode whose live clock
+    ///   ran out into overtime (see overtime()).
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
@@ -460,7 +461,10 @@ class GameServer {
 
     /// Absolute world-clock ns the current phase is scheduled to end at, or 0 if that phase has
     ///   no clock running (e.g. roam, or a live phase with neither a score nor a time limit
-    ///   configured) -- what k_match_state's phase_ends_ns announces.
+    ///   configured) -- what k_match_state's phase_ends_ns announces. In the live phase's
+    ///   overtime (overtime()): the end of a timed sudden death (its start plus overtime_min
+    ///   minutes, never before the current tick), and 0 for an untimed sudden death
+    ///   (overtime_min -1) or k_flag_held.
     std::int64_t phaseEndsNs() const;
 
     /// \brief Advances the authoritative world by one tick (assembling each agent's buffered
@@ -592,7 +596,8 @@ class GameServer {
     std::uint32_t m_round_index = 0;
     OvertimeKind m_overtime = OvertimeKind::k_none;
     bool m_sudden_death_spent = false;
-    std::int64_t m_overtime_started_ticks = 0;  // m_phase_ticks when the current sudden death began
+    /// m_phase_ticks when the current sudden death began.
+    std::int64_t m_overtime_started_ticks = 0;
 
     // --- Round/queue algorithm over the data above (round-based modes only) ---
     [[nodiscard]] bool roundBased() const { return m_rules.life == LifeKind::k_round_based; }
