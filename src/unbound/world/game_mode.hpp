@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -100,6 +101,14 @@ inline constexpr std::uint8_t k_max_teams = 4;
 /// team.
 inline constexpr std::uint8_t k_spectator_team = 255;
 
+/// \brief Which overtime a continuous match's live phase is in: none, sudden death (a tied score
+///   after the clock ran out; the first score that breaks the tie ends the match), or a
+///   deciding-flag extension (a carried flag whose capture would tie or win; no clock).
+enum class OvertimeKind : std::uint8_t { k_none, k_sudden_death, k_flag_held };
+
+/// \brief Number of OvertimeKind values (the wire decoder rejects bytes at or past it).
+inline constexpr std::size_t k_overtime_kind_count = 3;
+
 /// \brief Every option a mode can set, in one flat struct.
 /// \detail A mode is a named preset of it (rulesFor), overridable per-field
 /// from server config -- that is what makes "modes have options" true
@@ -119,6 +128,10 @@ struct ModeRules {
     /// preset overrides this; every mode shares the one default (`config::flag_return_s`, a
     /// server config key, 0 keeps it; 60s, PLAN-flag-physics).
     std::uint32_t flag_return_s = 60;
+    /// Overtime after the live clock: -1 sudden death without a clock, 0 no overtime of any kind
+    /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
+    /// Presets: 5 for k_ctf (developer 2026-09-28), 0 for every other mode.
+    std::int32_t overtime_min = 0;
 };
 
 /// \brief Named preset per mode.
@@ -207,6 +220,7 @@ struct ModeRules {
                 .warmup_s = 15,
                 .intermission_s = 15,
                 .friendly_fire = false,
+                .overtime_min = 5,
             };
         // tdm with control points ticking down the enemy's kill tally
         // instead of a flag; same continuous-respawn shape as tdm.
