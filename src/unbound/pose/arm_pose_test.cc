@@ -8,6 +8,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/arm_rig.hpp"
+#include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -445,13 +447,15 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
     }
 }
 
-// PLAN-utility-arm-rig criterion 5: for grenade, protector and flag arms (flags empty), every point
-// along all three segments stays outside every body part except the backpack (the arm's own
-// mount) -- spheres, capsules, cylinders taken as capsules, and boxes -- each grown by
-// `segment_radius`, for every suit, phase and progress at the four horizontal cardinal aims. A
-// relation off the suit's own body data, never a pinned distance.
+// PLAN-utility-arm-rig criterion 5 as armPose's body-clearance \detail states it: for grenade,
+// protector and flag arms (flags empty), at pitch 0 and yaws 0/90/180/270, at every 1 % of every
+// phase, every point along all three segment axes stays outside every body part except the
+// backpack (the arm's own mount) -- spheres, capsules, cylinders taken as capsules, and boxes --
+// each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
+// pinned distance.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
-    std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
+    std::vector<double> fractions;
+    for (int i = 0; i <= 100; ++i) fractions.push_back(static_cast<double>(i) / 100.0);
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
 
@@ -500,31 +504,32 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
         };
         for (Vec3<double> const& aim : k_cardinal_aims) {
             detail::HeadingBasis const heading = detail::headingBasis(aim);
-            std::vector<PlayerState> states;
-            for (double frac : fractions) {
-                PlayerState idle;
-                idle.suit_type = suit;
-                states.push_back(idle);
-
-                PlayerState windup;
-                windup.suit_type = suit;
-                windup.arm.charge_ns =
-                    std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
-                states.push_back(windup);
-
-                PlayerState throw_state;
-                throw_state.suit_type = suit;
-                throw_state.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
-                states.push_back(throw_state);
-
-                PlayerState return_state;
-                return_state.suit_type = suit;
-                return_state.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
-                states.push_back(return_state);
-            }
-
             for (ArmItem const item :
                  {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_flag}) {
+                NanosecondI64 const reload = armFireCooldownNs(item);
+                std::vector<PlayerState> states;
+                for (double frac : fractions) {
+                    PlayerState idle;
+                    idle.suit_type = suit;
+                    states.push_back(idle);
+
+                    PlayerState windup;
+                    windup.suit_type = suit;
+                    windup.arm.charge_ns =
+                        std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
+                    states.push_back(windup);
+
+                    if (reload <= 0 * ns) continue;
+                    PlayerState throw_state;
+                    throw_state.suit_type = suit;
+                    throw_state.arm.cooldown_remaining = reload - scaled_nanos(swing, frac);
+                    states.push_back(throw_state);
+
+                    PlayerState return_state;
+                    return_state.suit_type = suit;
+                    return_state.arm.cooldown_remaining = reload - swing - scaled_nanos(ret, frac);
+                    states.push_back(return_state);
+                }
                 for (PlayerState state : states) {
                     state.arm.item = item;
                     ArmPose const pose = armPose(state, along(state, aim), k_now, {});
@@ -532,8 +537,8 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
                     for (std::size_t segment = 0; segment < pose.segment_count; ++segment) {
                         Vec3<Length> const start = pose.joint[segment];
                         Vec3<Length> const end = pose.joint[segment + 1];
-                        for (int i = 0; i <= 10; ++i) {
-                            double const t = static_cast<double>(i) / 10.0;
+                        for (int i = 0; i <= 20; ++i) {
+                            double const t = static_cast<double>(i) / 20.0;
                             Vec3<Length> const on_segment = start + (end - start) * t;
                             Vec3<double> const p{on_segment.x.numerical_value_in(mm),
                                                  on_segment.y.numerical_value_in(mm),
@@ -965,7 +970,8 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
 }
 
 // Criterion 7 as the header now reads it: the held arm weapon's two-segment arm is
-// weaponArmPose on the held box at firingGripParameter; on the light that grip is reached. The
+// weaponArmPose on the held box at firingGripParameter; that grip is reached (firingGripParameter's
+// \detail) on the light at every pitch and on the medium and heavy at pitches >= -15 degrees. The
 // idle case (effector on the hanging box's rear grip) is WhenUnselectedTheBoxHangsAndTheArmGrips.
 TEST(ArmPoseRigTest, TheHeldArmWeaponIsGrippedAtTheFiringGripParameter) {
     for (suit::SuitType const suit : k_suits) {
@@ -986,9 +992,10 @@ TEST(ArmPoseRigTest, TheHeldArmWeaponIsGrippedAtTheFiringGripParameter) {
                 EXPECT_QUANTITY_NEAR(expected.joint[i].y, pose.joint[i].y, k_tol);
                 EXPECT_QUANTITY_NEAR(expected.joint[i].z, pose.joint[i].z, k_tol);
             }
-            if (suit == suit::SuitType::k_light) {
+            if (suit == suit::SuitType::k_light || pitch >= -15.0) {
                 Vec3<Length> const grip = armGripPoint(held, g);
-                EXPECT_QUANTITY_NEAR(grip.x, pose.joint[2].x, k_tol) << "pitch " << pitch;
+                EXPECT_QUANTITY_NEAR(grip.x, pose.joint[2].x, k_tol)
+                    << static_cast<int>(suit) << " pitch " << pitch;
                 EXPECT_QUANTITY_NEAR(grip.y, pose.joint[2].y, k_tol);
                 EXPECT_QUANTITY_NEAR(grip.z, pose.joint[2].z, k_tol);
             }
@@ -1131,12 +1138,13 @@ TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmIsTheIdleBlendedTowardTheReachByTh
 TEST(ArmPoseFlagReachTest, TheNearestHandleableFlagIsReached) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     PlayerState const state = reacher(suit::SuitType::k_medium);
-    FlagState const own_home = [] {
+    FlagState const own_home_not_handleable = [] {
         FlagState f = flagAhead(100.0);
-        f.team_id = 2;  // the agent's own flag at home: not handleable
+        f.team_id = 2;
         return f;
     }();
-    std::array<FlagState, 3> const flags{own_home, flagAhead(1200.0), flagAhead(800.0)};
+    std::array<FlagState, 3> const flags{own_home_not_handleable, flagAhead(1200.0),
+                                         flagAhead(800.0)};
     expectJointsNear(reachPose(state, aim, flags[2].position),
                      armPose(state, along(state, aim), k_now, flags), 1e-9 * mm);
 }
@@ -1310,6 +1318,347 @@ TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
             EXPECT_LE(std::abs(rel.y.numerical_value_in(mm)) / depth, tan_half_h);
             EXPECT_LE(std::abs(rel.z.numerical_value_in(mm)) / depth, tan_half_v)
                 << "suit " << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+        }
+    }
+}
+
+// --- the throw's timing (armPose's k_throw and k_return) ---
+
+NanosecondI64 scaledNs(NanosecondI64 total, double fraction) {
+    return static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(total)) * fraction)) *
+           ns;
+}
+
+// The swing starts from the fling-ready pose, where a full windup ends: no jump at the release of
+// the charge.
+TEST(ArmPoseRigTest, TheSwingStartsAtFlingReadyWhereAFullWindupEnds) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_yaws_deg) {
+            for (double const pitch : k_pitches_deg) {
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                PlayerState swing_start = loaded(suit, k_throwing[0]);
+                swing_start.arm.cooldown_remaining = k_reload;
+                ASSERT_EQ(armMotion(swing_start).phase, ArmPhase::k_throw);
+                ASSERT_NEAR(armMotion(swing_start).progress, 0.0, 1e-12);
+                PlayerState full_windup = loaded(suit, k_throwing[0]);
+                full_windup.arm.charge_ns = k_arm_spinup_ns;
+                SCOPED_TRACE(std::to_string(static_cast<int>(suit)) + " yaw " +
+                             std::to_string(yaw) + " pitch " + std::to_string(pitch));
+                ArmPose const at_swing_start =
+                    armPose(swing_start, along(swing_start, aim), k_now, {});
+                expectJointsNear(keyframe(swing_start, aim, ArmKeyframe::k_fling_ready),
+                                 at_swing_start, 1e-6 * mm);
+                ArmPose const at_full_windup =
+                    armPose(full_windup, along(full_windup, aim), k_now, {});
+                expectJointsNear(at_full_windup.joint, at_swing_start, 1e-6 * mm);
+            }
+        }
+    }
+}
+
+// Through the swing the hand closes on the release point (throwOrigin), which it reaches as the
+// swing ends.
+TEST(ArmPoseRigTest, TheSwingCarriesTheHandOntoThrowOrigin) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = loaded(suit, k_throwing[0]);
+        Vec3<Length> const origin = throwOrigin(state, aim);
+        state.arm.cooldown_remaining = k_reload;
+        Length previous = magnitude(armPose(state, along(state, aim), k_now, {}).joint[3] - origin);
+        for (double const f : {0.25, 0.5, 0.75}) {
+            state.arm.cooldown_remaining = k_reload - scaledNs(k_arm_throw_swing_ns, f);
+            ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
+            Length const distance =
+                magnitude(armPose(state, along(state, aim), k_now, {}).joint[3] - origin);
+            EXPECT_LT(distance, previous) << static_cast<int>(suit) << " f=" << f;
+            previous = distance;
+        }
+        state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+        EXPECT_QUANTITY_NEAR(
+            0.0 * mm, magnitude(armPose(state, along(state, aim), k_now, {}).joint[3] - origin),
+            k_tol);
+    }
+}
+
+// The return passes the fling-ready pose at k_arm_return_fling_share of its progress and closes on
+// the idle toward its end.
+TEST(ArmPoseRigTest, TheReturnPassesFlingReadyAtItsShareAndClosesOnTheIdle) {
+    ASSERT_LT(k_arm_follow_through_share, k_arm_return_fling_share);
+    ASSERT_LT(k_arm_return_fling_share, 1.0);
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_yaws_deg) {
+            for (double const pitch : k_pitches_deg) {
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                PlayerState at_fling = loaded(suit, k_throwing[0]);
+                at_fling.arm.cooldown_remaining =
+                    k_reload - k_arm_throw_swing_ns -
+                    scaledNs(k_arm_throw_return_ns, k_arm_return_fling_share);
+                ASSERT_EQ(armMotion(at_fling).phase, ArmPhase::k_return);
+                ASSERT_NEAR(armMotion(at_fling).progress, k_arm_return_fling_share, 1e-9);
+                SCOPED_TRACE(std::to_string(static_cast<int>(suit)) + " yaw " +
+                             std::to_string(yaw) + " pitch " + std::to_string(pitch));
+                expectJointsNear(keyframe(at_fling, aim, ArmKeyframe::k_fling_ready),
+                                 armPose(at_fling, along(at_fling, aim), k_now, {}), 1e-6 * mm);
+
+                Vec3<Length> const idle_hand = keyframe(at_fling, aim, ArmKeyframe::k_idle)[3];
+                Length previous = magnitude(
+                    armPose(at_fling, along(at_fling, aim), k_now, {}).joint[3] - idle_hand);
+                for (double const f : {0.75, 0.9, 0.99}) {
+                    PlayerState later = loaded(suit, k_throwing[0]);
+                    later.arm.cooldown_remaining =
+                        k_reload - k_arm_throw_swing_ns - scaledNs(k_arm_throw_return_ns, f);
+                    ASSERT_EQ(armMotion(later).phase, ArmPhase::k_return);
+                    Length const distance = magnitude(
+                        armPose(later, along(later, aim), k_now, {}).joint[3] - idle_hand);
+                    EXPECT_LE(distance, previous + 1e-9 * mm) << "f=" << f;
+                    previous = distance;
+                }
+            }
+        }
+    }
+}
+
+// --- flagPullInGrip ---
+
+PlayerState puller(suit::SuitType suit) {
+    PlayerState state = reacher(suit);
+    state.arm.item = ArmItem::k_flag;
+    return state;
+}
+
+FlagState pulledFlag(PlayerState const& state, std::int64_t grabbed_ns_ago) {
+    FlagState flag = flagAhead(0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = state.agent_id;
+    flag.grabbed_from = pointMm(900.0, -400.0, 0.0);
+    flag.grabbed_at = k_now - grabbed_ns_ago * ns;
+    return flag;
+}
+
+std::array<Vec3<Length>, 4> carryPose(PlayerState const& state, Vec3<double> const& aim) {
+    return keyframe(state, aim, ArmKeyframe::k_flag_carry);
+}
+
+TEST(FlagPullInGripTest, AtAndBeforeTheGrabTheGripIsWhereTheFlagStood) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = puller(suit);
+            for (std::int64_t const ago :
+                 {std::int64_t{0}, std::int64_t{-1}, std::int64_t{-10'000'000}}) {
+                FlagState const flag = pulledFlag(state, ago);
+                std::optional<Vec3<Length>> const grip =
+                    flagPullInGrip(state, along(state, aim), k_now, flag);
+                ASSERT_TRUE(grip.has_value()) << "ago " << ago;
+                expectNearPoint(detail::standingFlagGrip(flag.grabbed_from), *grip);
+            }
+        }
+    }
+}
+
+// The grip travels in a straight line, continuously, from where the flag stood to the carry hand.
+TEST(FlagPullInGripTest, TravelsStraightAndContinuouslyTowardTheCarryHand) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = puller(suit);
+            Vec3<Length> const from = detail::standingFlagGrip(pulledFlag(state, 0).grabbed_from);
+            Vec3<Length> const to = carryPose(state, aim)[3];
+            Length const span = magnitude(to - from);
+            std::optional<Vec3<Length>> previous;
+            for (int i = 0; i < 100; ++i) {
+                std::int64_t const ago = toNanos(k_flag_pull_in_ns) * i / 100;
+                std::optional<Vec3<Length>> const grip =
+                    flagPullInGrip(state, along(state, aim), k_now, pulledFlag(state, ago));
+                ASSERT_TRUE(grip.has_value()) << "i " << i;
+                Length const off_line = magnitude(cross(*grip - from, normalized(to - from)));
+                EXPECT_QUANTITY_NEAR(0.0 * mm, off_line, 1e-6 * mm) << "i " << i;
+                if (previous.has_value()) {
+                    Length const step = magnitude(*grip - *previous);
+                    EXPECT_LE(step, span / 100.0 + 1e-6 * mm) << "i " << i;
+                    EXPECT_LT(magnitude(to - *grip), magnitude(to - *previous)) << "i " << i;
+                }
+                previous = grip;
+            }
+        }
+    }
+}
+
+// The pull-in ends at k_flag_pull_in_ns: the grip is unset from then on, the arm is the flag
+// carry, and the last pull-in grip is on the carry hand (no jump).
+TEST(FlagPullInGripTest, EndsInTheCarryWithoutAJump) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = puller(suit);
+            std::int64_t const end = toNanos(k_flag_pull_in_ns);
+            for (std::int64_t const ago : {end, end + 1, end * 3}) {
+                FlagState const flag = pulledFlag(state, ago);
+                EXPECT_FALSE(flagPullInGrip(state, along(state, aim), k_now, flag).has_value());
+                std::array<FlagState, 1> const flags{flag};
+                expectJointsNear(carryPose(state, aim),
+                                 armPose(state, along(state, aim), k_now, flags), 1e-6 * mm);
+            }
+            std::optional<Vec3<Length>> const last =
+                flagPullInGrip(state, along(state, aim), k_now, pulledFlag(state, end - 1));
+            ASSERT_TRUE(last.has_value());
+            EXPECT_LT(magnitude(*last - carryPose(state, aim)[3]), 0.01 * mm);
+        }
+    }
+}
+
+TEST(FlagPullInGripTest, IsUnsetOutsideAPullIn) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        std::int64_t const mid = toNanos(k_flag_pull_in_ns) / 2;
+        auto const unset = [&](PlayerState const& s, FlagState const& f, char const* what) {
+            EXPECT_FALSE(flagPullInGrip(s, along(s, aim), k_now, f).has_value()) << what;
+        };
+        ASSERT_TRUE(
+            flagPullInGrip(state, along(state, aim), k_now, pulledFlag(state, mid)).has_value());
+        FlagState no_stamp = pulledFlag(state, mid);
+        no_stamp.grabbed_at = std::nullopt;
+        unset(state, no_stamp, "no grab stamp");
+        FlagState other_holder = pulledFlag(state, mid);
+        other_holder.holder = state.agent_id + 1;
+        unset(state, other_holder, "carried by another");
+        FlagState dropped = pulledFlag(state, mid);
+        dropped.phase = FlagPhase::k_dropped;
+        unset(state, dropped, "dropped");
+        PlayerState grenade = state;
+        grenade.arm.item = ArmItem::k_grenade;
+        unset(grenade, pulledFlag(state, mid), "arm item not the flag");
+        PlayerState winding = state;
+        winding.arm.charge_ns = k_arm_spinup_ns / 2;
+        unset(winding, pulledFlag(state, mid), "arm winding up");
+    }
+}
+
+// During the pull-in the arm's hand is on the travelling grip whenever that is within the three
+// segments' reach of the root.
+TEST(ArmPoseFlagPullInTest, TheHandIsOnTheTravellingFlagWhenItIsWithinReach) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+        Length const reach = lengths[0] + lengths[1] + lengths[2];
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = puller(suit);
+            int reached = 0;
+            for (int i = 0; i < 20; ++i) {
+                FlagState const flag = pulledFlag(state, toNanos(k_flag_pull_in_ns) * i / 20);
+                std::optional<Vec3<Length>> const grip =
+                    flagPullInGrip(state, along(state, aim), k_now, flag);
+                ASSERT_TRUE(grip.has_value());
+                if (magnitude(*grip - expectedRoot(suit, aim)) > reach) continue;
+                ++reached;
+                std::array<FlagState, 1> const flags{flag};
+                ArmPose const pose = armPose(state, along(state, aim), k_now, flags);
+                EXPECT_LT(magnitude(pose.joint[3] - *grip), k_tol) << "i " << i;
+            }
+            EXPECT_GT(reached, 0) << "the carry end of the pull-in is within reach";
+        }
+    }
+}
+
+// --- heldPlaceablePose: eye and body clearance (criterion 11) ---
+
+// How deep `p` lies inside `box` (<= 0 outside or on it).
+double depthInBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
+    Vec3<Length> const rel = p - box.center;
+    return std::min({(box.half_extents.x - abs(dot(rel, box.right))).numerical_value_in(mm),
+                     (box.half_extents.y - abs(dot(rel, box.up))).numerical_value_in(mm),
+                     (box.half_extents.z - abs(dot(rel, box.forward))).numerical_value_in(mm)});
+}
+
+// How deep `p` lies inside the body part `part` (<= 0 outside or on it).
+double depthInPart(BodyPartPose const& part, Vec3<Length> const& p) {
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            return (part.radius - magnitude(p - part.a)).numerical_value_in(mm);
+        case BodyPartShape::k_capsule:
+        case BodyPartShape::k_cylinder: {
+            Vec3<Length> const ab = part.b - part.a;
+            double const len_mm = magnitude(ab).numerical_value_in(mm);
+            double const t =
+                len_mm > 0.0
+                    ? std::clamp(dot(p - part.a, normalized(ab)).numerical_value_in(mm) / len_mm,
+                                 0.0, 1.0)
+                    : 0.0;
+            return (part.radius - magnitude(p - (part.a + ab * t))).numerical_value_in(mm);
+        }
+        case BodyPartShape::k_box:
+            return depthInBox(part.box, p);
+    }
+    return 0.0;
+}
+
+// The windup charges at which the placeable is checked: from the first percent to full.
+std::vector<double> windupFractions() {
+    std::vector<double> fractions;
+    for (int i = 1; i <= 20; ++i) fractions.push_back(static_cast<double>(i) / 20.0);
+    fractions.insert(fractions.begin(), 0.01);
+    return fractions;
+}
+
+TEST(HeldPlaceablePoseTest, TheEyeIsOutsideTheBoxAtEveryWindupProgress) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : k_placing) {
+            if (!carries(suit, load)) continue;
+            for (double const f : windupFractions()) {
+                PlayerState state = loaded(suit, load);
+                state.arm.charge_ns = std::max<NanosecondI64>(scaledNs(k_arm_spinup_ns, f), 1 * ns);
+                std::optional<WeaponBoxPose> const box =
+                    heldPlaceablePose(state, along(state, aim), k_now);
+                ASSERT_TRUE(box.has_value());
+                EXPECT_LE(depthInBox(*box, eyePoint(state)), 0.0)
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item) << " f "
+                    << f;
+            }
+        }
+    }
+}
+
+// No point of the held box lies inside the suit's posed body: a 9x9x9 grid through the box stays
+// outside every posed part, and no posed part's centre or axis sample lies inside the box.
+TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupProgress) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : k_placing) {
+            if (!carries(suit, load)) continue;
+            for (double const f : windupFractions()) {
+                PlayerState state = loaded(suit, load);
+                state.arm.charge_ns = std::max<NanosecondI64>(scaledNs(k_arm_spinup_ns, f), 1 * ns);
+                WeaponAim const weapon_aim = along(state, aim);
+                std::optional<WeaponBoxPose> const box =
+                    heldPlaceablePose(state, weapon_aim, k_now);
+                ASSERT_TRUE(box.has_value());
+                BodyPartPoses const body = posedBodyPartPoses(state, weapon_aim, k_now);
+                double deepest = 0.0;
+                for (int i = 0; i <= 8; ++i) {
+                    for (int j = 0; j <= 8; ++j) {
+                        for (int k = 0; k <= 8; ++k) {
+                            Vec3<Length> const p =
+                                box->center + box->right * (box->half_extents.x * (i / 4.0 - 1.0)) +
+                                box->up * (box->half_extents.y * (j / 4.0 - 1.0)) +
+                                box->forward * (box->half_extents.z * (k / 4.0 - 1.0));
+                            for (std::size_t b = 0; b < body.count; ++b) {
+                                deepest = std::max(deepest, depthInPart(body.parts[b], p));
+                            }
+                        }
+                    }
+                }
+                for (std::size_t b = 0; b < body.count; ++b) {
+                    BodyPartPose const& part = body.parts[b];
+                    Vec3<Length> const a =
+                        part.shape == BodyPartShape::k_box ? part.box.center : part.a;
+                    bool const has_axis = part.shape == BodyPartShape::k_capsule ||
+                                          part.shape == BodyPartShape::k_cylinder;
+                    for (int s = 0; s <= (has_axis ? 10 : 0); ++s) {
+                        Vec3<Length> const q = has_axis ? a + (part.b - a) * (s / 10.0) : a;
+                        deepest = std::max(deepest, depthInBox(*box, q));
+                    }
+                }
+                EXPECT_LE(deepest, 0.0) << static_cast<int>(suit) << " item "
+                                        << static_cast<int>(load.item) << " f " << f;
+            }
         }
     }
 }
