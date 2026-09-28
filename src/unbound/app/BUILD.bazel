@@ -224,6 +224,34 @@ cc_library(
 )
 
 cc_test(
+    name = "hold_or_toggle_test",
+    srcs = ["hold_or_toggle_test.cc"],
+    deps = [
+        ":hold_or_toggle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "preview_overlays_test",
+    srcs = ["preview_overlays_test.cc"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/preview",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "fov_input_test",
     srcs = ["fov_input_test.cc"],
     deps = [
