@@ -4,6 +4,7 @@
 // (PLAN-weapon-muzzle-alignment).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -12,15 +13,19 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -426,6 +431,131 @@ TEST(FireLaunchBasisTest, ATwoMuzzleWeaponsEvenAndOddShotsLeaveDifferentBarrels)
         LaunchBasis const b = fireLaunchBasis(state, target, (state.agent_id << 32) | (3 * p));
         EXPECT_GT(magnitude(toLength(a.origin) - toLength(b.origin)), 1.0 * mm)
             << static_cast<int>(w);
+    }
+}
+
+// --- criteria 2 to 4 at full breadth: every held projectile weapon a suit may carry ---
+
+struct Carried {
+    suit::SuitType suit;
+    InventorySlot slot;
+    WeaponType weapon;
+};
+
+// Every projectile weapon each suit may hold (weaponFitsLoadout of an otherwise empty loadout):
+// the hand and shoulder weapons in the first numbered slot that takes them, and the railgun in
+// the arm slot.
+std::vector<Carried> carriedProjectileWeapons() {
+    std::vector<Carried> out;
+    for (suit::SuitType const suit : k_suits) {
+        Loadout empty;
+        empty.suit = suit;
+        empty.weapons.fill(WeaponType::k_none);
+        for (std::size_t i = 1; i < toUnderlying(WeaponType::k_count); ++i) {
+            auto const w = static_cast<WeaponType>(i);
+            if (weapon::describe(w).firing.pellets == 0 ||
+                weapon::projectile(w) == weapon::ProjectileType::k_none ||
+                weapon::isArmItemWeapon(w)) {
+                continue;
+            }
+            if (w == WeaponType::k_railgun) {
+                if (weaponFitsLoadout(empty, InventorySlot::k_arm, w)) {
+                    out.push_back({suit, InventorySlot::k_arm, w});
+                }
+                continue;
+            }
+            for (InventorySlot const slot :
+                 {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+                  InventorySlot::k_weapon_4}) {
+                if (weaponFitsLoadout(empty, slot, w)) {
+                    out.push_back({suit, slot, w});
+                    break;
+                }
+            }
+        }
+    }
+    return out;
+}
+
+PlayerState carrying(Carried const& c, double yaw, double pitch) {
+    PlayerState state = agent(c.suit, yaw, pitch);
+    state.body.velocity = Vec3<ExactSpeed>{};
+    state.loadout.weapons.fill(WeaponType::k_none);
+    holdIn(state, c.slot, c.weapon);
+    if (c.slot == InventorySlot::k_arm) {
+        state.arm.item = ArmItem::k_weapon;
+        state.arm.weapon = c.weapon;
+    }
+    return state;
+}
+
+Vec3<double> launchDirection(ProjectileState const& p) {
+    return normalized(Vec3<double>{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
+                                   static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
+                                   static_cast<double>(p.velocity.z.numerical_value_in(mm / s))});
+}
+
+// Criterion 2 (origin on the drawn muzzle), 3 (a single-muzzle round flies along the held box
+// within the origin's mm rounding) and 4 (every round's line passes within 1 mm of the target).
+TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
+    std::vector<Carried> const carried = carriedProjectileWeapons();
+    ASSERT_GT(carried.size(), 20u);
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (Carried const& c : carried) {
+        for (double const yaw_deg : {0.0, 90.0}) {
+            for (double const pitch_deg : {-60.0, -30.0, 0.0, 30.0, 60.0}) {
+                for (MilliMeterF64 const d : {2000.0 * mm, 10'000.0 * mm, 100'000.0 * mm}) {
+                    PlayerState const state = carrying(c, yaw_deg * deg, pitch_deg * deg);
+                    Vec3<double> const view = aimDirFromViewAngles(state);
+                    Vec3Point<ExactLength> const target = roundedPoint(eyePoint(state) + view * d);
+                    WeaponAim const aim = weaponAim(state, toLength(target), view);
+                    std::uint64_t const low = 8;
+                    SCOPED_TRACE(std::string(suit::name(c.suit)) + " " +
+                                 std::string(weapon::name(c.weapon)) + " yaw " +
+                                 std::to_string(yaw_deg) + " pitch " + std::to_string(pitch_deg) +
+                                 " d " + std::to_string(d.numerical_value_in(mm)));
+
+                    LaunchBasis const basis =
+                        fireLaunchBasis(state, target, (state.agent_id << 32) | low);
+                    expectPointNear(muzzlePoint(state, aim, low), toLength(basis.origin), 1.0 * mm);
+
+                    PlayerState fired = state;
+                    fired.projectiles_spawned = low;
+                    PlayerInputState input;
+                    input.controls.view_yaw = state.look.view_yaw;
+                    input.controls.view_pitch = state.look.view_pitch;
+                    input.controls.aim_target = target;
+                    ProjectileState const round =
+                        spawnFiredProjectile(fired, input, tickFromNanos(0), 0);
+                    Vec3<Length> const origin = toLength(round.position);
+                    // The documented launch direction from the (rounded) spawn position; the
+                    // stored velocity is whole mm/s, so it matches that direction only up to half
+                    // a mm/s per axis.
+                    Vec3<double> const documented = roundDirection(origin, aim);
+                    double const speed = magnitude(Vec3<double>{
+                        static_cast<double>(round.velocity.x.numerical_value_in(mm / s)),
+                        static_cast<double>(round.velocity.y.numerical_value_in(mm / s)),
+                        static_cast<double>(round.velocity.z.numerical_value_in(mm / s))});
+                    double const quantization =
+                        std::asin(std::min(1.0, std::sqrt(3.0) / 2.0 / speed));
+                    EXPECT_LE(
+                        std::acos(std::clamp(dot(launchDirection(round), documented), -1.0, 1.0)),
+                        quantization + 1e-9);
+                    EXPECT_QUANTITY_NEAR(
+                        0.0 * mm, distanceFromLine(origin, documented, toLength(target)), 1.0 * mm);
+
+                    if (weaponMuzzles(c.weapon).size() == 1) {
+                        Vec3<double> const forward = heldWeaponPose(fired, aim).forward;
+                        double const bound =
+                            std::asin(std::min(1.0, 1.0 / magnitude(toLength(target) - origin)
+                                                              .numerical_value_in(mm))) +
+                            1e-9;
+                        EXPECT_LE(std::acos(std::clamp(dot(documented, forward), -1.0, 1.0)),
+                                  bound);
+                    }
+                }
+            }
+        }
     }
 }
 
