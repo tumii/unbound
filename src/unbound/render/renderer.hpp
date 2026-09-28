@@ -188,26 +188,28 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
-///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
-///   (`PlayerState::body.skiing`). `aim` feeds the held weapon box's pose (the ego passes the
-///   `weaponAim` of its own cursor point, every other agent `physics/weapon_pose.hpp`'s
-///   `weaponAimOf`) and the arm (`drawArm`); the body faces `aim.frame`'s heading; the melee-swing
-///   trail (`drawMeleeSwing`) does not use it, since `meleeBladePose` is a function of `state`
-///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
-///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
-///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
-///   second, independent border in `render::k_overcharge_color` while
-///   `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally, regardless of
-///   whether the shield border above is currently drawing. `now` is the published world tick those
-///   sim-timed cues read. `k_body` projects every `posedBodyPartPoses(state, aim, now)` part into
-///   the slice (sphere: filled circle; capsule: swept capsule; cylinder: segment rectangle; box:
-///   its forward x up face), in the tone rule of `render::addSuitBody`; the far side (the side
-///   whose shoulder joint lies less toward the viewer, `cross(slice.direction, world_up)`) draws
-///   first, further darkened by `render::k_body_far_side_darken`, then the centre parts, then the
-///   near side. The shield, overcharge and spawn shells, the skiing glow and the status bars stay
-///   capsule-shaped in both modes.
+///   `effect_color` tints the ski dish drawn under the feet while the agent is skiing
+///   (`PlayerState::body.skiing`): the profile of `render::skiDishPose(state, map)` in the slice
+///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup at
+///   `render::k_ski_dish_alpha`; `map` gives the ground under the feet the dish lies on. `aim`
+///   feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor point,
+///   every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`); the body
+///   faces `aim.frame`'s heading; the melee-swing trail (`drawMeleeSwing`) does not use it, since
+///   `meleeBladePose` is a function of `state` alone. The shield border itself only appears while
+///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
+///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
+///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
+///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
+///   regardless of whether the shield border above is currently drawing. `now` is the published
+///   world tick those sim-timed cues read. `k_body` projects every `posedBodyPartPoses(state, aim,
+///   now)` part into the slice (sphere: filled circle; capsule: swept capsule; cylinder: segment
+///   rectangle; box: its forward x up face), in the tone rule of `render::addSuitBody`; the far
+///   side (the side whose shoulder joint lies less toward the viewer, `cross(slice.direction,
+///   world_up)`) draws first, further darkened by `render::k_body_far_side_darken`, then the centre
+///   parts, then the near side. The shield, overcharge and spawn shells, the ski dish and the
+///   status bars are the same in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
                 render::SuitModel suit_model = render::SuitModel::k_body);
@@ -223,7 +225,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 /// \detail `suit_type` sizes the tube -- a single value for the whole trail, not per-entry, since
 ///   `trail` is always cleared on respawn (the only point a suit change can happen), so every
 ///   entry in it already shares one suit. `color` defaults to `k_ego_trail_color` (the fallback
-///   tint); the ego passes its configured effect color so the trail matches the skiing glow.
+///   tint); the ego passes its configured effect color so the trail matches the ski dish.
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                std::deque<TrailEntry> const& trail, std::int64_t now_ns, suit::SuitType suit_type,
                SDL_FColor const& color = k_ego_trail_color);

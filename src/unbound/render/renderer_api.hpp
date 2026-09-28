@@ -161,8 +161,8 @@ struct FrameScene {
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
-    /// Shield, overcharge and spawn shells, the skiing glow and status bars are capsule-shaped
-    /// in both modes.
+    /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in both
+    /// modes.
     render::SuitModel suit_model = render::SuitModel::k_body;
     bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
