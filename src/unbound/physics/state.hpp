@@ -75,9 +75,16 @@ struct AgentBody {
     /// `k_jet_initiate_ms` worth of energy at the suit's own drain rate (physics_world.hpp).
     bool jetting = false;
     /// Presentation flag: true when this tick's step() had ski friction actually engaged
-    /// (grounded, ski held, past the leg-drive gate) -- the renderer glows the capsule's bottom
-    /// cap for it. Set deterministically from values step() already computes; never an input.
+    /// (grounded, ski held, past the leg-drive gate) -- the renderer draws a ski dish under the
+    /// feet for it. Set deterministically from values step() already computes; never an input.
     bool skiing = false;
+    /// Presentation: the unit axis directional skiing steers along this tick, quantized like
+    /// attach_normal (k_attach_normal_scale); the zero vector while not skiing or while skiing
+    /// omnidirectionally. Set by step() from values it already computes: the slice direction
+    /// while skiing clamped to a slice, the steer axis while skiing with a movement key held
+    /// (the held walk direction, or the attached face's line); zero wherever `skiing` is false.
+    /// Never an input and never read by the sim.
+    Vec3<double> ski_axis{};
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally

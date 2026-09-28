@@ -591,6 +591,7 @@ void putBody(Bytes& b, AgentBody const& body) {
     putI32(b, body.jet_drain_millis);
     putBool(b, body.jetting);
     putBool(b, body.skiing);
+    putNormal(b, body.ski_axis);
     putOptTick(b, body.last_dash_at);
     putNanos(b, body.jump_cooldown_remaining);
 }
@@ -607,6 +608,7 @@ AgentBody getBody(Reader& r) {
     body.jet_drain_millis = r.i32();
     body.jetting = r.boolean();
     body.skiing = r.boolean();
+    body.ski_axis = getNormal(r);
     body.last_dash_at = getOptTick(r);
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;

@@ -2126,6 +2126,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.body.jet_drain_millis = new_jet_drain_millis;
     out.body.jetting = jetting;
     out.body.skiing = effective_skiing;
+    out.body.ski_axis = !effective_skiing      ? Vec3<double>{}
+                        : constraint.clamped() ? toStoredNormal(slice_dir)
+                        : steering_ski         ? toStoredNormal(steer_axis)
+                                               : Vec3<double>{};
     out.body.last_dash_at =
         dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.body.last_dash_at;
     out.body.jump_cooldown_remaining = new_jump_cooldown;
@@ -2207,6 +2211,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.attach_normal = prev.body.attach_normal;
         out.body.jetting = false;
         out.body.skiing = false;
+        out.body.ski_axis = Vec3<double>{};
     }
     out.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
         0 * ns, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
