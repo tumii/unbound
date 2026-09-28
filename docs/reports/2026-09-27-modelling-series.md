@@ -1,6 +1,6 @@
 # 2026-09-27 modelling series (PLAN-modelling-firing-positions, PLAN-suit-body-model), attended
 
-Next: D4, O2
+Next: D4, O3
 
 Order: serial, because suit-body-model depends on modelling-firing-positions. Firing-positions runs on the High pair (the plan asks for it); body-model runs on the normal pair. Both change what a player sees, so the art critic runs on both.
 
@@ -13,6 +13,7 @@ Order: serial, because suit-body-model depends on modelling-firing-positions. Fi
 ## Open points (O)
 
 - O1: for the planner: PLAN-modelling-firing-positions' API sketch (chaingunBarrelCount == spinning parts) and its pseudocode for the switch gate (slot comparison) were both wrong; D1 and D2 fixed them on the branch.
+- O2: the first-person half of ISSUES "Modelling-firing-positions leftovers" (a) (camera inside the held chaingun L, chaingun S/M chassis behind the eye, shoulder weapons covering the upper screen) is NOT covered by PLAN-suit-body-model after all: that plan keeps firing positions and eye height unchanged and keeps the own body hidden in first person. D3 was taken on my wrong premise; it needs a backlog item (developer's) or a line added to a later plan.
 
 ## Plans
 
