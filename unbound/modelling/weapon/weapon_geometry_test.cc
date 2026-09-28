@@ -580,6 +580,22 @@ TEST(WeaponPartsTest, ImpalerHalfLimbsComeInMirroredPairsHingedOnTheCentreLine) 
     }
 }
 
+// weaponParts' \detail: folded back from its hinge, a half-limb stays within the spine's length.
+TEST(WeaponPartsTest, EveryHalfLimbFoldsBackWithinTheSpinesLength) {
+    for (std::size_t i = 0; i < k_type_count; ++i) {
+        weapon::WeaponType const type = typeAt(i);
+        if (!isImpaler(type)) continue;
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        MilliMeterI32 const spine = parts[0].half_extents.forward;
+        for (WeaponPart const& part : parts) {
+            if (!part.folds) continue;
+            EXPECT_GE(part.offset.forward - (2 * part.half_extents.right), -spine)
+                << weapon::name(type);
+            EXPECT_LE(part.offset.forward, spine) << weapon::name(type);
+        }
+    }
+}
+
 TEST(WeaponFoldedHalfExtentsTest, NeverLargerThanTheBoxOnAnyAxis) {
     for (std::size_t i = 0; i < k_type_count; ++i) {
         FrameOffsetMm const folded = weaponFoldedHalfExtents(typeAt(i));
@@ -614,6 +630,7 @@ TEST(WeaponFoldedHalfExtentsTest, MeleeWeaponsAreStrappedAtTheFoldedLength) {
 TEST(WeaponFoldedHalfExtentsTest, ImpalerRadiusIsTheSmallestWholeMmThatHoldsEveryFoldedHalf) {
     auto const holds = [](std::span<WeaponPart const> parts, std::int64_t radius) {
         if (radius < parts[0].half_extents.right.numerical_value_in(mm)) return false;
+        if (radius < parts[0].half_extents.up.numerical_value_in(mm)) return false;
         for (WeaponPart const& part : parts) {
             if (!part.folds) continue;
             std::int64_t const rt = std::abs(part.offset.up.numerical_value_in(mm)) +
