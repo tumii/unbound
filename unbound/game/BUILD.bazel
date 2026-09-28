@@ -137,6 +137,7 @@ cc_library(
     name = "loadout",
     hdrs = ["loadout.hpp"],
     deps = [
+        ":arm",
         ":arm_item",
         "//unbound/common:enum",
         "//unbound/common:suit",

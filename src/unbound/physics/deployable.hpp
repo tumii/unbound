@@ -17,7 +17,8 @@ namespace unbound {
 
 /// \brief The solid half extents each kind is created with: mine {300, 300, 50} mm (a 30 cm disc
 ///   10 cm thick), protector {500, 500, 500} mm (50 cm tower + 50 cm hemisphere, 1 m cube),
-///   box {0, 0, 0} (the caller decides). Pure.
+///   marker {250, 250, 500} mm (a 0.5 m x 0.5 m x 1 m mast), box {0, 0, 0} (the caller decides).
+///   Pure.
 [[nodiscard]] constexpr Vec3<ExactLength> deployableHalfExtents(DeployableKind kind) {
     switch (kind) {
         case DeployableKind::k_mine:
@@ -25,6 +26,9 @@ namespace unbound {
                                      exactLengthFromMm(50)};
         case DeployableKind::k_protector_turret:
             return Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500),
+                                     exactLengthFromMm(500)};
+        case DeployableKind::k_marker_turret:
+            return Vec3<ExactLength>{exactLengthFromMm(250), exactLengthFromMm(250),
                                      exactLengthFromMm(500)};
         case DeployableKind::k_box:
             return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),

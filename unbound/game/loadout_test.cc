@@ -246,11 +246,12 @@ TEST(WeaponFitsLoadoutTest,
     }
 }
 
-// PLAN-arm-item-extensions: Protector::min_grenade_slots never exceeds the largest suit's grenade
-// count, so some suit can put the protector in its arm slot; a suit below the minimum cannot.
+// PLAN-arm-item-extensions: Protector::grenade_slots_per_unit never exceeds the largest suit's
+// grenade count, so some suit can put the protector in its arm slot; a suit below the minimum
+// cannot.
 TEST(WeaponFitsLoadoutTest, TheProtectorFitsTheArmSlotExactlyOnSuitsWithEnoughGrenadeSlots) {
     auto const min_slots =
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
+        extension<weapon::Protector>(weapon::WeaponType::k_protector)->grenade_slots_per_unit;
     bool some_suit_fits = false;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {

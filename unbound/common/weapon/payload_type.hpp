@@ -13,6 +13,7 @@ enum class PayloadType : U8 {
     k_impulse,               ///< half damage, boosted push (formerly the "kinetic" grenade)
     k_shock,                 ///< energy-proportional damage plus overcharge
     k_deployable_protector,  ///< places a protector turret instead of hitting anything
+    k_deployable_marker,     ///< places a marker turret instead of hitting anything
     //
     k_count  ///< sentinel for size check (must stay last)
 };
