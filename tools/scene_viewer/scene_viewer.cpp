@@ -638,7 +638,7 @@ int main(int argc, char** argv) {
         }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
         // #00FFFF) -- round-1 art-critic finding: a flat white effect colour made the arm's
-        // hand (and every other effect_color accent -- thruster outlets, skiing glow, melee
+        // hand (and every other effect_color accent -- thruster outlets, ski dish, melee
         // trail) read as washed-out near-white instead of a distinct accent.
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
         scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};

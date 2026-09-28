@@ -387,4 +387,60 @@ MeshData buildCylinder(float radius_mm, float half_length_mm, int segments) {
     return mesh;
 }
 
+MeshData buildSphericalCapMesh(float rim_height, int segments, int rings) {
+    MeshData mesh;
+    if (!(rim_height > 0.0f) || rim_height > 1.0f || segments < 3 || rings < 1) {
+        return mesh;
+    }
+    double const h = rim_height;
+    double const sphere_radius = (1.0 + h * h) / (2.0 * h);
+    double const max_polar = std::atan2(1.0, sphere_radius - h);
+
+    mesh.vertices.reserve(static_cast<std::size_t>(rings) * segments + 1);
+    mesh.indices.reserve(3 * static_cast<std::size_t>(segments) * (2 * rings - 1));
+
+    std::uint32_t const pole = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.push_back(makeVertex(0.0, 0.0, 0.0, 0.0, 0.0, -1.0));
+
+    std::vector<std::uint32_t> ring_base(static_cast<std::size_t>(rings));
+    for (int i = 0; i < rings; ++i) {
+        double const polar = static_cast<double>(i + 1) * max_polar / rings;
+        double const s = std::sin(polar);
+        double const c = std::cos(polar);
+        bool const rim = i + 1 == rings;
+        ring_base[static_cast<std::size_t>(i)] = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (int j = 0; j < segments; ++j) {
+            double const phi = static_cast<double>(j) * (2.0 * k_pi) / segments;
+            double const nx = s * std::cos(phi);
+            double const ny = s * std::sin(phi);
+            double const nz = -c;
+            double const x = rim ? std::cos(phi) : sphere_radius * nx;
+            double const y = rim ? std::sin(phi) : sphere_radius * ny;
+            double const z = rim ? h : sphere_radius * (1.0 - c);
+            mesh.vertices.push_back(makeVertex(x, y, z, nx, ny, nz));
+        }
+    }
+
+    for (int j = 0; j < segments; ++j) {
+        std::uint32_t const jj = static_cast<std::uint32_t>(j);
+        std::uint32_t const jn = static_cast<std::uint32_t>((j + 1) % segments);
+        pushTriangle(mesh.indices, pole, ring_base[0] + jj, ring_base[0] + jn, true);
+    }
+    for (int i = 0; i + 1 < rings; ++i) {
+        std::uint32_t const base_i = ring_base[static_cast<std::size_t>(i)];
+        std::uint32_t const base_ip1 = ring_base[static_cast<std::size_t>(i + 1)];
+        for (int j = 0; j < segments; ++j) {
+            std::uint32_t const jj = static_cast<std::uint32_t>(j);
+            std::uint32_t const jn = static_cast<std::uint32_t>((j + 1) % segments);
+            std::uint32_t const a = base_i + jj;
+            std::uint32_t const b = base_ip1 + jj;
+            std::uint32_t const c = base_i + jn;
+            std::uint32_t const d = base_ip1 + jn;
+            pushTriangle(mesh.indices, a, b, c, true);
+            pushTriangle(mesh.indices, c, b, d, true);
+        }
+    }
+    return mesh;
+}
+
 }  // namespace unbound::render3d

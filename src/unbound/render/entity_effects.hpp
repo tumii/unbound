@@ -14,18 +14,19 @@ namespace unbound {
 struct GameMap;
 }  // namespace unbound
 
-// Per-agent 3D entity-pass effects submitted CPU-side each frame: the skiing
-// bottom-cap glow and the modelled thrusters (bodies, outlets, flames, dash
+// Per-agent 3D entity-pass effects submitted CPU-side each frame: the ski
+// dish under the feet and the modelled thrusters (bodies, outlets, flames, dash
 // flash, backfire). Both read a snapshot's PlayerState and push spheres/cones
 // into the entity renderer; drawn only while the respective flag is set. Pure
 // presentation, no history buffer.
 namespace unbound::render {
 
-/// \brief Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an OPAQUE sphere,
-///   slightly inflated past the capsule radius, centered on the capsule's bottom cap, drawn only
-///   while skiing.
-void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor effect_color);
+/// \brief The ski dish of `state` (render/ski_dish.hpp skiDishPose over `map`) in `effect_color`
+///   at k_ski_dish_alpha, drawn with EntityRenderer::addTranslucentDish; nothing when it is not
+///   skiing. Mirrors the 2D backend's dish profile (render/renderer.cpp).
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                unbound::PlayerState const& state, unbound::GameMap const& map,
+                SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
 /// pose/thruster_firing.hpp): bodies and glowing outlets (always,

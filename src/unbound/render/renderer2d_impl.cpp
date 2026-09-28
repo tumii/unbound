@@ -214,8 +214,8 @@ class Renderer2d final : public Renderer {
             // (PlayerState::look, physics/weapon_pose.hpp's weaponAimOf) -- the same source the 3D
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
-                drawPlayer(m_renderer, m_camera, s.slice, agent.state, weaponAimOf(agent.state),
-                           tickFromNanos(s.snapshot_ns),
+                drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
+                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
@@ -224,7 +224,7 @@ class Renderer2d final : public Renderer {
             // PlayerControls::aim_target is built from -- so it tracks the mouse instead of
             // trailing the movement heading.
             if (s.ego_has_body) {
-                drawPlayer(m_renderer, m_camera, s.slice, snapshot, ego_aim,
+                drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
                            tickFromNanos(s.snapshot_ns), player_color, s.ego_name.c_str(),
                            player_effect_color, s.suit_model);
             }

@@ -148,6 +148,17 @@ class EntityRenderer {
     ///   that must never go invisible from inside. `radius_mm <= 0` is ignored.
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
+    /// \brief Submits a TRANSLUCENT dish (the ski dish, render/ski_dish.hpp): the spherical-cap
+    ///   mesh (primitives.hpp buildSphericalCapMesh at k_ski_dish_mesh_height) scaled by
+    ///   (long_radius_mm, short_radius_mm, height_mm / k_ski_dish_mesh_height) along (long_axis,
+    ///   cross(up, long_axis), up), lowest point at `bottom_mm`, drawn cull-none in the
+    ///   translucent pass like addGhostShell (the cap is open, so both of its sides must show).
+    /// \pre `up` and `long_axis` are unit and perpendicular.
+    /// \detail Any of `long_radius_mm`, `short_radius_mm`, `height_mm` `<= 0` is ignored.
+    void addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up, Vec3 const& long_axis,
+                            double long_radius_mm, double short_radius_mm, double height_mm,
+                            SDL_FColor const& color);
+
     /// \brief Submits an OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
     ///   accepted -- physics/weapon_pose.hpp's held pose is legitimately left-handed for some aim
@@ -305,6 +316,7 @@ class EntityRenderer {
     MeshRange m_cylinder_mesh{};       // unit cylinder (radius 1mm, half length 1mm), scaled by
                                        // addOrientedCylinder
     MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
+    MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();

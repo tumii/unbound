@@ -1214,7 +1214,7 @@ class Renderer3d final : public Renderer {
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
-                render::addSkiingGlow(*m_entity, agent.state, effect);
+                render::addSkiDish(*m_entity, agent.state, *m_map, effect);
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
@@ -1253,7 +1253,7 @@ class Renderer3d final : public Renderer {
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color);
                 }
-                render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
+                render::addSkiDish(*m_entity, s.ego, *m_map, player_effect_color);
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
                                                     : s.look_heading_yaw;

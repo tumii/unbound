@@ -29,6 +29,7 @@
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/shield_regen.hpp"
+#include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -1093,18 +1094,47 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
-// Skiing "effect color" glow: a filled overlay on the capsule's bottom cap,
-// drawn over the body at partial opacity (k_effect_glow_alpha) so the base
-// color still reads through. `base_z` is the ground-contact point, matching
-// drawCapsule.
-void drawBottomCapGlow(SDL_Renderer* renderer, Camera const& camera, double center_x, double base_z,
-                       double radius_mm, SDL_FColor effect_color) {
-    effect_color.a = k_effect_glow_alpha;
-    double const bottom_cap_z = base_z + radius_mm;
+// The ski dish's 2D profile (render/ski_dish.hpp skiDishSliceProfile): the filled region between
+// the unit cap's meridian (x in [-1, 1], z = R - sqrt(R^2 - x^2)) and its rim chord, scaled by
+// (half_width, height / k_ski_dish_mesh_height), turned so its axis is the profile's (up_along,
+// up_z) in the slice's (along, z) plane, and anchored at the feet (`center_s`, `base_z`), in the
+// effect colour at k_ski_dish_alpha. Fanned from the chord's midpoint, which sees the whole
+// (convex) region.
+void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
+                        double base_z, render::SkiDishProfile const& profile,
+                        SDL_FColor effect_color) {
+    effect_color.a = render::k_ski_dish_alpha;
+    double const rim_height = render::k_ski_dish_mesh_height;
+    double const sphere_radius = (1.0 + rim_height * rim_height) / (2.0 * rim_height);
+    double const height_scale = profile.height_mm / rim_height;
+    double const tangent_along = profile.up_z;
+    double const tangent_z = -profile.up_along;
+    auto const to_screen = [&](double local_x, double local_z) {
+        double const u = local_x * profile.half_width_mm;
+        double const v = local_z * height_scale;
+        return worldToScreen(camera, center_s + u * tangent_along + v * profile.up_along,
+                             base_z + u * tangent_z + v * profile.up_z);
+    };
+    auto const vertex_at = [&](double local_x, double local_z) {
+        SDL_Vertex v;
+        v.position = to_screen(local_x, local_z);
+        v.color = effect_color;
+        v.tex_coord = SDL_FPoint{0.0f, 0.0f};
+        return v;
+    };
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
-    appendArcFan(&vertices, &indices, camera, center_x, bottom_cap_z, radius_mm, k_pi, 2.0 * k_pi,
-                 effect_color);
+    vertices.push_back(vertex_at(0.0, rim_height));
+    for (int i = 0; i <= k_arc_segments; ++i) {
+        double const x = -1.0 + 2.0 * static_cast<double>(i) / k_arc_segments;
+        double const z = sphere_radius - std::sqrt(sphere_radius * sphere_radius - x * x);
+        vertices.push_back(vertex_at(x, z));
+    }
+    for (int i = 1; i <= k_arc_segments; ++i) {
+        indices.push_back(0);
+        indices.push_back(i);
+        indices.push_back(i + 1);
+    }
     SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
                        indices.data(), static_cast<int>(indices.size()));
 }
@@ -1413,7 +1443,7 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 }  // namespace
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
                 render::SuitModel suit_model) {
     Capsule const capsule = suitCapsule(state.suit_type);
@@ -1480,8 +1510,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color);
             break;
     }
-    if (state.body.skiing) {
-        drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
+    if (std::optional<render::SkiDishPose> const dish = render::skiDishPose(state, map)) {
+        drawSkiDishProfile(renderer, camera, s, base_z,
+                           render::skiDishSliceProfile(*dish, slice.direction), effect_color);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim, now);
