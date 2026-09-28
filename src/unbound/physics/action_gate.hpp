@@ -72,30 +72,34 @@ struct FireGateInputs {
 ///   is not overcharged at the START of the tick.
 [[nodiscard]] bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown);
 
-/// \brief The basis a hand-weapon shot of `author` toward `aim_target` leaves from: `origin` the
-///   held weapon's muzzle (`muzzlePoint(author, spawnAimDirection(author, aim_target,
-///   author.look.view_yaw, constraint))`, rounded to mm), `aim_target`, `shooter_velocity` the
-///   author's velocity, `yaw`/`pitch` the author's view.
+/// \brief The basis a hand-weapon shot of `author` toward `aim_target` leaves from: `origin` =
+///   `muzzlePoint(author, aim, first_projectile_id & 0xFFFF'FFFF)` rounded to mm, with `aim =
+///   weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author))`; `aim_target`;
+///   `shooter_velocity` the author's velocity; `yaw`/`pitch` the author's view.
+/// \detail The origin is a point of the box `heldWeaponPose(author, aim)` that every viewer draws
+///   (the ego with its own aim point, remote viewers through `weaponAimOf` once the tick's look
+///   carries the same aim point), within the 1 mm rounding. For a two-muzzle weapon the low half
+///   of `first_projectile_id` (the author's spawn count before the shot) picks the barrel
+///   (`muzzleIndexForShot`).
 /// \pre `currentWeapon(author)` is a projectile weapon.
 [[nodiscard]] LaunchBasis fireLaunchBasis(PlayerState const& author,
                                           Vec3Point<ExactLength> aim_target,
-                                          MovementConstraint const& constraint);
+                                          std::uint64_t first_projectile_id);
 
-/// \brief As `fireLaunchBasis`, for a thrown arm projectile: `origin` is `throwOrigin` along the
-///   same capsule-relative aim direction.
+/// \brief As `fireLaunchBasis` for a thrown arm projectile: `origin` = `throwOrigin(author,
+///   aim.frame)` rounded to mm (aim as in fireLaunchBasis).
 [[nodiscard]] LaunchBasis throwLaunchBasis(PlayerState const& author,
-                                           Vec3Point<ExactLength> aim_target,
-                                           MovementConstraint const& constraint);
+                                           Vec3Point<ExactLength> aim_target);
 
-/// \brief The basis a flag throw of `author` leaves from: `origin` =
-///   `throwOrigin(author, aimDirFromViewAngles(author))` rounded to mm, `aim_target`,
-///   `shooter_velocity` the author's velocity, `yaw`/`pitch` the author's view.
+/// \brief The basis a flag throw of `author` leaves from: `origin` = `throwOrigin(author,
+///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
+///   author's velocity, `yaw`/`pitch` the author's view.
 [[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,
                                                Vec3Point<ExactLength> aim_target);
 
-/// \brief The basis a grapple cast of `author` leaves from: `origin` =
-///   `grappleMuzzlePoint(author, aimDirFromViewAngles(author))` rounded to mm, `aim_target`,
-///   `shooter_velocity` the author's velocity, `yaw`/`pitch` the author's view.
+/// \brief The basis a grapple cast of `author` leaves from: `origin` = `grappleMuzzlePoint(author,
+///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
+///   author's velocity, `yaw`/`pitch` the author's view.
 [[nodiscard]] LaunchBasis grappleLaunchBasis(PlayerState const& author,
                                              Vec3Point<ExactLength> aim_target);
 
@@ -115,19 +119,23 @@ struct FireGateInputs {
 /// \brief The projectile a spawning action produces for pellet `pellet_index`: position =
 ///   `basis.origin`; velocity = `basis.shooter_velocity` plus the launch speed of the weapon
 ///   (`author.loadout.weapons[action.slot]` for `k_fire`, `author.arm.weapon` for `k_arm_throw`)
-///   along normalize(basis.aim_target - basis.origin), rotated by the pellet pattern
-///   (`k_shotgun_pattern[pellet_index]`); `weapon` that weapon; `damage_percent` its table value;
-///   `spawn_timestamp` = `action.tick`; `id` = `action.first_projectile_id + pellet_index`;
-///   `owner`/`owner_team` the author's id and team.
+///   along `roundDirection(toLength(basis.origin), weaponAim(author, toLength(basis.aim_target),
+///   aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded from their quanta), rotated
+///   by the pellet pattern (`k_shotgun_pattern[pellet_index]`); `weapon` that weapon;
+///   `damage_percent` its table value; `spawn_timestamp` = `action.tick`; `id` =
+///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
-///   or behind it along the fallback -- launches along the fallback direction instead: the
-///   capsule-centre-relative `spawnAimDirection(author, basis.aim_target, basis.yaw, constraint)`,
-///   exactly as the deciding path's own spawn.
+///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).
+///   Every pellet of one action shares `basis.origin`. The stored velocity is that sum rounded to
+///   the nearest whole mm/s per axis (`ExactSpeed`, via `std::llround`; ties away from zero), so
+///   it lies within `sqrt(3) / 2` mm/s of the exact sum; `basis.shooter_velocity` is already whole
+///   mm/s, so the direction of `velocity - basis.shooter_velocity` deviates from the (pellet-
+///   rotated) launch direction by at most `asin((sqrt(3) / 2 mm/s) / |launch velocity|)`, with
+///   `|launch velocity|` the weapon's launch speed.
 /// \pre `action.kind` is `k_fire` (with a projectile weapon in `action.slot`) or a projectile
 ///   `k_arm_throw` (`author.arm.weapon` flies); `pellet_index` is below that weapon's pellets.
 [[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
-                                             std::size_t pellet_index,
-                                             MovementConstraint const& constraint);
+                                             std::size_t pellet_index);
 
 /// \brief How many projectiles `action` spawns for `author` (its state after the step that
 ///   performs it): the weapon's `pellets` in `action.slot` for a `k_fire`, 1 for a `k_arm_throw`
@@ -142,18 +150,18 @@ struct FireGateInputs {
 ///   one (tick before `now`, its plausibility judged when it was queued) for projectile ids only.
 ///   The server origin of an in-time spawn is the basis the decide path derives from the stepped
 ///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
-///   `fireLaunchBasis` for a fire, `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw
-///   `basis.yaw`)/`throwLaunchBasis` for a throw by the arm item it holds, `grappleLaunchBasis`
-///   for a cast. Refused: `k_implausible_origin` when `basis.origin` lies farther than
-///   `k_action_origin_tolerance_mm` from it; `k_implausible_velocity` when
-///   `basis.shooter_velocity` differs from the stepped velocity by more than
-///   `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile spawn's
-///   (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half other than
-///   the author's `agent_id` or a low half below the running spawn count (the start-of-tick
-///   `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged spawn of this
-///   tick) -- a late spawn whose ids a later spawn already used is refused. A refused spawn is
-///   dropped from the list and the step rerun without it, so it has no effect; its
-///   `RejectedAction` joins the result's `output.rejected`.
+///   `fireLaunchBasis` (with the action's `first_projectile_id`, so the barrel matches) for a fire,
+///   `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw `basis.yaw`)/`throwLaunchBasis` for a throw
+///   by the arm item it holds, `grappleLaunchBasis` for a cast. Refused: `k_implausible_origin`
+///   when `basis.origin` lies farther than `k_action_origin_tolerance_mm` from it;
+///   `k_implausible_velocity` when `basis.shooter_velocity` differs from the stepped velocity by
+///   more than `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile
+///   spawn's (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half
+///   other than the author's `agent_id` or a low half below the running spawn count (the
+///   start-of-tick `prev.projectiles_spawned`, then `low half + rounds` of each earlier judged
+///   spawn of this tick) -- a late spawn whose ids a later spawn already used is refused. A
+///   refused spawn is dropped from the list and the step rerun without it, so it has no effect;
+///   its `RejectedAction` joins the result's `output.rejected`.
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,

@@ -80,7 +80,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.aim_target = Vec3Point<ExactLength>{
+    in.controls.aim_target = Vec3Point<ExactLength>{
         40'000 * mm, 0 * mm,
         exactLengthFromMm(
             static_cast<std::int64_t>(std::llround(eye_height.numerical_value_in(mm))))};

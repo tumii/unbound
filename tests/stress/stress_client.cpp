@@ -103,7 +103,7 @@ PlayerInputState StressClient::buildInput() {
     }
 
     // Aim at map center (0,0,0) — projectiles converge on the arena.
-    in.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     return in;
 }

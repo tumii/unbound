@@ -557,7 +557,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
 
         PlayerInputState railgun_in;
         railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-        railgun_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        railgun_in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         if (t >= 5)
             railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         if (t >= fire_tick) {
@@ -575,7 +575,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         // map's floor sits at z=0 -- this test is only about the cast reaching the host on the
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the
         // arm hand's own height offset above the feet.
-        grapple_in.intents.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
+        grapple_in.controls.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
         grapple_in.intents.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
         PlayerInputState const grapple_stamped = predictStamped(grapple_client, grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));

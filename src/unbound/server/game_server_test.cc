@@ -47,7 +47,7 @@ PlayerInputState shooterInput(int t) {
     in.controls.jet_held = (t % 3) != 0;
     in.intents.fire_held = (t % 5) < 2;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
 
@@ -105,7 +105,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.intents.fire_held = fire;
-        in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+        in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
     };
     // The whole burst is queued up-front (the client leads the server), with a lone fire click
@@ -1407,7 +1407,7 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
     // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
-    in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < max_ticks; ++t) {
         in.controls.tick = server.state().tick;
         server.setInput(shooter, in);
@@ -1587,7 +1587,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
     // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
-    in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
         in.controls.tick = server.state().tick;
         server.setInput(a, in);
@@ -2870,7 +2870,7 @@ bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::ui
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.intents.fire_held = true;
-    in.intents.aim_target = aim_target;
+    in.controls.aim_target = aim_target;
     for (int t = 0; t < max_ticks; ++t) {
         in.controls.tick = server.state().tick;
         server.setInput(shooter, in);

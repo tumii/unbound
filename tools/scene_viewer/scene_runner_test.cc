@@ -21,6 +21,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -169,14 +170,35 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
 // -- aimTargetFor -----------------------------------------------------------------------------
 
-TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
+TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheEye) {
     PlayerState agent;
     agent.suit_type = unbound::suit::SuitType::k_light;
     agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
-    Vec3<ExactLength> const offset = target - agent.body.position;
+    Vec3<unbound::Length> const offset =
+        Vec3<unbound::Length>{target.x, target.y, target.z} - eyePoint(agent);
     EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, magnitude(offset), 2.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, offset.z, 1.0 * mm);
+}
+
+TEST(AimTargetForTest, LiesOnTheEyeRayWhenLookingLevelUpAndDown) {
+    PlayerState agent;
+    agent.suit_type = unbound::suit::SuitType::k_medium;
+    agent.body.position = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 300 * mm};
+    for (double const pitch : {0.0, std::numbers::pi / 4.0, -std::numbers::pi / 4.0}) {
+        std::uint16_t const yaw = yawToQuantum(0.7);
+        std::int16_t const pitch_q = unbound::pitchToQuantum(pitch);
+        Vec3Point<ExactLength> const target = aimTargetFor(agent, yaw, pitch_q);
+        Vec3<unbound::Length> const eye = eyePoint(agent);
+        Vec3<double> const dir = unbound::aimDirFromYawPitch(unbound::yawFromQuantum(yaw),
+                                                             unbound::pitchFromQuantum(pitch_q));
+        Vec3<unbound::Length> const offset =
+            Vec3<unbound::Length>{target.x, target.y, target.z} - eye;
+        Vec3<unbound::Length> const off_ray = offset - dir * dot(offset, dir);
+        EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(off_ray), 1.0 * mm) << pitch;
+        EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, dot(offset, dir), 1.0 * mm) << pitch;
+    }
 }
 
 // -- sceneInputsForTick -------------------------------------------------------------------------
@@ -200,9 +222,9 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     unbound::PlayerInputState const aimer_input{
         input.agent_inputs[0].controls,
         std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
-    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.intents.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.intents.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.intents.aim_target.z);
+    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.controls.aim_target->x);
+    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.controls.aim_target->y);
+    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.controls.aim_target->z);
     // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
     EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
 }
@@ -221,9 +243,9 @@ TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
         std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions)};
     Vec3Point<ExactLength> const expected =
         aimTargetFor(agent, agent_input.controls.view_yaw, agent_input.controls.view_pitch);
-    EXPECT_QUANTITY_EQ(expected.x, agent_input.intents.aim_target.x);
-    EXPECT_QUANTITY_EQ(expected.y, agent_input.intents.aim_target.y);
-    EXPECT_QUANTITY_EQ(expected.z, agent_input.intents.aim_target.z);
+    EXPECT_QUANTITY_EQ(expected.x, agent_input.controls.aim_target->x);
+    EXPECT_QUANTITY_EQ(expected.y, agent_input.controls.aim_target->y);
+    EXPECT_QUANTITY_EQ(expected.z, agent_input.controls.aim_target->z);
 }
 
 // -- appendTrace --------------------------------------------------------------------------------

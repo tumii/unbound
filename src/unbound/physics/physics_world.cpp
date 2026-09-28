@@ -692,7 +692,7 @@ class AuthoredActions {
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
     held.controls.tick = input.controls.tick;
-    held.intents.aim_target = input.intents.aim_target;
+    held.controls.aim_target = input.controls.aim_target;
     held.intents.select_slot = input.intents.select_slot;
     held.controls.view_yaw = input.controls.view_yaw;
     held.controls.view_pitch = input.controls.view_pitch;
@@ -2180,6 +2180,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.melee.swing_pitch = new_melee_swing_pitch;
     out.look.view_yaw = input.controls.view_yaw;
     out.look.view_pitch = input.controls.view_pitch;
+    out.look.aim_target = input.controls.aim_target;
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);

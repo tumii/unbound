@@ -165,8 +165,8 @@ void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now)
 
 // Root-cause regression for "the boss only shoots forwards, even if the player is behind him":
 // bossInput used to compute `aim_target` only to derive `view_yaw`, never writing it into
-// `input.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually launch a
-// shot's direction from -- so every shot flew toward the struct default (the world origin)
+// `input.controls.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually
+// launch a shot's direction from -- so every shot flew toward the struct default (the world origin)
 // regardless of the real target. Pinned at every stage, not just the volley, since the bug was in
 // the aim computation shared by all of them.
 TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
@@ -177,13 +177,13 @@ TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault
     Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
 
     PlayerInputState const during_launch = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_launch.intents.aim_target.x, target.x);
-    EXPECT_EQ(during_launch.intents.aim_target.y, target.y);
+    EXPECT_EQ(during_launch.controls.aim_target->x, target.x);
+    EXPECT_EQ(during_launch.controls.aim_target->y, target.y);
 
     driveToGroundedVolley(&boss, &script, now);
     PlayerInputState const during_volley = bossInput(boss, target, now, &script);
-    EXPECT_EQ(during_volley.intents.aim_target.x, target.x);
-    EXPECT_EQ(during_volley.intents.aim_target.y, target.y);
+    EXPECT_EQ(during_volley.controls.aim_target->x, target.x);
+    EXPECT_EQ(during_volley.controls.aim_target->y, target.y);
 }
 
 // Finding 6's new behaviour: a target behind the boss (positive x delta, the opposite side from

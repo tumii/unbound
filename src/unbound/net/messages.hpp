@@ -446,7 +446,8 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
 /// \brief Decodes k_inputs; throws std::runtime_error on a wrong type tag or whatever
 ///   `deserializePlayerControls` rejects (bad magic/version, an implausible count, truncation, a
-///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range).
+///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range, an aim-target
+///   presence byte other than 0 (no aim point) or 1 (the point follows)).
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
                           SnapshotSections* sections_out = nullptr);

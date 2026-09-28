@@ -94,7 +94,7 @@ PlayerInputState fireInput() {
     PlayerInputState in;
     in.intents.fire_pressed = true;
     in.intents.fire_held = true;
-    in.intents.aim_target = Vec3Point<ExactLength>{500 * mm, 0 * mm, 8000 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{500 * mm, 0 * mm, 8000 * mm};
     return in;
 }
 

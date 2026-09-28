@@ -334,8 +334,8 @@ struct SceneScript {
 ///   `k_aim_at` contributes nothing here (it needs live world positions `inputForTick` doesn't
 ///   have -- see `aimAtTargetForTick` and `scene_runner.hpp`'s `sceneInputsForTick`, which resolves
 ///   it and overwrites `view_yaw`/`view_pitch`/`aim_target` when it applies, ignoring whatever a
-///   `k_look` for the same agent/tick set here). `aim_target` is otherwise left at its default
-///   (the origin) -- this function has no world state to derive a base point from; the caller
+///   `k_look` for the same agent/tick set here). `controls.aim_target` is otherwise left at its
+///   default (nullopt) -- this function has no world state to derive a base point from; the caller
 ///   overwrites it every tick from the agent's live position and the returned view_yaw/view_pitch.
 /// \pre `0 <= agent_index < script.agents.size()`.
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, int agent_index,

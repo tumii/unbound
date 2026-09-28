@@ -15,6 +15,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/flag_pose.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -140,10 +141,11 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
 ///   *2` square by `k_flag_pole_height_mm` tall, a patch box `k_flag_patch_mm` square by
 ///   `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via `drawStructureSlices`, at
-///   `flagPoseAt(flag.position)` for a home/dropped/flying flag or `heldFlagPose(holder,
-///   aimDirFromViewAngles(holder))` for a `k_carried` one -- `holder` is `ego` (when
-///   `ego_has_body` and its id matches) or the matching entry of `agents`; a carried flag whose
-///   holder is in neither is skipped.
+///   `flagPoseAt(flag.position)` for a home/dropped/flying flag or `heldFlagPose(holder, aim
+///   frame)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id matches),
+///   aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the matching
+///   entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose holder is in
+///   neither is skipped.
 /// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
@@ -152,7 +154,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
-                    PlayerState const& ego, std::vector<RenderAgent> const& agents, TickPoint now);
+                    PlayerState const& ego, WeaponAim const& ego_aim,
+                    std::vector<RenderAgent> const& agents, TickPoint now);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
@@ -161,62 +164,50 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
 void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
                             std::vector<CourseMarker> const& markers, Slice const& slice);
-/// \brief The 2D backend's weapon-aim direction toward a world-space aim point, for the ego (whose
-///   mouse gives one every frame).
-/// \detail Mirrors physics/projectile.cpp's spawnProjectileFromWeapon fire-direction rule: the
-///   direction from `state`'s capsule center (position lifted by half the suit's height) to
-///   `aim_world_point`, normalized; falls back to `slice.direction` when that point is
-///   (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
-///   from. Feeds `physics/weapon_pose.hpp`'s `weaponBoxPoses`, so the held weapon box follows it,
-///   and so does the melee slot's idle pose while no swing is in progress -- a swing in progress
-///   draws from `meleeBladePose` instead (state alone, no `aim_dir`). Pure.
-[[nodiscard]] Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
-                                                      Vec3d const& aim_world_point);
-
 /// \brief The 2D arm: a filled circle of `segment_radius * k_arm_root_joint_radius_scale` at the
 ///   root and one of `segment_radius * k_arm_elbow_joint_radius_scale` at each of joint_1 and
 ///   joint_2 (matching the 3D backend's own root and joint spheres), the three segments of
-///   `armPose(state, aim_dir)` (root->joint_1, joint_1->joint_2, joint_2->hand) as slice-projected
+///   `armPose(state, aim, now)` (root->joint_1, joint_1->joint_2, joint_2->hand) as slice-projected
 ///   rects of half width `segment_radius` (the first two trimmed to start and end at their own
 ///   joints' circle edges, the third trimmed to start at joint_2's circle edge only, so no
 ///   segment leaves a faceted seam at a joint), the hand as a filled circle of
 ///   `segment_radius * k_arm_hand_radius_scale`; colours as the 3D `addArm` -- everything,
 ///   including the hand, in `body_color` darkened by `render::k_arm_darken_scale` (`effect_color`
 ///   is unused, kept for the same signature every other `draw*` function in this file shares).
-/// \pre `aim_dir` is a unit vector.
+/// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-             PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+             PlayerState const& state, WeaponAim const& aim, TickPoint now,
              SDL_FColor const& body_color, SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
 ///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
 ///   fill).
-/// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
-///   requires one).
+/// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, pose/weapon_motion.hpp,
+///   which requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
-///   (`PlayerState::body.skiing`). `aim_dir` feeds the held weapon box's pose (see
-///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
-///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
-///   is a function of `state` alone. The shield border itself only appears while
-///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
-///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
-///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
-///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
-///   regardless of whether the shield border above is currently drawing.
-///   `now` is the published world tick those sim-timed cues read. `k_body` projects every
-///   `bodyPartPoses(state, aim_dir)` part into the slice (sphere: filled circle; capsule: swept
-///   capsule; cylinder: segment rectangle; box: its forward x up face), in the tone rule of
-///   `render::addSuitBody`; the far side (the side whose shoulder joint lies less toward the
-///   viewer, `cross(slice.direction, world_up)`) draws first, further darkened by
-///   `render::k_body_far_side_darken`, then the centre parts, then the near side. The shield,
-///   overcharge and spawn shells, the skiing glow and the status bars stay capsule-shaped in
-///   both modes.
+///   (`PlayerState::body.skiing`). `aim` feeds the held weapon box's pose (the ego passes the
+///   `weaponAim` of its own cursor point, every other agent `physics/weapon_pose.hpp`'s
+///   `weaponAimOf`) and the arm (`drawArm`); the body faces `aim.frame`'s heading; the melee-swing
+///   trail (`drawMeleeSwing`) does not use it, since `meleeBladePose` is a function of `state`
+///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
+///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
+///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
+///   second, independent border in `render::k_overcharge_color` while
+///   `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally, regardless of
+///   whether the shield border above is currently drawing. `now` is the published world tick those
+///   sim-timed cues read. `k_body` projects every `bodyPartPoses(state, aim.frame)` part into the
+///   slice (sphere: filled circle; capsule: swept capsule; cylinder: segment rectangle; box: its
+///   forward x up face), in the tone rule of `render::addSuitBody`; the far side (the side whose
+///   shoulder joint lies less toward the viewer, `cross(slice.direction, world_up)`) draws first,
+///   further darkened by `render::k_body_far_side_darken`, then the centre parts, then the near
+///   side. The shield, overcharge and spawn shells, the skiing glow and the status bars stay
+///   capsule-shaped in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now,
+                PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
                 render::SuitModel suit_model = render::SuitModel::k_body);

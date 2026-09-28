@@ -1418,7 +1418,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
                                            // and only reads fire_held, but setting the edge too is
                                            // harmless and keeps this input shape uniform with the
                                            // semi-auto fixtures below.
-        a_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        a_in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         sendPredicted(shooter_client, a_in, link.client());
 
         host.poll();
@@ -1504,7 +1504,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
-        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         sendPredicted(shooter_client, shooter_in, link.client());
 
         host.poll();
@@ -1602,7 +1602,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
-        shooter_in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         sendPredicted(shooter_client, shooter_in, link.client());
         host.poll();
         host.tick();

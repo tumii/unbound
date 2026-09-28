@@ -122,6 +122,28 @@ cc_test(
     ],
 )
 
+# PLAN-weapon-muzzle-alignment: the clearance contract of firingWeaponPose (no held weapon part
+# inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
+cc_test(
+    name = "weapon_clearance_test",
+    srcs = ["weapon_clearance_test.cc"],
+    deps = [
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        ":body",
+        ":pose",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-suit-body-model: bodyPartPoses, plus the stepWorld smoke scenario.
 cc_test(
     name = "body_pose_test",

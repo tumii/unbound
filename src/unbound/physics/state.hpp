@@ -21,14 +21,17 @@
 
 namespace unbound {
 
-/// \brief Where an agent looks: the input's view angles at this tick
-///   (`PlayerInputState::view_yaw`/`view_pitch`, same units), copied verbatim by step() --
-///   including for a held body, via heldInput -- so every client draws a remote agent's weapon,
-///   thrusters and arm facing where it looks (the renderers' `aimDirFromViewAngles`). Never read
-///   by the sim's own rules.
+/// \brief Where an agent looks: the input's view angles and aim point at this tick
+///   (`PlayerControls::view_yaw`/`view_pitch`/`aim_target`, same units), copied verbatim by
+///   step() -- including for a held body, via heldInput -- so every client draws a remote agent's
+///   weapon, thrusters and arm facing where it looks (`weaponAimOf`). Never read by the sim's own
+///   rules.
 struct AgentLook {
     std::uint16_t view_yaw = 0;
     std::int16_t view_pitch = 0;
+    /// This tick's `PlayerControls::aim_target`, replicated so every viewer poses this agent's
+    /// weapons toward the point its rounds converge on (`weaponAimOf`).
+    std::optional<Vec3Point<ExactLength>> aim_target;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/

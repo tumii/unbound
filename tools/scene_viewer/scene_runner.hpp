@@ -22,9 +22,8 @@
 // contains and HOW it steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
 namespace unbound::tools {
 
-/// \brief How far past an agent the synthesized aim_target sits when no `k_aim_at` action applies
-///   -- only its DIRECTION (from the aiming agent's own capsule centre) matters to the sim, so any
-///   point this far out on the scripted look ray is equivalent to any other.
+/// \brief How far from an agent's eye the synthesized aim_target sits on the scripted look ray when
+///   no `k_aim_at` action applies.
 inline constexpr double k_aim_distance_mm = 10'000.0;
 
 /// \brief The loadout the EGO (`script.agents[0]`) spawns with: `defaultLoadout(script.suit)` for
@@ -63,9 +62,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   vanishingly-unlikely case, and never fails to place `state` somewhere.
 [[nodiscard]] PlayerState spawnOnSurface(GameMap const& map, PlayerState state);
 
-/// \brief The `PlayerInputState::aim_target` the sim needs to derive a fire direction when no
-///   `k_aim_at` action names a live target: any point `k_aim_distance_mm` out from `agent`'s own
-///   feet, along the ray `view_yaw`/`view_pitch` describe.
+/// \brief The `PlayerControls::aim_target` a scripted agent aims at when no `k_aim_at` action
+///   names a live target: the point `k_aim_distance_mm` out from `eyePoint(agent)` along the ray
+///   `view_yaw`/`view_pitch` describe (`aimDirFromYawPitch` of the decoded angles), rounded to
+///   whole mm per axis.
 /// \detail Mirrors the game's own {ego, screen pick} aim pair, with the screen pick replaced by
 ///   the script's look state.
 [[nodiscard]] Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view_yaw,
@@ -108,16 +108,16 @@ struct SceneSetup {
 /// \brief The `WorldInput` for `tick`: `world.agents.size()` entries, entry `k` for the agent at
 ///   index `k` of `world.agents` (looked up by `agent_id` into `script.agents`; an agent id with
 ///   no spec -- never the case for a scene built by `buildSceneSetup` -- gets a default input).
-/// \detail Each entry is `inputForTick(script, id, tick)` with `aim_target` set to the `k_aim_at`
-///   target's capsule centre (`agentCapsuleCentre`) and `view_yaw`/`view_pitch` set to face it
-///   (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent (present
-///   in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw, view_pitch)` (the
-///   pre-plan look-ray rule, `view_yaw`/`view_pitch` being whatever `inputForTick` itself already
-///   resolved from a scripted `look`). The facing convention, with `(dx, dy, dz)` the target
-///   point minus the acting agent's own `position` (mm, as doubles): `view_yaw =
-///   yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx, dy)))` --
-///   `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode
-///   on the other end.
+/// \detail Each entry is `inputForTick(script, id, tick)` with `controls.aim_target` set to the
+///   `k_aim_at` target's capsule centre (`agentCapsuleCentre`) and `view_yaw`/`view_pitch` set to
+///   face it (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent
+///   (present in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw,
+///   view_pitch)` (the pre-plan look-ray rule, `view_yaw`/`view_pitch` being whatever
+///   `inputForTick` itself already resolved from a scripted `look`). The facing convention, with
+///   `(dx, dy, dz)` the target point minus the acting agent's own `position` (mm, as doubles):
+///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
+///   dy)))` -- `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis`
+///   decode on the other end.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);

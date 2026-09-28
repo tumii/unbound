@@ -30,7 +30,7 @@
 // every slot, the swap progress and the melee blade's swept pose. Built on
 // physics/weapon_pose.hpp's firing-aligned held pose (firingWeaponPose, heldWeaponPose), which
 // stays in physics because the muzzle reads the same firing point. Pure, a function of state (plus
-// a caller-supplied aim direction and time) alone.
+// a caller-supplied aim and time) alone.
 namespace unbound {
 /// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
 ///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
@@ -302,19 +302,19 @@ struct WeaponPartPoses {
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
-/// \detail Per other occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress`
-///   is below 1, else its idle pose (`idleWeaponPose`); the current slot ->
-///   `blendWeaponPose(idle, heldWeaponPose(state, aim_dir), slotSwitchProgress(state, now))`;
-///   `slots.previous` (when it differs from `slots.current`, is occupied and
-///   `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim_dir,
-///   previous), idle, slotSwitchProgress(state, now))`;
+/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim.frame, slot)`:
+///   the melee slot -> `meleeBladePose` while `meleeSwingProgress` is below 1, else its idle pose;
+///   the current slot -> `blendWeaponPose(idle, heldWeaponPose(state, aim),
+///   slotSwitchProgress(state, now))`; `slots.previous` (when it differs from `slots.current`, is
+///   occupied and `slotSwitchProgress(state, now) < 1`) -> `blendWeaponPose(firingWeaponPose(state,
+///   aim, previous), idle, slotSwitchProgress(state, now))`;
 ///   every other slot -> its idle pose. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
-/// \pre `aim_dir` is a unit vector; `state.slots.current`, `state.slots.previous` <
+/// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
-weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint now) {
+weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
     double const progress = slotSwitchProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
@@ -325,27 +325,28 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir, TickPoint 
         if (slot == InventorySlot::k_arm) continue;
 
         if (slot == InventorySlot::k_melee) {
-            result[i] = (swing.has_value() && *swing < 1.0) ? meleeBladePose(state, *swing)
-                                                            : idleWeaponPose(state, aim_dir, slot);
+            result[i] = (swing.has_value() && *swing < 1.0)
+                            ? meleeBladePose(state, *swing)
+                            : idleWeaponPose(state, aim.frame, slot);
             continue;
         }
 
         if (i == state.slots.current) {
-            WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
-            WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim.frame, slot);
+            WeaponBoxPose const held = heldWeaponPose(state, aim);
             result[i] = blendWeaponPose(idle, held, progress);
             continue;
         }
 
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
             progress < 1.0) {
-            WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim_dir, slot);
-            WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
+            WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim.frame, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);
             continue;
         }
 
-        result[i] = idleWeaponPose(state, aim_dir, slot);
+        result[i] = idleWeaponPose(state, aim.frame, slot);
     }
     return result;
 }
