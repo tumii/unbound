@@ -19,7 +19,6 @@ cc_library(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/world",
-        "//src/unbound/world:jet_clearance",
         "//unbound/common:suit",
     ],
 )
