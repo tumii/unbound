@@ -515,6 +515,7 @@ cc_test(
         ":entity_visual_tuning",
         ":melee_trail",
         "//src/unbound/pose:weapon",
+        "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",

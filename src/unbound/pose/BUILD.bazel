@@ -37,6 +37,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_frame",
+        ":human_arm",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/modelling:suit",
@@ -100,6 +101,7 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":human_arm",
         ":weapon_parts",
         ":weapon_progress",
         "//unbound/modelling:frame_offset",
@@ -257,6 +259,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":weapon_parts",
+        ":human_arm",
         ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",

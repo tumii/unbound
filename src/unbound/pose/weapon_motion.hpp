@@ -14,6 +14,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -239,17 +240,18 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
-///   (`state.melee.swing_yaw`, `state.melee.swing_pitch`) -- `forward =
-///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
-///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
-///   the pivot to `meleeOf(...).range` (`half_extents.z = range / 2`), blade half
-///   width/height from `weaponBoxHalfExtents` of the melee slot's own occupant (PLAN-night8-shock-
-///   lance: the shock lance shares the blade's own box, so this reads identically for either).
-///   `up = meleeSwingNormal(swing_yaw, swing_pitch)`, `right = forward x up` -- at
-///   `swing_pitch == 0` this reduces exactly to the old horizontal fan (`up` world up,
-///   `right = (sin yaw, -cos yaw, 0)`).
+/// \brief The sword at swing `progress` in [0, 1]: from the left hand to the reach tip.
 /// \pre `progress` in [0, 1].
+/// \detail `tip = pivot + meleeSwingDirection(swing_yaw, swing_pitch, h - 2*h*progress) *
+///   meleeOf(w).range` (pivot and `h` as before: `eyePoint - (0, 0,
+///   k_melee_pivot_below_eye_mm)`, the half angle of `meleeOf(w).half_angle_cos`; left end at 0,
+///   right end at 1); `rear = meleeHandPoint(state, progress)`; `forward = unit(tip - rear)`;
+///   `center = (tip + rear)/2`; `half_extents = (x, y, |tip - rear|/2)` with x/y from
+///   `weaponBoxHalfExtents` of the melee slot's occupant (PLAN-night8-shock-lance: the shock lance
+///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
+///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
+///   `right = cross(forward, up)`. The tip is exactly where the old blade's tip was, for every
+///   progress, so the drawn reach still equals the sim's `resolveMeleeHits` range.
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     weapon::WeaponType const melee_weapon =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
@@ -261,13 +263,19 @@ struct WeaponPartPoses {
 
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    Vec3<double> const forward = meleeSwingDirection(swing_yaw, swing_pitch, sweep);
-    Vec3<double> const up = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<Length> const tip =
+        pivot + meleeSwingDirection(swing_yaw, swing_pitch, sweep) * spec.range;
+    Vec3<Length> const rear = meleeHandPoint(state, progress);
+    Vec3<double> const forward = normalized(tip - rear);
+    Vec3<double> const swing_normal = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<double> const normal_across = swing_normal - forward * dot(swing_normal, forward);
+    Vec3<double> const up =
+        magnitude(normal_across) < 1e-6 ? detail::aimBasis(forward).up : normalized(normal_across);
     Vec3<double> const right = cross(forward, up);
 
     Vec3<Length> const silhouette = weaponFrameVec(weaponBoxHalfExtents(melee_weapon));
-    Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range * 0.5};
-    Vec3<Length> const center = pivot + forward * (spec.range * 0.5);
+    Vec3<Length> const half_extents{silhouette.x, silhouette.y, magnitude(tip - rear) * 0.5};
+    Vec3<Length> const center = rear + (tip - rear) * 0.5;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 
