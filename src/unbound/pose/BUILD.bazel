@@ -215,6 +215,25 @@ cc_test(
     ],
 )
 
+# PLAN-utility-arm-rig: keyframe directions, forward kinematics, the slerp blend and the
+# two-segment weapon-arm helpers.
+cc_test(
+    name = "arm_rig_test",
+    srcs = ["arm_rig_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
