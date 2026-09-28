@@ -20,6 +20,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/overtime.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -434,6 +435,24 @@ class GameServer {
 
     std::uint32_t roundIndex() const { return m_round_index; }
 
+    /// \brief The overtime the live phase is in; k_none outside the live phase, in round-based
+    ///   modes and whenever ModeRules::overtime_min == 0.
+    /// \detail Entered only when the live clock (time_limit_s > 0) of a continuous mode runs out,
+    ///   as overtimeVerdict decides from the tick's scores (captures of that tick included) and
+    ///   its carried flags (FlagPhase::k_carried, carrier team = teamOf(holder)).
+    ///   k_sudden_death ends the match (live -> intermission, the same transition as a time-out)
+    ///   on the first tick the scores are not tied, and, with overtime_min > 0, after
+    ///   overtime_min minutes of sudden death, when overtimeVerdict (sudden_death_spent = true) is
+    ///   asked again. k_flag_held holds until no deciding flag is carried, then asks
+    ///   overtimeVerdict again (sudden_death_spent = whether a sudden death already ran in this
+    ///   live phase). Reaching score_limit ends the match in any overtime. Each entry into (or
+    ///   change of) a non-none kind pushes one k_overtime MatchEventData (detail = the new kind
+    ///   as a byte, winner_team 0, round_index = roundIndex()). Returns to k_none when the match
+    ///   ends and on setModeRules/resetWorld; the spent flag clears whenever a live phase starts.
+    ///   phaseEndsNs() is the sudden death's own end for a timed sudden death, 0 for an untimed
+    ///   one or k_flag_held.
+    [[nodiscard]] OvertimeKind overtime() const { return m_overtime; }
+
     /// Absolute world-clock ns the current phase is scheduled to end at, or 0 if that phase has
     ///   no clock running (e.g. roam, or a live phase with neither a score nor a time limit
     ///   configured) -- what k_match_state's phase_ends_ns announces.
@@ -566,6 +585,9 @@ class GameServer {
     std::int64_t m_phase_ticks = 0;  // ticks elapsed in the CURRENT phase
     std::array<std::int64_t, k_max_teams + 1> m_team_scores{};
     std::uint32_t m_round_index = 0;
+    OvertimeKind m_overtime = OvertimeKind::k_none;
+    bool m_sudden_death_spent = false;
+    std::int64_t m_overtime_started_ticks = 0;  // m_phase_ticks when the current sudden death began
 
     // --- Round/queue algorithm over the data above (round-based modes only) ---
     [[nodiscard]] bool roundBased() const { return m_rules.life == LifeKind::k_round_based; }
@@ -579,6 +601,17 @@ class GameServer {
     // Every duelist slot filled by an entrant that actually has a body.
     [[nodiscard]] bool duelistsPresent() const;
     void beginRound();
+    /// \brief Every carried flag as a CarriedFlag (flag team, teamOf(holder)).
+    [[nodiscard]] std::vector<CarriedFlag> carriedFlags() const;
+    /// \brief overtimeVerdict over the current scores, team count, overtime_min and carried flags.
+    [[nodiscard]] OvertimeKind currentOvertimeVerdict(bool sudden_death_spent) const;
+    /// \brief Enters overtime `kind` (non-none): stamps a sudden death's start and pushes the
+    ///   k_overtime event.
+    void enterOvertime(OvertimeKind kind);
+    /// \brief Enters `verdict` as overtime, or ends the match when it is k_none.
+    void applyOvertimeVerdict(OvertimeKind verdict);
+    /// \brief Ends a continuous match: live -> intermission, next round index, overtime cleared.
+    void endContinuousMatch();
     // Ends a live round the moment at most one duelist is left in it (the
     // first kill of a 1v1) or the round's time limit elapses, banking the
     // survivor's round and flagging the match over at score_limit. In slice

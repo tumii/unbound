@@ -11,6 +11,7 @@ cc_library(
     deps = [
         "//unbound/game:loadout",
         "//unbound/game:arm",
+        ":overtime",
         ":slice_wars",
         "//src/unbound/core",
         "//src/unbound/net:messages",
