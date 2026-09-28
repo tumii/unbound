@@ -30,7 +30,7 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
                               hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
-modelling (//unbound/modelling) <- physics, pose, render:entity_effects      (modelling -> common only)
+modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity_visual_tuning)  (modelling -> common only)
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
@@ -146,7 +146,9 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
   (`suit/thruster.hpp`, `suit/suit_geometry.hpp`: `k_suit_geometries` — eye height, thrusters,
   utility-arm root and segments, the four firing positions (`FiringMount`: hand, left/right
   shoulder, throw), idle positions (`IdleMount`) — `suitGeometry`, `suitThrusters`,
-  `firingOffset`, `firingMount`, `idleMount`). Physics reads firing points from here; pose and
+  `firingOffset`, `firingMount`, `idleMount`; since PLAN-suit-body-model also `suit/body.hpp` —
+  `BodyPart`/`BodyPartKind`, `BodyProportions`, `buildBody`, `bodyLandmarks` — and `suitBody`,
+  `makeSuitGeometry`: thrusters, arm root and idle positions are derived from the body proportions). Physics reads firing points from here; pose and
   render read thrusters, arm geometry, idle positions and parts. Animation stays in pose.
 
 ### physics
@@ -256,7 +258,8 @@ the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeap
 `blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose`, `weaponBoxPoses`, `slotSwitchProgress`
 (reads `slot_switch_duration`), `detail::bodyPoint`; `weapon_parts.hpp`, drawn-only sizes — disc
 render radius; idle mounts, limb counts and arm segment sizes moved to `//unbound/modelling`),
-`thruster_firing.hpp` (`thrusterFires`, moved from physics in PLAN-modelling-firing-positions).
+`thruster_firing.hpp` (`thrusterFires`, moved from physics in PLAN-modelling-firing-positions). `:body_frame` (`body_frame.hpp`: `detail::bodyPoint`, the heading-frame placement every
+pose uses) and `:body` (`body_pose.hpp`: `bodyPartPoses`, the drawn body in world space), PLAN-suit-body-model.
 Depends on `physics:types`, `core`,
 `//unbound/common`, `//unbound/game`, `//unbound/modelling`; `render:backend_2d`, `render:backend_3d` and
 `render:entity_effects`, `render:melee_trail` and `render:disc_pose` depend on it (tools and `app:main` only through render). Physics must
@@ -267,7 +270,8 @@ One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
 longer exist):
 - `:api` — the renderer-agnostic contract the session hands to any backend:
   `renderer_api.hpp` (abstract `Renderer`, `FrameScene`, `RenderColor`,
-  `ViewMode`), `view_state.hpp`, `screenshot.hpp`. SDL-free. `:ended_round`
+  `ViewMode`), `view_state.hpp`, `screenshot.hpp`. SDL-free. `:suit_model` (`suit_model.hpp`, leaf, no deps: `SuitModel` body|capsule and its tokens; `:api`,
+  `config`, `app` and `tools/scene_viewer:scene_script` name it). `:ended_round`
   (`ended_round.hpp`: the `EndedRound` leaf and `k_trail_history_retention_ns`,
   shared by `:api` and `:visuals` without either depending on the other). Backend selection
   (`--//src/unbound/render:backend=both|2d|3d`) is the `:backend` flag here,

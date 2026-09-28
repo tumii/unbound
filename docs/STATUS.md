@@ -161,6 +161,21 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Suits drawn as a primitive body** (landed 2026-09-28 `98bdca8`, PLAN-suit-body-model; design in
+git history of that plan; PLAYTEST §EE)
+- `modelling:suit` `suit/body.hpp`: per suit 26 parts (head sphere, visor, neck, chest/abdomen
+  boxes, backpack ridge, two-segment arms in a static ready pose, two-segment legs, block feet)
+  built from `BodyProportions`; thrusters, utility-arm root (top of the backpack) and idle
+  positions are derived from it. Firing positions and eye height unchanged. No animation.
+- `pose:body` `bodyPartPoses` places it by heading (ignores pitch); 3D `render::addSuitBody`,
+  2D `drawPlayer` (far side darker, drawn first). Tone: visor in `effect_color`, joints/hands/
+  backpack darkened (`render::bodyPartTone`, one definition).
+- `graphics` `suit_model = body|capsule` (default body, applies live; scene viewer
+  `--suit-model`). Capsule mode draws the old capsule; attachments stay at body positions.
+  Hit volume, shields, glows and status bars stay capsule-shaped. Own body hidden in first person.
+- Arm clearance invariant now: every segment point clears every body part except the backpack
+  (tolerance 0 mm).
+
 **Modelling package, firing positions, switch gate** (landed 2026-09-28 `792bf57`,
 PLAN-modelling-firing-positions; design in git history of that plan; PLAYTEST §ED; supersedes
 the eye-frame muzzle constants and `suitOffsetScale` described below)
