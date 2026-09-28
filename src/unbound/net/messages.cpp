@@ -568,6 +568,7 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     for (std::size_t i = 0; i < zones; ++i) {
         payload.push_back(static_cast<std::byte>(state.zone_owners[i]));
     }
+    putU32le(payload, state.mode_changes);
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -602,6 +603,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
         }
         state.zone_owners.push_back(owner);
     }
+    state.mode_changes = getU32le(datagram, &pos);
     return state;
 }
 

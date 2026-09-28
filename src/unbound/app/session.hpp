@@ -158,6 +158,13 @@ struct LocalPlayerView {
     ///   session; the render thread reacts when the value changes.
     /// \detail Published by all three thread mains (SessionViewBuilder::setForcedTeamMoves).
     std::uint32_t forced_team_moves = 0;
+    /// \brief How many `/mode` commands have taken effect for this player this session; the render
+    ///   thread resets the join funnel whenever the value changes (the server moved everyone to
+    ///   spectators, even when the new mode equals the old one).
+    /// \detail Published by all three thread mains (SessionViewBuilder::setModeChanges): local and
+    ///   host count the SetModeCommands they execute; a client counts how far
+    ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
+    std::uint32_t mode_changes = 0;
 };
 
 /// \brief The locally-controlled player's display identity, from GameConfig -- join
@@ -365,15 +372,19 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   refusal matches. `bots`/`bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots,
 ///   with bot_team resolved against mode_rules.team_count here (spawnBots itself is dumb about
 ///   modes) -- NOT a ModeRules option; they seed the session's bot roster
-///   (seedBotRoster(bots, resolved team, k_ego_agent_id + 1)). Drains
+///   (seedBotRoster(bots, bot_team clamped to [0, k_max_teams], k_ego_agent_id + 1)); every
+///   rebuild places each entry on resolveBotTeam(its requested team, the running team_count),
+///   and the roster keeps the requested team. Drains
 ///   `GameHost::takePendingCommands()` every loop and executes each command (PLAN-server-commands,
 ///   run by any joiner): `/map` loads the resolved map, composes a fresh bots-only world from the
 ///   roster and calls `GameHost::changeMap`, which re-Welcomes every joiner bodiless on it (a
 ///   load failure is logged, answered privately to the sender and changes nothing); `/restart`
 ///   and `/mode` rebuild on the active map the same way (`/mode` first applies rulesFor(kind)
-///   keeping the configured friendly_fire and flag_return_s, re-resolves every roster team and
-///   finishes with `GameHost::resetTeamsForNewMode`); `/bot spawn` places and adds bots
-///   (GameHost::addBot) and appends them to the roster; `/kick`, `/spec` and `/team` go through
+///   keeping the configured friendly_fire and flag_return_s, and finishes with
+///   `GameHost::resetTeamsForNewMode`); `/bot spawn` places and adds bots (GameHost::addBot) and
+///   appends them to the roster, but never past k_max_bots: when the roster fills up first, only
+///   the bots that fit are added and the sender privately gets "bot limit is 32 (<n> present)"
+///   with n the roster size before the command; `/kick`, `/spec` and `/team` go through
 ///   `GameHost::kickAgent`/`forceSpectate`/`forceTeam` (a bot's `/team` is a kick plus one
 ///   same-suit bot on the new team). `GameHost::setCommandSessionFacts` is refreshed after every
 ///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
@@ -418,10 +429,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured
-///   friendly_fire/flag_return_s, re-resolves the roster's teams and moves the ego to
-///   spectators), `/bot spawn` adds bots, `/kick` removes a bot, `/spec` and `/team` move the ego
-///   (a forced move: a private "you were moved ..." line and `forced_team_moves` incremented) or
-///   replace a bot with a same-suit bot on the new team.
+///   friendly_fire/flag_return_s and moves the ego to spectators), `/bot spawn` adds bots (capped
+///   at k_max_bots as runDedicatedServer describes), `/kick` removes a bot, `/spec` and `/team`
+///   move the ego (a forced move: a private "you were moved ..." line and `forced_team_moves`
+///   incremented) or replace a bot with a same-suit bot on the new team.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,

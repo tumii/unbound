@@ -209,7 +209,8 @@ class GameHost {
     /// \pre Between ticks; `bot` placed by the caller (spawnBots).
     std::uint64_t addBot(PlayerState bot);
 
-    /// \brief After a mode change: every joiner with an id and the host ego go to
+    /// \brief After a mode change: counts it (MatchStateData::mode_changes), then every joiner
+    ///   with an id and the host ego go to
     ///   k_spectator_team (bodiless); every joiner's pending team and spawn reservation are
     ///   cleared. No forced notice is sent (the clients react to the mode change itself).
     /// \detail The ego is moved on a listen host only. The ego's own reservation is cleared too.
@@ -224,10 +225,9 @@ class GameHost {
     ///   thread).
     [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
 
-    /// \brief The targetable players: the host ego (listen host only, is_host), every joiner with
-    /// an
-    ///   agent id (its identity name, else nameOf), and every other agent in the world (is_bot,
-    ///   nameOf), each with teamOf. Joiners without an id are absent.
+    /// \brief The targetable players: the host ego (listen host only, is_host), every joiner
+    ///   with an agent id (its identity name, else nameOf), and every other agent in the world
+    ///   (is_bot, nameOf), each with teamOf. Joiners without an id are absent.
     /// \detail "Listen host" is `configureServerInfo`'s `local_player_is_playing == true`; the
     ///   ego's name is nameOf(k_ego_agent_id). Order: the ego, then joiners in join order, then
     ///   bots in world order.
@@ -235,7 +235,9 @@ class GameHost {
 
     /// \brief Sets what runChatCommand sees as context besides players and map names: the bot
     ///   roster size and whether the active map hosts slice wars. Called by the session thread
-    ///   after every roster or map change. Both default to 0 / false.
+    ///   after every roster or map change. Both default to 0 / false. The bot count a chat line
+    ///   is parsed against is `bot_count` plus the count of every SpawnBotsCommand still
+    ///   waiting in takePendingCommands.
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
     /// Handle everything queued on the client link (join / spawn / inputs).
@@ -412,7 +414,7 @@ class GameHost {
     /// \brief `releaseJoiner` + erase for the joiner served on `peer`, if any -- the timeout
     ///   path's own two calls, by peer instead of by index. A no-op when `peer` holds no slot.
     /// \detail When the released joiner has an `agent_id`, that id is queued in
-    ///   `m_stale_takeover_left_agent_ids` (drained into a `k_player_left` on the very next
+    ///   `m_released_left_agent_ids` (drained into a `k_player_left` on the very next
     ///   `tick()`, since a match event can only be built there) and `m_roster_dirty` is set --
     ///   the same two effects the ordinary timeout release has, so a stale-uid takeover reads
     ///   "as if timed out" end to end, not just in the id/stats bookkeeping.
@@ -448,11 +450,12 @@ class GameHost {
     // only). ~5 Hz full, ~20 Hz lean at default cadence.
     static constexpr int k_full_snapshot_period = 4;
     std::vector<Joiner> m_joiners;
-    // Agent ids released by a stale-uid takeover (releaseJoinerByPeer) since the last tick() --
+    // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
+    // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary
     // timeout path's own (see releaseJoinerByPeer's own doc): the takeover happens during
     // poll(), before tick() builds that tick's match-event batch.
-    std::vector<std::uint64_t> m_stale_takeover_left_agent_ids;
+    std::vector<std::uint64_t> m_released_left_agent_ids;
     // Join metadata (see setLocalIdentity).
     PlayerInfoData m_local_identity;
     bool m_roster_dirty = false;
@@ -490,11 +493,10 @@ class GameHost {
     bool m_slice_view_allowed = true;
     // See setMapCatalog.
     std::vector<std::string> m_map_names;
-    // Commands owed to the session thread -- see takePendingCommands.
     std::vector<PendingCommand> m_pending_commands;
-    // See setCommandSessionFacts.
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
+    std::uint32_t m_mode_changes = 0;
 };
 
 }  // namespace unbound

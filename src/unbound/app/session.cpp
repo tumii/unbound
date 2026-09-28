@@ -324,9 +324,34 @@ ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured) {
     return rules;
 }
 
-/// \brief Re-resolves every roster entry's team against a new mode's `team_count`.
-void reresolveRoster(std::vector<BotEntry>* roster, std::uint8_t team_count) {
-    for (BotEntry& entry : *roster) entry.team = resolveBotTeam(entry.team, team_count);
+/// \brief `roster` with every entry's requested team resolved against `team_count`
+///   (resolveBotTeam): the teams its bodies are placed on. The roster itself keeps the requested
+///   teams.
+std::vector<BotEntry> resolvedRoster(std::span<BotEntry const> roster, std::uint8_t team_count) {
+    std::vector<BotEntry> resolved(roster.begin(), roster.end());
+    for (BotEntry& entry : resolved) entry.team = resolveBotTeam(entry.team, team_count);
+    return resolved;
+}
+
+/// \brief The config `bot_team` as a requested roster team, clamped to [0, k_max_teams].
+std::uint8_t requestedBotTeam(int bot_team) {
+    return static_cast<std::uint8_t>(std::clamp(bot_team, 0, static_cast<int>(k_max_teams)));
+}
+
+/// \brief The cap refusal line runChatCommand also uses, for a spawn cut short on execution.
+std::string botLimitLine(std::size_t present) {
+    return "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
+           " present)";
+}
+
+/// \brief `entries` cut to what still fits under k_max_bots beside `present` bots; true in
+///   `*truncated` when any were dropped.
+std::vector<BotEntry> withinBotCap(std::vector<BotEntry> entries, std::size_t present,
+                                   bool* truncated) {
+    std::size_t const room = present >= k_max_bots ? 0 : k_max_bots - present;
+    *truncated = entries.size() > room;
+    if (*truncated) entries.resize(room);
+    return entries;
 }
 
 /// \brief The roster entry for `agent_id`, or end().
@@ -375,7 +400,8 @@ void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {
 void rebuildOnActiveMap(HostCommandTarget& target) {
     target.host.changeMap(target.map_stem, *target.active_map,
                           botsOnlyWorld(*target.active_map, target.constraint, target.bot_rng,
-                                        target.roster, target.spawn_hold));
+                                        resolvedRoster(target.roster, target.mode_rules.team_count),
+                                        target.spawn_hold));
 }
 
 /// \brief Executes one drained command against a GameHost session (PLAN-server-commands), then
@@ -407,13 +433,18 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
                 target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules);
                 target.host.setModeRules(target.mode_rules);
-                reresolveRoster(&target.roster, target.mode_rules.team_count);
                 rebuildOnActiveMap(target);
                 target.host.resetTeamsForNewMode();
                 outcome.world_rebuilt = true;
                 outcome.mode_changed = true;
             } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
-                addRosterBots(target, newBotEntries(command));
+                bool truncated = false;
+                std::size_t const present = target.roster.size();
+                addRosterBots(target, withinBotCap(newBotEntries(command), present, &truncated));
+                if (truncated) {
+                    std::array<std::string, 1> const line{botLimitLine(present)};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
+                }
             } else if constexpr (std::is_same_v<Command, KickCommand>) {
                 if (target.host.kickAgent(command.agent_id)) {
                     auto const entry = rosterEntry(&target.roster, command.agent_id);
@@ -446,7 +477,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         double respawn_delay_s, double spawn_reservation_distance_m, int bots,
                         int bot_team, bool upnp_enabled) {
-    std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
@@ -465,9 +495,11 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     WorldState world;
     world.slice = Slice{};
     world.constraint = session_constraint;
-    std::vector<BotEntry> bot_roster = seedBotRoster(bots, resolved_bot_team, k_ego_agent_id + 1);
+    std::vector<BotEntry> bot_roster =
+        seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
     for (PlayerState const& bot :
-         spawnBots(*map, world.slice, session_constraint, bot_rng, bot_roster, spawn_hold)) {
+         spawnBots(*map, world.slice, session_constraint, bot_rng,
+                   resolvedRoster(bot_roster, mode_rules.team_count), spawn_hold)) {
         world.agents.push_back(bot);
     }
 
@@ -977,7 +1009,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       ModeRules mode_rules, double respawn_delay_s, int bots, int bot_team,
                       app::TutorialChannels tutorial) {
     SessionViewBuilder session_view;
-    std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
     // own bot placement/sound production must read the CURRENT one too.
@@ -1017,9 +1048,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Fixed seed so the bot layout is deterministic per session (the whole
     // sim is deterministic); re-drawn on each respawn.
     std::mt19937 bot_rng(0xB0715EEDu);
-    std::vector<BotEntry> bot_roster = seedBotRoster(bots, resolved_bot_team, k_ego_agent_id + 1);
+    std::vector<BotEntry> bot_roster =
+        seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
     ModeRules const configured_rules = mode_rules;
     std::uint32_t forced_team_moves = 0;
+    std::uint32_t mode_changes = 0;
     // Listen-server: the app hosts the authoritative GameServer (the same
     // stepWorld kernel a networked server runs). The world is pre-composed with
     // the host ego (k_ego_agent_id) + bots.
@@ -1047,10 +1080,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
     // The session always STARTS clamped to initial_slice (session_constraint below is declared
     // clampedTo(initial_slice) too) -- matched here explicitly since it is not yet in scope.
-    GameServer server(*active_map,
-                      makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *active_map,
-                                bot_rng, bot_roster, bot_spawn_hold),
-                      k_history_capacity);
+    GameServer server(
+        *active_map,
+        makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *active_map, bot_rng,
+                  resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold),
+        k_history_capacity);
     server.setModeRules(mode_rules);
     // The scoreboard's server-owned name for the ego -- set once here (unlike the host thread's
     // setLocalIdentity, which re-sets it on every live identity edit too); local play has no
@@ -1085,8 +1119,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                                                       : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_chat_request_id = 0;
-    // Commands the chat block below resolved, owed to this loop's own execution step (kept apart
-    // from the chat-handling block so the map I/O runs in one place).
     std::vector<PendingCommand> pending_commands;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1152,8 +1184,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         nowNs(), &chat_ring, &session_view);
     };
     auto const rebuild_local_world = [&] {
-        server.resetWorld(*active_map, botsOnlyWorld(*active_map, session_constraint, bot_rng,
-                                                     bot_roster, bot_spawn_hold));
+        server.resetWorld(
+            *active_map,
+            botsOnlyWorld(*active_map, session_constraint, bot_rng,
+                          resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold));
         session_view.resetRounds();
         scheduled_explosions.clear();
         if (k_networked) rebuild_client();
@@ -1199,13 +1233,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
                     mode_rules = rulesForCommandedMode(command.kind, configured_rules);
                     server.setModeRules(mode_rules);
-                    reresolveRoster(&bot_roster, mode_rules.team_count);
                     server.assignSpectator(k_ego_agent_id);
                     session_team = k_spectator_team;
                     watching_by_choice = false;
+                    session_view.setModeChanges(++mode_changes);
                     rebuild_local_world();
                 } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
-                    add_local_bots(newBotEntries(command));
+                    bool truncated = false;
+                    std::size_t const present = bot_roster.size();
+                    add_local_bots(withinBotCap(newBotEntries(command), present, &truncated));
+                    if (truncated) local_server_line(botLimitLine(present));
                 } else if constexpr (std::is_same_v<Command, KickCommand>) {
                     auto const entry = rosterEntry(&bot_roster, command.agent_id);
                     if (command.agent_id != k_ego_agent_id && entry != bot_roster.end()) {
@@ -1263,8 +1300,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // agent's own projectile-id counter reset); a new GameServer
             // replaces the old, dropping its history. The client + link are
             // rebuilt from the fresh server state so prediction restarts clean.
-            WorldState world = makeWorld(respawn.initial_state, respawn.slice, session_constraint,
-                                         *active_map, bot_rng, bot_roster, bot_spawn_hold);
+            WorldState world = makeWorld(
+                respawn.initial_state, respawn.slice, session_constraint, *active_map, bot_rng,
+                resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
             world.constraint = session_constraint;
             // The team outlives the body everywhere else (it is kept per stable
             // id); a whole-server rebuild has to carry it across by hand --
@@ -1584,7 +1622,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    double respawn_delay_s, double spawn_reservation_distance_m, int bots,
                    int bot_team, bool upnp_enabled) {
     SessionViewBuilder session_view;
-    std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may open a peer slot; every
@@ -1615,9 +1652,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // The listen-host runs (and announces) the config-chosen session mode:
     // unclamped by default, so the host's own ego and the joiner both get free
     // heading; y0 reproduces the old shared-slice networked play.
-    std::vector<BotEntry> bot_roster = seedBotRoster(bots, resolved_bot_team, k_ego_agent_id + 1);
-    WorldState host_world = makeWorld(initial_state, initial_slice, session_constraint, *map,
-                                      bot_rng, bot_roster, bot_spawn_hold);
+    std::vector<BotEntry> bot_roster =
+        seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
+    WorldState host_world =
+        makeWorld(initial_state, initial_slice, session_constraint, *map, bot_rng,
+                  resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
     host_world.constraint = session_constraint;
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
@@ -1644,6 +1683,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         mode_rules, configured_rules, session_constraint, bot_rng,    bot_spawn_hold,
         "net"};
     std::uint32_t forced_team_moves = 0;
+    std::uint32_t mode_changes = 0;
     session_view.setSession(
         SessionInfo{!session_constraint.clamped(), respawn_delay_s, spawn_reservation_distance_m,
                     serve_settings.map_name, serve_settings.slice_view_allowed},
@@ -1781,7 +1821,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 session_view.setForcedTeamMoves(++forced_team_moves);
                 watching_by_choice = outcome.ego_spectated;
             }
-            if (outcome.mode_changed) watching_by_choice = false;
+            if (outcome.mode_changed) {
+                watching_by_choice = false;
+                session_view.setModeChanges(++mode_changes);
+            }
             if (outcome.world_rebuilt) {
                 session_view.resetRounds();
                 session_view.setSession(
@@ -1912,6 +1955,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the handshake loop and the main loop -- can name it too.
     std::uint8_t session_team = 0;
     std::uint32_t forced_team_moves = 0;
+    std::uint32_t mode_changes = 0;
+    std::optional<std::uint32_t> mode_changes_baseline;
     // Set by adopt_session_info when an announced map change drops an already-built `client`;
     // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
     // fresh world's tick starts back near zero, like a genuine reconnect) and resets the reliable
@@ -2406,6 +2451,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // -- not a local config guess (see ISSUES.md), which is
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
+                        if (!mode_changes_baseline) {
+                            mode_changes_baseline = announced_match_state->mode_changes;
+                        }
+                        if (announced_match_state->mode_changes - *mode_changes_baseline !=
+                            mode_changes) {
+                            mode_changes =
+                                announced_match_state->mode_changes - *mode_changes_baseline;
+                            watching_by_choice = false;
+                            session_view.setModeChanges(mode_changes);
+                        }
                         // SessionInfo carries no team_count of its own (see adopt_session_info's
                         // own comment) -- update ONLY team_count, keeping the session info as-is.
                         session_view.setSession(session_view.current().session,
@@ -2486,6 +2541,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             session_team = assigned.team_id;
                             if (assigned.forced) {
                                 session_view.setForcedTeamMoves(++forced_team_moves);
+                                watching_by_choice = assigned.team_id == k_spectator_team;
                             }
                             break;
                         }
