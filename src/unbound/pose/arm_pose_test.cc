@@ -352,15 +352,15 @@ TEST(ArmPoseTest, IdlePoseIsTheIdleKeyframe) {
     }
 }
 
-// At the start of the throw swing (k_throw, progress 0) the hand is on throwOrigin, the point the
-// sim spawns the grenade at, for every suit and the four horizontal cardinal aims.
-TEST(ArmPoseTest, HandAtTheStartOfTheSwingIsOnThrowOrigin) {
+// At the end of the throw swing (k_return, progress 0: the tick the sim spawns the grenade) the
+// hand is on throwOrigin, for every suit and the four horizontal cardinal aims.
+TEST(ArmPoseTest, HandAtTheEndOfTheSwingIsOnThrowOrigin) {
     for (suit::SuitType suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
-            state.arm.cooldown_remaining = k_reload;
-            ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
+            state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+            ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
             ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
 
             ArmPose const pose = armPose(state, along(state, aim), k_now, {});
@@ -554,8 +554,8 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
 }
 
 // Smoke: the throw as a whole story, through the same phase transitions the sim drives armMotion
-// with -- a full windup lifts the hand out of the idle pose, the swing starts with the hand on
-// throwOrigin above the root, and the follow-through ends lower than it started.
+// with -- a full windup lifts the hand out of the idle pose, the swing ends with the hand on
+// throwOrigin above the root, and the follow-through ends lower than that.
 TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndSwingsDownFromThrowOrigin) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     suit::SuitType const suit = suit::SuitType::k_light;
@@ -575,16 +575,20 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndSwingsDownFromThrowOrig
 
     PlayerState release_state;
     release_state.suit_type = suit;
-    release_state.arm.cooldown_remaining = k_reload;
+    release_state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+    ASSERT_EQ(armMotion(release_state).phase, ArmPhase::k_return);
+    ASSERT_NEAR(armMotion(release_state).progress, 0.0, 1e-9);
     ArmPose const release_pose = armPose(release_state, along(release_state, aim), k_now, {});
     EXPECT_GT(release_pose.joint[3].z, release_pose.joint[0].z);
 
-    PlayerState end_of_swing;
-    end_of_swing.suit_type = suit;
-    end_of_swing.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
-    ASSERT_EQ(armMotion(end_of_swing).phase, ArmPhase::k_return);
-    ASSERT_NEAR(armMotion(end_of_swing).progress, 0.0, 1e-9);
-    ArmPose const follow_pose = armPose(end_of_swing, along(end_of_swing, aim), k_now, {});
+    PlayerState end_of_follow;
+    end_of_follow.suit_type = suit;
+    end_of_follow.arm.cooldown_remaining =
+        k_reload - k_arm_throw_swing_ns -
+        static_cast<std::int64_t>(
+            std::llround(toNanos(k_arm_throw_return_ns) * k_arm_follow_through_share)) *
+            ns;
+    ArmPose const follow_pose = armPose(end_of_follow, along(end_of_follow, aim), k_now, {});
     EXPECT_LT(follow_pose.joint[3].z, release_pose.joint[3].z);
 }
 
@@ -893,14 +897,15 @@ TEST(ArmPoseRigTest, AFlagArmWithoutAPullInIsTheFlagCarryKeyframe) {
     }
 }
 
-// Criterion 4: at the swing start the hand is on throwOrigin for every suit, yaw and pitch; at
-// level aim that pose is the k_release_level keyframe within the header's 0.5 mm.
+// Criterion 4: at the swing's end (the return's start, the tick the grenade spawns) the hand is on
+// throwOrigin for every suit, yaw and pitch; at level aim that pose is the k_release_level
+// keyframe within the header's 0.5 mm.
 TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAndAtLevelAimIsTheReleaseKeyframe) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : k_yaws_deg) {
             for (double const pitch : k_pitches_deg) {
                 PlayerState state = loaded(suit, k_throwing[0]);
-                state.arm.cooldown_remaining = k_reload;
+                state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
                 Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
                 ArmPose const pose = armPose(state, along(state, aim), k_now, {});
                 Vec3<Length> const origin = throwOrigin(state, aim);
@@ -917,9 +922,9 @@ TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAndAtLevelAimIsTheReleaseKeyfr
     }
 }
 
-// Criterion 4: at the end of the swing (throw progress 1, i.e. the return's start) the forearm
-// has the release's horizontal direction and an elevation k_arm_follow_through_deg lower; the
-// first two segments are the release's.
+// Criterion 4: at the end of the follow-through (return progress k_arm_follow_through_share) the
+// forearm has the release's horizontal direction and an elevation k_arm_follow_through_deg lower;
+// the first two segments are the release's.
 TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAngle) {
     auto const elevation = [](Vec3<Length> const& v) {
         Vec3<double> const d = normalized(v);
@@ -930,11 +935,15 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
             for (double const pitch : k_pitches_deg) {
                 Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
                 PlayerState release_state = loaded(suit, k_throwing[0]);
-                release_state.arm.cooldown_remaining = k_reload;
+                release_state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
                 PlayerState follow_state = loaded(suit, k_throwing[0]);
-                follow_state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+                NanosecondI64 const follow_ns =
+                    static_cast<std::int64_t>(
+                        std::llround(toNanos(k_arm_throw_return_ns) * k_arm_follow_through_share)) *
+                    ns;
+                follow_state.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns - follow_ns;
                 ASSERT_EQ(armMotion(follow_state).phase, ArmPhase::k_return);
-                ASSERT_NEAR(armMotion(follow_state).progress, 0.0, 1e-12);
+                ASSERT_EQ(armMotion(follow_state).progress, k_arm_follow_through_share);
                 ArmPose const release =
                     armPose(release_state, along(release_state, aim), k_now, {});
                 ArmPose const follow = armPose(follow_state, along(follow_state, aim), k_now, {});
@@ -1172,6 +1181,9 @@ TEST(ArmPoseFlagReachTest, IneligibleFlagsItemsAndPhasesGiveThePlainPhasePose) {
 
 // --- pull-in (criterion 9) ---
 
+// The pull-in: the arm reaches for the flag's grip travelling in a straight line from where the
+// flag stood (grabbed_from) to the carry grip; at its start that is the reach toward grabbed_from,
+// from its end on the flag carry keyframe. A render time before grabbed_at counts as the start.
 TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCarry) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
@@ -1181,9 +1193,12 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
             flag.phase = FlagPhase::k_carried;
             flag.holder = state.agent_id;
             flag.grabbed_from = pointMm(900.0, -400.0, 0.0);
-            std::array<std::int64_t, 5> const after_ns = {
-                0, toNanos(k_flag_pull_in_ns) / 2, toNanos(k_flag_pull_in_ns) - 1,
-                toNanos(k_flag_pull_in_ns), toNanos(k_flag_pull_in_ns) * 3};
+            std::array<std::int64_t, 6> const after_ns = {-10'000'000,
+                                                          0,
+                                                          toNanos(k_flag_pull_in_ns) / 2,
+                                                          toNanos(k_flag_pull_in_ns) - 1,
+                                                          toNanos(k_flag_pull_in_ns),
+                                                          toNanos(k_flag_pull_in_ns) * 3};
             std::array<Vec3<Length>, 4> const start = reachPose(state, aim, flag.grabbed_from);
             std::array<Vec3<Length>, 4> const carry =
                 keyframe(state, aim, ArmKeyframe::k_flag_carry);
@@ -1191,12 +1206,16 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 flag.grabbed_at = k_now - dt * ns;
                 std::array<FlagState, 1> const flags{flag};
                 ArmPose const pose = armPose(state, along(state, aim), k_now, flags);
-                double const t =
-                    static_cast<double>(dt) / static_cast<double>(toNanos(k_flag_pull_in_ns));
+                double const t = std::clamp(
+                    static_cast<double>(dt) / static_cast<double>(toNanos(k_flag_pull_in_ns)), 0.0,
+                    1.0);
+                Vec3<Length> const from = detail::standingFlagGrip(flag.grabbed_from);
                 std::array<Vec3<Length>, 4> const expected =
-                    t >= 1.0
-                        ? carry
-                        : blendArmJoints(start, carry, detail::armSegmentLengths(suit), 3, t, aim);
+                    t >= 1.0   ? carry
+                    : t <= 0.0 ? start
+                               : detail::armReachJoints(
+                                     expectedRoot(suit, aim), from + (carry[3] - from) * t,
+                                     detail::armSegmentLengths(suit), Vec3<double>{0.0, 0.0, 1.0});
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
             }
@@ -1241,9 +1260,9 @@ TEST(HeldPlaceablePoseTest, IsEngagedExactlyWhileAPlacingArmWindsUp) {
     }
 }
 
-// The top face's centre is the hand; the box is the placed kind's deployable, upright and facing
-// the heading.
-TEST(HeldPlaceablePoseTest, HangsByItsTopFaceCentreFromTheHand) {
+// The hand holds the centre of the top face's rear edge; the box is the placed kind's deployable,
+// facing the heading, pitched so its top face contains the eye's sight line to the hand.
+TEST(HeldPlaceablePoseTest, HangsByItsTopRearEdgeFromTheHandAlongTheSightLine) {
     for (suit::SuitType const suit : k_suits) {
         for (ArmLoad const& load : k_placing) {
             if (!carries(suit, load)) continue;
@@ -1256,10 +1275,13 @@ TEST(HeldPlaceablePoseTest, HangsByItsTopFaceCentreFromTheHand) {
                         heldPlaceablePose(state, along(state, aim), k_now);
                     ASSERT_TRUE(box.has_value());
                     Vec3<Length> const hand = armPose(state, along(state, aim), k_now, {}).joint[3];
-                    expectNearPoint(hand, box->center + box->up * box->half_extents.y);
-                    EXPECT_NEAR(box->up.z, 1.0, 1e-12);
+                    expectNearPoint(hand, box->center - box->forward * box->half_extents.z +
+                                              box->up * box->half_extents.y);
                     detail::HeadingBasis const h = detail::headingBasis(aim);
-                    EXPECT_NEAR(dot(box->forward, h.horizontal), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(box->right, h.right), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(box->up, box->forward), 0.0, 1e-12);
+                    EXPECT_NEAR(dot(normalized(hand - eyePoint(state)), box->up), 0.0, 1e-9)
+                        << "the sight line to the hand lies in the top face's plane";
                     Vec3<ExactLength> const e = deployableHalfExtents(armPlacedKind(load.item));
                     EXPECT_QUANTITY_NEAR(MilliMeterF64{e.z}, box->half_extents.y, k_tol)
                         << "the deployable's vertical half extent is the box's up extent";

@@ -638,7 +638,6 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     bool thrown = false;
     double previous_to_ready = -1.0;
     double first_to_idle = -1.0;
-    bool swing_start_seen = false;
     for (std::int64_t t = 0; t < spinup_ticks + 200 && !thrown; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
         in.intents.throw_held = t < spinup_ticks + 5;
@@ -665,13 +664,6 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
             if (previous_to_ready >= 0.0) EXPECT_LE(to_ready, previous_to_ready + 1e-6) << t;
             previous_to_ready = to_ready;
         }
-        if (armMotion(*author).phase == ArmPhase::k_throw && !swing_start_seen) {
-            swing_start_seen = true;
-            EXPECT_NEAR(armMotion(*author).progress, 0.0, 1e-12) << "the first swing tick";
-            Vec3<Length> const origin = throwOrigin(*author, aim.frame);
-            EXPECT_LE(lengthMm(magnitude(arm.joint[3] - origin)), 1e-6)
-                << "the hand is on throwOrigin as the swing starts";
-        }
         for (AgentActionRecord const& r : events.actions) {
             if (r.agent_id != k_agent || r.action.kind != ActionKind::k_arm_throw) continue;
             FireEvent const* fire = nullptr;
@@ -685,10 +677,11 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
             EXPECT_LE(lengthMm(magnitude(spawn - throwOrigin(*author, aim.frame))),
                       std::sqrt(3.0) * 0.5 + 1e-9)
                 << "the grenade spawns at throwOrigin";
+            EXPECT_LE(lengthMm(magnitude(arm.joint[3] - throwOrigin(*author, aim.frame))), 1e-6)
+                << "on the FireEvent tick the hand is on throwOrigin";
         }
     }
     ASSERT_TRUE(thrown);
-    EXPECT_TRUE(swing_start_seen);
     ASSERT_GE(previous_to_ready, 0.0) << "the charge was seen in the windup";
     EXPECT_LT(first_to_idle, 50.0) << "the windup starts at the idle pose";
     EXPECT_LT(previous_to_ready, 1e-6) << "the windup ends at fling-ready";

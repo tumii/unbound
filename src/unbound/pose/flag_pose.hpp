@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -25,28 +26,44 @@ namespace unbound {
 
 /// \brief The flag `holder` carries, hanging from the utility arm's hand. With `aim =
 ///   WeaponAim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm}`, `arm =
-///   armPose(holder, aim, now, {&flag, 1})`, `grip = arm.joint[arm.segment_count]`, `h =
-///   detail::headingBasis(aim_dir)` and `up = (0, 0, 1)`: the pole is vertical, `pole_top = grip +
+///   armPose(holder, aim, now, {&flag, 1})`, `h = detail::headingBasis(aim_dir)` and `up = (0, 0,
+///   1)`: `grip` is `flagPullInGrip(holder, aim, now, flag)` while that is set (the pull-in after a
+///   grab), else the hand `arm.joint[arm.segment_count]`; the pole is vertical, `pole_top = grip +
 ///   up * (k_flag_patch_mm + k_flag_grip_below_patch_mm)`, `pole_bottom = pole_top - up *
-///   k_flag_pole_height_mm`; `tbar_axis = h.right`; `patch_center = pole_top - up *
-///   k_flag_patch_mm / 2`; `patch_normal = cross(up, tbar_axis)`. So `flagGripPoint(result) ==
-///   grip` (1e-9 mm), the patch hangs above the hand, and the pole follows the arm through the
-///   carry, the pull-in (`flag.grabbed_at`) and a throw's windup, swing and return. Pure.
+///   k_flag_pole_height_mm`; `tbar_axis = h.right`, during the pull-in `slerpUnit((1, 0, 0),
+///   h.right, s, up)` with `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`;
+///   `patch_center = pole_top - up * k_flag_patch_mm / 2`; `patch_normal = cross(up, tbar_axis)`.
+///   So `flagGripPoint(result) == grip` (1e-9 mm) and the patch hangs above the grip; at the start
+///   of the pull-in the pose is `flagPoseAt(grabbed_from)` (1e-9 mm, the flag where it stood),
+///   and it then travels to the carry pose, which it reaches without a jump; outside the pull-in
+///   the pole follows the arm through the carry and a throw's windup, swing and return. Pure.
 /// \pre `aim_dir` unit; `flag.phase == k_carried && flag.holder == holder.agent_id` and
 ///   `holder.arm.item == ArmItem::k_flag` for the carried pose (any other pair still gives a
 ///   finite pose hanging from the holder's current arm).
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, FlagState const& flag,
                                            Vec3<double> const& aim_dir, TickPoint now) {
     WeaponAim const aim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm};
-    ArmPose const arm = armPose(holder, aim, now, std::span<FlagState const>(&flag, 1));
-    Vec3<Length> const hand = arm.joint[arm.segment_count];
+    std::optional<Vec3<Length>> const pull_in = flagPullInGrip(holder, aim, now, flag);
+    Vec3<Length> hand{};
+    if (pull_in.has_value()) {
+        hand = *pull_in;
+    } else {
+        ArmPose const arm = armPose(holder, aim, now, std::span<FlagState const>(&flag, 1));
+        hand = arm.joint[arm.segment_count];
+    }
     Vec3<double> const grip{hand.x.numerical_value_in(mm), hand.y.numerical_value_in(mm),
                             hand.z.numerical_value_in(mm)};
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const pole_top = grip + up * (toMillimetersF64(k_flag_patch_mm) +
                                                toMillimetersF64(k_flag_grip_below_patch_mm));
     Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
-    Vec3<double> const tbar_axis = detail::headingBasis(aim_dir).right;
+    Vec3<double> tbar_axis = detail::headingBasis(aim_dir).right;
+    if (pull_in.has_value()) {
+        double const share = std::clamp(static_cast<double>(toNanos(now - *flag.grabbed_at)) /
+                                            static_cast<double>(toNanos(k_flag_pull_in_ns)),
+                                        0.0, 1.0);
+        tbar_axis = slerpUnit(Vec3<double>{1.0, 0.0, 0.0}, tbar_axis, share, up);
+    }
     Vec3<double> const patch_center = pole_top - up * (toMillimetersF64(k_flag_patch_mm) / 2.0);
     return FlagPose{pole_bottom, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
