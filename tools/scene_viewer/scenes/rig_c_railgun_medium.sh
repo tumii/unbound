@@ -18,7 +18,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera side \
     --size 1280x720 \
     --do switch:5@100 \
-    --at 50,140,175,250,400
+    --at 50,140,170,180,250,400
 
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/down" \
@@ -28,7 +28,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera side \
     --size 1280x720 \
     --do "look:0,-45@0,switch:5@100" \
-    --at 50,140,175,250,400
+    --at 50,140,170,180,250,400
 
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/up" \
@@ -38,4 +38,4 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera side \
     --size 1280x720 \
     --do "look:0,45@0,switch:5@100" \
-    --at 50,140,175,250,400
+    --at 50,140,170,180,250,400
