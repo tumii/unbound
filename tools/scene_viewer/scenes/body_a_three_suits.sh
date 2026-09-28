@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# PLAN-suit-body-model: the three suit bodies side by side -- light (agent 1, 2.5 m to the suits'
+# left), medium (the ego, centre) and heavy (agent 2, 2.5 m to the suits' right), all standing and
+# facing +x, shot from the front, the side and the back. Correct: a head with a visor facing
+# forward, neck, chest and abdomen blocks, a
+# backpack ridge, two-segment arms with the forearms pointing forward, two-segment legs on block
+# feet; the three read clearly different in bulk; thrusters at the backpack bottom, behind the
+# shoulders and (medium/heavy) on the shins; the utility arm starting at the top of the backpack.
+# Wrong: parts floating apart, left and right swapped, the visor facing backward, feet below the
+# ground. Extra arguments pass through to scene_viewer, e.g. `--suit-model capsule` for the
+# low-fidelity comparison.
+# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+out="${1:-/tmp/unbound_sv/body_a_three_suits}"
+shift || true
+V=bazel-bin/tools/scene_viewer/scene_viewer
+
+for camera in front side back; do
+    "$V" \
+        --out "$out/$camera" \
+        --suit medium \
+        --agent "suit=light,y=2500" \
+        --agent "suit=heavy,y=-2500" \
+        --camera "$camera" \
+        --distance 9000 \
+        --size 1280x720 \
+        --at 100 \
+        "$@"
+done
