@@ -527,3 +527,13 @@ Settings for all steps: `./play`, map `raindance_t2`, third person (Z).
 764. Two clients, opposite teams: the enemy sees your marker's beam on them but no tube; your teammate sees the tube.
 765. Shoot the marker: it dies to a disc volley on the shield plus 100 hitpoints; its pip refills 20 s later. With the marker arm, grab, return and capture a flag.
 
+## EN. CTF overtime (PLAN-ctf-overtime, merged 2026-09-28 `5ae87a1`; verdict rules, the GameServer state machine through real grabs, captures and carrier kills, config, wire, banner and score text tested; never photographed: the scene viewer cannot show an overtime state)
+
+Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 60`, `ctf_overtime_min = 1`, `bots = 0`, map `dangerous_crossing_t2`. `./play`, join team 1.
+
+766. Do nothing for 60 s. The score row goes `0:59` … `0:00`, then the "OVERTIME" banner appears and the row reads `overtime 0:59`, counting down; after it, intermission. Check that `overtime 0:59` fits the score box at 720p and 1080p. Wrong: intermission straight at 0:00, or the banner without the row change.
+767. Restart. Grab the enemy flag and hold it when the clock hits 0:00 at 0:0. Sudden death starts (clock). Capture: intermission at once, score 1:0.
+768. `ctf_overtime_min = -1`: at 0:0 the row reads `overtime` with no clock and stays until a capture.
+769. Two clients (`--host` + `--connect`): score 1:0 for team 1, and the team-2 player carries team 1's flag when the clock ends. Both screens show "OVERTIME" and `overtime` (no clock); the joiner's row may lag the banner by up to 2 s. The capture leads to sudden death with a clock; a kill on the carrier instead ends the match.
+770. `ctf_overtime_min = 0`: a tie at 0:00 goes straight to intermission. Over-corrected: overtime in tdm, or overtime while the leading team carries a flag.
+
