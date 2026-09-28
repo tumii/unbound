@@ -1,8 +1,9 @@
 // The clearance contract of physics/weapon_pose.hpp's firingWeaponPose (PLAN-weapon-muzzle-
 // alignment, criterion 6): at level and upward aims no held weapon part enters its own suit's
-// body. Each weapon part is sampled on a grid of at most 10 mm spacing, surface included; a sample
-// must not lie strictly inside any posed body part (spheres; capsules, with cylinders taken as
-// capsules of the same radius; boxes as oriented boxes).
+// body, for every suit/weapon pair the loadout rule lets that suit carry. Each weapon part is
+// sampled on a grid of at most 10 mm spacing, surface included; a sample must not lie strictly
+// inside any posed body part (spheres; capsules, with cylinders taken as capsules of the same
+// radius; boxes as oriented boxes).
 
 #include <gtest/gtest.h>
 
@@ -26,6 +27,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
@@ -212,6 +214,15 @@ struct Held {
     InventorySlot slot;
 };
 
+/// Whether `suit` may carry `held.weapon` in `held.slot` at all: the loadout rule
+/// (`weaponFitsLoadout`) applied to an otherwise empty loadout of that suit.
+bool suitMayCarry(suit::SuitType suit, Held held) {
+    Loadout loadout;
+    loadout.suit = suit;
+    loadout.weapons.fill(weapon::WeaponType::k_none);
+    return weaponFitsLoadout(loadout, held.slot, held.weapon);
+}
+
 PlayerState holding(suit::SuitType suit, Held held, double yaw_rad, double pitch_rad) {
     PlayerState state;
     state.suit_type = suit;
@@ -233,6 +244,7 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpward
 
     for (suit::SuitType const suit : k_suits) {
         for (Held const& h : held) {
+            if (!suitMayCarry(suit, h)) continue;
             for (double const yaw_deg : {0.0, 125.0}) {
                 for (double const pitch_deg : {0.0, 15.0, 30.0, 45.0}) {
                     for (double const distance_mm : {10'000.0, 1'000'000.0}) {

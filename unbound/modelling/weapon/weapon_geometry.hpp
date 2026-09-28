@@ -362,16 +362,17 @@ namespace detail {
 
 /// \brief How far every muzzle of `type` sits behind the envelope's front face, in whole 10 mm
 ///   steps: the smallest such value that keeps the held weapon out of its own body at level and
-///   upward aims on every suit (the clearance contract of `firingWeaponPose`); 0 for every weapon
+///   upward aims on every suit allowed to carry it (the clearance contract of `firingWeaponPose`,
+///   //src/unbound/physics:weapon_pose); 0 for every weapon
 ///   that already clears and for `k_none` and the zero-envelope arm items.
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
             return 10 * mm;
         case weapon::WeaponType::k_chaingun_m:
-            return 310 * mm;
+            return 130 * mm;
         case weapon::WeaponType::k_chaingun_l:
-            return 380 * mm;
+            return 110 * mm;
         case weapon::WeaponType::k_disc_launcher_m:
             return 90 * mm;
         case weapon::WeaponType::k_shuriken_launcher_m:
