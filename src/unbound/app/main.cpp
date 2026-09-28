@@ -879,6 +879,10 @@ int main(int argc, char** argv) {
     // the only local part is the ordering itself. A team pick is intent -- the
     // server validates it and the truth arrives as PlayerState::team_id.
     unbound::ui::JoinFunnel join_funnel;
+    // PLAN-server-commands: the last seen LocalPlayerView::forced_team_moves and published mode
+    // kind, so a /team, /spec or /mode reaches the funnel exactly once.
+    std::uint32_t seen_forced_team_moves = 0;
+    std::optional<unbound::ModeKind> seen_mode_kind;
     // The team the server has this player on, refreshed from every snapshot --
     // what picking_team falls back to for a mid-life re-pick, when the funnel
     // holds no pick of its own.
@@ -1504,6 +1508,10 @@ int main(int argc, char** argv) {
         // The picker shapes itself to the SERVER's team count (k_match_state,
         // SessionView::team_count), never to local config: a pick the
         // mode turns out not to have sends the player back to the team step.
+        if (seen_mode_kind && *seen_mode_kind != view->match.mode) {
+            unbound::ui::resetFunnelForMode(&join_funnel, view->team_count);
+        }
+        seen_mode_kind = view->match.mode;
         unbound::ui::syncTeamCount(&join_funnel, view->team_count);
 
         // Spectator camera key presses, consumed once this frame's agent
@@ -2240,6 +2248,10 @@ int main(int argc, char** argv) {
         // button): once it is a playable team, the funnel advances exactly
         // like a manual pick just landed.
         (void)unbound::ui::adoptServerTeam(&join_funnel, local_view.server_team);
+        if (local_view.forced_team_moves != seen_forced_team_moves) {
+            seen_forced_team_moves = local_view.forced_team_moves;
+            (void)unbound::ui::adoptForcedTeam(&join_funnel, local_view.server_team);
+        }
         // Keyed on the local pick plus "no body", not on the server's spectator
         // sentinel: a joiner that has never spawned has no agent id yet, so the
         // server has no team to move -- but it is just as bodiless, and F8 must
