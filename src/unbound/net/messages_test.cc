@@ -509,6 +509,18 @@ TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
     EXPECT_TRUE(empty_round.zone_owners.empty()) << "a map without zones carries none";
 }
 
+// PLAN-server-commands: the /mode counter rides k_match_state, full u32 range included.
+TEST(MessagesTest, MatchStateModeChangesRoundTrips) {
+    for (std::uint32_t const count : {0u, 1u, 0xFFFFFFFFu}) {
+        MatchStateData state;
+        state.mode_changes = count;
+        state.zone_owners = {1, 2};
+        MatchStateData const round = decodeMatchState(encodeMatchState(state));
+        EXPECT_EQ(round.mode_changes, count);
+        EXPECT_EQ(round.zone_owners, state.zone_owners);
+    }
+}
+
 // Capped at 255 entries on the wire, like the queue.
 TEST(MessagesTest, MatchStateZoneOwnersCappedAt255OnTheWire) {
     MatchStateData state;

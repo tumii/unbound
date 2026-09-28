@@ -772,6 +772,43 @@ TEST(GameServerTest, ResetWorldDropsADepartedIdsNameAndRowButKeepsAPresentIdsNam
     EXPECT_EQ(server.nameOf(present_id), "Bob") << "a present id keeps its name across resetWorld";
 }
 
+// PLAN-server-commands: resetWorld's team bookkeeping. A body in `initial` takes its own team_id;
+// an id with no body keeps the team it had; a team-0 body holds no assignment, so assigning it a
+// team afterwards is a first assignment and keeps the body.
+TEST(GameServerTest, ResetWorldTakesEachBodysTeamAndKeepsABodilessIdsTeam) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const bodied = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const bodiless = server.addAgent(makeAgent(1000.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(bodied, 1));
+    ASSERT_TRUE(server.assignTeam(bodiless, 1));
+
+    WorldState fresh;
+    PlayerState body = makeAgent(0.0, 0.0, bodied);
+    body.team_id = 2;
+    fresh.agents = {body};
+    server.resetWorld(makeFlatMap(), fresh);
+
+    EXPECT_EQ(server.teamOf(bodied), 2);
+    EXPECT_EQ(server.teamOf(bodiless), 1);
+}
+
+TEST(GameServerTest, ResetWorldTeamZeroBodyThenAssignTeamIsNotASwitch) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(0.0, 0.0, id)};  // team_id 0
+    server.resetWorld(makeFlatMap(), fresh);
+    ASSERT_TRUE(hasAgent(server.state(), id));
+
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_TRUE(hasAgent(server.state(), id)) << "a first assignment must not remove the body";
+    EXPECT_EQ(server.teamOf(id), 1);
+}
+
 // The single most important acceptance property of the match clock: a
 // GameServer that never calls setModeRules -- exactly every
 // existing call site -- must reproduce today's free play exactly: phase
