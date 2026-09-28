@@ -117,7 +117,10 @@ namespace unbound {
 ///   `marked_agent` (`u8` presence, 0 or 1, any other value rejected; then the `u64` agent id when
 ///   present) after `burst_remaining`; the decoded `aim_yaw_rate` bound is twice the turn-rate
 ///   limit of the deployable's own kind (`Marker` for a marker turret, `Protector` otherwise).
-inline constexpr std::uint8_t k_snapshot_format_version = 51;
+///   Bumped to 52 (PLAN-ctf-overtime): `MatchEventKind` grew `k_overtime` (13), read by
+///   `net/messages.cpp`'s `decodeMatchEvent` range check, and `MatchStateData` appends the
+///   overtime kind byte after `mode_changes`.
+inline constexpr std::uint8_t k_snapshot_format_version = 52;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

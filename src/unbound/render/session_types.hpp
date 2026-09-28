@@ -98,6 +98,8 @@ struct MatchViewState {
     std::array<std::int64_t, k_max_teams + 1> team_scores{};  // see MatchStateData::team_scores
     std::uint32_t round_index = 0;
     std::uint8_t team_count = 0;
+    // GameServer::overtime() as announced (MatchStateData::overtime).
+    OvertimeKind overtime = OvertimeKind::k_none;
     // The ladder, front first (GameServer::queue): the first `team_count`
     // entries are the current duelists, the rest are waiting spectators.
     std::vector<std::uint64_t> queue;

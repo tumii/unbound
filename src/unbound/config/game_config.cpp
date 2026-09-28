@@ -34,6 +34,7 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.friendly_fire != 0) rules.friendly_fire = true;
     if (config.flag_return_s > 0)
         rules.flag_return_s = static_cast<std::uint32_t>(config.flag_return_s);
+    if (kind == ModeKind::k_ctf) rules.overtime_min = config.ctf_overtime_min;
     // bots/bot_team are plumbed straight from GameConfig to spawnBots at the
     // app layer -- not a mode option, since bot_team's resolution NEEDS
     // team_count from the rules this function just built.
