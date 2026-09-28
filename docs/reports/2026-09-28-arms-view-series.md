@@ -1,6 +1,6 @@
 # Run log 2026-09-28: ego-view-polish, folding-weapons, arm-aim-aids, utility-arm-rig
 
-Next: D7, O4
+Next: D9, O4
 
 The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Order from the plans: ego-view-polish ∥ folding-weapons, then arm-aim-aids (after ego-view: wire version, renderer entity block), then utility-arm-rig (after arm-aim-aids and folding-weapons). arm-aim-aids and utility-arm-rig name the High pair. Agents are briefed from the repo root with the worktree path.
 
@@ -12,6 +12,8 @@ The developer chose four of the five ready plans (PLAN-ctf-overtime skipped). Or
 - D4. ego-view-polish: the art critic's "dish buried in terrain" blocker was closed without a code change for its cause. The frame was a landing tick (skiing=0, grounded=1); the drawn mesh and sampleGround agree to 0.1 mm. The critic re-judged from r2 frames and accepted.
 - D5. ski-dish hysteresis (developer O2 answer): `render:backend_3d -> render:ski_dish` declared as an allowed edge (already implied through entity_effects, inside render) instead of the coder's IWYU re-export (reviewer G1).
 - D6. ski-dish hysteresis: no art-critic run. The dish's look is unchanged; the orchestrator checked dense 10 ms frames on raindance (`/tmp/unbound_sv/ski-dish-hold/sheet_dense.png`: a dish on every frame from 820 to 1100 ms, including the landing tick at 1000) and the release sequence (gone by 450 ms after release at 300).
+- D7. arm-aim-aids: `turnYawLimited` keeps its extracted rule (the plan forbids changing protector behaviour). Its Doxygen is rewritten to what the rule does: it may pass the target by up to about |rate|·dt and then cycles within about accel·dt² near the target. A rule change that lands without dither, for both turrets, is an ISSUES follow-up (reviewer_high M2).
+- D8. arm-aim-aids: the respawn or arm-switch pouch refill is fixed in this plan (the pouch starts at capacity minus live placed items) rather than deferred. Without it markers, which never expire, pile up beyond capacity by one per death (reviewer_high M5; criterion 3).
 
 ## Open points for the developer (O)
 
