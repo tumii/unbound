@@ -204,6 +204,8 @@ class GameHost {
     [[nodiscard]] bool forceSpectate(std::uint64_t agent_id);
 
     /// \brief Adds a bot body through GameServer::addAgent and returns its new id.
+    /// \detail A non-zero `bot.team_id` becomes the bot's team (GameServer::assignTeam, a first
+    ///   assignment, so the body stays); a team the mode lacks leaves it on team 0.
     /// \pre Between ticks; `bot` placed by the caller (spawnBots).
     std::uint64_t addBot(PlayerState bot);
 

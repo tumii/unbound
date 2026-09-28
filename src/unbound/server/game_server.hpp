@@ -87,7 +87,9 @@ class GameServer {
     ///   `teamScores()`, the current round's eliminations, and the match-over flag/winner. Also
     ///   drops `nameOf`/`isPresent` bookkeeping for every currently departed id (its name and stats
     ///   row are gone for good); a PRESENT id's own name survives. KEEPS team assignments
-    ///   (`teamOf`), `recentChat()`, the match queue/ladder, the next agent id counter, the active
+    ///   (`teamOf`) of every id without a body in `initial`, while every agent in `initial` takes
+    ///   its own `team_id` as its team (so a rebuilt bot follows its re-resolved team);
+    ///   `recentChat()`, the match queue/ladder, the next agent id counter, the active
     ///   ModeRules and the auto-join parity cursor. Finishes by calling
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
     ///   `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone owners against

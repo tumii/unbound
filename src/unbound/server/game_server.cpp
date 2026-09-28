@@ -84,8 +84,10 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_verdicts.clear();
 
     m_pending_loadout_changes.clear();
-    for (PlayerState const& agent : m_world.agents)
+    for (PlayerState const& agent : m_world.agents) {
         recordLoadoutChange(agent.agent_id, agent.loadout);
+        m_teams[agent.agent_id] = agent.team_id;
+    }
     m_late_controls_dropped = 0;
     m_late_actions_applied = 0;
     m_actions_rejected = 0;

@@ -233,7 +233,9 @@ void StressClient::processDatagrams() {
             switch (messageType(datagram)) {
                 case MessageType::k_welcome: {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
-                    m_event_generation = decodeWelcomeMapGeneration(datagram);
+                    std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
+                    bool const new_generation = generation != m_event_generation;
+                    m_event_generation = generation;
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
@@ -256,7 +258,7 @@ void StressClient::processDatagrams() {
                         WorldState world = decodeWelcomeWorld(datagram);
                         // The map-change Welcome arrives twice (plain and reliable): the second,
                         // identical copy is not a new world.
-                        if (m_client && id == m_agent_id &&
+                        if (m_client && id == m_agent_id && !new_generation &&
                             toNanos(world.tick) == m_last_welcome_tick_ns) {
                             break;
                         }

@@ -23,7 +23,8 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerTag/PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
-#include "src/unbound/server/spawn_select.hpp"   // SpawnPoint (spawnBots' initial_occupied)
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -153,6 +154,10 @@ struct LocalPlayerView {
     /// \detail Published by all three thread mains every frame from their own
     ///   session_team.
     std::uint8_t server_team = 0;
+    /// \brief How many times the server has moved this player by command (/team, /spec) this
+    ///   session; the render thread reacts when the value changes.
+    /// \detail Published by all three thread mains (SessionViewBuilder::setForcedTeamMoves).
+    std::uint32_t forced_team_moves = 0;
 };
 
 /// \brief The locally-controlled player's display identity, from GameConfig -- join
@@ -313,10 +318,10 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   which already named it before it was exported).
 inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 
-/// \brief `count` bot capsules on team `team_id`, suits cycling light/medium/heavy past 3, each
-///   carrying `spawn_hold`.
-/// \pre `team_id` is already resolved against the running mode's `team_count` (`resolveBotTeam`) --
-///   this function is dumb about modes, and hands `team_id` straight to `selectSpawn` as-is
+/// \brief One body per `roster` entry, with the entry's agent_id, team and suit
+///   (defaultLoadout(suit)), each carrying `spawn_hold`, in roster order.
+/// \pre Every entry's team is already resolved against the running mode (resolveBotTeam) --
+///   this function is dumb about modes, and hands each team straight to `selectSpawn` as-is
 ///   (including 0, "teamless").
 /// \detail Each bot's placement is chosen the same way a human's is: a random offset along `slice`
 ///   (kept near the action for a map with no zone this team may use) fed to
@@ -327,25 +332,26 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   against a NEW slice), but every real call site keeps them in step. `initial_occupied` seeds
 ///   `selectSpawn`'s own reservation list (e.g. the ego's current position/team, when it has a
 ///   body -- see `makeWorld`) before any bot in this call is placed; every bot placed after it,
-///   whether against `initial_occupied` or an earlier bot in this same call, is kept at least
-///   `k_bot_spawn_separation_mm` from a body sharing its own `team_id` -- including every
-///   occupied point at all when `team_id == 0` (teamless), since `sameSide` then treats every
-///   occupied point as on the same side. Agent ids continue after the ego's (1..N).
+///   whether against `initial_occupied` or an earlier entry in this same call, is kept at least
+///   `k_bot_spawn_separation_mm` from a body sharing its own team -- including every occupied
+///   point at all when its team is 0 (teamless), since `sameSide` then treats every occupied
+///   point as on the same side. An empty roster yields no bots.
 [[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
                                                  MovementConstraint const& constraint,
-                                                 std::mt19937& rng, int count, std::uint8_t team_id,
+                                                 std::mt19937& rng,
+                                                 std::span<BotEntry const> roster,
                                                  NanosecondI64 spawn_hold,
                                                  std::span<SpawnPoint const> initial_occupied = {});
 
-/// \brief Builds a fresh world: the ego first, then spawnBots' bots (each stamped with
-///   `spawn_hold` too), all on one shared slice.
-/// \detail `bot_count`/`bot_team` are GameConfig::bots/bot_team, with bot_team already
-///   resolved against the mode's team_count. `constraint` is passed straight through to
-///   spawnBots (see its own doc) -- this function does not itself set `WorldState::constraint`;
-///   every call site does that on the returned world separately.
+/// \brief Builds a fresh world: the ego first, then spawnBots' bots for `roster` (each stamped
+///   with `spawn_hold` too), all on one shared slice.
+/// \detail `roster` is the session's bot roster, its teams already resolved against the mode's
+///   team_count. The ego's position and team seed spawnBots' occupied set. `constraint` is passed
+///   straight through to spawnBots (see its own doc) -- this function does not itself set
+///   `WorldState::constraint`; every call site does that on the returned world separately.
 [[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice,
                                    MovementConstraint const& constraint, GameMap const& map,
-                                   std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team,
+                                   std::mt19937& bot_rng, std::span<BotEntry const> roster,
                                    NanosecondI64 spawn_hold);
 
 /// \brief The dedicated headless server -- the `--serve` runnable and the config panel's
@@ -358,12 +364,20 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   announced the same way (k_session_info) so every joiner's respawn countdown/picker
 ///   refusal matches. `bots`/`bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots,
 ///   with bot_team resolved against mode_rules.team_count here (spawnBots itself is dumb about
-///   modes) -- NOT a ModeRules option. Polls `GameHost::takePendingMapChange()` every loop
-///   (PLAN-chat-commands' `/map`, run by any joiner): loads the resolved map, composes a fresh
-///   bots-only world (spawnBots again, same bots/bot_team/hold) and calls `GameHost::changeMap`,
-///   which re-Welcomes every joiner bodiless on it; a load failure is logged and changes
-///   nothing. `map`'s own copy is used only to build the FIRST world -- from then on this
-///   thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
+///   modes) -- NOT a ModeRules option; they seed the session's bot roster
+///   (seedBotRoster(bots, resolved team, k_ego_agent_id + 1)). Drains
+///   `GameHost::takePendingCommands()` every loop and executes each command (PLAN-server-commands,
+///   run by any joiner): `/map` loads the resolved map, composes a fresh bots-only world from the
+///   roster and calls `GameHost::changeMap`, which re-Welcomes every joiner bodiless on it (a
+///   load failure is logged, answered privately to the sender and changes nothing); `/restart`
+///   and `/mode` rebuild on the active map the same way (`/mode` first applies rulesFor(kind)
+///   keeping the configured friendly_fire and flag_return_s, re-resolves every roster team and
+///   finishes with `GameHost::resetTeamsForNewMode`); `/bot spawn` places and adds bots
+///   (GameHost::addBot) and appends them to the roster; `/kick`, `/spec` and `/team` go through
+///   `GameHost::kickAgent`/`forceSpectate`/`forceTeam` (a bot's `/team` is a kick plus one
+///   same-suit bot on the new team). `GameHost::setCommandSessionFacts` is refreshed after every
+///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
+///   this thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
 ///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
 ///   after `port` is bound (PLAN-win3-upnp-port-mapping); since this function only returns by
 ///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
@@ -400,7 +414,14 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   `/map` command this session's chat accepts (PLAN-chat-commands): the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
 ///   used only to build the FIRST world -- from then on this thread reads its own freshly
-///   loaded copy.
+///   loaded copy. Server commands (PLAN-server-commands) run here too, against the in-process
+///   GameServer: the bot roster (seeded from `bots`/`bot_team`) is what every makeWorld/spawnBots
+///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
+///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured
+///   friendly_fire/flag_return_s, re-resolves the roster's teams and moves the ego to
+///   spectators), `/bot spawn` adds bots, `/kick` removes a bot, `/spec` and `/team` move the ego
+///   (a forced move: a private "you were moved ..." line and `forced_team_moves` incremented) or
+///   replace a bot with a same-suit bot on the new team.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -434,6 +455,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts (PLAN-chat-commands), alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
+///   Every server command (PLAN-server-commands) executes here exactly as runDedicatedServer
+///   describes, over the same roster; a forced `/spec` or `/team` of the host's own ego
+///   increments `LocalPlayerView::forced_team_moves`, and `/mode` republishes the new team_count.
 ///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound
 ///   (PLAN-win3-upnp-port-mapping): window close (`stop_token` requested) releases the mapping
 ///   before this function returns.
@@ -476,7 +500,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   net/messages.hpp). If that k_session_info/ k_welcome pair is lost outright, this thread
 ///   re-Hellos on the same 500ms cadence the initial handshake uses until one lands --
 ///   GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT agent id
-///   (never a new one), so recovery never re-joins from scratch.
+///   (never a new one), so recovery never re-joins from scratch. A k_welcome whose map generation
+///   differs from the one this client holds is adopted as a map change even when
+///   SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the current map): it
+///   bypasses the staleness guard and rebuilds the reconstructor, explosion feed and mine edges
+///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and
+///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
+///   server" for k_kicked ("the server is full" otherwise) and ends the session.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
