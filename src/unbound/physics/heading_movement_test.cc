@@ -392,6 +392,109 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     EXPECT_EQ(toMillimeters(a.body.position.z), toMillimeters(b.body.position.z));
 }
 
+// -- AgentBody::ski_axis (PLAN-ego-view-polish) ---------------------------------------------------
+
+double axisLength(Vec3<double> const& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+
+void expectQuantizedLikeAttachNormal(Vec3<double> const& a) {
+    for (double const c : {a.x, a.y, a.z}) {
+        double const scaled = c * k_attach_normal_scale;
+        EXPECT_NEAR(scaled, std::round(scaled), 1e-6) << c;
+    }
+}
+
+TEST(SkiAxisTest, IsZeroWhenNotSkiing) {
+    GameMap const map = makeFlatMap();
+    PlayerState start = agentAt(0.0, 0.0, 0.0);
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    start.body.ski_axis = Vec3<double>{1.0, 0.0, 0.0};  // stale value must be cleared
+    PlayerInputState in;
+    in.controls.move_forward = true;  // walking, no ski
+    PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+    ASSERT_FALSE(out.body.skiing);
+    EXPECT_EQ(out.body.ski_axis.x, 0.0);
+    EXPECT_EQ(out.body.ski_axis.y, 0.0);
+    EXPECT_EQ(out.body.ski_axis.z, 0.0);
+}
+
+TEST(SkiAxisTest, IsZeroWhileSkiingOmnidirectionally) {
+    GameMap const map = makeYSlopedMap(0.5);
+    PlayerState start = agentAt(0.0, 0.0, 0.0);
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    PlayerInputState in;
+    in.controls.ski_held = true;  // no direction key
+    in.controls.attach_held = true;
+    PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+    ASSERT_TRUE(out.body.skiing);
+    EXPECT_EQ(out.body.ski_axis.x, 0.0);
+    EXPECT_EQ(out.body.ski_axis.y, 0.0);
+    EXPECT_EQ(out.body.ski_axis.z, 0.0);
+}
+
+TEST(SkiAxisTest, DirectionalSkiIsAUnitAxisAlongTheHeldWalkDirection) {
+    GameMap const map = makeFlatMap();
+    for (double const turns : {0.0, 0.25, 0.625}) {
+        PlayerState start = agentAt(0.0, 0.0, 0.0);
+        double const h =
+            static_cast<double>(yawQuanta(turns)) / k_angle_units_per_turn * 2.0 * std::acos(-1.0);
+        start.body.velocity = Vec3<ExactSpeed>{
+            static_cast<std::int64_t>(std::llround(15000.0 * std::cos(h))) * (mm / s),
+            static_cast<std::int64_t>(std::llround(15000.0 * std::sin(h))) * (mm / s),
+            0 * (mm / s)};
+        PlayerInputState in;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.move_forward = true;
+        in.controls.view_yaw = yawQuanta(turns);
+        PlayerState const out = step(start, in, k_step_now, map, freeHeading()).state;
+        ASSERT_TRUE(out.body.skiing) << turns;
+        Vec3<double> const a = out.body.ski_axis;
+        EXPECT_NEAR(axisLength(a), 1.0, 1e-3) << turns;
+        EXPECT_GT(std::abs(a.x * std::cos(h) + a.y * std::sin(h)), 0.999) << turns;
+        expectQuantizedLikeAttachNormal(a);
+    }
+}
+
+TEST(SkiAxisTest, ClampedSkiIsParallelToTheSliceDirection) {
+    GameMap const map = makeYSlopedMap(0.5);
+    PlayerState start = agentAt(0.0, 0.0, 0.0);
+    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_right = true;
+    // Default constraint == clamped to the origin/+x slice.
+    PlayerState const out = step(start, in, k_step_now, map).state;
+    ASSERT_TRUE(out.body.skiing);
+    Vec3<double> const a = out.body.ski_axis;
+    EXPECT_NEAR(axisLength(a), 1.0, 1e-3);
+    EXPECT_GT(std::abs(a.x), 0.999);
+    expectQuantizedLikeAttachNormal(a);
+}
+
+// Smoke: a held directional ski keeps a non-zero, constant ski_axis tick after tick.
+TEST(SkiAxisTest, AHeldDirectionalSkiKeepsAConstantAxisFor100Ticks) {
+    GameMap const map = makeFlatMap();
+    PlayerState state = agentAt(0.0, 0.0, 0.0);
+    state.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawQuanta(0.0);
+    state = step(state, in, k_step_now, map, freeHeading()).state;
+    ASSERT_TRUE(state.body.skiing);
+    Vec3<double> const first = state.body.ski_axis;
+    ASSERT_GT(axisLength(first), 0.5);
+    for (int tick = 1; tick < 100; ++tick) {
+        state = step(state, in, k_step_now, map, freeHeading()).state;
+        ASSERT_TRUE(state.body.skiing) << "tick " << tick;
+        EXPECT_EQ(state.body.ski_axis.x, first.x) << "tick " << tick;
+        EXPECT_EQ(state.body.ski_axis.y, first.y) << "tick " << tick;
+        EXPECT_EQ(state.body.ski_axis.z, first.z) << "tick " << tick;
+    }
+}
+
 // Regression: projectiles must fly their true 3D trajectory in an unclamped
 // session. An unconditional projectOntoSlice in stepProjectile pins every
 // shot (including its spawn tick) to the session's stale slice plane --

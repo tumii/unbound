@@ -332,11 +332,6 @@ inline constexpr double k_grapple_line_min_radius_mm = 2.0;
 inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
 
 // --- Skiing / jet "effect color" glow -------------------------------------
-// When an agent is skiing, its capsule's bottom cap glows in the player's
-// configured effect color (the jet trail uses the same color) -- drawn as a
-// filled bottom-cap arc (2D) or a translucent sphere at the bottom cap (3D) at
-// this opacity, over the body so the base color still reads through.
-inline constexpr float k_effect_glow_alpha = 0.7f;
 // Effect color for bots (agents with no roster entry) -- a neutral light gray,
 // the effect-color analogue of main.cpp's k_bot_color body tint.
 inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};

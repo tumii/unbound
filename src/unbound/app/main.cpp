@@ -52,6 +52,7 @@
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/app/view_cycle.hpp"
 #include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/audio/sound.hpp"
@@ -368,6 +369,10 @@ int main(int argc, char** argv) {
     unbound::HudKeyLabels key_labels;
     unbound::ui::TutorialKeyNames tutorial_key_names;
     SDL_Scancode toggle_view_keys[2];
+    SDL_Scancode view_first_keys[2];
+    SDL_Scancode view_third_1_keys[2];
+    SDL_Scancode view_third_2_keys[2];
+    SDL_Scancode view_third_3_keys[2];
     SDL_Scancode toggle_slice_view_keys[2];
     SDL_Scancode open_menu_keys[2];
     SDL_Scancode respawn_keys[2];
@@ -434,6 +439,10 @@ int main(int argc, char** argv) {
         // key-down-edge driven directly in the SDL event loop, so keyboard-only
         // via resolveBinding.
         resolveBinding(config.bind_toggle_view, toggle_view_keys);
+        resolveBinding(config.bind_view_first, view_first_keys);
+        resolveBinding(config.bind_view_third_1, view_third_1_keys);
+        resolveBinding(config.bind_view_third_2, view_third_2_keys);
+        resolveBinding(config.bind_view_third_3, view_third_3_keys);
         resolveBinding(config.bind_toggle_slice_view, toggle_slice_view_keys);
         resolveBinding(config.bind_open_menu, open_menu_keys);
         resolveBinding(config.bind_respawn, respawn_keys);
@@ -990,14 +999,37 @@ int main(int argc, char** argv) {
     bool const local_play = net.mode == NetMode::k_local;
     // Presentation view state. `k_side` is the slice chase view (or the 2D
     // backend); `k_third` and `k_first` are the mouselook views (free heading,
-    // relative mouse). Z flips third <-> first and enters the last-used of the
-    // two from side; X flips side <-> that last-used mouselook view. Both
-    // mouselook views share the heading/pitch below, so switching never snaps.
+    // relative mouse). A mouselook view is an int (app/view_cycle.hpp): 0 = first
+    // person, 1..3 = third-person port. Z cycles first -> enabled ports -> first
+    // and enters the last-used mouselook view from side; X flips side <-> that
+    // last-used view. Every mouselook view shares the heading/pitch below, so
+    // switching never snaps.
+    auto const third_ports_enabled = [&] {
+        return std::array<bool, unbound::app::k_third_person_port_count>{
+            config.third_1_enabled, config.third_2_enabled, config.third_3_enabled};
+    };
+    auto const third_port_rig = [&](int port) {
+        double const distance_m = port == 1   ? config.third_1_distance_m
+                                  : port == 2 ? config.third_2_distance_m
+                                              : config.third_3_distance_m;
+        double const height_m = port == 1   ? config.third_1_height_m
+                                : port == 2 ? config.third_2_height_m
+                                            : config.third_3_height_m;
+        double const side_m = port == 1   ? config.third_1_side_m
+                              : port == 2 ? config.third_2_side_m
+                                          : config.third_3_side_m;
+        return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
+    };
+    auto const mouselook_view_mode = [](int mouselook_view_index) {
+        return mouselook_view_index == 0 ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
+    };
     unbound::ViewMode view_mode = unbound::ViewMode::k_side;
-    unbound::ViewMode last_mouselook =
-        unbound::ViewMode::k_third;  // which of third/first side re-enters
-    double look_heading_yaw = 0.0;   // radians; seeded from the slice on entry
-    double look_view_pitch = 0.0;    // radians, clamped per view_mode (mouselook_pitch.hpp)
+    int mouselook_view = 0;
+    int last_mouselook_view =
+        config.view_mode == "first" ? 0 : unbound::app::launchThirdPort(third_ports_enabled());
+    int spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
+    double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
+    double look_view_pitch = 0.0;   // radians, clamped per view_mode (mouselook_pitch.hpp)
     // FOV (render/fov.hpp): fov_state is the stepped base the player has dialled in, seeded from
     // and re-seeded whenever config.fov_deg itself changes (a menu edit or a config load moves
     // the rest value); fov_rest_seen is what "changed" is measured against. prev_action_levels
@@ -1016,7 +1048,7 @@ int main(int argc, char** argv) {
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
     auto const active_view_mode = [&] {
         if (!spectate.following) return view_mode;
-        return spectate.first_person ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
+        return mouselook_view_mode(spectate_view);
     };
 
     // Whether the current session lets the client's view drive a free heading.
@@ -1064,11 +1096,12 @@ int main(int argc, char** argv) {
     auto const reset_map_view = [&] { renderer->resetMapView(); };
     // Enter a mouselook view (third/first) from side: seed the heading from the
     // slice so the free-heading sim starts moving exactly the way the clamped
-    // one was, and hand the sim free heading. `target` becomes the remembered
-    // mouselook view.
-    auto const enter_mouselook = [&](unbound::ViewMode target) {
-        view_mode = target;
-        last_mouselook = target;
+    // one was, and hand the sim free heading. `target` (a mouselook view index)
+    // becomes the remembered mouselook view.
+    auto const enter_mouselook = [&](int target) {
+        view_mode = mouselook_view_mode(target);
+        mouselook_view = target;
+        last_mouselook_view = target;
         look_heading_yaw = std::atan2(active_slice.direction.y, active_slice.direction.x);
         look_view_pitch = 0.0;
         publish_constraint(unbound::freeHeading());
@@ -1078,10 +1111,11 @@ int main(int argc, char** argv) {
     // views clamp pitch differently (first-person allows near-vertical, third
     // doesn't -- see mouselook_pitch.hpp), so a steep first-person pitch is
     // re-clamped here on the way into third; harmless no-op the other way.
-    auto const switch_mouselook = [&](unbound::ViewMode target) {
-        view_mode = target;
-        last_mouselook = target;
-        look_view_pitch = unbound::app::clampMouselookPitch(look_view_pitch, target);
+    auto const switch_mouselook = [&](int target) {
+        view_mode = mouselook_view_mode(target);
+        mouselook_view = target;
+        last_mouselook_view = target;
+        look_view_pitch = unbound::app::clampMouselookPitch(look_view_pitch, view_mode);
     };
     auto const leave_mouselook = [&] {
         view_mode = unbound::ViewMode::k_side;
@@ -1303,8 +1337,7 @@ int main(int argc, char** argv) {
     // announcement arrives shortly after connecting); it stays in side view and
     // the player presses the toggle once connected.
     if (config.view_mode == "third" || config.view_mode == "first") {
-        unbound::ViewMode const target =
-            config.view_mode == "first" ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
+        int const target = last_mouselook_view;
         if (!renderer->supportsMouselook()) {
             std::printf("[view] view_mode = %s needs render_mode = 3d -- staying in side view\n",
                         config.view_mode.c_str());
@@ -1360,6 +1393,7 @@ int main(int argc, char** argv) {
                     // fly + spectator follow.
                     fly_active = false;
                     spectate = unbound::ui::SpectateState{};
+                    spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
                     leave_mouselook();
                 }
                 std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
@@ -1507,10 +1541,10 @@ int main(int argc, char** argv) {
         if (unbound::app::forcesMouselook(view_policy) && view_mode == unbound::ViewMode::k_side &&
             !spectating && !pending_backend_swap) {
             if (renderer->supportsMouselook()) {
-                enter_mouselook(last_mouselook);
+                enter_mouselook(last_mouselook_view);
             } else if (k_can_hot_swap && !mouselook_swap_failed) {
                 pending_backend_swap = true;
-                enter_mouselook(last_mouselook);
+                enter_mouselook(last_mouselook_view);
             }
         }
 
@@ -1857,38 +1891,51 @@ int main(int argc, char** argv) {
                 if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
                 if (event.key.scancode == SDL_SCANCODE_F7) spectate_cycle_requested = true;
             }
-            // bind_toggle_view (default Z): flips first <-> third live, mid-
-            // life, no respawn. From side it enters the last-used mouselook view
-            // (default third); pressing it on the 2D backend additionally swaps
-            // the backend to 3D on the way in (2D has no mouselook camera).
-            // Entering mouselook is gated on a free-heading session.
-            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+            // bind_toggle_view (default Z): cycles first person -> the enabled
+            // third-person ports -> first person live, mid-life, no respawn
+            // (app/view_cycle.hpp). From side it enters the last-used mouselook
+            // view; pressing it on the 2D backend additionally swaps the backend
+            // to 3D on the way in (2D has no mouselook camera). Entering
+            // mouselook is gated on a free-heading session. The direct view keys
+            // (bind_view_first, bind_view_third_1..3) select their view under the
+            // same gates, even a port disabled in the cycle.
+            bool const view_keys_open =
+                !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, toggle_view_keys) &&
-                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
+                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed);
+            std::optional<int> requested_view;
+            if (view_keys_open) {
+                int const current_view = spectate.following ? spectate_view : mouselook_view;
+                if (matchesBinding(event.key.scancode, toggle_view_keys)) {
+                    if (spectate.following || view_mode != unbound::ViewMode::k_side) {
+                        int const next_view =
+                            unbound::app::nextMouselookView(current_view, third_ports_enabled());
+                        if (next_view != current_view) requested_view = next_view;
+                    } else {
+                        requested_view = last_mouselook_view;
+                    }
+                }
+                if (matchesBinding(event.key.scancode, view_first_keys)) requested_view = 0;
+                if (matchesBinding(event.key.scancode, view_third_1_keys)) requested_view = 1;
+                if (matchesBinding(event.key.scancode, view_third_2_keys)) requested_view = 2;
+                if (matchesBinding(event.key.scancode, view_third_3_keys)) requested_view = 3;
+            }
+            if (requested_view.has_value()) {
                 if (spectate.following) {
-                    // Same first <-> third meaning, applied to the followed
-                    // agent: a spectator has no view_mode of its own to flip.
-                    // Third person clamps pitch tighter, so re-clamp on the way.
-                    spectate.first_person = !spectate.first_person;
+                    // Same cycle, applied to the followed agent: a spectator has
+                    // no view_mode of its own. Third person clamps pitch tighter,
+                    // so re-clamp on the way.
+                    spectate_view = *requested_view;
                     look_view_pitch =
                         unbound::app::clampMouselookPitch(look_view_pitch, active_view_mode());
-                } else {
-                    switch (view_mode) {
-                        case unbound::ViewMode::k_side:
-                            if (!mouselook_blocked()) {
-                                if (!renderer->supportsMouselook())
-                                    pending_backend_swap = true;  // 2D -> 3D on entry
-                                enter_mouselook(last_mouselook);
-                            }
-                            break;
-                        case unbound::ViewMode::k_third:
-                            switch_mouselook(unbound::ViewMode::k_first);
-                            break;
-                        case unbound::ViewMode::k_first:
-                            switch_mouselook(unbound::ViewMode::k_third);
-                            break;
+                } else if (view_mode == unbound::ViewMode::k_side) {
+                    if (!mouselook_blocked()) {
+                        if (!renderer->supportsMouselook())
+                            pending_backend_swap = true;  // 2D -> 3D on entry
+                        enter_mouselook(*requested_view);
                     }
+                } else {
+                    switch_mouselook(*requested_view);
                 }
             }
             // bind_toggle_slice_view (default X): the side-view key. From a
@@ -2286,6 +2333,7 @@ int main(int argc, char** argv) {
             // camera that needs no ego (3D backend only -- see ISSUES.md).
             // F6 picks the follow camera up from there.
             spectate = unbound::ui::SpectateState{};
+            spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
             if (renderer->supportsMouselook()) fly_active = watching;
             if (watching) {
                 map_edit_mode = false;
@@ -2971,7 +3019,12 @@ int main(int argc, char** argv) {
         scene_input.agent_frac =
             unbound::subTickFraction(now_ns, snapshot_arrival_ns, unbound::k_physics_tick_ns);
         scene_input.follow_active = followed != nullptr;
-        scene_input.follow_first_person = spectate.first_person;
+        scene_input.follow_first_person = spectate_view == 0;
+        if (followed != nullptr) {
+            if (spectate_view != 0) scene_input.third_person_rig = third_port_rig(spectate_view);
+        } else if (view_mode == unbound::ViewMode::k_third) {
+            scene_input.third_person_rig = third_port_rig(mouselook_view);
+        }
         scene_input.follow_state = followed != nullptr ? *followed : unbound::PlayerState{};
         scene_input.ego_has_body = local_view.has_body;
         scene_input.ego = snapshot;

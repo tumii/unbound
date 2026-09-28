@@ -151,6 +151,23 @@ cc_test(
     ],
 )
 
+# The mouselook view cycle (PLAN-ego-view-polish): first person and the three third-person ports.
+cc_library(
+    name = "view_cycle",
+    hdrs = ["view_cycle.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "view_cycle_test",
+    srcs = ["view_cycle_test.cc"],
+    deps = [
+        ":view_cycle",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
@@ -1060,6 +1077,7 @@ cc_binary(
         ":tutorial_channels",
         ":tutorial_input",
         ":tutorial_shell",
+        ":view_cycle",
         ":view_policy",
         ":window_mode_apply",
         "//src/unbound/audio:sound",

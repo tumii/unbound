@@ -880,6 +880,46 @@ cc_test(
     ],
 )
 
+# The ski dish's tuning constants (PLAN-ego-view-polish): header-only data, so the entity renderer
+# sizes its cap mesh without depending on physics or world.
+cc_library(
+    name = "ski_dish_tuning",
+    hdrs = ["ski_dish_tuning.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The ski dish pose (PLAN-ego-view-polish): pure pose math under a skiing agent, shared by the 3D
+# and 2D backends. render -> physics:types, world, common:suit.
+cc_library(
+    name = "ski_dish",
+    srcs = ["ski_dish.cpp"],
+    hdrs = ["ski_dish.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ski_dish_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "ski_dish_test",
+    srcs = ["ski_dish_test.cc"],
+    deps = [
+        ":ski_dish",
+        ":ski_dish_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
@@ -1011,6 +1051,7 @@ cc_library(
         ":melee_trail",
         ":minimap_layout",
         ":overcharge_visual",
+        ":ski_dish",
         ":shield_flash",
         ":shield_regen",
         ":spawn_zone_mesh",
@@ -1308,6 +1349,7 @@ cc_library(
         ":entity_shader_uniforms",
         ":entity_vert",
         ":primitives",
+        ":ski_dish_tuning",
         ":terrain_mesh",
         "//third_party/sdl3",
     ],
@@ -1438,13 +1480,15 @@ cc_test(
         ":map_view",
         ":view_cameras",
         ":view_tuning",
+        "//src/unbound/config",
         "//src/unbound/world",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
 
-# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee swing, weapon boxes).
+# 3D entity-pass per-agent effects (ski dish, modelled thrusters, melee swing, weapon boxes).
 cc_library(
     name = "entity_effects",
     visibility = ["//visibility:public"],
@@ -1459,6 +1503,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":melee_trail",
+        ":ski_dish",
         ":suit_model",
         ":suit_render",
         ":visuals",

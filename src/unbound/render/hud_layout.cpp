@@ -773,133 +773,24 @@ std::string resolveCrosshairGroup(CrosshairSet const& set,
 }
 
 std::vector<std::string> defaultCrosshairLines() {
-    constexpr float k_gap = 3.0f;
-    constexpr float k_outer = k_gap + 8.0f;
     HudColor const crosshair_color{235, 235, 235, 220};
+    auto const line = [&crosshair_color](char const* name, char const* group, float from_x,
+                                         float from_y, float to_x, float to_y, float thickness_px) {
+        HudElement element;
+        element.type = HudElementType::k_line;
+        element.name = name;
+        element.group = group;
+        element.anchor = HudAnchor::k_center;
+        element.pivot = HudAnchor::k_center;
+        element.from_x = from_x;
+        element.from_y = from_y;
+        element.to_x = to_x;
+        element.to_y = to_y;
+        element.thickness_px = thickness_px;
+        element.color = crosshair_color;
+        return serializeHudElement(element);
+    };
 
-    HudElement left;
-    left.type = HudElementType::k_line;
-    left.name = "left";
-    left.group = "default";
-    left.anchor = HudAnchor::k_center;
-    left.pivot = HudAnchor::k_center;
-    left.from_x = -k_outer;
-    left.from_y = 0.0f;
-    left.to_x = -k_gap;
-    left.to_y = 0.0f;
-    left.thickness_px = 1.5f;
-    left.color = crosshair_color;
-
-    HudElement right = left;
-    right.name = "right";
-    right.from_x = k_gap;
-    right.to_x = k_outer;
-
-    HudElement top = left;
-    top.name = "top";
-    top.from_x = 0.0f;
-    top.to_x = 0.0f;
-    top.from_y = -k_outer;
-    top.to_y = -k_gap;
-
-    HudElement bottom = top;
-    bottom.name = "bottom";
-    bottom.from_y = k_gap;
-    bottom.to_y = k_outer;
-
-    // The four corners of a 24x14 px horizontal box centred on the aim point, each an L-shaped
-    // bracket made of a 5 px horizontal arm and a 5 px vertical arm pointing inward.
-    constexpr float k_disc_half_w = 12.0f;
-    constexpr float k_disc_half_h = 7.0f;
-    constexpr float k_disc_arm = 5.0f;
-
-    HudElement disc_tl_h;
-    disc_tl_h.type = HudElementType::k_line;
-    disc_tl_h.name = "disc_top_left_h";
-    disc_tl_h.group = "kind:disc";
-    disc_tl_h.anchor = HudAnchor::k_center;
-    disc_tl_h.pivot = HudAnchor::k_center;
-    disc_tl_h.from_x = -k_disc_half_w;
-    disc_tl_h.from_y = -k_disc_half_h;
-    disc_tl_h.to_x = -k_disc_half_w + k_disc_arm;
-    disc_tl_h.to_y = -k_disc_half_h;
-    disc_tl_h.thickness_px = 1.5f;
-    disc_tl_h.color = crosshair_color;
-
-    HudElement disc_tl_v = disc_tl_h;
-    disc_tl_v.name = "disc_top_left_v";
-    disc_tl_v.to_x = -k_disc_half_w;
-    disc_tl_v.to_y = -k_disc_half_h + k_disc_arm;
-
-    HudElement disc_tr_h = disc_tl_h;
-    disc_tr_h.name = "disc_top_right_h";
-    disc_tr_h.from_x = k_disc_half_w;
-    disc_tr_h.to_x = k_disc_half_w - k_disc_arm;
-
-    HudElement disc_tr_v = disc_tl_v;
-    disc_tr_v.name = "disc_top_right_v";
-    disc_tr_v.from_x = k_disc_half_w;
-    disc_tr_v.to_x = k_disc_half_w;
-
-    HudElement disc_bl_h = disc_tl_h;
-    disc_bl_h.name = "disc_bottom_left_h";
-    disc_bl_h.from_y = k_disc_half_h;
-    disc_bl_h.to_y = k_disc_half_h;
-
-    HudElement disc_bl_v = disc_tl_v;
-    disc_bl_v.name = "disc_bottom_left_v";
-    disc_bl_v.from_y = k_disc_half_h;
-    disc_bl_v.to_y = k_disc_half_h - k_disc_arm;
-
-    HudElement disc_br_h = disc_tr_h;
-    disc_br_h.name = "disc_bottom_right_h";
-    disc_br_h.from_y = k_disc_half_h;
-    disc_br_h.to_y = k_disc_half_h;
-
-    HudElement disc_br_v = disc_tr_v;
-    disc_br_v.name = "disc_bottom_right_v";
-    disc_br_v.from_y = k_disc_half_h;
-    disc_br_v.to_y = k_disc_half_h - k_disc_arm;
-
-    // A vertical range ladder: one shaft from 0,-4 to 0,+16, plus three horizontal ticks at
-    // y=4/9/14 with widths 8/6/4 px (narrowing with range).
-    HudElement grenade_shaft;
-    grenade_shaft.type = HudElementType::k_line;
-    grenade_shaft.name = "grenade_shaft";
-    grenade_shaft.group = "kind:grenade";
-    grenade_shaft.anchor = HudAnchor::k_center;
-    grenade_shaft.pivot = HudAnchor::k_center;
-    grenade_shaft.from_x = 0.0f;
-    grenade_shaft.from_y = -4.0f;
-    grenade_shaft.to_x = 0.0f;
-    grenade_shaft.to_y = 16.0f;
-    grenade_shaft.thickness_px = 1.5f;
-    grenade_shaft.color = crosshair_color;
-
-    HudElement grenade_tick_1 = grenade_shaft;
-    grenade_tick_1.name = "grenade_tick_1";
-    grenade_tick_1.from_x = -4.0f;
-    grenade_tick_1.from_y = 4.0f;
-    grenade_tick_1.to_x = 4.0f;
-    grenade_tick_1.to_y = 4.0f;
-
-    HudElement grenade_tick_2 = grenade_shaft;
-    grenade_tick_2.name = "grenade_tick_2";
-    grenade_tick_2.from_x = -3.0f;
-    grenade_tick_2.from_y = 9.0f;
-    grenade_tick_2.to_x = 3.0f;
-    grenade_tick_2.to_y = 9.0f;
-
-    HudElement grenade_tick_3 = grenade_shaft;
-    grenade_tick_3.name = "grenade_tick_3";
-    grenade_tick_3.from_x = -2.0f;
-    grenade_tick_3.from_y = 14.0f;
-    grenade_tick_3.to_x = 2.0f;
-    grenade_tick_3.to_y = 14.0f;
-
-    // The railgun's own precise crosshair: a thin ring (radius matching the default cross's own
-    // 11 px arm) around a small solid centre dot (a 1 px radius circle stroked 2 px wide draws as
-    // a solid ~4 px dot; no separate "filled" grammar key needed).
     HudElement rail_ring;
     rail_ring.type = HudElementType::k_circle;
     rail_ring.name = "rail_ring";
@@ -915,24 +806,62 @@ std::vector<std::string> defaultCrosshairLines() {
     rail_dot.radius_px = 1.0f;
     rail_dot.border_px = 2.0f;
 
-    return {serializeHudElement(left),
-            serializeHudElement(right),
-            serializeHudElement(top),
-            serializeHudElement(bottom),
-            serializeHudElement(disc_tl_h),
-            serializeHudElement(disc_tl_v),
-            serializeHudElement(disc_tr_h),
-            serializeHudElement(disc_tr_v),
-            serializeHudElement(disc_bl_h),
-            serializeHudElement(disc_bl_v),
-            serializeHudElement(disc_br_h),
-            serializeHudElement(disc_br_v),
-            serializeHudElement(grenade_shaft),
-            serializeHudElement(grenade_tick_1),
-            serializeHudElement(grenade_tick_2),
-            serializeHudElement(grenade_tick_3),
-            serializeHudElement(rail_ring),
-            serializeHudElement(rail_dot)};
+    return {
+        line("left", "default", -11.0f, 0.0f, -3.0f, 0.0f, 1.5f),
+        line("right", "default", 3.0f, 0.0f, 11.0f, 0.0f, 1.5f),
+        line("top", "default", 0.0f, -11.0f, 0.0f, -3.0f, 1.5f),
+        line("bottom", "default", 0.0f, 3.0f, 0.0f, 11.0f, 1.5f),
+        line("disc_top_left_h", "kind:disc", -12.0f, -7.0f, -7.0f, -7.0f, 1.5f),
+        line("disc_top_left_v", "kind:disc", -12.0f, -7.0f, -12.0f, -2.0f, 1.5f),
+        line("disc_top_right_h", "kind:disc", 12.0f, -7.0f, 7.0f, -7.0f, 1.5f),
+        line("disc_top_right_v", "kind:disc", 12.0f, -7.0f, 12.0f, -2.0f, 1.5f),
+        line("disc_bottom_left_h", "kind:disc", -12.0f, 7.0f, -7.0f, 7.0f, 1.5f),
+        line("disc_bottom_left_v", "kind:disc", -12.0f, 7.0f, -12.0f, 2.0f, 1.5f),
+        line("disc_bottom_right_h", "kind:disc", 12.0f, 7.0f, 7.0f, 7.0f, 1.5f),
+        line("disc_bottom_right_v", "kind:disc", 12.0f, 7.0f, 12.0f, 2.0f, 1.5f),
+        line("shuriken_top_left_h", "family:shuriken_launcher", -12.0f, -7.0f, -7.0f, -7.0f, 1.5f),
+        line("shuriken_top_left_v", "family:shuriken_launcher", -12.0f, -7.0f, -12.0f, -2.0f, 1.5f),
+        line("shuriken_top_right_h", "family:shuriken_launcher", 12.0f, -7.0f, 7.0f, -7.0f, 1.5f),
+        line("shuriken_top_right_v", "family:shuriken_launcher", 12.0f, -7.0f, 12.0f, -2.0f, 1.5f),
+        line("shuriken_bottom_left_h", "family:shuriken_launcher", -12.0f, 7.0f, -7.0f, 7.0f, 1.5f),
+        line("shuriken_bottom_left_v", "family:shuriken_launcher", -12.0f, 7.0f, -12.0f, 2.0f,
+             1.5f),
+        line("shuriken_bottom_right_h", "family:shuriken_launcher", 12.0f, 7.0f, 7.0f, 7.0f, 1.5f),
+        line("shuriken_bottom_right_v", "family:shuriken_launcher", 12.0f, 7.0f, 12.0f, 2.0f, 1.5f),
+        line("shuriken_dot", "family:shuriken_launcher", -1.5f, -0.5f, 0.5f, -0.5f, 2.0f),
+        line("bolt_top_left_h", "kind:bolt", -7.0f, -12.0f, -2.0f, -12.0f, 1.5f),
+        line("bolt_top_left_v", "kind:bolt", -7.0f, -12.0f, -7.0f, -7.0f, 1.5f),
+        line("bolt_top_right_h", "kind:bolt", 7.0f, -12.0f, 2.0f, -12.0f, 1.5f),
+        line("bolt_top_right_v", "kind:bolt", 7.0f, -12.0f, 7.0f, -7.0f, 1.5f),
+        line("bolt_bottom_left_h", "kind:bolt", -7.0f, 12.0f, -2.0f, 12.0f, 1.5f),
+        line("bolt_bottom_left_v", "kind:bolt", -7.0f, 12.0f, -7.0f, 7.0f, 1.5f),
+        line("bolt_bottom_right_h", "kind:bolt", 7.0f, 12.0f, 2.0f, 12.0f, 1.5f),
+        line("bolt_bottom_right_v", "kind:bolt", 7.0f, 12.0f, 7.0f, 7.0f, 1.5f),
+        line("impaler_top_left_h", "family:impaler", -7.0f, -12.0f, -2.0f, -12.0f, 1.5f),
+        line("impaler_top_left_v", "family:impaler", -7.0f, -12.0f, -7.0f, -7.0f, 1.5f),
+        line("impaler_top_right_h", "family:impaler", 7.0f, -12.0f, 2.0f, -12.0f, 1.5f),
+        line("impaler_top_right_v", "family:impaler", 7.0f, -12.0f, 7.0f, -7.0f, 1.5f),
+        line("impaler_bottom_left_h", "family:impaler", -7.0f, 12.0f, -2.0f, 12.0f, 1.5f),
+        line("impaler_bottom_left_v", "family:impaler", -7.0f, 12.0f, -7.0f, 7.0f, 1.5f),
+        line("impaler_bottom_right_h", "family:impaler", 7.0f, 12.0f, 2.0f, 12.0f, 1.5f),
+        line("impaler_bottom_right_v", "family:impaler", 7.0f, 12.0f, 7.0f, 7.0f, 1.5f),
+        line("impaler_center", "family:impaler", 0.0f, -5.0f, 0.0f, 5.0f, 1.5f),
+        line("grenade_shaft", "kind:grenade", 0.0f, -4.0f, 0.0f, 28.0f, 1.5f),
+        line("grenade_tick_1", "kind:grenade", -4.0f, 4.0f, 4.0f, 4.0f, 1.5f),
+        line("grenade_tick_2", "kind:grenade", -4.0f, 10.0f, 4.0f, 10.0f, 1.5f),
+        line("grenade_tick_3", "kind:grenade", -3.0f, 16.0f, 3.0f, 16.0f, 1.5f),
+        line("grenade_tick_4", "kind:grenade", -3.0f, 22.0f, 3.0f, 22.0f, 1.5f),
+        line("grenade_tick_5", "kind:grenade", -2.0f, 28.0f, 2.0f, 28.0f, 1.5f),
+        line("mortar_shaft", "kind:mortar", 0.0f, -6.0f, 0.0f, 46.0f, 2.0f),
+        line("mortar_tick_1", "kind:mortar", -7.0f, 6.0f, 7.0f, 6.0f, 2.0f),
+        line("mortar_tick_2", "kind:mortar", -6.0f, 14.0f, 6.0f, 14.0f, 2.0f),
+        line("mortar_tick_3", "kind:mortar", -6.0f, 22.0f, 6.0f, 22.0f, 2.0f),
+        line("mortar_tick_4", "kind:mortar", -5.0f, 30.0f, 5.0f, 30.0f, 2.0f),
+        line("mortar_tick_5", "kind:mortar", -5.0f, 38.0f, 5.0f, 38.0f, 2.0f),
+        line("mortar_tick_6", "kind:mortar", -4.0f, 46.0f, 4.0f, 46.0f, 2.0f),
+        serializeHudElement(rail_ring),
+        serializeHudElement(rail_dot),
+    };
 }
 
 std::array<std::string, 64> defaultHudLines() {

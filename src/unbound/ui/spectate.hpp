@@ -12,11 +12,11 @@
 // render/app concern only -- the sim never sees any of it.
 namespace unbound::ui {
 
-/// \brief Free-fly (no target) unless `following`; a follower watches `target_id`
-///   in third person, or first person when `first_person` is set.
+/// \brief Free-fly (no target) unless `following`; a follower watches `target_id`. Which view
+///   (first person or a third-person port) the follow uses is the shell's own state (app/main.cpp,
+///   app/view_cycle.hpp), not part of this struct.
 struct SpectateState {
     bool following = false;
-    bool first_person = false;
     std::optional<std::uint64_t> target_id;
 };
 

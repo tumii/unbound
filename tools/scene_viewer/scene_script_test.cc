@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -112,6 +113,45 @@ TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
         parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("--suit-model"), std::string::npos);
+}
+
+// PLAN-ego-view-polish: --third-port picks the port that frames --camera third.
+TEST(ParseSceneArgsTest, ThirdPortParsesWithCameraThird) {
+    for (int port = 1; port <= 3; ++port) {
+        std::string const value = std::to_string(port);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--third-port", value, "--camera", "third"});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << port;
+        EXPECT_EQ(std::get<SceneScript>(result).camera, SceneCamera::k_third);
+        EXPECT_EQ(std::get<SceneScript>(result).third_port, port);
+    }
+}
+
+TEST(ParseSceneArgsTest, CameraThirdAloneUsesPortOne) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "third"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).third_port, 1);
+}
+
+TEST(ParseSceneArgsTest, ThirdPortWithoutCameraThirdIsAnError) {
+    for (std::vector<std::string_view> const& args :
+         {std::vector<std::string_view>{"--out", "/tmp/s", "--third-port", "2"},
+          std::vector<std::string_view>{"--out", "/tmp/s", "--third-port", "2", "--camera",
+                                        "front"}}) {
+        std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result));
+        EXPECT_EQ(std::get<std::string>(result), "--third-port needs --camera third");
+    }
+}
+
+TEST(ParseSceneArgsTest, ThirdPortOutsideOneToThreeIsAnError) {
+    for (std::string_view const bad : {"0", "4", "x"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--camera", "third", "--third-port", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result), "--third-port must be 1, 2 or 3") << bad;
+    }
 }
 
 TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {

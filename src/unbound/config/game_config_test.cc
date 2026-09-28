@@ -1609,8 +1609,9 @@ TEST(GameConfigTest, DefaultCrosshairFileTextParsesAndMatchesDefaultCrosshairLin
     }
     std::set<std::string> groups;
     for (render::HudElement const& e : set.elements) groups.insert(e.group);
-    EXPECT_EQ(groups,
-              (std::set<std::string>{"default", "kind:disc", "kind:grenade", "weapon:railgun"}));
+    EXPECT_EQ(groups, (std::set<std::string>{"default", "kind:disc", "family:shuriken_launcher",
+                                             "kind:bolt", "family:impaler", "kind:grenade",
+                                             "kind:mortar", "weapon:railgun"}));
 }
 
 TEST(GameConfigTest, CrosshairFileNameAppendsTheDomainSuffix) {
@@ -1791,6 +1792,81 @@ TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
         EXPECT_EQ(got.intermission_s, want.intermission_s);
         EXPECT_EQ(got.friendly_fire, want.friendly_fire);
     }
+}
+
+// -- PLAN-ego-view-polish: third-person port keys and direct view bindings ----------------------
+
+TEST(GameConfigTest, ThirdPersonPortKeysRoundTripThroughTheGraphicsDomain) {
+    GameConfig custom;
+    custom.third_1_enabled = false;
+    custom.third_1_distance_m = GameConfig{}.third_1_distance_m + 0.5;
+    custom.third_2_height_m = GameConfig{}.third_2_height_m + 0.25;
+    custom.third_2_enabled = false;
+    custom.third_3_side_m = GameConfig{}.third_3_side_m - 0.5;
+    custom.third_3_distance_m = GameConfig{}.third_3_distance_m + 0.75;
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_graphics, custom);
+    for (int port = 1; port <= 3; ++port) {
+        for (std::string const suffix : {"enabled", "distance_m", "height_m", "side_m"}) {
+            std::string const key = "third_" + std::to_string(port) + "_" + suffix;
+            EXPECT_NE(text.find(key + " ="), std::string::npos) << key;
+        }
+    }
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_graphics, text);
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_FALSE(result.config.third_1_enabled);
+    EXPECT_FALSE(result.config.third_2_enabled);
+    EXPECT_EQ(result.config.third_3_enabled, custom.third_3_enabled);
+    EXPECT_DOUBLE_EQ(result.config.third_1_distance_m, custom.third_1_distance_m);
+    EXPECT_DOUBLE_EQ(result.config.third_2_height_m, custom.third_2_height_m);
+    EXPECT_DOUBLE_EQ(result.config.third_3_side_m, custom.third_3_side_m);
+    EXPECT_DOUBLE_EQ(result.config.third_3_distance_m, custom.third_3_distance_m);
+}
+
+// Every double port key rejects a value past its own descriptor's range, warns naming the key,
+// and keeps the default -- the same rule as every DoubleField.
+TEST(GameConfigTest, ThirdPersonPortDoublesOutOfRangeWarnAndKeepTheDefault) {
+    int checked = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key.rfind("third_", 0) != 0) continue;
+        auto const* spec = std::get_if<DoubleField>(&field.spec);
+        if (spec == nullptr) continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        for (double const bad : {spec->max + 1.0, spec->min - 1.0}) {
+            std::vector<std::string> warnings;
+            GameConfig const c = parseGameConfig(
+                std::string(field.key) + " = " + std::to_string(bad) + "\n", &warnings);
+            EXPECT_DOUBLE_EQ(c.*(spec->member), GameConfig{}.*(spec->member)) << field.key;
+            ASSERT_EQ(warnings.size(), 1u) << field.key << " = " << bad;
+            EXPECT_NE(warnings[0].find(field.key), std::string::npos);
+        }
+        ++checked;
+    }
+    EXPECT_EQ(checked, 9);
+}
+
+TEST(GameConfigTest, DirectViewBindingsDefaultUnboundAndRoundTripThroughTheInputDomain) {
+    GameConfig const defaults{};
+    EXPECT_TRUE(defaults.bind_view_first.primary.empty());
+    EXPECT_TRUE(defaults.bind_view_third_1.primary.empty());
+    EXPECT_TRUE(defaults.bind_view_third_2.primary.empty());
+    EXPECT_TRUE(defaults.bind_view_third_3.primary.empty());
+
+    GameConfig custom;
+    custom.bind_view_first.primary = "F5";
+    custom.bind_view_third_1.primary = "F6";
+    custom.bind_view_third_2.primary = "F7";
+    custom.bind_view_third_2.secondary = "Keypad 2";
+    custom.bind_view_third_3.primary = "F8";
+    DomainParseResult const result = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, custom));
+    ASSERT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_EQ(result.config.bind_view_first.primary, "F5");
+    EXPECT_EQ(result.config.bind_view_third_1.primary, "F6");
+    EXPECT_EQ(result.config.bind_view_third_2.primary, "F7");
+    EXPECT_EQ(result.config.bind_view_third_2.secondary, "Keypad 2");
+    EXPECT_EQ(result.config.bind_view_third_3.primary, "F8");
 }
 
 }  // namespace
