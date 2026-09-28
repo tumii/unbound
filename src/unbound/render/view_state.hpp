@@ -251,7 +251,7 @@ struct HudState {
     ///   view yaw for a remote rides the wire. Filled by each backend's `drawFrame` only while the
     ///   local ego itself is the viewer (has a body and is not following another agent): the 3D
     ///   backend's mouselook yaw (`FrameScene::look_heading_yaw`), the 2D backend's mouse-aim
-    ///   direction (the same `weaponAimDirFromWorldPoint` the ego's held weapon already aims by).
+    ///   heading (the yaw of the `weaponAim` frame the ego's held weapon already aims by).
     std::optional<double> viewer_heading_yaw_override;
     /// \brief The local viewer's live horizontal field of view in degrees (this frame's FOV glide,
     ///   zoom included), for the minimap's FOV rays on the viewer's own row. Set by the 3D backend

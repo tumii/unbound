@@ -5,6 +5,7 @@
 
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
@@ -56,17 +57,17 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief Every part of every entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state,
-///   aim_dir)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
+/// \brief Every part of every entry of `pose/weapon_motion.hpp`'s `weaponBoxPoses(state,
+///   aim, now)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
 ///   crossbowSpinAngle(state, slot))` (PLAN-impaler: exactly one of the two is ever nonzero) and
 ///   draws
 ///   whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
-///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim_dir`
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim`
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
-///   own input-derived aim for itself; a remote agent's authoritative aim comes off the wire, see
-///   `physics/weapon_pose.hpp`'s `aimDirFromViewAngles`). `color_for_weapon` resolves each part's
+///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
+///   `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's
 ///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this
 ///   file itself stays decoupled from the colour palette, same as `effect_color` above being a
 ///   parameter rather than a lookup here; `weaponColor` is the one every call site actually
@@ -76,12 +77,12 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   nothing.
 ///   `now` is the published world tick (the chaingun barrel spin reads it).
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
-///   `physics/arm_pose.hpp`'s `armWeaponBoxPose(state, aim_dir)` expanded through
+///   `pose/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
 ///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
 ///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
 ///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
@@ -89,14 +90,14 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
 ///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
 ///   nothing for any other `arm_item`.
-/// \pre `aim_dir` is a unit vector.
+/// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
-                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                      unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir, now)`): three segment
+/// \brief The throwing arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now)`): three segment
 ///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
 ///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
 ///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
@@ -112,14 +113,15 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   here but kept for the same signature every other `add*` entity-effect function in this
 ///   header shares). Drawn in every phase (the idle arm is part of the silhouette). From state
 ///   alone, so a joined client draws a remote throw identically.
-/// \pre `aim_dir` is a unit vector.
+/// \pre `aim.frame` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-            unbound::Vec3<double> const& aim_dir, unbound::TickPoint now, SDL_FColor body_color,
+            unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor body_color,
             SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
-///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state, aim_dir))`
+///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
+///   aim.frame))`
 ///   (PLAN-weapon-presentation: the player end used to be `armPose`'s own drawn hand, now the
 ///   launcher's own muzzle -- the same point the sim casts from) as a chain of cylinders (one per
 ///   consecutive point pair) in `k_grapple_line_color` with its own alpha applied. Draws nothing
@@ -145,9 +147,9 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 ///   `addOrientedCylinder` (art critic finding, review round 2: the opaque pass never blends
 ///   alpha, so the cord popped out instead of fading) -- every other leg (`alpha == 1`: attached,
 ///   `k_retracting`) keeps calling `addOrientedCylinder` exactly as before.
-/// \pre `aim_dir` is a unit vector; `viewport_px_per_radian > 0`.
+/// \pre `aim.frame` is a unit vector; `viewport_px_per_radian > 0`.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
 
 /// \brief Adds `state`'s suit body facing `aim_dir`'s heading. `k_capsule`: the suit's capsule

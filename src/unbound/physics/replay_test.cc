@@ -122,7 +122,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
         }
         ego.intents.fire_held = (t % 10) < 3;
         ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        ego.intents.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
+        ego.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
         WorldInput wi;
         wi.agent_inputs.push_back(ego);
@@ -258,7 +258,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         railgun_in.intents.fire_held = (t % 40) < 2;
         railgun_in.intents.fire_pressed = (t % 40) == 0;
-        railgun_in.intents.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
+        railgun_in.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
         wi.agent_inputs.push_back(railgun_in);
 
         PlayerInputState grapple_in;
@@ -266,7 +266,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         grapple_in.intents.throw_held = (t % 60) < 30;  // pressed then released periodically
         // The railgunner's own capsule centre (light suit, 1800mm tall, feet at z=5000) -- a hit,
         // not a miss, so a tether actually forms (PLAN-grapple-physics).
-        grapple_in.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
+        grapple_in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
         wi.agent_inputs.push_back(grapple_in);
 
         inputs.push_back(std::move(wi));
@@ -522,7 +522,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
         PlayerInputState grapple_in;
         grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         grapple_in.intents.throw_held = (t % 80) < 40;  // pressed then released periodically
-        grapple_in.intents.aim_target =
+        grapple_in.controls.aim_target =
             Vec3Point<ExactLength>{7000 * mm, 0 * mm, 5900 * mm};  // the box
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
@@ -607,7 +607,7 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
         PlayerInputState grapple_in;
         grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         grapple_in.intents.throw_held = (t == 0);
-        grapple_in.intents.aim_target =
+        grapple_in.controls.aim_target =
             Vec3Point<ExactLength>{10000 * mm, 0 * mm, 5000 * mm};  // the wall
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
@@ -670,7 +670,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
         PlayerInputState grapple_in;
         grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         grapple_in.intents.throw_held = (t == 0);
-        grapple_in.intents.aim_target =
+        grapple_in.controls.aim_target =
             Vec3Point<ExactLength>{16000 * mm, 0 * mm, 5000 * mm};  // the wall
         WorldInput wi;
         wi.agent_inputs.push_back(grapple_in);
@@ -1112,7 +1112,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     fire.intents.select_slot = agent.slots.current;
     fire.intents.fire_held = true;
     fire.intents.fire_pressed = true;
-    fire.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+    fire.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(fire);
 
@@ -1188,10 +1188,10 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
         bool const holding = t < 70;
         PlayerInputState protector_input;
         protector_input.intents.throw_held = holding;
-        protector_input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5900 * mm};
+        protector_input.controls.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5900 * mm};
         PlayerInputState mine_input;
         mine_input.intents.throw_held = holding;
-        mine_input.intents.aim_target = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 5900 * mm};
+        mine_input.controls.aim_target = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 5900 * mm};
         PlayerInputState walker_input;
         walker_input.controls.move_right = true;  // walks toward the pre-existing mine
 

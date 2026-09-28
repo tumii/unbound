@@ -56,7 +56,8 @@ inline constexpr double k_flag_held_lean_right_weight = 0.2;
 inline constexpr double k_flag_held_lean_up_weight = 0.5;
 
 /// \brief The pose of the flag `holder` carries: the pole's foot is the throwing arm's hand
-///   (`armPose(holder, aim_dir, now).hand`, `physics/arm_pose.hpp` -- so the pole starts where the
+///   (`armPose(holder, WeaponAim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm},
+///   now).hand`, `pose/arm_pose.hpp` -- so the pole starts where the
 ///   drawn arm ends, through idle, windup, throw and return), pulled straight back against the
 ///   holder's horizontal heading by `k_flag_charge_pullback_mm * progress` while
 ///   `armMotion(holder).phase == ArmPhase::k_windup` (`progress` its own 0..1 windup progress; 0
@@ -80,7 +81,8 @@ inline constexpr double k_flag_held_lean_up_weight = 0.5;
 ///   `arm.charge_ns == 0` and `arm.cooldown_remaining == 0` the foot is the idle hand exactly.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir,
                                            TickPoint now) {
-    Vec3<Length> const hand = armPose(holder, aim_dir, now).hand;
+    WeaponAim const aim{aim_dir, eyePoint(holder) + aim_dir * k_view_aim_distance_mm};
+    Vec3<Length> const hand = armPose(holder, aim, now).hand;
     Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.look.view_yaw), 0.0);
     detail::AimBasis const basis = detail::aimBasis(yaw_forward);
     ArmMotion const motion = armMotion(holder);

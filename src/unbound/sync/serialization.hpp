@@ -103,8 +103,13 @@ namespace unbound {
 ///   before the event count, the Welcome carries the host's current map generation (`u32`) after
 ///   the agent id, and k_events/k_event_ack are retired. Bumped to 48 (PLAN-projectile-map-edge): a
 ///   projectile carries `left_map_at` (`u8` presence, then the tick when present) after
-///   `attach_offset`.
-inline constexpr std::uint8_t k_snapshot_format_version = 48;
+///   `attach_offset`. Bumped to 49 (PLAN-weapon-muzzle-alignment): `PlayerControls::aim_target`
+///   (in the controls batch, the player input and the world input) and `AgentLook::aim_target`
+///   (in each snapshot agent, after `view_pitch`) append the aim target: a presence byte (0 =
+///   none, 1 = present; any other value is rejected with std::runtime_error by every decoder),
+///   followed, when present, by the point in the `putPoint` layout; `PlayerIntents` no longer
+///   carries an aim point.
+inline constexpr std::uint8_t k_snapshot_format_version = 49;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -153,7 +158,10 @@ std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
 /// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
 ///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach levels, thrust_z,
-///   view_yaw, view_pitch) in the layout `serializeWorldInput` uses for an agent's controls.
+///   view_yaw, view_pitch, then the aim target: a presence byte (0 = none, 1 = present; any other
+///   value is rejected with std::runtime_error by every decoder), followed, when present, by the
+///   point in the `putPoint` layout) in the layout `serializeWorldInput` uses for an agent's
+///   controls.
 std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
 
 /// Encodes the session's movement clamp announcement -- its own wire message,
@@ -170,7 +178,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a decoded `PlayerState::look.view_pitch` or
+/// `ProjectileState::owner_team`), a `PlayerState::look.aim_target` presence byte other than 0/1,
+/// a decoded `PlayerState::look.view_pitch` or
 /// `PlayerState::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
@@ -191,17 +200,19 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version, a truncated buffer, an implausible count, an
-///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a present
+///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a controls
+///   aim-target presence byte other than 0/1, a present
 ///   select slot at/past k_inventory_slot_count, or an action whose kind is at/past
 ///   k_action_kind_count, whose slot is at/past k_inventory_slot_count, whose basis pitch lies
 ///   outside the view-pitch range or whose thrust has a component outside {-1, 0, 1}.
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
-/// @throws std::runtime_error on a bad magic/version or a truncated buffer.
+/// @throws std::runtime_error on a bad magic/version, a truncated buffer or a controls aim-target
+///   presence byte other than 0/1.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 /// \brief Decodes `serializePlayerControls`.
 /// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
-///   a `thrust_z` outside {-1, 0, 1}, or a `view_pitch` outside [-k_pitch_quarter_turn_units,
-///   +k_pitch_quarter_turn_units].
+///   a `thrust_z` outside {-1, 0, 1}, a `view_pitch` outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units], or an aim-target presence byte other than 0/1.
 std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
 
 }  // namespace unbound

@@ -8,9 +8,9 @@
 
 namespace unbound {
 
-/// \brief One agent's continuous per-tick commands: movement keys, jets, skis/attach and the view
-///   angles. On the wire every tick (k_inputs), applied at their tagged `tick`, coasted when
-///   missing. Movement stays server-authoritative.
+/// \brief One agent's continuous per-tick commands: movement keys, jets, skis/attach, the view
+///   angles and the aim point. On the wire every tick (k_inputs), applied at their tagged `tick`,
+///   coasted when missing. Movement stays server-authoritative.
 /// \detail `tick` is the tick these controls are for (the tick they produce; GameClient::predict
 ///   stamps it). `move_forward`/`move_back` are consumed only in the unclamped (free-heading) sim
 ///   mode (see MovementConstraint); in clamped (slice) mode the heading is the slice direction
@@ -33,10 +33,14 @@ struct PlayerControls {
     bool attach_held = false;
     std::uint16_t view_yaw = 0;
     std::int16_t view_pitch = 0;
+    /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none
+    /// (bots, default input): the agent then aims along its view (`effectiveAimTarget`). On the
+    /// wire every tick; `step()` copies it into `AgentLook::aim_target`.
+    std::optional<Vec3Point<ExactLength>> aim_target;
 };
 
-/// \brief What the local keys asked for this tick: edges, the held fire/throw levels, the slot
-///   selection and the aim point. Never on the wire -- the sim decides actions from them.
+/// \brief What the local keys asked for this tick: edges, the held fire/throw levels and the slot
+///   selection. Never on the wire -- the sim decides actions from them.
 /// \detail `jump_pressed`/`dash_pressed`/`fire_pressed`/`melee_pressed`/`reload_pressed` are edges
 ///   the mapper (input/keymap.hpp) already detected; `dash_pressed` is a jet double-tap and needs
 ///   a held direction and the energy (step()). `fire_held` is the fire level (automatic weapons),
@@ -45,10 +49,8 @@ struct PlayerControls {
 ///   while the melee slot is equipped. `reload_pressed` starts a manual magazine reload only when
 ///   the equipped slot's magazine is partial and no reload runs. `select_slot` is an EDGE: set
 ///   only on the tick a slot key or cycle key resolved to a slot, empty otherwise; step()
-///   switches when it names an occupied slot other than the current one. `aim_target` is the
-///   world-space point the crosshair is on (mm, fixed-point, so client and server use the
-///   identical point); the fire direction is derived at spawn from the actual spawn position
-///   toward it (physics/projectile.hpp).
+///   switches when it names an occupied slot other than the current one. The aim point is a
+///   control (`PlayerControls::aim_target`).
 struct PlayerIntents {
     bool jump_pressed = false;
     bool dash_pressed = false;
@@ -58,7 +60,6 @@ struct PlayerIntents {
     bool reload_pressed = false;
     bool throw_held = false;
     std::optional<std::uint8_t> select_slot;
-    Vec3Point<ExactLength> aim_target;
 };
 
 /// \brief One agent's sampled input for one tick -- what KeyMapper, the tutorial boss, the scene

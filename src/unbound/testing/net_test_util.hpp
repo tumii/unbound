@@ -75,7 +75,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     in.controls.jet_held = (t % 3) != 0;
     in.intents.fire_held = (t % 6) < 2;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
 
