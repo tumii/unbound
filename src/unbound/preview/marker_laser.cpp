@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
-#include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
 namespace {
@@ -82,16 +82,15 @@ MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
     std::optional<std::uint64_t> agent_id;
     for (PlayerState const& agent : world.agents) {
         if (agent.agent_id == shooter_id) continue;
-        double const radius = suitCapsule(agent.suit_type).radius_mm.numerical_value_in(mm);
-        double const height = suit::describe(agent.suit_type).height.numerical_value_in(mm);
-        Vec3<double> const feet{
-            static_cast<double>(toMillimeters(agent.body.position.x)),
-            static_cast<double>(toMillimeters(agent.body.position.y)),
-            static_cast<double>(toMillimeters(agent.body.position.z)),
-        };
-        Vec3<double> const bottom = feet + Vec3<double>{0.0, 0.0, radius};
-        Vec3<double> const top = feet + Vec3<double>{0.0, 0.0, std::max(radius, height - radius)};
-        std::optional<double> const t = capsuleEntry(eye_mm, aim_dir, bottom, top, radius);
+        Capsule const volume = suitCapsule(agent.suit_type);
+        Vec3<Length> const feet{agent.body.position.x, agent.body.position.y,
+                                agent.body.position.z};
+        Vec3<Length> bottom;
+        Vec3<Length> top;
+        capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
+                             volume, bottom, top);
+        std::optional<double> const t = capsuleEntry(eye_mm, aim_dir, toMm(bottom), toMm(top),
+                                                     volume.radius_mm.numerical_value_in(mm));
         if (!t.has_value() || *t > range_mm) continue;
         if (!agent_t.has_value() || *t < *agent_t) {
             agent_t = t;

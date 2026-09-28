@@ -29,12 +29,15 @@ struct TrajectoryPreview {
 /// \pre `ticks >= 1`; `sample_every >= 1`; `start.suit_type` valid.
 /// \detail Step k (1..ticks) calls step(state_{k-1}, PlayerInputState{held_k, PlayerIntents{}},
 ///   start_tick + k ticks, map, constraint, solids) where held_k is `held` with its `tick` set to
-///   start_tick + k ticks (one tick = k_physics_tick_ns); state_0 = start. No other agent,
-///   projectile, explosion or flag exists for the prediction; the agent is never removed (a lethal
-///   impact still yields a path). `centers` holds the capsule centre of state_k (its feet plus
-///   suit::describe(suit).height / 2 up) for k = 0, sample_every, 2*sample_every, ... and always
-///   for k = ticks, in that order, without repeating k = ticks: ceil(ticks / sample_every) + 1
-///   entries. `radius` is suitCapsule(start.suit_type).radius_mm. `start` is copied, never
+///   start_tick + k ticks (one tick = k_physics_tick_ns); state_0 = start. Only step() runs:
+///   none of stepWorld's other passes does, so the path diverges from the real one wherever
+///   they would act -- no other agent, projectile, explosion or flag exists, no agent/agent
+///   collision is resolved, the grapple tether (applyGrappleTethers) never pulls, and impact
+///   damage is never applied (step()'s impact demand is dropped), so the agent is never pruned
+///   (a lethal impact still yields a path). `centers` holds the capsule centre of state_k (its feet
+///   plus suit::describe(suit).height / 2 up) for k = 0, sample_every, 2*sample_every, ... and
+///   always for k = ticks, in that order, without repeating k = ticks: ceil(ticks / sample_every) +
+///   1 entries. `radius` is suitCapsule(start.suit_type).radius_mm. `start` is copied, never
 ///   modified. Pure: equal inputs give equal outputs.
 [[nodiscard]] TrajectoryPreview predictTrajectory(PlayerState const& start,
                                                   PlayerControls const& held, TickPoint start_tick,
