@@ -473,3 +473,15 @@ Setup for 729–734: `bazel build //...`, `./play` (local) with `render_mode = 3
 733. Settings menu: `trajectory_preview_toggle = true` and `marker_laser_toggle = true`: C and V now toggle (one press on, next press off).
 734. Open chat (Y) and type "c v": no tube or beam flickers.
 735. Scene viewer, the wall-debugging case the draft names: `bazel run //tools/scene_viewer -- --out $TMPDIR/predict --map $PWD/bazel-bin/maps/rolling_hills_1600x1600.fpsmap --camera side --agent suit=heavy,x=4000,y=0 --predict 1 --do 1:ski:2000@0,1:move:f:2000@0 --at 0,500,1000`; compare the tube in `0.png` with the agent's position in `1000.png`; repeat with `--camera top` and `--camera front`.
+
+## EI. Held weapon poses (PLAN-held-weapon-poses, merged 2026-09-28 `89b8fdd`; carrier classes, sidearm mount, shoulder pivot, clearance, reach, two-bone IK, hand holds, posed body and melee blade tested, plus a stepWorld smoke; photographed in `/tmp/unbound_sv/held-weapon-poses/r1/`; never photographed: a remote agent's posed arms on a second client, the 2D view)
+
+Settings for all steps: `./play --host`, `graphics suit_model = body`, flat or testbed map; third person with Z, side view with X.
+
+736. Light, default loadout, `1` (pistol). Correct: right arm nearly straight forward, pistol in the right hand ahead of and below the right eye; left arm in the ready pose. Look fully up and down: arm and pistol swing about the shoulder, the pistol never enters the body. Wrong: pistol away from the hand, elbow bent backward or up. Over-corrected: arm locked dead straight with the hand past the grip.
+737. Same, `2` (disc launcher S), first person. Correct: forearms and hands under the launcher, right hand under its rear, left hand under its left edge further forward; nothing shows through the gun's top face. Known: two-handed chainguns and impalers show no hands in first person (grips below the frame, ISSUES "Held-weapon-poses leftovers" (b)).
+738. Heavy, default loadout, `4` (mortar), side view. Correct: mortar on the left shoulder, left arm stretched along the aim at every pitch, right arm ready.
+739. Heavy loadout `melee, shotgun, chaingun_s, chaingun_m, disc_launcher_m` (loadout screen), `4`. Correct: the disc launcher M sits on the left shoulder like a large weapon and its discs leave from there. Wrong: held in the hands. Also `3` (chaingun M): known, the heavy's left hand stays in the ready pose (ISSUES (a)); judge whether that is acceptable.
+740. Medium, any gun, melee (E) in third person. Correct: the left hand carries the sword through the arc and the blade tip reaches as far as before. Wrong: the blade starting at the chest centre with no hand on it.
+741. Any suit, chaingun M or impaler M, look fully down. Accepted: the gun's rear dips into the chest at steep downward aims, less deep than before. Report which suit/weapon still clips at −20°.
+742. Medium or heavy, impaler M, third person front and side. Judge the gap between the hands and the impaler's spine (ISSUES (c)).
