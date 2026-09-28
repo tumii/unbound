@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# PLAN-rail-idle-and-crosshair, side-camera companion to arm_e_railgun_back_idle.sh: the same idle
-# railgun (arm slot not equipped, current_slot stays melee) from a side orbit, so the box's own
-# lowered position behind the shoulder reads clearly in profile -- the tip a hand's width above
-# the shoulder line, never above the helmet, and clear of the shoulder thruster below it. Wrong:
-# the cylinder poking out to the side rather than tucked behind the back, its tip above the
-# helmet, or buried in the shoulder/back geometry. Run `bazel build //tools/scene_viewer` first;
-# this only runs the already-built binary.
+# PLAN-utility-arm-rig, side-camera companion to arm_e_railgun_back_idle.sh: the same idle railgun
+# in profile -- hanging down and back behind the pack from the two-segment arm's end, tilted back
+# by the suit's idle hang angle. Wrong: the railgun poking out to the side, a gap at the grip, the
+# railgun inside the pack or the resting guns. Run `bazel build //tools/scene_viewer` first; this
+# only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

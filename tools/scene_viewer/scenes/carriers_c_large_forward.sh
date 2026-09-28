@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# PLAN-weapon-carrier-arms, playtest step 3: a heavy switches to the mortar (switch:4, the large
-# carrier), seen from the front at 50 and 300ms. Correct: the short sturdy arm brings the mortar
-# from lying back over the left shoulder forward onto the shoulder; at 300ms the left human arm
-# points along the aim. Wrong: the large arm detached from the mortar's rear, or bent through the
-# head. Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# PLAN-utility-arm-rig: a heavy switches to the mortar (switch:4, the large arm), seen from the
+# front at 50 and 300ms. Correct: the short two-segment arm on the pack's top left swings the
+# mortar up from hanging down-back to the left-shoulder firing position, the arm staying on the
+# mortar's underside (it may stretch straight toward a grip out of its reach); at 300ms the left
+# human arm points along the aim. Wrong: the large arm detached from the mortar while it hangs, or
+# bent through the head. Run `bazel build //tools/scene_viewer` first; this only runs the
+# already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
