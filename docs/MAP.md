@@ -265,6 +265,9 @@ Depends on `physics:types`, `core`,
 `render:entity_effects`, `render:melee_trail` and `render:disc_pose` depend on it (tools and `app:main` only through render). Physics must
 never depend on pose.
 
+### preview
+`src/unbound/preview` (`:preview`, headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, core, common; nothing in render depends on it; PLAN-trajectory-preview): `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed held controls, `inferHeldControls` for an agent whose input is unknown), `marker_laser.hpp` (`castMarkerLaser`: first agent capsule or solid along the eye ray). Read by `app:preview_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`; `render:entity_effects -> render:api` is an allowed edge since this plan.
+
 ### render
 One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
 longer exist):
@@ -359,7 +362,7 @@ The shell. `session.hpp` (the three per-role thread mains: local / host /
 joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
 both binaries), `launch.hpp` (child-process spawner for the panel),
-`ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
+`ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge), `hold_or_toggle.hpp` (`:hold_or_toggle`, no deps: a shell key that is held or toggled), `preview_overlays.hpp` (`:preview_overlays`: `buildPreviewOverlays`, `PreviewOverlayCache`, `previewWorld` — the one place that decides what the trajectory tube and marker laser show; deps preview, physics, render:api),
 `loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `unbound/game/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),
 `mouse_sensitivity`, `view_policy` (pure no-slice rules: `forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`; also linked by `:server_main`), `window_mode_apply` (`applyWindowMode`: SDL window to borderless / fullscreen / windowed, PLAN-night3-fullscreen; its token leaf is `config/window_mode.hpp`, `:window_mode`, no deps), `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`, `round_ledger` (`RoundLedger`: rounds that ended, muzzle to end, for trail drawing; fed by every thread main through `SessionViewBuilder::observeRounds`); `hud_state` (`buildHudState`,

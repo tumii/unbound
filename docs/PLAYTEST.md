@@ -461,3 +461,15 @@ Setup for 722–727: `bazel build //...`. Host `./play --host` with `game_mode =
 726. `/kick bot_heavy` three times removes the three heavies, newest first. `/kick <joiner>`: the joiner's game ends with "kicked by the server" on its console, the host's feed shows it left. `/kick <host name>` answers "cannot kick the host".
 727. Dedicated server (`./play --serve`): repeat 722 and 726 from a joiner.
 728. Local play (`./play`, `bots = 3`): `/kick bot_light`, `/bot spawn 0 2`, `/restart`. The bots match the roster after each respawn (K). Also type `/bot spawn 0 16` twice quickly: at most 32 bots, the second answer names the limit.
+
+## EH. Trajectory tube and marker laser (PLAN-trajectory-preview, merged 2026-09-28 `c70d6c4`; prediction, inferred controls, laser cast, hold/toggle, overlays and cache, config, scene flags and a scene-runner smoke tested; photographed in `/tmp/unbound_sv/trajectory-preview/r1/`; never photographed: hold/toggle, chat typing, a crossing target at 30–100 m, the 2D backend (draws neither by design))
+
+Setup for 729–734: `bazel build //...`, `./play` (local) with `render_mode = 3d`, `bots = 3`, `game_mode = roam`, `map_path = maps/rolling_hills_1600x1600.fpsmap`; 1280×720 and 1920×1080.
+
+729. Hold C standing still: a faint sphere at your middle. Ski down a slope holding C: the tube runs ahead along the valley; keep keys unchanged for 2 s and you travel inside it. Wrong: the tube starts at your feet or head, or lags a tick behind your body. Over-corrected: an opaque tube that hides the terrain.
+730. Jet up holding C: the tube curves up. Release jet: it bends down within one frame.
+731. Hold V: a thin continuous beam in your effect colour from your left side to the crosshair's point, first person (Z) and third person, each suit (loadouts 1–3), both window sizes. Wrong: the beam from the right hand, dashed or broken at distance, wider than the crosshair lines, or not reaching the crosshair. Known: in third person a target straight ahead hides the beam behind your own body (ISSUES "Trajectory-preview leftovers" (a)).
+732. Put the beam on a bot 30–100 m away while it crosses your view: its path tube appears and reads as where it is going; move off it and the tube vanishes the same frame. Judge whether your colour on the target's body (tube start) is acceptable.
+733. Settings menu: `trajectory_preview_toggle = true` and `marker_laser_toggle = true`: C and V now toggle (one press on, next press off).
+734. Open chat (Y) and type "c v": no tube or beam flickers.
+735. Scene viewer, the wall-debugging case the draft names: `bazel run //tools/scene_viewer -- --out $TMPDIR/predict --map $PWD/bazel-bin/maps/rolling_hills_1600x1600.fpsmap --camera side --agent suit=heavy,x=4000,y=0 --predict 1 --do 1:ski:2000@0,1:move:f:2000@0 --at 0,500,1000`; compare the tube in `0.png` with the agent's position in `1000.png`; repeat with `--camera top` and `--camera front`.
