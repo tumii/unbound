@@ -94,13 +94,12 @@ inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius
 ///   `feet.z + suit::describe(suit).height - this`.
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
-/// \brief How far inside `suit::describe(suit).radius + segment_radius` a point on an arm segment
-///   may sit before `armPose` is considered to be clipping the capsule -- developer's 2026-09-15
-///   decision: "slight clipping with the capsule is accepted (the capsule over-approximates the
-///   suit)", so capsule clearance is a tolerance rather than a hard rule. ~60mm: comfortably more
-///   than the worst measured dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during
-///   `k_return`) while still catching a genuinely broken pose (a joint buried deep inside the
-///   capsule, not just grazing its own over-approximation).
+/// \brief How far a point on an arm segment may sit inside the suit's body (head sphere, chest and
+///   abdomen boxes of `suitBody`, grown by `segment_radius`) before `armPose` is considered to be
+///   clipping it -- developer's 2026-09-15 decision: "slight clipping ... is accepted", so
+///   clearance is a tolerance rather than a hard rule. The name dates from when clearance was
+///   measured against the capsule (before PLAN-suit-body-model moved the arm root onto the
+///   backpack, inside the capsule).
 inline constexpr MilliMeterF64 k_arm_capsule_clip_tolerance_mm = 60.0 * mm;
 
 }  // namespace unbound

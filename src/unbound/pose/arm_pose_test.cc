@@ -19,6 +19,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -824,14 +825,15 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 }
 
 // 2026-09-07 developer finding ("the arm should not clip the player"), relaxed by the developer's
-// 2026-09-15 decision ("slight clipping with the capsule is accepted (the capsule
-// over-approximates the suit)"): for every suit and every aim direction with a well-defined
-// horizontal component, every point along all three segments stays at least
-// `suit::describe(suit).radius + segment_radius - k_arm_capsule_clip_tolerance_mm` from the
-// capsule's own (vertical) axis, for every phase and progress. Verified over the four horizontal
-// cardinal aims, a spread of phase progress values, for every suit -- a relation off the header's
-// own constants, never a pinned distance.
-TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryThrowItemPhaseAndCardinalAim) {
+// 2026-09-15 decision (slight clipping accepted) and retargeted by PLAN-suit-body-model: the arm's
+// root now sits on the backpack top, inside the collision capsule, so the clearance is measured
+// against the drawn body instead. For every suit and every aim direction with a well-defined
+// horizontal component, every point along all three segments stays outside the body's head
+// sphere, chest box and abdomen box, each grown by `segment_radius -
+// k_arm_capsule_clip_tolerance_mm`, for every phase and progress. The backpack, the arm's own
+// mount, is exempt. A relation off the suit's own body data, never a pinned distance.
+TEST(ArmPoseTest,
+     EverySegmentPointStaysOutsideTheTorsoAndHeadForEveryThrowItemPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
@@ -840,17 +842,41 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryThrowItemPhaseA
         return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
     };
 
-    // feet.x/feet.y are 0 for every default-position state below, so the capsule's own vertical
-    // axis is the world z-axis through the origin -- distance from it ignores z entirely.
-    auto const axis_distance = [](Vec3<Length> const& p) {
-        return magnitude(Vec3<Length>{p.x, p.y, 0.0 * mm});
-    };
-
     for (suit::SuitType suit : k_suits) {
-        Length const clearance = suit::describe(suit).radius +
-                                 MilliMeterF64{suitGeometry(suit).arm.segment_radius} -
-                                 k_arm_capsule_clip_tolerance_mm;
+        double const grow_mm =
+            static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm)) -
+            k_arm_capsule_clip_tolerance_mm.numerical_value_in(mm);
+        std::span<BodyPart const> const body = suitBody(suit);
+        auto const inside_body = [&](double right, double forward, double up) {
+            for (BodyPart const& part : body) {
+                double const ar = static_cast<double>(part.a.right.numerical_value_in(mm));
+                double const af = static_cast<double>(part.a.forward.numerical_value_in(mm));
+                double const au = static_cast<double>(part.a.up.numerical_value_in(mm));
+                if (part.kind == BodyPartKind::k_head) {
+                    double const reach =
+                        static_cast<double>(part.radius.numerical_value_in(mm)) + grow_mm;
+                    double const dr = right - ar;
+                    double const df = forward - af;
+                    double const du = up - au;
+                    if (dr * dr + df * df + du * du < reach * reach) return true;
+                } else if (part.kind == BodyPartKind::k_chest ||
+                           part.kind == BodyPartKind::k_abdomen) {
+                    double const hr =
+                        static_cast<double>(part.half_extents.right.numerical_value_in(mm));
+                    double const hf =
+                        static_cast<double>(part.half_extents.forward.numerical_value_in(mm));
+                    double const hu =
+                        static_cast<double>(part.half_extents.up.numerical_value_in(mm));
+                    if (std::abs(right - ar) < hr + grow_mm &&
+                        std::abs(forward - af) < hf + grow_mm && std::abs(up - au) < hu + grow_mm) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
         for (Vec3<double> const& aim : k_cardinal_aims) {
+            detail::HeadingBasis const heading = detail::headingBasis(aim);
             std::vector<PlayerState> states;
             for (double frac : fractions) {
                 PlayerState idle;
@@ -888,7 +914,11 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryThrowItemPhaseA
                         for (int i = 0; i <= 10; ++i) {
                             double const t = static_cast<double>(i) / 10.0;
                             Vec3<Length> const on_segment = start + (end - start) * t;
-                            EXPECT_GE(axis_distance(on_segment), clearance)
+                            Vec3<double> const p{on_segment.x.numerical_value_in(mm),
+                                                 on_segment.y.numerical_value_in(mm),
+                                                 on_segment.z.numerical_value_in(mm)};
+                            EXPECT_FALSE(
+                                inside_body(dot(p, heading.right), dot(p, heading.horizontal), p.z))
                                 << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
                                 << ") phase=" << static_cast<int>(motion.phase) << " t=" << t
                                 << " item=" << static_cast<int>(item);
