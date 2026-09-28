@@ -1,12 +1,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# Presentation poses (PLAN-extract-5-pose-package): the arm's inverse kinematics, the held flag's
-# lean and the grapple rope's drawn geometry. No simulation code reads them. Depends on
+# Presentation poses (PLAN-extract-5-pose-package): the utility arm's keyframe rig, the carried
+# flag and the grapple rope's drawn geometry. No simulation code reads them. Depends on
 # physics:types, core, //unbound/common and //unbound/game; render and tools depend on it; nothing
 # below render may.
 
-# The FABRIK chain kernel (postureViolation, solvePosture, advancePosture, posturePath) -- core
-# only.
+# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- core only.
 cc_library(
     name = "arm_chain",
     srcs = ["arm_chain.cpp"],
