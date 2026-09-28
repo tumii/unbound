@@ -15,7 +15,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 
 // The geometric facts of every suit, in integer mm and whole degrees: the eye height, the
-// thrusters, the utility arm, the four firing positions and the idle positions of unequipped
+// thrusters, the utility arm, the five firing positions and the idle positions of unequipped
 // weapons, the static body (body.hpp) and the proportions it and the attachments are derived
 // from, plus which firing and idle position each weapon category uses. Three frames are used;
 // every field says which: the body frame (origin at the feet, `right`/`forward` along the
@@ -25,11 +25,19 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief Where a round, grapple cast or thrown item leaves the suit. `k_hand`: right-hand
-///   position (sidearm, small and medium weapons); `k_left_shoulder`: over the left shoulder
-///   (large weapons); `k_right_shoulder`: over the right shoulder (arm-slot weapons and the
-///   grapple cast); `k_throw`: the utility arm's release point (thrown arm items, flag throw).
-enum class FiringMount : U8 { k_hand, k_left_shoulder, k_right_shoulder, k_throw, k_count };
+/// \brief Where a round, grapple cast or thrown item leaves the suit. `k_hand`: two-handed hold
+///   in front of the right chest (small and medium carriers); `k_left_shoulder`: over the left
+///   shoulder (large carrier); `k_right_shoulder`: over the right shoulder (arm slot, grapple
+///   cast); `k_throw`: the utility arm's release point (thrown arm items, flag throw);
+///   `k_sidearm`: the right hand stretched forward (sidearm carrier).
+enum class FiringMount : U8 {
+    k_hand,
+    k_left_shoulder,
+    k_right_shoulder,
+    k_throw,
+    k_sidearm,
+    k_count
+};
 
 /// \brief Where an unequipped weapon rests: beside the left or right hip, in the back stack, or
 ///   stowed behind the left shoulder.
@@ -222,6 +230,8 @@ struct SuitGeometryInputs {
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
 ///     `forward > 0`. For the hand and both shoulders, `|right| < describe(type).radius`.
 ///   - `firing[k_throw].right > 0`.
+///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
+///     describe(type).radius`.
 ///   - `idle.left_side == ` its mirror of `idle.right_side` (rear faces mirrored, same tilt), and
 ///     `idle.right_side.rear_face.right > hip_half_width + leg_radius` (outside the thigh).
 ///   - The four `idle.back` entries share `forward`, `up` and a 0 degree tilt, have strictly
@@ -243,14 +253,17 @@ struct SuitGeometryInputs {
 ///     back thruster centre `up == backpack_bottom`; boot thruster centres lie between
 ///     `ankle_up` and `knee_up`.
 ///
-///   Across rows, light to medium to heavy: for the hand and both shoulders every component's
-///   magnitude is non-decreasing.
+///   Across rows, light to medium to heavy: for the hand, both shoulders and the sidearm every
+///   component's magnitude is non-decreasing.
 ///
 ///   Sources: the eye height is the capsule height minus 150 mm; the hand and shoulder firing
 ///   positions are the developer-approved table (2026-09-27); the throw position is the earlier
 ///   light value scaled by the suit radius ratio (1, 5/3, 7/3) and rounded; the body proportions
 ///   are an engineering choice (PLAN-suit-body-model); thrusters, arm root and idle positions are
-///   derived from them (`derivedThrusters`, `derivedArmRoot`, `derivedIdlePositions`).
+///   derived from them (`derivedThrusters`, `derivedArmRoot`, `derivedIdlePositions`); the
+///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
+///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
+///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm.
 inline constexpr std::array
     k_suit_geometries =
         std::to_array<SuitGeometry>(
@@ -292,6 +305,7 @@ inline constexpr std::array
                             {.right = -250 * mm, .forward = 400 * mm, .up = 100 * mm},
                             {.right = 250 * mm, .forward = 400 * mm, .up = 100 * mm},
                             {.right = 600 * mm, .forward = -200 * mm, .up = 250 * mm},
+                            {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                         }},
                     }),
                 makeSuitGeometry(
@@ -330,6 +344,7 @@ inline constexpr std::array
                             {.right = -300 * mm, .forward = 450 * mm, .up = 110 * mm},
                             {.right = 300 * mm, .forward = 450 * mm, .up = 110 * mm},
                             {.right = 1000 * mm, .forward = -333 * mm, .up = 417 * mm},
+                            {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                         }},
                     }),
                 makeSuitGeometry(
@@ -369,6 +384,7 @@ inline constexpr std::array
                             {.right = -350 * mm, .forward = 500 * mm, .up = 120 * mm},
                             {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
                             {.right = 1400 * mm, .forward = -467 * mm, .up = 583 * mm},
+                            {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                         }},
                     }),
             });
@@ -410,16 +426,17 @@ inline constexpr std::array
     return suitGeometry(t).firing[toUnderlying(m)];
 }
 
-/// \brief The firing mount of a weapon of `category`: side arm, small, medium -> `k_hand`;
-///   large -> `k_left_shoulder`; arm -> `k_right_shoulder`; melee, none, count -> `k_hand` (a
-///   placeholder that keeps the map total; a melee weapon is never fired). Never `k_throw`.
+/// \brief The firing mount of a carrier of class `category`: side arm -> `k_sidearm`; small,
+///   medium -> `k_hand`; large -> `k_left_shoulder`; arm -> `k_right_shoulder`; melee, none, count
+///   -> `k_hand` (placeholder; a melee weapon is never fired). Never `k_throw`.
 [[nodiscard]] constexpr FiringMount firingMount(weapon::WeaponCategoryType category) {
     switch (category) {
+        case weapon::WeaponCategoryType::k_side_arm:
+            return FiringMount::k_sidearm;
         case weapon::WeaponCategoryType::k_large:
             return FiringMount::k_left_shoulder;
         case weapon::WeaponCategoryType::k_arm:
             return FiringMount::k_right_shoulder;
-        case weapon::WeaponCategoryType::k_side_arm:
         case weapon::WeaponCategoryType::k_small:
         case weapon::WeaponCategoryType::k_medium:
         case weapon::WeaponCategoryType::k_melee:
@@ -578,11 +595,16 @@ namespace detail {
     FrameOffsetMm const left = row.firing[toUnderlying(FiringMount::k_left_shoulder)];
     FrameOffsetMm const right = row.firing[toUnderlying(FiringMount::k_right_shoulder)];
     FrameOffsetMm const thrown = row.firing[toUnderlying(FiringMount::k_throw)];
+    FrameOffsetMm const sidearm = row.firing[toUnderlying(FiringMount::k_sidearm)];
     if (right != mirroredAcrossRight(left)) return false;
     if (!(hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm)) return false;
     if (!(left.up > 0 * mm && left.forward > 0 * mm)) return false;
     if (!(magnitudeMm(hand.right) < radius && magnitudeMm(left.right) < radius)) return false;
     if (!(thrown.right > 0 * mm)) return false;
+    if (!(sidearm.right > 0 * mm && sidearm.up < 0 * mm && sidearm.forward > hand.forward &&
+          magnitudeMm(sidearm.right) < radius)) {
+        return false;
+    }
 
     BodyProportions const& p = row.body_proportions;
     BodyLandmarks const land = bodyLandmarks(p);
@@ -620,12 +642,12 @@ namespace detail {
     return bodyHolds(row);
 }
 
-/// \brief Whether every hand and shoulder firing component's magnitude is non-decreasing from
-///   `smaller` to `larger`.
+/// \brief Whether every hand, shoulder and sidearm firing component's magnitude is
+///   non-decreasing from `smaller` to `larger`.
 [[nodiscard]] constexpr bool firingGrowsWithSuit(SuitGeometry const& smaller,
                                                  SuitGeometry const& larger) {
-    for (FiringMount const mount :
-         {FiringMount::k_hand, FiringMount::k_left_shoulder, FiringMount::k_right_shoulder}) {
+    for (FiringMount const mount : {FiringMount::k_hand, FiringMount::k_left_shoulder,
+                                    FiringMount::k_right_shoulder, FiringMount::k_sidearm}) {
         FrameOffsetMm const a = smaller.firing[toUnderlying(mount)];
         FrameOffsetMm const b = larger.firing[toUnderlying(mount)];
         if (magnitudeMm(a.right) > magnitudeMm(b.right) ||

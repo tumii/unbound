@@ -1674,7 +1674,10 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
                    firingPoint(heavy_before, aim, FiringMount::k_left_shoulder));
 
     ASSERT_TRUE(light_shot.has_value());
-    expectOriginAt(light_shot->basis.origin, firingPoint(light_before, aim, FiringMount::k_hand));
+    expectOriginAt(light_shot->basis.origin,
+                   firingPoint(light_before, aim,
+                               firingMountForSlot(light_before.suit_type, *sidearm,
+                                                  light_before.loadout.weapons)));
 }
 
 }  // namespace
