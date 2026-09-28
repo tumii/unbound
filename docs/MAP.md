@@ -30,13 +30,15 @@ common (//unbound/common) <- game, core, world, physics, audio, net, overview, u
                               render:* (api, backend_2d, backend_3d, hud, hud_bar_values,
                               hud_layout, hud_overlays_3d, melee_trail, minimap_layout, suit_render, view_cameras,
                               visuals), input, serve, server, sync, testing, tools/scene_viewer
+modelling (//unbound/modelling) <- physics, pose, render:entity_effects      (modelling -> common only)
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
   out-edge to `src/`; enforced by `check_structural_deps.sh` assertion 6),
   `game` (`//unbound/game`: common only, no out-edge to `src/`; assertion 7),
   `core` (common only), `world` (core, common), `platform` (OS only),
-  `config` (world only, for `ModeKind`).
+  `config` (world only, for `ModeKind`), `modelling` (`//unbound/modelling`: common
+  only; assertion 8).
 - `//unbound/<path>:<t>` shows in the graph as package `<path>`; a name that
   collides with a `//src/unbound` package makes the script exit 2. The query
   keeps every direct edge among cc targets (the pre-2026-09-25 query hid
@@ -134,6 +136,19 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `core`, `physics:types`, `world`; used by `render:hud`/`:minimap_layout`/
 `:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
 
+- **`unbound/modelling`** (`//unbound/modelling`, PLAN-modelling-firing-positions, 2026-09-28):
+  the geometric facts of suits and weapons as integer mm data plus constexpr lookups; depends only
+  on `//unbound/common` (`check_structural_deps.sh` assertion 8). `:frame_offset`
+  (`frame_offset.hpp`: `FrameOffsetMm` (right, up, forward), `mirroredAcrossRight`); `:weapon`
+  (`weapon/weapon_part.hpp`, `weapon/weapon_geometry.hpp`: `weaponBoxHalfExtents`, `weaponParts`,
+  `k_weapon_part_max`, `chaingunBarrelCount` (per cluster), `crossbowLimbCount`,
+  `weaponMuzzleOffset`, grapple launcher extents, `k_chaingun_barrel_draw_radius`); `:suit`
+  (`suit/thruster.hpp`, `suit/suit_geometry.hpp`: `k_suit_geometries` — eye height, thrusters,
+  utility-arm root and segments, the four firing positions (`FiringMount`: hand, left/right
+  shoulder, throw), idle positions (`IdleMount`) — `suitGeometry`, `suitThrusters`,
+  `firingOffset`, `firingMount`, `idleMount`). Physics reads firing points from here; pose and
+  render read thrusters, arm geometry, idle positions and parts. Animation stays in pose.
+
 ### physics
 `deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
@@ -159,7 +174,7 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_shape.hpp` (held mounts, silhouettes, the weapon parts tables (the sim's muzzle reads the chaingun ring), stow and slot-switch constants, arm-throw timing, eye-frame offsets; data leaf), `weapon_pose.hpp` (the sim-read held pose: `weaponPose`, `heldWeaponPose`, `muzzlePoint`, `throwOrigin`, `meleeSwingDirection`/`meleeSwingNormal`, `slotSwitchProgress`; header-only; the drawn motion and drawn-only sizes moved to `//src/unbound/pose:weapon` in PLAN-extract-6), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), (`arm_chain`, `arm_pose`, `grapple_pose` and `heldFlagPose` moved to `//src/unbound/pose` in PLAN-extract-5) `arm_chain.hpp` (formerly `:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
+`weapon_pose.hpp` (the sim-read held pose from `modelling:suit` firing positions: `weaponFrameVec`, `firingMountForSlot`, `firingPoint`, `firingWeaponPose` (the box aligned so its muzzle is on the firing point), `heldWeaponPose`, `muzzlePoint`, `throwOrigin`, `grappleMuzzlePoint`, `meleeSwingDirection`/`meleeSwingNormal`; header-only; `weapon_shape.hpp` and `thruster_layout.hpp` were deleted in PLAN-modelling-firing-positions — geometry lives in `//unbound/modelling`, `slotSwitchProgress`/`idleWeaponPose` in pose, arm-throw timing in `unbound/game/arm.hpp`), (`arm_chain`, `arm_pose`, `grapple_pose` and `heldFlagPose` moved to `//src/unbound/pose` in PLAN-extract-5) `arm_chain.hpp` (formerly `:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
 `suit.hpp` (the derived suit physics over `suit::describe`: `suitCapsule`, `thrustAccel`,
 `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `eyeHeightMm`, and the typed shared
 movement constants),
@@ -238,10 +253,12 @@ simulation never reads. `:arm_chain` (`ArmChainSpec`/`ArmPosture`, `solvePosture
 `armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
 constants; `grapple_pose.hpp`: `grappleRopeGeometry`), `:weapon` (PLAN-extract-6: `weapon_motion.hpp`,
 the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeaponPose`,
-`blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose`, `weaponBoxPoses`; `weapon_parts.hpp`,
-drawn-only sizes — idle mounts, disc render radius, crossbow limb count, arm segment sizes).
+`blendWeaponPose`, `meleeSwingProgress`, `meleeBladePose`, `weaponBoxPoses`, `slotSwitchProgress`
+(reads `slot_switch_duration`), `detail::bodyPoint`; `weapon_parts.hpp`, drawn-only sizes — disc
+render radius; idle mounts, limb counts and arm segment sizes moved to `//unbound/modelling`),
+`thruster_firing.hpp` (`thrusterFires`, moved from physics in PLAN-modelling-firing-positions).
 Depends on `physics:types`, `core`,
-`//unbound/common`, `//unbound/game`; `render:backend_2d`, `render:backend_3d` and
+`//unbound/common`, `//unbound/game`, `//unbound/modelling`; `render:backend_2d`, `render:backend_3d` and
 `render:entity_effects`, `render:melee_trail` and `render:disc_pose` depend on it (tools and `app:main` only through render). Physics must
 never depend on pose.
 

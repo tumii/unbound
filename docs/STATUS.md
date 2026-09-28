@@ -161,6 +161,22 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Modelling package, firing positions, switch gate** (landed 2026-09-28 `792bf57`,
+PLAN-modelling-firing-positions; design in git history of that plan; PLAYTEST §ED; supersedes
+the eye-frame muzzle constants and `suitOffsetScale` described below)
+- `//unbound/modelling` (MAP) holds suit and weapon geometry as integer mm: weapon envelopes,
+  parts, muzzle offsets; per suit the eye height, thrusters, utility-arm root/segments, four
+  firing positions (hand, left/right shoulder, throw) and idle positions.
+- Rounds, grapple casts and throws leave from `firingPoint(state, aim, mount)` (aim frame from
+  the eye); the held box is placed so its own muzzle is on that point. Sidearm/small/medium fire
+  from the hand, large from the left shoulder, arm weapons from the right shoulder. Capsule and
+  first-person clipping accepted until the body model (ISSUES "Modelling-firing-positions leftovers").
+- `SuitDescription::height`/`radius` are `MilliMeterI32`; `slot_switch_duration` = 150 ms for
+  every suit. Any switch performed on a tick raises the new current slot's cooldown to the
+  remaining switch time (late authored fires stay ungated); melee and arm throws are not gated.
+  The swap animation (`pose` `slotSwitchProgress`) lasts exactly as long.
+- Kernel identity hash `0x6fa6d96ac2de0e8d`.
+
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
 2026-09-03, PLAN-weapon-models Phase B; **models v2 landed 2026-09-04 `d5ae478`**,
