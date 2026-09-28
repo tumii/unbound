@@ -13,6 +13,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -215,7 +216,14 @@ namespace detail {
 ///   + aim.frame * R * k_laser_reach_fraction`; `k_melee`/`k_none` -> both `k_ready`. While
 ///   `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee` at
 ///   `meleeHandPoint(state, q)` instead. With `t = slotSwitchProgress(state, now) < 1`, a
-///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t`. A
+///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t` --
+///   except for a pair-carried current slot (`c` is `k_small` or `k_medium`), which the right hand
+///   catches at the hand-over pose `H = handoverWeaponPose(state, aim, current)` (`H_h` = `H`
+///   lowered by `h` along `-H.up`): the right target is `ready_wrist + (rightGripPoint(H_h) -
+///   ready_wrist) * 2t` while `t <= 1/2` (so the wrist is on `rightGripPoint(H_h)` at `t = 1/2`
+///   when within reach) and `rightGripPoint(B_h)` with `B = blendWeaponPose(H, B_grip, 2t - 1)`
+///   after (`B_grip` the grip box above, `B_h` it lowered by `h`); a `k_steady` left target is the
+///   ready wrist while `t <= 1/2` and `ready_wrist + (T - ready_wrist) * (2t - 1)` after. A
 ///   `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
 ///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
@@ -269,7 +277,29 @@ namespace detail {
     }
 
     double const switch_progress = slotSwitchProgress(state, now);
-    if (switch_progress < 1.0) {
+    bool const pair_carried = carrier == Category::k_small || carrier == Category::k_medium;
+    if (switch_progress < 1.0 && pair_carried) {
+        Length const hand_radius = detail::handRadius(state.suit_type);
+        WeaponBoxPose const handover = handoverWeaponPose(state, aim, current);
+        if (switch_progress <= 0.5) {
+            Vec3<Length> const catch_point =
+                rightGripPoint(detail::loweredBox(handover, hand_radius));
+            right_target =
+                ready_right.wrist + (catch_point - ready_right.wrist) * (2.0 * switch_progress);
+            if (left_hold != HandHold::k_ready) left_target = ready_left.wrist;
+        } else {
+            WeaponBoxPose grip = firingWeaponPose(state, aim, current);
+            grip.half_extents = weaponFrameVec(
+                weaponGripHalfExtents(state.loadout.weapons[static_cast<std::size_t>(current)]));
+            WeaponBoxPose const carried =
+                blendWeaponPose(handover, grip, 2.0 * switch_progress - 1.0);
+            right_target = rightGripPoint(detail::loweredBox(carried, hand_radius));
+            if (left_hold != HandHold::k_ready) {
+                left_target = ready_left.wrist +
+                              (left_target - ready_left.wrist) * (2.0 * switch_progress - 1.0);
+            }
+        }
+    } else if (switch_progress < 1.0) {
         if (left_hold != HandHold::k_ready) {
             left_target = ready_left.wrist + (left_target - ready_left.wrist) * switch_progress;
         }

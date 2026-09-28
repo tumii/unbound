@@ -303,8 +303,6 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
 
 // --- armPose ---
 
-Vec3<double> const k_world_up{0.0, 0.0, 1.0};
-
 // armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
 // for every default-constructed test state).
 Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {

@@ -213,25 +213,16 @@ TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopFaceRightOfCentreOnlyWithALar
     }
 }
 
-TEST(SuitAttachmentTest, SmallRestIsRightAndMediumRestLeftBehindTheBackpack) {
+TEST(SuitAttachmentTest, SmallAndMediumRestsAreOnTheMirrorPlaneBehindTheBackpack) {
     for (suit::SuitType const t : k_suits) {
         BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
         CarrierRests const& rests = suitGeometry(t).rests;
-        EXPECT_GT(rests.small.right, 0 * mm) << suit::name(t);
-        EXPECT_LT(rests.medium.right, 0 * mm) << suit::name(t);
+        EXPECT_EQ(rests.small.right, 0 * mm) << suit::name(t);
+        EXPECT_EQ(rests.medium.right, 0 * mm) << suit::name(t);
         EXPECT_LT(rests.small.forward, backpack.a.forward - backpack.half_extents.forward)
             << suit::name(t);
         EXPECT_LT(rests.medium.forward, backpack.a.forward - backpack.half_extents.forward)
             << suit::name(t);
-    }
-}
-
-TEST(SuitAttachmentTest, LargeRestIsLeftOfAndAboveTheLeftShoulderJoint) {
-    for (suit::SuitType const t : k_suits) {
-        BodyPart const& shoulder = bodyRightPart(t, BodyPartKind::k_shoulder_joint);
-        FrameOffsetMm const large = suitGeometry(t).rests.large;
-        EXPECT_LT(large.right, -shoulder.a.right) << suit::name(t);
-        EXPECT_GT(large.up, shoulder.a.up + shoulder.radius) << suit::name(t);
     }
 }
 
@@ -256,35 +247,6 @@ TEST(MakeSuitGeometryTest, UsesBootThrustersOnlyWhenTheyHaveFlames) {
 // -- Carrier arms and rests (PLAN-weapon-carrier-arms) ------------------------
 
 using Category = weapon::WeaponCategoryType;
-
-// The widest `weaponBoxHalfExtents(w).up` (a small or medium rest box's half width across the
-// mirror plane) over every weapon whose category ranks from melee up to `category`, recomputed
-// from the weapon table.
-MilliMeterI32 widestUpTo(Category category) {
-    MilliMeterI32 widest = 0 * mm;
-    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const w = static_cast<weapon::WeaponType>(i);
-        Category const c = weapon::category(w);
-        if (toUnderlying(c) < toUnderlying(Category::k_melee) ||
-            toUnderlying(c) > toUnderlying(category)) {
-            continue;
-        }
-        if (weaponBoxHalfExtents(w).up > widest) widest = weaponBoxHalfExtents(w).up;
-    }
-    return widest;
-}
-
-TEST(MaxRestHalfWidthTest, EqualsTheWidestWeaponRankedAtMostTheCategory) {
-    for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
-        EXPECT_EQ(maxRestHalfWidth(c), widestUpTo(c)) << static_cast<int>(c);
-        EXPECT_GT(maxRestHalfWidth(c), 0 * mm) << static_cast<int>(c);
-    }
-}
-
-TEST(MaxRestHalfWidthTest, NeverShrinksFromSideArmToSmallToMedium) {
-    EXPECT_LE(maxRestHalfWidth(Category::k_side_arm), maxRestHalfWidth(Category::k_small));
-    EXPECT_LE(maxRestHalfWidth(Category::k_small), maxRestHalfWidth(Category::k_medium));
-}
 
 constexpr std::array<MilliMeterI32, 3> k_any_lengths = {{230 * mm, 290 * mm, 300 * mm}};
 
@@ -311,7 +273,9 @@ TEST(DerivedCarrierArmsTest, PresenceFollowsEachCapacityClassIndependently) {
                         EXPECT_EQ(arm.segment_count, i < 2 ? k_carrier_pair_segment_count
                                                            : k_carrier_large_segment_count)
                             << i;
-                        EXPECT_EQ(arm.segment_length, k_any_lengths[i]) << i;
+                        EXPECT_EQ(arm.segment_length,
+                                  i < 2 ? k_any_lengths[i] : k_utility_arm_segment_lengths[0])
+                            << i;
                         EXPECT_GT(arm.segment_radius, 0 * mm) << i;
                     }
                 }
@@ -326,8 +290,8 @@ TEST(DerivedCarrierArmsTest, PresenceFollowsEachCapacityClassIndependently) {
     }
 }
 
-TEST(DerivedCarrierArmsTest, PairsHaveThreeSegmentsAndTheLargeArmTwo) {
-    EXPECT_EQ(k_carrier_pair_segment_count, 3);
+TEST(DerivedCarrierArmsTest, PairsHaveFiveSegmentsAndTheLargeArmTwo) {
+    EXPECT_EQ(k_carrier_pair_segment_count, 5);
     EXPECT_EQ(k_carrier_large_segment_count, 2);
 }
 
@@ -364,9 +328,8 @@ TEST(DerivedCarrierArmsTest, RadiiAreTheDocumentedFractionsOfTheArmRadius) {
             p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths);
         EXPECT_EQ(arms.small_pair.segment_radius, p.arm_radius / 3) << suit::name(t);
         EXPECT_EQ(arms.medium_pair.segment_radius, p.arm_radius * 2 / 5) << suit::name(t);
-        EXPECT_EQ(arms.large_arm.segment_radius, p.arm_radius) << suit::name(t);
+        EXPECT_EQ(arms.large_arm.segment_radius, k_utility_arm_segment_radius) << suit::name(t);
         EXPECT_LT(arms.small_pair.segment_radius, arms.medium_pair.segment_radius);
-        EXPECT_LT(arms.medium_pair.segment_radius, arms.large_arm.segment_radius);
     }
 }
 
@@ -417,23 +380,9 @@ TEST(DerivedCarrierRestsTest, RecomputesFromTheDocumentedFormulaForEverySuit) {
         MilliMeterI32 const behind =
             land.backpack_forward - p.backpack_half.forward - k_carrier_rest_gap;
         CarrierRests const rests = derivedCarrierRests(p);
-        EXPECT_EQ(rests.small,
-                  (FrameOffsetMm{.right = maxRestHalfWidth(Category::k_small) + k_carrier_rest_gap,
-                                 .forward = behind,
-                                 .up = land.backpack_bottom}))
-            << suit::name(t);
-        EXPECT_EQ(
-            rests.medium,
-            (FrameOffsetMm{.right = -(maxRestHalfWidth(Category::k_medium) + k_carrier_rest_gap),
-                           .forward = behind,
-                           .up = land.backpack_bottom}))
-            << suit::name(t);
-        EXPECT_EQ(
-            rests.large,
-            (FrameOffsetMm{.right = -(p.shoulder_half_width + k_carrier_rest_gap),
-                           .forward = p.shoulder_joint_radius,
-                           .up = p.shoulder_up + p.shoulder_joint_radius + k_carrier_rest_gap}))
-            << suit::name(t);
+        FrameOffsetMm const anchor{.right = 0 * mm, .forward = behind, .up = land.backpack_bottom};
+        EXPECT_EQ(rests.small, anchor) << suit::name(t);
+        EXPECT_EQ(rests.medium, anchor) << suit::name(t);
         EXPECT_EQ(suitGeometry(t).rests, rests) << suit::name(t);
     }
 }
