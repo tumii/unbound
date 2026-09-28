@@ -1,6 +1,10 @@
 #include "src/unbound/server/chat_commands.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <utility>
+
+#include "src/unbound/server/bot_roster.hpp"
 
 namespace unbound {
 
@@ -34,38 +38,224 @@ std::vector<std::string> joinNamesIntoLines(std::string const& prefix,
     if (lines.empty()) lines.push_back(clampToChatBound(prefix));
     return lines;
 }
-}  // namespace
 
-CommandReply runChatCommand(ChatCommand const& command, std::span<std::string const> map_names) {
-    if (command.name != "map") {
-        return CommandReply{{"unknown command /" + command.name}, std::nullopt};
+std::string toLowerAscii(std::string_view text) {
+    std::string lowered(text);
+    std::ranges::transform(lowered, lowered.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lowered;
+}
+
+CommandReply refusal(std::string line) { return CommandReply{{std::move(line)}, std::nullopt}; }
+
+CommandReply accepted(std::string line, ServerCommand command) {
+    return CommandReply{{std::move(line)}, std::move(command)};
+}
+
+std::optional<std::uint32_t> parseDecimal(std::string_view token) {
+    constexpr std::size_t k_max_digits = 9;
+    if (token.empty() || token.size() > k_max_digits) return std::nullopt;
+    std::uint32_t value = 0;
+    for (char const c : token) {
+        if (c < '0' || c > '9') return std::nullopt;
+        value = value * 10 + static_cast<std::uint32_t>(c - '0');
     }
+    return value;
+}
+
+bool teamPlayableUnder(std::uint32_t team, std::uint8_t team_count) {
+    if (team == k_spectator_team) return false;
+    if (team_count == 0) return team == 0;
+    return team >= 1 && team <= team_count;
+}
+
+std::string joinArgsFrom(std::vector<std::string> const& args, std::size_t first) {
+    std::string joined;
+    for (std::size_t i = first; i < args.size(); ++i) {
+        if (!joined.empty()) joined += ' ';
+        joined += args[i];
+    }
+    return joined;
+}
+
+CommandPlayer const* playerById(std::span<CommandPlayer const> players, std::uint64_t agent_id) {
+    auto const found = std::ranges::find(players, agent_id, &CommandPlayer::agent_id);
+    return found == players.end() ? nullptr : &*found;
+}
+
+std::optional<suit::SuitType> suitFromToken(std::string_view token) {
+    std::string const lowered = toLowerAscii(token);
+    if (lowered == "l") return suit::SuitType::k_light;
+    if (lowered == "m") return suit::SuitType::k_medium;
+    if (lowered == "h") return suit::SuitType::k_heavy;
+    return std::nullopt;
+}
+
+std::string modeLabel(CommandContext const& context) {
+    return std::string(modeName(context.rules.kind));
+}
+
+std::string noTeamLine(std::uint32_t team, CommandContext const& context) {
+    return "no team " + std::to_string(team) + " in " + modeLabel(context);
+}
+
+CommandReply runMap(ChatCommand const& command, CommandContext const& context) {
     std::string const needle = command.args.empty() ? std::string{} : command.args.front();
     if (needle.empty()) {
-        return CommandReply{joinNamesIntoLines("maps: ", std::vector<std::string>(map_names.begin(),
-                                                                                  map_names.end())),
+        return CommandReply{
+            joinNamesIntoLines("maps: ", std::vector<std::string>(context.map_names.begin(),
+                                                                  context.map_names.end())),
+            std::nullopt};
+    }
+    std::vector<std::string> const matches = matchMapNames(context.map_names, needle);
+    if (matches.size() == 1) {
+        return accepted("changing map to " + matches.front(), ChangeMapCommand{matches.front()});
+    }
+    if (matches.empty()) return refusal("no map matches '" + needle + "'");
+    return CommandReply{joinNamesIntoLines("matches: ", matches), std::nullopt};
+}
+
+CommandReply runMode(ChatCommand const& command, CommandContext const& context) {
+    std::vector<std::string> names;
+    for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
+    if (command.args.empty()) {
+        return CommandReply{joinNamesIntoLines("mode: " + modeLabel(context) + "; modes: ", names),
                             std::nullopt};
     }
-    std::vector<std::string> const matches = matchMapNames(map_names, needle);
-    if (matches.size() == 1) {
-        return CommandReply{{"changing map to " + matches.front()}, matches.front()};
+    std::string const& needle = command.args.front();
+    std::vector<std::string> const matches = matchMapNames(names, needle);
+    if (matches.empty()) return refusal("no mode matches '" + needle + "'");
+    if (matches.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", matches), {}};
+    ModeKind const kind = modeKindFromName(matches.front()).value_or(ModeKind::k_roam);
+    if (kind == ModeKind::k_slice_wars && !context.map_hosts_slice_wars) {
+        return refusal("slice_wars needs a slice-wars map");
     }
-    if (matches.empty()) {
-        return CommandReply{{"no map matches '" + needle + "'"}, std::nullopt};
+    return accepted("changing mode to " + matches.front(), SetModeCommand{kind});
+}
+
+CommandReply runBot(ChatCommand const& command, CommandContext const& context) {
+    std::string const usage = "usage: /bot spawn <team> <count> [l|m|h]";
+    std::vector<std::string> const& args = command.args;
+    if (args.size() < 3 || args.size() > 4 || toLowerAscii(args[0]) != "spawn") {
+        return refusal(usage);
     }
-    return CommandReply{joinNamesIntoLines("matches: ", matches), std::nullopt};
+    std::optional<std::uint32_t> const team = parseDecimal(args[1]);
+    std::optional<std::uint32_t> const count = parseDecimal(args[2]);
+    std::optional<suit::SuitType> suit;
+    if (args.size() == 4) {
+        suit = suitFromToken(args[3]);
+        if (!suit) return refusal(usage);
+    }
+    if (!team || !count) return refusal(usage);
+    if (!teamPlayableUnder(*team, context.rules.team_count)) {
+        return refusal(noTeamLine(*team, context));
+    }
+    if (*count < 1 || *count > static_cast<std::uint32_t>(k_max_bot_spawn_per_command)) {
+        return refusal("count must be 1.." + std::to_string(k_max_bot_spawn_per_command));
+    }
+    if (context.bot_count + *count > k_max_bots) {
+        return refusal("bot limit is " + std::to_string(k_max_bots) + " (" +
+                       std::to_string(context.bot_count) + " present)");
+    }
+    return accepted(
+        "spawning " + std::to_string(*count) + " bots on team " + std::to_string(*team),
+        SpawnBotsCommand{static_cast<std::uint8_t>(*team), static_cast<int>(*count), suit});
+}
+
+CommandReply runKick(ChatCommand const& command, CommandContext const& context) {
+    if (command.args.empty()) return refusal("usage: /kick <player>");
+    PlayerResolution const resolution =
+        resolvePlayer(context.players, joinArgsFrom(command.args, 0));
+    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
+    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
+    if (player.is_host) return refusal("cannot kick the host");
+    return accepted("kicking " + player.name, KickCommand{player.agent_id});
+}
+
+CommandReply runSpec(ChatCommand const& command, CommandContext const& context) {
+    if (command.args.empty()) return refusal("usage: /spec <player>");
+    PlayerResolution const resolution =
+        resolvePlayer(context.players, joinArgsFrom(command.args, 0));
+    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
+    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
+    if (player.is_bot) return refusal("bots cannot spectate; use /kick");
+    if (player.team == k_spectator_team) return refusal(player.name + " is already spectating");
+    return accepted("moving " + player.name + " to spectators", SpectateCommand{player.agent_id});
+}
+
+CommandReply runTeam(ChatCommand const& command, CommandContext const& context) {
+    std::optional<std::uint32_t> const team =
+        command.args.size() < 2 ? std::nullopt : parseDecimal(command.args[0]);
+    if (!team) return refusal("usage: /team <team> <player>");
+    if (!teamPlayableUnder(*team, context.rules.team_count)) {
+        return refusal(noTeamLine(*team, context));
+    }
+    PlayerResolution const resolution =
+        resolvePlayer(context.players, joinArgsFrom(command.args, 1));
+    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
+    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
+    std::string const team_text = std::to_string(*team);
+    if (player.team == *team) return refusal(player.name + " is already on team " + team_text);
+    return accepted("moving " + player.name + " to team " + team_text,
+                    MoveTeamCommand{player.agent_id, static_cast<std::uint8_t>(*team)});
+}
+
+CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& context) {
+    if (command.name == "map") return runMap(command, context);
+    if (command.name == "mode") return runMode(command, context);
+    if (command.name == "restart") return accepted("restarting the match", RestartCommand{});
+    if (command.name == "bot") return runBot(command, context);
+    if (command.name == "kick") return runKick(command, context);
+    if (command.name == "spec") return runSpec(command, context);
+    if (command.name == "team") return runTeam(command, context);
+    return refusal("unknown command /" + command.name);
+}
+}  // namespace
+
+PlayerResolution resolvePlayer(std::span<CommandPlayer const> players, std::string_view needle) {
+    if (needle.empty()) return PlayerResolution{std::nullopt, {"no player matches ''"}};
+    std::string const lowered_needle = toLowerAscii(needle);
+    std::vector<CommandPlayer const*> exact;
+    std::vector<CommandPlayer const*> containing;
+    for (CommandPlayer const& player : players) {
+        std::string const lowered_name = toLowerAscii(player.name);
+        if (lowered_name == lowered_needle) exact.push_back(&player);
+        if (lowered_name.find(lowered_needle) != std::string::npos) containing.push_back(&player);
+    }
+    std::vector<CommandPlayer const*> const& candidates = exact.empty() ? containing : exact;
+    if (candidates.empty()) {
+        return PlayerResolution{
+            std::nullopt, {clampToChatBound("no player matches '" + std::string(needle) + "'")}};
+    }
+    if (candidates.size() == 1) return PlayerResolution{candidates.front()->agent_id, {}};
+    bool const identical_bots = std::ranges::all_of(candidates, [&](CommandPlayer const* player) {
+        return player->is_bot && player->name == candidates.front()->name;
+    });
+    if (identical_bots) {
+        auto const newest = std::ranges::max_element(
+            candidates, {}, [](CommandPlayer const* player) { return player->agent_id; });
+        return PlayerResolution{(*newest)->agent_id, {}};
+    }
+    std::vector<std::string> names;
+    for (CommandPlayer const* player : candidates) names.push_back(player->name);
+    return PlayerResolution{std::nullopt, joinNamesIntoLines("matches: ", names)};
+}
+
+CommandReply runChatCommand(ChatCommand const& command, CommandContext const& context) {
+    CommandReply reply = dispatchCommand(command, context);
+    for (std::string& line : reply.lines) line = clampToChatBound(std::move(line));
+    return reply;
 }
 
 std::variant<std::monostate, ChatLine, CommandReply> handleChatOrCommand(
     GameServer& server, std::uint64_t from_agent, ChatScope scope, std::string_view text,
-    std::span<std::string const> map_names) {
+    CommandContext const& context) {
     // Sanitized BEFORE either path: a command's own reply otherwise has no bound of its own (it
     // never goes through GameServer::postChat's own sanitizeChatText call), so a raw needle/name
-    // could carry control bytes or exceed k_max_chat_text_bytes straight into "no map matches
-    // '<needle>'" or "unknown command /<name>".
+    // could carry control bytes or exceed k_max_chat_text_bytes straight into a reply line.
     std::string const sanitized = sanitizeChatText(text);
     if (isChatCommand(sanitized)) {
-        return runChatCommand(parseChatCommand(sanitized), map_names);
+        return runChatCommand(parseChatCommand(sanitized), context);
     }
     std::optional<ChatLine> line = server.postChat(from_agent, scope, sanitized);
     if (!line) return std::monostate{};
