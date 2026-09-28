@@ -72,4 +72,15 @@ MERGED `f6414c0`, `bazel test //...` 244/244 on main.
 - MAP touched: common `marker.hpp`, physics `laser_ray.hpp`, `stepMarker`/`turnYawLimited`, preview `grapple_aim.hpp`. Other changed headers need no MAP entry.
 - Plan file deleted. Worktree and branch removed. No journals.
 
+### PLAN-ctf-overtime
+
+A tied or still-open CTF match goes into overtime: sudden death on a tie (timed or not, `ctf_overtime_min`), or play continues while a deciding flag is carried. There is an OVERTIME banner and `overtime m:ss` in the score box. One fix round: the dependency rule, the merge onto arm-aim-aids' v51 (now v52), docs. No art critic (D12).
+MERGED `5ae87a1`, `bazel test //...` 246/246 on main.
+- STATUS touched: new "CTF overtime" entry.
+- ISSUES touched: new "Ctf-overtime leftovers".
+- PLAYTEST touched: new §EN, steps 766–770.
+- KEYS unchanged: no bindings.
+- MAP touched: server `:overtime`, render `:score_clock` (new headers).
+- Plan file deleted. Worktree and branch removed. No journals.
+
 ## Points of attention

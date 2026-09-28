@@ -208,7 +208,7 @@ through a real link) and per-transport session tests.
 
 ### server
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
-The authoritative headless sim. `game_server.hpp` (`GameServer`: tick, inputs,
+The authoritative headless sim. `overtime.hpp` (`:overtime`, pure: `scoresTied`, `decidingFlagHeld`, `overtimeVerdict`, the CTF overtime rules GameServer applies; PLAN-ctf-overtime). `game_server.hpp` (`GameServer`: tick, inputs,
 roster, stats, modes), `spawn_select.hpp` (`selectSpawn`, `spawnPickAllowed`;
 pure, team-aware placement over spawn zones), `chat_commands.hpp` (`runChatCommand`/`handleChatOrCommand`/`resolvePlayer`: the private reply to `/map`, `/mode`, `/restart`, `/bot`, `/kick`, `/spec`, `/team` and the one chat entry), `server_command.hpp` (`:server_command`, data leaf: the `ServerCommand` variant, `PendingCommand`, `CommandPlayer`; deps world, common), `bot_roster.hpp` (`:bot_roster`: `BotEntry`, `seedBotRoster`, `rotatedBotSuit`, the bot caps), `game_host.hpp` (`GameHost`:
 listen server over the wire protocol, event broadcast, admission). No SDL, no
@@ -300,6 +300,8 @@ longer exist):
   `melee_trail.hpp` (`:melee_trail`, pure: the swing's fading slab trail
   from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc-like projectile) and `bolt_pose.hpp` (same target: the cylinder-along-velocity pose of a bolt); `overcharge_visual.hpp` (`:overcharge_visual`, pure, since night2 also on `world:projectile_palette`: `k_overcharge_color` and the `overchargeBlinkOn` gate, PLAN-overcharge-visuals) and `hurt_ring.hpp` (`:hurt_ring`, pure: the hurt ring's fade, radii, radial falloff, arc angle and weight, PLAN-hurt-ring), both on `physics:types` only besides `render:visuals`; `shield_flash.hpp` (`:shield_flash`, pure, `core` and `physics:types`: `shieldFlashAlpha`, the fade of a suit's shield shell after a block, PLAN-night9); `hover_mine_pose.hpp` (`:hover_mine_pose`, pure, no deps: the two disc angles of a hover mine from time and id, PLAN-night6); `weapon_pips.hpp` (`:weapon_pips`, pure, `physics:types` only: `weaponRowPipFills`, one fill per round for a weapon row, PLAN-night4); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
+  `score_clock.hpp` (`:score_clock`, pure: `scoreClockText`, `scorePhaseText`, the score
+  element's phase text incl. `overtime m:ss`; read by `:hud`, PLAN-ctf-overtime);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
   serialize, `resolveHudRect`, `defaultHudLines`, and since `a527e72` the
   crosshair file: `parseCrosshairFile`, `CrosshairSet`, `isCrosshairSelector`,
