@@ -74,7 +74,8 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
     part.beam = MarkerBeam{
         toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick)),
         toRenderMm(hit.end),
-        RenderColor{inputs.effect_color.r, inputs.effect_color.g, inputs.effect_color.b, 1.0f}};
+        RenderColor{inputs.effect_color.r, inputs.effect_color.g, inputs.effect_color.b, 1.0f},
+        inputs.ego.agent_id};
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
         if (agent.agent_id != *hit.agent_id) continue;
@@ -137,9 +138,9 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
             castMarkerLaser(world, *inputs.map, agent.agent_id, eyePoint(agent),
                             aimDirFromViewAngles(agent), k_marker_laser_range_mm);
         SDL_FColor const color = markerTeamColor(agent.team_id);
-        part.agent_beams.push_back(
-            MarkerBeam{toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick)),
-                       toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f}});
+        part.agent_beams.push_back(MarkerBeam{
+            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick)), toRenderMm(hit.end),
+            RenderColor{color.r, color.g, color.b, 1.0f}, agent.agent_id});
     }
     for (DeployableState const& turret : world.deployables) {
         if (turret.kind != DeployableKind::k_marker_turret || turret.hitpoints <= 0) continue;

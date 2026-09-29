@@ -1220,8 +1220,8 @@ class Renderer3d final : public Renderer {
                 render::addTrajectoryTube(*m_entity, tube);
             }
             for (MarkerBeam const& beam : s.marker_beams) {
-                render::addMarkerBeam(*m_entity, beam, cam.position,
-                                      grapple_line_viewport_px_per_radian);
+                render::addMarkerBeam(*m_entity, render::wristAnchoredBeam(beam, s, ego_aim),
+                                      cam.position, grapple_line_viewport_px_per_radian);
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 

@@ -70,6 +70,7 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
 }
 
 /// \brief The wrist laser box `wristLaserBox(state, aim, now)` as one oriented box in `color`.
+/// \pre as `humanArmPoses` (`aim.frame` unit).
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now, SDL_FColor color) {
@@ -745,6 +746,28 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
     }
     addWristLaserBox(entity_renderer, state, aim, now, effect_color);
+}
+
+unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam, unbound::FrameScene const& scene,
+                                      unbound::WeaponAim const& ego_aim) {
+    if (!beam.wrist_agent.has_value()) return beam;
+    unbound::TickPoint const tick = unbound::tickFromNanos(scene.pose_ns);
+    auto const place = [&](unbound::PlayerState const& state, unbound::WeaponAim const& aim) {
+        unbound::Vec3<unbound::Length> const p = unbound::wristLaserPoint(state, aim, tick);
+        beam.start_mm =
+            unbound::Vec3d{p.x.numerical_value_in(unbound::mm), p.y.numerical_value_in(unbound::mm),
+                           p.z.numerical_value_in(unbound::mm)};
+    };
+    if (scene.ego_has_body && scene.ego.agent_id == *beam.wrist_agent) {
+        place(scene.ego, ego_aim);
+        return beam;
+    }
+    for (unbound::RenderAgent const& agent : scene.agents) {
+        if (agent.state.agent_id != *beam.wrist_agent) continue;
+        place(agent.state, unbound::weaponAimOf(agent.state));
+        return beam;
+    }
+    return beam;
 }
 
 }  // namespace unbound::render

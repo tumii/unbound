@@ -139,10 +139,15 @@ struct TrajectoryTube {
 };
 
 /// \brief The marker laser: a straight beam from `start_mm` to `end_mm` (mm, world) in `color`.
+/// \detail `wrist_agent`: set for an agent's wrist laser (PLAN-wrist-laser); the 3D renderer then
+///   starts the beam at that agent's drawn wrist box instead of `start_mm`
+///   (`render::wristAnchoredBeam`); `start_mm` is the fallback when that agent is not drawn.
+///   Empty for a marker turret's beam, which is drawn from `start_mm` as is.
 struct MarkerBeam {
     Vec3d start_mm;
     Vec3d end_mm;
     RenderColor color;
+    std::optional<std::uint64_t> wrist_agent;
 };
 
 /// \brief The grapple aim help drawn this frame: the reach shell and, if the cast would hit
