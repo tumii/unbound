@@ -1,5 +1,6 @@
 #include "src/unbound/server/game_server.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -3746,6 +3747,191 @@ TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCap
     EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
     EXPECT_EQ(server.roundIndex(), round + 1);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-grenade-pouch-persists: carriedPouchFor and resetAgent's pouch carry-over. Capacities and
+// reload times come from armCapacity/armReloadNs; the aged pouch is checked against
+// carriedArmPouch, never against literals.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr suit::SuitType k_carry_suit = suit::SuitType::k_heavy;
+
+// A heavy agent with a grenade arm holding one grenade (a spent pouch).
+PlayerState spentGrenadier(double x_mm, std::uint64_t id = 0) {
+    PlayerState p = makeAgent(x_mm, 0.0, id, k_carry_suit);
+    p.arm.item = ArmItem::k_grenade;
+    p.arm.items_ready = 1;
+    return p;
+}
+
+PlayerState const* liveAgent(GameServer const& server, std::uint64_t id) {
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+// Spends, then kills `id` and ticks until its body is pruned.
+void killAndPrune(GameServer& server, std::uint64_t id) {
+    ASSERT_TRUE(server.killAgent(id));
+    for (int i = 0; i < 4 && liveAgent(server, id) != nullptr; ++i) server.tick();
+    ASSERT_EQ(liveAgent(server, id), nullptr) << "test setup: the body must be pruned";
+}
+
+}  // namespace
+
+TEST(GameServerPouchTest, NoRecordBeforeTheFirstTickAndOneAfter) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    EXPECT_FALSE(server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade).has_value());
+    server.tick();
+    auto const carried = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(carried.has_value());
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(carried->items_ready, agent->arm.items_ready);
+    EXPECT_EQ(carried->refill_remaining, agent->arm.refill_remaining_ns);
+}
+
+TEST(GameServerPouchTest, UnknownIdHasNoRecord) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.tick();
+    EXPECT_FALSE(server.carriedPouchFor(42, k_carry_suit, ArmItem::k_grenade).has_value());
+}
+
+TEST(GameServerPouchTest, RespawnRightAfterDeathKeepsTheSpentCount) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    killAndPrune(server, id);
+
+    auto const carried = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(carried.has_value());
+    PlayerState respawn = makeAgent(0.0, 0.0, id, k_carry_suit);  // a full pouch as given
+    respawn.arm.item = ArmItem::k_grenade;
+    server.resetAgent(id, respawn);
+
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_LT(agent->arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_grenade))
+        << "dying must not refill the pouch";
+    EXPECT_EQ(agent->arm.items_ready, carried->items_ready);
+    EXPECT_EQ(agent->arm.refill_remaining_ns, carried->refill_remaining);
+}
+
+TEST(GameServerPouchTest, TimeDeadAgesTheCarriedPouchByTheRefillRule) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    killAndPrune(server, id);
+
+    auto const at_death = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(at_death.has_value());
+    int const ticks = static_cast<int>(toNanos(armReloadNs(ArmItem::k_grenade)) * 2 / k_tick_ns);
+    for (int i = 0; i < ticks; ++i) server.tick();
+
+    auto const later = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(later.has_value());
+    EXPECT_EQ(*later, carriedArmPouch(*at_death, static_cast<std::int64_t>(ticks) * k_tick_ns * ns,
+                                      k_carry_suit, ArmItem::k_grenade));
+    EXPECT_GT(later->items_ready, at_death->items_ready) << "two reloads dead must add items";
+
+    PlayerState respawn = makeAgent(0.0, 0.0, id, k_carry_suit);
+    respawn.arm.item = ArmItem::k_grenade;
+    server.resetAgent(id, respawn);
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, later->items_ready);
+    EXPECT_EQ(agent->arm.refill_remaining_ns, later->refill_remaining);
+}
+
+TEST(GameServerPouchTest, ResetAgentToAnotherItemAppliesCarriedPouchForThatItem) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    killAndPrune(server, id);
+
+    auto const carried = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_marker_turret);
+    ASSERT_TRUE(carried.has_value());
+    PlayerState respawn = makeAgent(0.0, 0.0, id, k_carry_suit);
+    respawn.arm.weapon = weapon::WeaponType::k_marker;
+    respawn.arm.item = ArmItem::k_marker_turret;
+    server.resetAgent(id, respawn);
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, carried->items_ready);
+    EXPECT_LE(agent->arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_marker_turret));
+}
+
+TEST(GameServerPouchTest, ResetAgentLeavesTheRecordAsItWas) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    killAndPrune(server, id);
+    auto const before = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    PlayerState respawn = makeAgent(0.0, 0.0, id, k_carry_suit);
+    respawn.arm.item = ArmItem::k_grenade;
+    server.resetAgent(id, respawn);
+    EXPECT_EQ(server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade), before);
+}
+
+TEST(GameServerPouchTest, RemoveAgentForgetsThePouchSoARejoinStartsFull) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    ASSERT_TRUE(server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade).has_value());
+
+    server.removeAgent(id);
+    EXPECT_FALSE(server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade).has_value());
+
+    server.resetAgent(id, spentGrenadier(0.0, id));
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_grenade));
+}
+
+TEST(GameServerPouchTest, ResetWorldForgetsEveryPouch) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const a = server.addAgent(spentGrenadier(0.0));
+    std::uint64_t const b = server.addAgent(spentGrenadier(3000.0));
+    server.tick();
+    ASSERT_TRUE(server.carriedPouchFor(a, k_carry_suit, ArmItem::k_grenade).has_value());
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(0.0, 0.0, a, k_carry_suit)};
+    server.resetWorld(makeFlatMap(), fresh);
+    EXPECT_FALSE(server.carriedPouchFor(a, k_carry_suit, ArmItem::k_grenade).has_value());
+    EXPECT_FALSE(server.carriedPouchFor(b, k_carry_suit, ArmItem::k_grenade).has_value());
+
+    server.resetAgent(b, spentGrenadier(3000.0, b));
+    PlayerState const* agent = liveAgent(server, b);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_grenade));
+}
+
+TEST(GameServerPouchTest, LivePlacedMinesStillTrimTheCarriedPouch) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    PlayerState start = withMineArm(makeAgent(0.0, 0.0, 0, k_carry_suit));
+    int const capacity = armCapacity(k_carry_suit, start.arm.item);
+    ASSERT_GE(capacity, 4) << "test setup: the suit must carry four mines";
+    start.arm.items_ready = static_cast<std::uint8_t>(capacity - 1);
+    std::uint64_t const id = server.addAgent(start);
+    server.tick();
+    killAndPrune(server, id);
+    ASSERT_NE(server.addDeployable(farAwayOwnedMine(id, 80'000.0)), 0u);
+    ASSERT_NE(server.addDeployable(farAwayOwnedMine(id, 90'000.0)), 0u);
+
+    auto const carried = server.carriedPouchFor(id, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(carried.has_value());
+    server.resetAgent(id, withMineArm(makeAgent(0.0, 0.0, id, k_carry_suit)));
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    int const expected = std::min(static_cast<int>(carried->items_ready), capacity - 2);
+    EXPECT_EQ(static_cast<int>(agent->arm.items_ready), expected);
+    EXPECT_LT(expected, static_cast<int>(carried->items_ready)) << "test setup: the trim must bite";
 }
 
 }  // namespace
