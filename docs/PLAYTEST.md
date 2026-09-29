@@ -575,3 +575,7 @@ All steps: `./play`, local, medium suit with grenades (4).
 797. **Item change.** While short, change the arm item in the loadout screen (N) to mines, respawn. Correct: the count carries over, clamped to the mine capacity.
 798. **Restart.** `/restart`: everyone starts full.
 799. **Rounds (decision O4).** In duel or slice wars, spend grenades and lose a round. Current behaviour: the next round starts with the carried pouch, not full. Say whether rounds should start full.
+
+## ET. HUD ring split (PLAN-hud-ring-split, merged 2026-09-29 `efef403`; ring layout, both vertex alphas, the outer edge along the arc, the arc's reach tested; photographed in `/tmp/unbound_sv/hud-ring-split/` (left, right, behind, front, overcharge only, hurt only, 720p and 1080p); never photographed: the 2D slice view)
+
+800. **Two rings.** `./play`, local, 3D, bots on. Get overcharged (a shock grenade from a bot, or your own at close range), then take a hit. Correct: a steady glow in the overcharge colour just inside a circle around the crosshair, and a red flash just outside it, much stronger and reaching further out on the side the hit came from. Wrong: the two colours mix in one band, or the flash is not red while overcharged. Over-corrected: the red arc covers the crosshair region. Known: a hit from the front puts the red haze under the centre messages (ISSUES "Hud-ring-split leftovers" (a)); say whether the overcharge ring feels too heavy in the aim zone.
