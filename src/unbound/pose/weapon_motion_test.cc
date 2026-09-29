@@ -1889,5 +1889,107 @@ TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
     EXPECT_GT(checked, 0) << "the heavy's default loadout carries a large gun";
 }
 
+// --- PLAN-weapon-models: the trigger box in weaponPartPoses, triggerGripPoint ---
+
+std::vector<weapon::WeaponType> everyWeaponType() {
+    std::vector<weapon::WeaponType> types;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        types.push_back(static_cast<weapon::WeaponType>(i));
+    }
+    return types;
+}
+
+TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigger) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
+                                     (weaponTriggerBox(type).has_value() ? 1 : 0);
+        for (double const fold : {0.0, 1.0}) {
+            WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold);
+            EXPECT_EQ(posed.count, expected) << weapon::name(type);
+            EXPECT_LE(posed.count, k_weapon_part_max + 1) << weapon::name(type);
+        }
+    }
+}
+
+// The last part is the trigger: a box of the trigger's half extents, on the envelope's axes, at the
+// trigger offset in the envelope's frame, and exactly at triggerGripPoint.
+TEST(WeaponPartPosesTriggerTest, TheLastPartIsTheTriggerPosedThroughTheEnvelopesAxes) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
+        if (!trigger.has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.0, 0.0);
+        ASSERT_GE(posed.count, 2u);
+        WeaponPartPose const& last = posed.parts[posed.count - 1];
+        EXPECT_EQ(last.shape, WeaponPartShape::k_box);
+        Vec3<Length> const o = weaponFrameVec(trigger->offset);
+        WeaponBoxPose const expected{
+            envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z,
+            envelope.forward, envelope.right, envelope.up,
+            weaponFrameVec(k_weapon_trigger_half_extents)};
+        expectPoseNear(expected, last.pose);
+        expectNear(triggerGripPoint(envelope, type), last.pose.center);
+    }
+}
+
+TEST(WeaponPartPosesTriggerTest, SpinAndFoldNeverMoveTheTrigger) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        if (!weaponTriggerBox(type).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.0, 0.0);
+        for (double const spin : {0.9, 2.5}) {
+            for (double const fold : {0.0, 0.5, 1.0}) {
+                WeaponPartPoses const moved = weaponPartPoses(envelope, type, spin, fold);
+                ASSERT_EQ(moved.count, rest.count);
+                expectPoseNear(rest.parts[rest.count - 1].pose, moved.parts[moved.count - 1].pose);
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
+    weapon::WeaponType const type = weapon::WeaponType::k_disc_launcher_m;
+    WeaponBoxPose const envelope = tiltedEnvelope(type);
+    WeaponBoxPose stretched = envelope;
+    stretched.half_extents = stretched.half_extents * 2.0;
+    WeaponPartPoses const a = weaponPartPoses(envelope, type, 0.0, 0.0);
+    WeaponPartPoses const b = weaponPartPoses(stretched, type, 0.0, 0.0);
+    expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
+}
+
+TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_railgun}) {
+        WeaponBoxPose const box = tiltedEnvelope(type);
+        WeaponBoxPose moved = box;
+        Vec3<Length> const shift{-250.0 * mm, 75.0 * mm, 410.0 * mm};
+        moved.center = box.center + shift;
+        expectNear(triggerGripPoint(box, type) + shift, triggerGripPoint(moved, type));
+    }
+}
+
+// Rotating the box about its centre rotates the grip point's offset from the centre the same way:
+// its components along the box's own axes are unchanged.
+TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_mortar,
+          weapon::WeaponType::k_impaler_ex_s}) {
+        WeaponBoxPose const tilted = tiltedEnvelope(type);
+        WeaponBoxPose const level =
+            makeAxisAlignedPose(tilted.center, Vec3<double>{0.0, 1.0, 0.0},
+                                Vec3<double>{1.0, 0.0, 0.0}, tilted.half_extents);
+        for (WeaponBoxPose const& box : {tilted, level}) {
+            Vec3<Length> const d = triggerGripPoint(box, type) - box.center;
+            Vec3<Length> const o = weaponFrameVec(weaponTriggerBox(type)->offset);
+            EXPECT_QUANTITY_NEAR(o.x, dot(d, box.right), 1e-6 * mm) << weapon::name(type);
+            EXPECT_QUANTITY_NEAR(o.y, dot(d, box.up), 1e-6 * mm) << weapon::name(type);
+            EXPECT_QUANTITY_NEAR(o.z, dot(d, box.forward), 1e-6 * mm) << weapon::name(type);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
