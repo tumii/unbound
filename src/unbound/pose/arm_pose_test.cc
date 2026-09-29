@@ -1227,7 +1227,8 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                     t >= 1.0   ? carry
                     : t <= 0.0 ? start
                                : detail::armReachJoints(
-                                     expectedRoot(suit, aim), from + (carry[3] - from) * t,
+                                     expectedRoot(suit, aim),
+                                     *flagPullInGrip(state, along(state, aim), k_now, flag),
                                      detail::armSegmentLengths(suit), Vec3<double>{0.0, 0.0, 1.0});
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
@@ -1460,29 +1461,32 @@ TEST(FlagPullInGripTest, AtAndBeforeTheGrabTheGripIsWhereTheFlagStood) {
     }
 }
 
-// The grip travels in a straight line, continuously, from where the flag stood to the carry hand.
-TEST(FlagPullInGripTest, TravelsStraightAndContinuouslyTowardTheCarryHand) {
+// The grip travels continuously from where the flag stood toward the carry hand (the path swings
+// around the body; flagPullInGrip documents its shape).
+TEST(FlagPullInGripTest, TravelsContinuouslyTowardTheCarryHand) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState const state = puller(suit);
-            Vec3<Length> const from = detail::standingFlagGrip(pulledFlag(state, 0).grabbed_from);
-            Vec3<Length> const to = carryPose(state, aim)[3];
-            Length const span = magnitude(to - from);
             std::optional<Vec3<Length>> previous;
+            Length largest_step = 0.0 * mm;
+            std::vector<Length> steps;
             for (int i = 0; i < 100; ++i) {
                 std::int64_t const ago = toNanos(k_flag_pull_in_ns) * i / 100;
                 std::optional<Vec3<Length>> const grip =
                     flagPullInGrip(state, along(state, aim), k_now, pulledFlag(state, ago));
                 ASSERT_TRUE(grip.has_value()) << "i " << i;
-                Length const off_line = magnitude(cross(*grip - from, normalized(to - from)));
-                EXPECT_QUANTITY_NEAR(0.0 * mm, off_line, 1e-6 * mm) << "i " << i;
                 if (previous.has_value()) {
                     Length const step = magnitude(*grip - *previous);
-                    EXPECT_LE(step, span / 100.0 + 1e-6 * mm) << "i " << i;
-                    EXPECT_LT(magnitude(to - *grip), magnitude(to - *previous)) << "i " << i;
+                    largest_step = std::max(largest_step, step);
+                    steps.push_back(step);
                 }
                 previous = grip;
             }
+            std::size_t const full = static_cast<std::size_t>(
+                std::count_if(steps.begin(), steps.end(),
+                              [&](Length step) { return step > largest_step * (1.0 - 1e-6); }));
+            EXPECT_GE(full, steps.size() - 2) << "only the steps across a corner are shorter";
+            EXPECT_GT(largest_step, 0.0 * mm);
         }
     }
 }
