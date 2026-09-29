@@ -29,6 +29,7 @@
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/loadout.hpp"
 
 namespace unbound::app {
 namespace {
@@ -784,6 +785,109 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
     EXPECT_TRUE(cache.update(f).grapple_aim.has_value());
     f.ego.arm.charge_ns = 0 * ns;
     EXPECT_FALSE(cache.update(f).grapple_aim.has_value()) << "released within the same tick";
+}
+
+// --- PLAN-wrist-laser: agent_beams ---
+
+// `agent` in the heavy suit with its default loadout, on the first slot whose laser shows without
+// V (the large carrier).
+PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
+    agent.suit_type = suit::SuitType::k_heavy;
+    agent.loadout.weapons = defaultLoadout(agent.suit_type).weapons;
+    for (std::uint8_t slot = 0; slot < k_inventory_slot_count; ++slot) {
+        agent.slots.current = slot;
+        agent.slots.previous = slot;
+        if (laserShown(agent)) return agent;
+    }
+    ADD_FAILURE() << "no slot of the heavy's default loadout shows the laser";
+    return agent;
+}
+
+void expectAgentBeam(Scene const& scene, PlayerState const& agent, MarkerBeam const& beam) {
+    Vec3<Length> const start = wristLaserPoint(agent, weaponAimOf(agent), scene.world.tick);
+    EXPECT_NEAR(start.x.numerical_value_in(mm), beam.start_mm.x, k_tol_mm);
+    EXPECT_NEAR(start.y.numerical_value_in(mm), beam.start_mm.y, k_tol_mm);
+    EXPECT_NEAR(start.z.numerical_value_in(mm), beam.start_mm.z, k_tol_mm);
+    MarkerLaserHit const hit =
+        castMarkerLaser(scene.world, scene.map, agent.agent_id, eyePoint(agent),
+                        aimDirFromViewAngles(agent), k_marker_laser_range_mm);
+    EXPECT_NEAR(hit.end.x.numerical_value_in(mm), beam.end_mm.x, k_tol_mm);
+    EXPECT_NEAR(hit.end.y.numerical_value_in(mm), beam.end_mm.y, k_tol_mm);
+    EXPECT_NEAR(hit.end.z.numerical_value_in(mm), beam.end_mm.z, k_tol_mm);
+    SDL_FColor const team = markerTeamColor(agent.team_id);
+    EXPECT_EQ(beam.color.r, team.r);
+    EXPECT_EQ(beam.color.g, team.g);
+    EXPECT_EQ(beam.color.b, team.b);
+    EXPECT_EQ(beam.color.a, 1.0f);
+}
+
+// The ego and three others: one with V held, one heavy on its large weapon, one plain. The two
+// shown lasers give one beam each, in world order; the plain agent and the ego give none.
+struct LaserScene : Scene {
+    LaserScene() {
+        PlayerState lasering = agentAt(2, -4000);
+        lasering.team_id = 1;
+        lasering.look.laser_on = true;
+        PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
+        heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+        heavy.body.prev_position = heavy.body.position;
+        heavy.team_id = 2;
+        world.agents.push_back(lasering);
+        world.agents.push_back(heavy);
+    }
+};
+
+TEST(BuildPreviewOverlaysTest, EveryOtherAgentWithItsLaserShownGivesOneBeamInWorldOrder) {
+    LaserScene scene;
+    scene.world.agents[0].look.laser_on = true;  // the ego's own laser is `beam`, not an agent beam
+    PreviewOverlayInputs const in = scene.inputs();
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    expectAgentBeam(scene, scene.world.agents[2], out.agent_beams[0]);
+    expectAgentBeam(scene, scene.world.agents[3], out.agent_beams[1]);
+}
+
+TEST(BuildPreviewOverlaysTest, ABodilessViewerSeesTheEgosLaserAsAnAgentBeamToo) {
+    LaserScene scene;
+    scene.world.agents[0].look.laser_on = true;
+    PreviewOverlayInputs in = scene.inputs();
+    in.ego_has_body = false;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.agent_beams.size(), 3u);
+    expectAgentBeam(scene, scene.world.agents[0], out.agent_beams[0]);
+    expectAgentBeam(scene, scene.world.agents[2], out.agent_beams[1]);
+    expectAgentBeam(scene, scene.world.agents[3], out.agent_beams[2]);
+    EXPECT_FALSE(out.beam.has_value());
+}
+
+TEST(BuildPreviewOverlaysTest, NoAgentBeamsWhenNoLaserIsShown) {
+    Scene const scene;
+    EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).agent_beams.empty());
+}
+
+// The ego on its large weapon without V still shows its laser: the beam from the wrist laser
+// point, and the tube of the agent it ends on.
+TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTubeWithoutV) {
+    Scene scene;
+    scene.world.agents[0] = heavyOnItsLargeWeapon(scene.world.agents[0]);
+    scene.world.agents[1].suit_type = suit::SuitType::k_heavy;  // tall enough for the level cast
+    PreviewOverlayInputs const in = scene.inputs();
+    ASSERT_FALSE(in.laser_on);
+    ASSERT_FALSE(in.ego.look.laser_on);
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_TRUE(out.beam.has_value());
+    Vec3<Length> const origin = wristLaserPoint(in.ego, weaponAimOf(in.ego), scene.world.tick);
+    EXPECT_NEAR(origin.x.numerical_value_in(mm), out.beam->start_mm.x, k_tol_mm);
+    EXPECT_NEAR(origin.y.numerical_value_in(mm), out.beam->start_mm.y, k_tol_mm);
+    EXPECT_NEAR(origin.z.numerical_value_in(mm), out.beam->start_mm.z, k_tol_mm);
+    MarkerLaserHit const hit =
+        castMarkerLaser(scene.world, scene.map, 0, eyePoint(in.ego), aimDirFromViewAngles(in.ego),
+                        k_marker_laser_range_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    ASSERT_TRUE(out.lasered_agent.has_value());
+    EXPECT_EQ(*out.lasered_agent, *hit.agent_id);
+    ASSERT_EQ(out.tubes.size(), 1u);
+    EXPECT_TRUE(out.agent_beams.empty());
 }
 
 }  // namespace
