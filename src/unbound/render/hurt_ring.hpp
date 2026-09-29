@@ -6,11 +6,12 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 
-// The hurt ring (PLAN-hurt-ring): a peripheral ring around the crosshair that flashes on every
-// damage tick outside a shared border (the overcharge glow sits inside it), brighter and thicker
-// toward the bearing the damage came from. Pure geometry/timing/ colour-choice leaf -- deps
-// physics:types + core only, no ImGui -- so the numbers behind the cue are unit-testable without a
-// GPU; render/hud.cpp does the actual ImGui draw on top of these.
+// The HUD rings around the crosshair (PLAN-hurt-ring, PLAN-hud-ring-split): an overcharge ring
+// glowing just inside a shared border while the agent is overcharged, and a hurt ring flashing
+// just outside it on every damage tick, brighter and reaching further out toward the bearing the
+// damage came from. Pure geometry/timing/alpha leaf -- deps physics:types + core only, no ImGui --
+// so the numbers behind both cues are unit-testable without a GPU; render/hud.cpp does the actual
+// ImGui draw on top of these.
 namespace unbound::render {
 
 /// The ring's alpha multiplier outside the direction arc (and, via hurtArcWeight, at its feathered
@@ -64,18 +65,6 @@ inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
         static_cast<double>(toNanos(age)) / static_cast<double>(toNanos(k_hurt_ring_duration_ns));
     double const ease_out = (1.0 - t) * (1.0 - t);
     return static_cast<float>(k_hurt_ring_peak_alpha * ease_out);
-}
-
-/// \brief The ring's radial alpha shape at `t`, the fraction of the way from the inner radius (0)
-///   to the outer radius (1): `sin(pi * t)`. 0 at `t == 0` and `t == 1` (so the ring itself has no
-///   hard edge at either end of its span -- nothing draws at or inside the inner radius,
-///   nothing at or beyond the outer one), peaking at 1 at `t == 0.5`, symmetric about that
-///   midpoint (`hurtRingRadialFactor(t) == hurtRingRadialFactor(1 - t)`).
-/// \detail The draw code (hud.cpp) samples this continuously (a vertex-coloured mesh, not discrete
-///   concentric rings) so the ring's own radial edge reads as a soft gradient rather than a set of
-///   countable bands.
-[[nodiscard]] inline float hurtRingRadialFactor(float t) {
-    return static_cast<float>(std::sin(std::numbers::pi * static_cast<double>(t)));
 }
 
 namespace detail {
