@@ -176,6 +176,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "time_scale_test",
+    srcs = ["time_scale_test.cc"],
+    deps = [
+        ":time_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
