@@ -108,15 +108,20 @@ def unused_deps(
 
 
 def parseIncludes(text: str) -> set[str]:
-    r"""\brief The path of every `#include "..."` directive in `text` (angle-bracket includes
-      are ignored)."""
+    r"""\brief The set of paths (a `set[str]`) of every `#include "..."` directive in `text`,
+      one per distinct path; angle-bracket includes are ignored.
+    \detail A directive counts when its line starts, after optional whitespace, with `#`,
+      optional whitespace, `include`, optional whitespace and a quoted path, so `  #  include "x.h"`
+      is accepted. Empty set for text without such a directive."""
     return set(INCLUDE_LINE.findall(text))
 
 
 def parseAllow(text: str) -> set[tuple[str, str]]:
-    r"""\brief Parses the allowlist into (target, dep) pairs.
-    \detail One `//a:b -> //c:d` per line; everything after `#` is a comment; lines without
-      `->` are ignored."""
+    r"""\brief Parses the allowlist into a `set[tuple[str, str]]` of (target, dep) pairs, both
+      sides whitespace-stripped; the set is the `allow` argument of `unused_deps`.
+    \detail One `//a:b -> //c:d` per line; everything after the first `#` is a comment and is
+      removed before the line is read, so a line whose only `->` is inside the comment is
+      ignored like any other line without `->`. Empty set for empty text."""
     allow: set[tuple[str, str]] = set()
     for raw_line in text.splitlines():
         line = raw_line.split("#", 1)[0].strip()
@@ -128,7 +133,8 @@ def parseAllow(text: str) -> set[tuple[str, str]]:
 
 
 def formatFindings(findings: list[tuple[str, str]]) -> str:
-    r"""\brief One `T -> D` line per finding, in the given order; empty for no findings."""
+    r"""\brief A single string with one `T -> D` line per finding, in the given order, joined by
+      `\n` with no trailing newline; the empty string for no findings."""
     return "\n".join(f"{target} -> {dep}" for target, dep in findings)
 
 
@@ -141,8 +147,11 @@ def checkExitCode(findings: list[tuple[str, str]]) -> int:
 def parseQueryXml(
     text: str,
 ) -> tuple[dict[str, TargetInfo], dict[str, list[str]]]:
-    r"""\brief Reads a `bazel query --output=xml` result into the checked targets and the header
-      paths of every rule in it.
+    r"""\brief Reads a `bazel query --output=xml` result into the tuple `(targets, headers_of)`:
+      `targets` maps each checked rule's label to a `TargetInfo` whose `files` are the
+      workspace-relative paths of its `srcs` then `hdrs` (`//` labels only) and whose `deps` are
+      its `deps` labels as written in the XML; `headers_of` maps every rule's label (checked or
+      not) to its header paths.
     \detail Checked targets are the rules under //src, //unbound and //tools (not
       //third_party). A rule's header paths are its `hdrs` entries ending in one of
       `HEADER_SUFFIXES`, as workspace-relative paths, plus,
@@ -195,6 +204,15 @@ def runBazelQuery(root: Path) -> str:
 
 
 def main(argv: list[str]) -> int:
+    r"""\brief The CLI: queries bazel, reads the `#include`s of every checked target's files that
+      exist in the tree, and prints the findings.
+    \detail Without `--check`: every finding is printed (no allowlist) and the result is 0.
+      With `--check`: `scripts/unused_deps_allow.txt` (when present) is parsed with `parseAllow`,
+      its pairs are filtered out by `unused_deps`, the remaining findings are printed (or a
+      `clean` line when none remain), and the result is `checkExitCode` of them (1 when any
+      remain, 0 otherwise). A first-party dep absent from the query gets an empty header list,
+      so it is never reported. A failing bazel query exits with bazel's code.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
