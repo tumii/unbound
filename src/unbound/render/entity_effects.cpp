@@ -70,23 +70,41 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-/// \brief One arm segment cylinder from `start_joint` to `end_joint`, trimmed at each end by that
-///   end's own joint sphere radius (`start_trim_mm`/`end_trim_mm`) so the drawn cylinder starts
-///   and ends flush with the joint spheres rather than poking into them.
+/// \brief One arm segment cylinder from `start_joint` to `end_joint` (joint centre to joint
+///   centre); nothing when the two coincide.
 void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::render3d::Vec3 const& start_joint,
-                   unbound::render3d::Vec3 const& end_joint, double start_trim_mm,
-                   double end_trim_mm, double segment_radius_mm, SDL_FColor color) {
+                   unbound::render3d::Vec3 const& end_joint, double segment_radius_mm,
+                   SDL_FColor color) {
     unbound::render3d::Vec3 const delta = end_joint - start_joint;
-    double const full_length_mm = unbound::render3d::length(delta);
-    unbound::render3d::Vec3 const dir =
-        full_length_mm > 1e-6 ? delta * (1.0 / full_length_mm) : unbound::render3d::Vec3{0, 0, 1};
-    double const trimmed_length_mm = std::max(0.0, full_length_mm - start_trim_mm - end_trim_mm);
-    double const half_length_mm = trimmed_length_mm * 0.5;
-    unbound::render3d::Vec3 const segment_start = start_joint + dir * start_trim_mm;
-    unbound::render3d::Vec3 const mid = segment_start + dir * half_length_mm;
-    entity_renderer.addOrientedCylinder(mid, dir, segment_radius_mm, half_length_mm, color);
+    double const length_mm = unbound::render3d::length(delta);
+    if (length_mm <= 1e-6) return;
+    entity_renderer.addOrientedCylinder(start_joint + delta * 0.5, delta * (1.0 / length_mm),
+                                        segment_radius_mm, length_mm * 0.5, color);
 }
+
+/// \brief A box part with `taper_bottom_half_right > 0`: a central box of that half width plus one
+///   wedge per side filling the slant from the bottom face's half width to the top face's.
+void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::BodyPartPose const& part, SDL_FColor color) {
+    unbound::render3d::Vec3 const center = toRenderVec3(part.box.center);
+    unbound::render3d::Vec3 const half_extents = toRenderVec3(part.box.half_extents);
+    unbound::render3d::Vec3 const forward = toRenderDir(part.box.forward);
+    unbound::render3d::Vec3 const right = toRenderDir(part.box.right);
+    unbound::render3d::Vec3 const up = toRenderDir(part.box.up);
+    double const taper_mm = part.taper_bottom_half_right.numerical_value_in(unbound::mm);
+    entity_renderer.addOrientedBox(center, {taper_mm, half_extents.y, half_extents.z}, forward,
+                                   right, up, color);
+    double const wedge_half_width_mm = (half_extents.x - taper_mm) * 0.5;
+    unbound::render3d::Vec3 const wedge_half_extents{wedge_half_width_mm, half_extents.y,
+                                                     half_extents.z};
+    double const wedge_offset_mm = taper_mm + wedge_half_width_mm;
+    entity_renderer.addOrientedWedge(center + right * wedge_offset_mm, wedge_half_extents, forward,
+                                     right, up, color);
+    entity_renderer.addOrientedWedge(center - right * wedge_offset_mm, wedge_half_extents, forward,
+                                     right * -1.0, up, color);
+}
+
 /// \brief One posed body part in `color`, by shape (see `addSuitBody`).
 void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyPartPose const& part, SDL_FColor color) {
@@ -98,6 +116,10 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
             entity_renderer.addSphere(a, radius_mm, color);
             return;
         case unbound::BodyPartShape::k_box:
+            if (part.taper_bottom_half_right > unbound::MilliMeterF64{}) {
+                addTaperedBox(entity_renderer, part, color);
+                return;
+            }
             entity_renderer.addOrientedBox(
                 toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
                 toRenderDir(part.box.forward), toRenderDir(part.box.right),
@@ -295,10 +317,8 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
         unbound::render3d::Vec3 const start = toRenderVec3(pose.joint[i]);
         unbound::render3d::Vec3 const end = toRenderVec3(pose.joint[i + 1]);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
-        bool const last = i + 1 == pose.segment_count;
         entity_renderer.addSphere(start, start_radius_mm, darkened);
-        addArmSegment(entity_renderer, start, end, start_radius_mm, last ? 0.0 : joint_radius_mm,
-                      segment_radius_mm, darkened);
+        addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
     }
     entity_renderer.addSphere(toRenderVec3(pose.joint[pose.segment_count]), hand_radius_mm,
                               hand_color);
@@ -327,10 +347,8 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
         for (std::size_t j = 0; j < arm.segment_count; ++j) {
             unbound::render3d::Vec3 const start = toRenderVec3(arm.joint[j]);
             unbound::render3d::Vec3 const end = toRenderVec3(arm.joint[j + 1]);
-            bool const last = j + 1 == arm.segment_count;
             entity_renderer.addSphere(start, joint_radius_mm, darkened);
-            addArmSegment(entity_renderer, start, end, joint_radius_mm,
-                          last ? 0.0 : joint_radius_mm, segment_radius_mm, darkened);
+            addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
         }
     }
 }

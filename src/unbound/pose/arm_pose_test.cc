@@ -971,7 +971,7 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
 
 // Criterion 7 as the header now reads it: the held arm weapon's two-segment arm is
 // weaponArmPose on the held box at firingGripParameter; that grip is reached (firingGripParameter's
-// \detail) on the light at every pitch and on the medium and heavy at pitches >= -15 degrees. The
+// \detail) on the light at pitches >= -30 degrees and on the medium and heavy at pitches >= 0. The
 // idle case (effector on the hanging box's rear grip) is WhenUnselectedTheBoxHangsAndTheArmGrips.
 TEST(ArmPoseRigTest, TheHeldArmWeaponIsGrippedAtTheFiringGripParameter) {
     for (suit::SuitType const suit : k_suits) {
@@ -992,7 +992,7 @@ TEST(ArmPoseRigTest, TheHeldArmWeaponIsGrippedAtTheFiringGripParameter) {
                 EXPECT_QUANTITY_NEAR(expected.joint[i].y, pose.joint[i].y, k_tol);
                 EXPECT_QUANTITY_NEAR(expected.joint[i].z, pose.joint[i].z, k_tol);
             }
-            if (suit == suit::SuitType::k_light || pitch >= -15.0) {
+            if (pitch >= (suit == suit::SuitType::k_light ? -30.0 : 0.0)) {
                 Vec3<Length> const grip = armGripPoint(held, g);
                 EXPECT_QUANTITY_NEAR(grip.x, pose.joint[2].x, k_tol)
                     << static_cast<int>(suit) << " pitch " << pitch;

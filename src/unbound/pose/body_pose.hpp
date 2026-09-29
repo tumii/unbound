@@ -21,7 +21,8 @@ namespace unbound {
 ///   Box: `box` (centre, heading-frame basis, `half_extents` in the `WeaponBoxPose` convention
 ///   x = right, y = up, z = forward). `radius` is zero for a box. A sphere's or box's `b` is the
 ///   feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default (zero) for every
-///   shape but a box.
+///   shape but a box. `taper_bottom_half_right`: the part's own (`BodyPart`), as a length, for a
+///   box; zero otherwise.
 struct BodyPartPose {
     BodyPartKind kind = BodyPartKind::k_head;
     BodySide side = BodySide::k_center;
@@ -30,6 +31,7 @@ struct BodyPartPose {
     Vec3<Length> b{};
     Length radius{};
     WeaponBoxPose box{};
+    Length taper_bottom_half_right{};
 };
 
 /// \brief `count` valid entries of `parts`, in `suitBody` order.
@@ -46,7 +48,8 @@ struct BodyPartPoses {
 ///   `bodyPoint` of the zero offset, the feet), `radius` the part's own, `kind`/`side`/`shape`
 ///   copied. A box gets `box.center = bodyPoint(part.a)`, `box.forward = heading.horizontal`,
 ///   `box.right = heading.right`, `box.up = world up (0, 0, 1)`, `box.half_extents =
-///   weaponFrameVec(part.half_extents)`; every other shape leaves `box` default. `count ==
+///   weaponFrameVec(part.half_extents)` and copies `taper_bottom_half_right`; every other shape
+///   leaves `box` default and `taper_bottom_half_right` zero. `count ==
 ///   k_body_part_max`. Pitch-invariant (only the heading matters; a near-vertical `aim_dir` takes
 ///   `headingBasis`'s fallback and stays finite). Rigid: rotating the heading by an angle rotates
 ///   every point about the vertical line through the feet by that angle; translating
@@ -68,6 +71,7 @@ struct BodyPartPoses {
         if (part.shape == BodyPartShape::k_box) {
             pose.box = WeaponBoxPose{pose.a, heading.horizontal, heading.right, world_up,
                                      weaponFrameVec(part.half_extents)};
+            pose.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
         }
         ++poses.count;
     }
