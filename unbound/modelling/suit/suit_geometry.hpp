@@ -476,8 +476,8 @@ inline constexpr std::array
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
-                    .carrier_segment_lengths = {{130 * mm, 140 * mm, 0 * mm}},
-                    .idle_hang_back = 70 * deg,
+                    .carrier_segment_lengths = {{140 * mm, 150 * mm, 0 * mm}},
+                    .idle_hang_back = 55 * deg,
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -516,8 +516,8 @@ inline constexpr std::array
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
-                    .carrier_segment_lengths = {{160 * mm, 170 * mm, 0 * mm}},
-                    .idle_hang_back = 60 * deg,
+                    .carrier_segment_lengths = {{170 * mm, 180 * mm, 0 * mm}},
+                    .idle_hang_back = 55 * deg,
                 },
             });
 
@@ -594,13 +594,18 @@ inline constexpr std::array
 ///   (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and radius are the same on
 ///   every suit (`k_utility_arm_segment_lengths`, `k_utility_arm_segment_radius`); `idle_hang_back`
 ///   follows the rule on `ArmGeometry::idle_hang_back` (computed by that rule with a throwaway
-///   probe, 2026-09-29, PLAN-suit-pack-and-arms: light 35, medium 70, heavy 60 degrees); the
+///   probe, 2026-09-29, re-derived for the class weapon envelopes by PLAN-weapon-models: light 35,
+///   medium 55, heavy 55 degrees; the folded and the full large-weapon envelopes give the same
+///   values); the
 ///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
 ///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
 ///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
 ///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the pair
-///   segment lengths (light 120; medium 130, 140; heavy 160, 170 mm; computed by the rule with a
-///   throwaway probe, 2026-09-29, PLAN-suit-pack-and-arms) are each the smallest multiple of 10 mm,
+///   segment lengths (light 120; medium 140, 150; heavy 170, 180 mm; computed by the rule with a
+///   throwaway probe, 2026-09-29, re-derived for the class weapon envelopes by PLAN-weapon-models:
+///   the reach alone asks for medium 140, 130 and heavy 170, 150, the fat side arms at the
+///   hand-over setting the small pairs; the medium pairs then take the next length above the small
+///   pair's) are each the smallest multiple of 10 mm,
 ///   at least 120 mm (the draft's light figure), for which, for every weapon of the pair's reach
 ///   set (small pair: side arm and small; medium pair: small and medium), both members' rest
 ///   targets (`carrierArmPoses`: the rest box's rear-face and muzzle-end centres) and the right

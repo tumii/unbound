@@ -99,9 +99,12 @@ struct CarrierArmPoses {
 ///   heavy default loadouts, with each slot drawn in turn and settled (so every other pair-carried
 ///   slot at rest) and at the hand-over pose, at pitches -45..+45 in 15-degree steps, no point of a
 ///   pair member's segment axes lies inside the `idleWeaponPose` box of a slot the other pair
-///   carries (the large weapon's box does not count). Not guaranteed on the medium default loadout:
-///   the medium pair's right waypoint `joint[1]` lies inside the chaingun S rest box, which is
-///   wider than the backpack (about 41 mm deep), whatever the hint.
+///   carries (the large weapon's box does not count). Not guaranteed on the medium default loadout
+///   (re-checked 2026-09-29 with the class weapon envelopes, PLAN-weapon-models): the disc launcher
+///   M rest box, 190 mm thick across the mirror plane, reaches the small pair's left waypoint
+///   `joint[1]` (2 mm outside it, inside the 5 mm margin), so that member takes candidate 0 and its
+///   segments pass through the box (about 87 mm deep) whenever the small pair holds its chaingun S
+///   at rest; the medium pair no longer enters the chaingun S rest box.
 ///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2): the joints of
 ///   `weaponArmPose(state, aim.frame, -1, B, g)` with `g* = firingGripParameter(state, aim.frame,
