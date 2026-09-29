@@ -200,6 +200,40 @@ CommandReply runTeam(ChatCommand const& command, CommandContext const& context) 
                     MoveTeamCommand{player.agent_id, static_cast<std::uint8_t>(*team)});
 }
 
+CommandReply runRecord(ChatCommand const& command, CommandContext const& context) {
+    std::string const usage = "usage: /record [start [low|high] | stop]";
+    std::vector<std::string> const& args = command.args;
+    auto const fidelity_text = [](replay::Fidelity fidelity) {
+        return std::string(replay::fidelityName(fidelity));
+    };
+    if (args.empty()) {
+        if (context.recording)
+            return refusal("recording (" + fidelity_text(*context.recording) + ")");
+        return refusal("not recording");
+    }
+    std::string const action = toLowerAscii(args[0]);
+    if (action == "start") {
+        if (args.size() > 2) return refusal(usage);
+        std::optional<replay::Fidelity> fidelity;
+        if (args.size() == 2) {
+            fidelity = replay::parseFidelity(args[1]);
+            if (!fidelity) return refusal(usage);
+        }
+        if (context.recording) {
+            return refusal("already recording (" + fidelity_text(*context.recording) + ")");
+        }
+        return accepted("starting a " + fidelity_text(fidelity.value_or(context.replay_fidelity)) +
+                            " recording",
+                        RecordCommand{RecordCommand::Action::k_start, fidelity});
+    }
+    if (action == "stop") {
+        if (args.size() > 1) return refusal(usage);
+        if (!context.recording) return refusal("not recording");
+        return accepted("stopping the recording", RecordCommand{RecordCommand::Action::k_stop, {}});
+    }
+    return refusal(usage);
+}
+
 CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& context) {
     if (command.name == "map") return runMap(command, context);
     if (command.name == "mode") return runMode(command, context);
@@ -208,6 +242,7 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
     if (command.name == "kick") return runKick(command, context);
     if (command.name == "spec") return runSpec(command, context);
     if (command.name == "team") return runTeam(command, context);
+    if (command.name == "record") return runRecord(command, context);
     return refusal("unknown command /" + command.name);
 }
 }  // namespace

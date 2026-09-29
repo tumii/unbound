@@ -105,6 +105,7 @@ cc_library(
     hdrs = ["server_command.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/replay:format",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",
     ],
@@ -141,6 +142,7 @@ cc_library(
         ":bot_roster",
         ":game_server",
         ":server_command",
+        "//src/unbound/replay:format",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
         "//src/unbound/world:game_mode",
