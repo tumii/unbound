@@ -37,9 +37,17 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   never runs `glslc`; after editing a `.vert`/`.frag` run
   `tools/shaders/recompile.sh` (needs `glslc` on PATH) and commit the `.spv`;
   `recompile.sh --check` fails naming any stale one.
-- `bazel build //...`, `bazel test //...`, and `scripts/dependency-graph.sh
-  --check` (package-graph rules + structural `bazel query` assertions; part of
-  every merge since the 2026-09-03 re-cut — MAP.md "Dependency direction").
+- `bazel build //...`, `tools/run_tests.sh` (since 2026-09-29, PLAN-test-and-deps-hygiene
+  `eebef38`: `bazel test //...`, then the manual `//:smoke` stage holding the wall-clock
+  `collision_performance_test`, which `//...` no longer runs; stops after a failing first stage),
+  and `scripts/dependency-graph.sh --check` (package-graph rules + structural `bazel query`
+  assertions + `scripts/unused_deps.py --check`; part of every merge since the 2026-09-03 re-cut —
+  MAP.md "Dependency direction"). The wrapper stops at the 11 pre-existing disallowed render
+  edges before reaching the later stages, so run `python3 scripts/unused_deps.py --check` directly
+  until those are fixed. `unused_deps.py` reports first-party deps none of whose headers a target's
+  files include, minus `scripts/unused_deps_allow.txt` (each line with a reason: link-only `:sim`
+  deps of simulation runners, symbols used without an include, umbrella re-exports); it cannot see
+  free functions or templates reached transitively (module docstring "limits").
   Run the client via `./play` from the repo root. Lint/format run via the pre-commit hook — do not run
   clang-format/clang-tidy by hand. `.bazelignore` excludes `.claude`: agent
   worktrees live under `.claude/worktrees/` and carry their own `bazel-*`
@@ -1409,7 +1417,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   live-mine count), the HUD crosses those pips out (`HudState::live_owned_mines`);
   `GameServer::resetAgent` detonates the agent's own mines when the new loadout
   carries none (`armCarriesMines`), and since `f6414c0` starts a respawned pouch at
-  capacity minus the agent's live mines or markers (`livePlacedCountForArm`; run log D10, O4). Arm: 400 mm segments on every suit (no suit
+  capacity minus the agent's live mines or markers (`livePlacedCountForArm`; run log D10, O4). Since 2026-09-29 (PLAN-grenade-pouch-persists `e585cea`) the pouch and its running refill carry over death and respawn: `GameServer` records each live, non-flag agent's pouch after every tick, and `resetAgent` applies `game/arm.hpp` `carriedArmPouch(last, dead_for, suit, new_item)` (aged by the time dead, clamped to the new item's capacity) before the live-placed trim; the local respawn rebuild carries the ego's; only `resetWorld` (map change, `/restart`, `/mode`), `removeAgent` and a first spawn start full, so rounds and ladder matches carry it too (run log O4). Arm: 400 mm segments on every suit (no suit
   scaling), idle first segment down / second up, windup a tall Z beside the
   pack (seg1 exactly up, seg2 down), the throw sweeps below → behind → over the
   right shoulder; elbow joint sphere in both backends; the thrown/placed object
