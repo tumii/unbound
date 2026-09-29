@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -9,12 +10,16 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/body_frame.hpp"
 #include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// The hand-over of a pair-carried gun (PLAN-utility-arm-rig): the pose H beside the right flank
-// where the carrier pair hands the gun to the right hand and catches it back, and the box blend
-// every switch path is built from. Shared by the drawn weapon boxes (:weapon), the human arms
+// The switch path of a pair-carried gun (PLAN-weapon-stow-and-equip): its stow across the back and
+// the keyframes of its swing around the hips into the hands and back, and the box blend every
+// switch path is built from. Shared by the drawn weapon boxes (:weapon), the human arms
 // (:human_arm) and the carrier pairs (:carrier_arm). Presentation only; pure, header-only.
 namespace unbound {
 
@@ -47,25 +52,160 @@ namespace unbound {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The gun of `slot` at the hand-over pose beside the right flank: with `h =
-///   detail::headingBasis(aim.frame)`, `P = detail::bodyPoint(state, h, .)` and `(x, y, z) =
-///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (the gun is still folded there, also the
-///   result's `half_extents`): `forward` world up (muzzle up), `up = h.right` (the top face
-///   outward), `right = h.horizontal`, `center = P(suitGeometry(suit).handover) + h.right * y +
-///   world_up * z`. So its bottom (inner) face lies on the anchor's plane beside the flank and its
-///   rear face (the bottom end) at the anchor's height. Axes unit and orthogonal, `up =
-///   cross(right, forward)`. Pure.
-/// \pre `aim.frame` unit; `slot` is `k_weapon_1..4` and occupied.
-[[nodiscard]] inline WeaponBoxPose handoverWeaponPose(PlayerState const& state,
-                                                      WeaponAim const& aim, InventorySlot slot) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
+/// \brief The named boxes of a pair-carried gun's switch path (PLAN-weapon-stow-and-equip):
+///   `k_stow` lying flat across the back, `k_hip_down` pointing down beside the hip,
+///   `k_hand_over` pointing ahead beside the flank where a hand takes it, `k_front_turned` turned
+///   to point across to the other side, `k_hand_back` pointing back beside the other flank where
+///   the carrier takes it back, `k_hip_up` pointing up beside the other hip.
+enum class SwingKey : std::uint8_t {
+    k_stow,
+    k_hip_down,
+    k_hand_over,
+    k_front_turned,
+    k_hand_back,
+    k_hip_up
+};
+
+namespace detail {
+
+/// \brief `swingKeyframe` for a gun of half extents `half_extents` on the carrier `carrier` (the
+///   medium keys for `k_medium`, the small keys for every other class).
+/// \pre `aim_frame` unit.
+[[nodiscard]] inline WeaponBoxPose swingKeyframeFor(PlayerState const& state,
+                                                    Vec3<double> const& aim_frame,
+                                                    Vec3<Length> const& half_extents,
+                                                    weapon::WeaponCategoryType carrier,
+                                                    SwingKey key) {
+    HeadingBasis const heading = headingBasis(aim_frame);
+    SuitGeometry const& geometry = suitGeometry(state.suit_type);
+    BodyLandmarks const land = bodyLandmarks(geometry.body_proportions);
+    double const x = half_extents.x.numerical_value_in(mm);
+    double const y = half_extents.y.numerical_value_in(mm);
+    double const z = half_extents.z.numerical_value_in(mm);
+    bool const medium = carrier == weapon::WeaponCategoryType::k_medium;
+    Vec3<double> const r{1.0, 0.0, 0.0};
+    Vec3<double> const f{0.0, 1.0, 0.0};
+    Vec3<double> const u{0.0, 0.0, 1.0};
+    Vec3<double> forward{};
+    Vec3<double> up{};
+    Vec3<double> right{};
+    FrameOffsetMm anchor{};
+    Vec3<double> offset{};
+    bool mirror = medium;
+    switch (key) {
+        case SwingKey::k_stow: {
+            mirror = false;
+            anchor = {.right = 0 * mm, .forward = land.backpack_rear - k_stow_gap, .up = {}};
+            if (medium) {
+                forward = r;
+                up = f * -1.0;
+                right = u * -1.0;
+                anchor.up = land.backpack_top - k_medium_stow_drop;
+                offset = f * -y - u * x;
+            } else {
+                forward = r * -1.0;
+                up = f;
+                right = u * -1.0;
+                anchor.up = land.backpack_bottom;
+                offset = f * -y + u * x;
+            }
+            break;
+        }
+        case SwingKey::k_hip_down:
+            forward = u * -1.0;
+            up = r;
+            right = f * -1.0;
+            anchor = geometry.swing;
+            offset = r * y;
+            break;
+        case SwingKey::k_hand_over:
+            forward = f;
+            up = u;
+            right = r;
+            anchor = geometry.handover;
+            offset = r * x;
+            break;
+        case SwingKey::k_front_turned:
+            forward = r * -1.0;
+            up = u;
+            right = f;
+            anchor = mirroredAcrossRight(geometry.handover);
+            offset = r * -z;
+            break;
+        case SwingKey::k_hand_back:
+            forward = f * -1.0;
+            up = u;
+            right = r * -1.0;
+            anchor = mirroredAcrossRight(geometry.handover);
+            offset = r * -x;
+            break;
+        case SwingKey::k_hip_up:
+            forward = u;
+            up = r * -1.0;
+            right = f * -1.0;
+            anchor = mirroredAcrossRight(geometry.swing);
+            offset = r * -y;
+            break;
+    }
+    if (mirror) {
+        forward.x = -forward.x;
+        up.x = -up.x;
+        right.x = -right.x;
+        right = right * -1.0;
+        offset.x = -offset.x;
+        anchor = mirroredAcrossRight(anchor);
+    }
+    auto const world = [&](Vec3<double> const& d) {
+        return heading.right * d.x + heading.horizontal * d.y + u * d.z;
+    };
+    Vec3<Length> const center = bodyPoint(state, heading, anchor) + world(offset) * (1.0 * mm);
+    return WeaponBoxPose{center, world(forward), world(right), world(up), half_extents};
+}
+
+}  // namespace detail
+
+/// \brief The box of `slot`'s gun at `key`, for its carrier `c = carrierClass(state.suit_type,
+///   state.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
+///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also the result's). With `h =
+///   detail::headingBasis(aim.frame)`, `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)`, `P(o) =
+///   detail::bodyPoint(state, h, o)`, `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)` and a box
+///   written `{forward, up, right; center}`, the small carrier's keys are:
+///   - `k_stow`: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_bottom) - F*y + U*x}`:
+///     lying across the lower pack pointing left, rolled so its top face lies on the plane
+///     `k_stow_gap` behind the pack's rear face and its grip and trigger box face back, away from
+///     the pack; its lower side (the `right` extent is vertical) on the pack's bottom.
+///   - `k_hip_down`: `{-U, R, -F; P(G.swing) + R*y}`: pointing down beside the right hip, top face
+///     outward, its bottom face on the swing anchor's plane.
+///   - `k_hand_over`: `{F, U, R; P(G.handover) + R*x}`: pointing ahead beside the right flank,
+///     upright, its inner (left) face on the hand-over plane.
+///   - `k_front_turned`: `{-R, U, F; P(mirroredAcrossRight(G.handover)) - R*z}`: turned to point
+///     left, its rear face at the left flank's hand-over point.
+///   - `k_hand_back`: `{-F, U, -R; P(mirroredAcrossRight(G.handover)) - R*x}`: pointing back beside
+///     the left flank, its inner face on the mirrored hand-over plane.
+///   - `k_hip_up`: `{U, -R, -F; P(mirroredAcrossRight(G.swing)) - R*y}`: pointing up beside the
+///     left hip, top face outward, its bottom face on the mirrored swing plane.
+///   The medium carrier's keys other than `k_stow` are the small ones mirrored across the mirror
+///   plane: every `R` component of every axis and of the centre negated (anchors
+///   `mirroredAcrossRight`), then `right` negated so the box stays right-handed. Its `k_stow` is
+///   `{R, -F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_top - k_medium_stow_drop) - F*y -
+///   U*x}`: lying across the upper pack pointing right, its bottom face (grip and trigger box
+///   toward the pack, the trigger inside the pack's wider upper part) on the plane `k_stow_gap`
+///   behind the pack, its top side `k_medium_stow_drop` below the pack's top; not the small stow's
+///   mirror image, because only the small stow is rolled grip-back (`ArmGeometry` explains why).
+///   Both stows lie on the mirror plane (centre `right == 0`). When the two stowed guns are
+///   together taller than the pack less `k_medium_stow_drop` (`2 x_small + 2 x_medium > 2
+///   backpack_half.up - k_medium_stow_drop`) they overlap by the excess: accepted (up to 95 mm for
+///   a disc launcher S under a disc launcher M on the medium, 35 mm on the heavy; the ball
+///   launcher, a 310 mm cube, overlaps any medium stow). Axes unit, orthogonal, `up == cross(right,
+///   forward)`. Depends on `aim.frame` through its heading only. Pure.
+/// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied, and carried by `k_small` or
+///   `k_medium`.
+[[nodiscard]] inline WeaponBoxPose swingKeyframe(PlayerState const& state, WeaponAim const& aim,
+                                                 InventorySlot slot, SwingKey key) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
-    Vec3<Length> const center =
-        detail::bodyPoint(state, heading, suitGeometry(state.suit_type).handover) +
-        heading.right * half_extents.y + world_up * half_extents.z;
-    return WeaponBoxPose{center, world_up, heading.horizontal, heading.right, half_extents};
+    return detail::swingKeyframeFor(
+        state, aim.frame, weaponFrameVec(weaponFoldedHalfExtents(weapon)),
+        carrierClass(state.suit_type, state.loadout.weapons, slot), key);
 }
 
 }  // namespace unbound

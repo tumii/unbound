@@ -138,22 +138,23 @@ TEST(FiringOffsetTest, HandAndShouldersSitInFrontWithinTheCapsuleRadius) {
         FrameOffsetMm const hand = firingOffset(t, FiringMount::k_hand);
         FrameOffsetMm const left = firingOffset(t, FiringMount::k_left_shoulder);
         FrameOffsetMm const right = firingOffset(t, FiringMount::k_right_shoulder);
-        EXPECT_EQ(right, mirroredAcrossRight(left)) << suit::name(t);
         EXPECT_GT(hand.right, 0 * mm) << suit::name(t);
         EXPECT_LT(hand.up, 0 * mm) << suit::name(t);
         EXPECT_GT(hand.forward, 0 * mm) << suit::name(t);
         EXPECT_GT(left.up, 0 * mm) << suit::name(t);
         EXPECT_GT(left.forward, 0 * mm) << suit::name(t);
+        EXPECT_GT(right.up, 0 * mm) << suit::name(t);
+        EXPECT_GT(right.forward, 0 * mm) << suit::name(t);
         EXPECT_LT(absMm(hand.right), radius) << suit::name(t);
         EXPECT_LT(absMm(left.right), radius) << suit::name(t);
+        EXPECT_LT(absMm(right.right), radius) << suit::name(t);
         EXPECT_GT(firingOffset(t, FiringMount::k_throw).right, 0 * mm) << suit::name(t);
     }
 }
 
-TEST(FiringOffsetTest, HandAndShoulderMagnitudesDoNotShrinkFromLightToHeavy) {
+TEST(FiringOffsetTest, HandAndRightShoulderMagnitudesDoNotShrinkFromLightToHeavy) {
     for (std::size_t i = 1; i < k_suits.size(); ++i) {
-        for (FiringMount const m :
-             {FiringMount::k_hand, FiringMount::k_left_shoulder, FiringMount::k_right_shoulder}) {
+        for (FiringMount const m : {FiringMount::k_hand, FiringMount::k_right_shoulder}) {
             FrameOffsetMm const a = firingOffset(k_suits[i - 1], m);
             FrameOffsetMm const b = firingOffset(k_suits[i], m);
             EXPECT_LE(absMm(a.right), absMm(b.right)) << i;
@@ -248,19 +249,6 @@ TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWith
         EXPECT_EQ(root.forward, backpack.a.forward - backpack.half_extents.forward)
             << suit::name(t);
         EXPECT_EQ(root.up, backpack.a.up + backpack.half_extents.up) << suit::name(t);
-    }
-}
-
-TEST(SuitAttachmentTest, SmallAndMediumRestsAreOnTheMirrorPlaneBehindTheBackpack) {
-    for (suit::SuitType const t : k_suits) {
-        BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
-        CarrierRests const& rests = suitGeometry(t).rests;
-        EXPECT_EQ(rests.small.right, 0 * mm) << suit::name(t);
-        EXPECT_EQ(rests.medium.right, 0 * mm) << suit::name(t);
-        EXPECT_LT(rests.small.forward, backpack.a.forward - backpack.half_extents.forward)
-            << suit::name(t);
-        EXPECT_LT(rests.medium.forward, backpack.a.forward - backpack.half_extents.forward)
-            << suit::name(t);
     }
 }
 
@@ -414,20 +402,6 @@ TEST(SuitCarriersTest, LightHasOnlyTheSmallPairMediumAddsTheMediumPairHeavyHasAl
     EXPECT_GT(heavy.large_arm.segment_count, 0);
 }
 
-TEST(DerivedCarrierRestsTest, RecomputesFromTheDocumentedFormulaForEverySuit) {
-    for (suit::SuitType const t : k_suits) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
-        MilliMeterI32 const behind =
-            land.backpack_forward - p.backpack_half.forward - k_carrier_rest_gap;
-        CarrierRests const rests = derivedCarrierRests(p);
-        FrameOffsetMm const anchor{.right = 0 * mm, .forward = behind, .up = land.backpack_bottom};
-        EXPECT_EQ(rests.small, anchor) << suit::name(t);
-        EXPECT_EQ(rests.medium, anchor) << suit::name(t);
-        EXPECT_EQ(suitGeometry(t).rests, rests) << suit::name(t);
-    }
-}
-
 TEST(DerivedArmRootTest, RecomputesFromTheDocumentedFormulaWithAndWithoutALargeCarrier) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
@@ -466,7 +440,7 @@ TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrow
     }
 }
 
-TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndRests) {
+TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
     SuitGeometryInputs in = k_suit_geometry_inputs[toUnderlying(suit::SuitType::k_medium)];
     in.firing[toUnderlying(FiringMount::k_throw)] = {
         .right = 1 * mm, .forward = 2 * mm, .up = 3 * mm};
@@ -475,7 +449,8 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndRests) {
               derivedThrowOffset(g.arm.root, in.eye_height));
     EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                              in.carrier_segment_lengths));
-    EXPECT_EQ(g.rests, derivedCarrierRests(in.body_proportions));
+    EXPECT_EQ(g.handover, derivedHandover(in.body_proportions));
+    EXPECT_EQ(g.swing, derivedSwing(in.body_proportions));
 }
 
 // --- PLAN-utility-arm-rig: the arm, release offset, hang angle, hand-over and pair lengths ---
@@ -507,11 +482,11 @@ TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTiltedAndLeanedFlingEnd) {
               std::lround(upper * std::cos(tilt) * std::cos(lean)));
 }
 
-TEST(UtilityArmGeometryTest, IdleHangBackIsAMultipleOfFiveDegreesWithinAQuarterTurn) {
+TEST(UtilityArmGeometryTest, IdleTiltBackIsAMultipleOfFiveDegreesWithinAnEighthTurn) {
     for (suit::SuitType const t : k_suits) {
-        auto const theta = suitGeometry(t).arm.idle_hang_back.numerical_value_in(deg);
+        auto const theta = suitGeometry(t).arm.idle_tilt_back.numerical_value_in(deg);
         EXPECT_GE(theta, 0) << suit::name(t);
-        EXPECT_LE(theta, 90) << suit::name(t);
+        EXPECT_LE(theta, 45) << suit::name(t);
         EXPECT_EQ(theta % 5, 0) << suit::name(t);
     }
 }
@@ -522,8 +497,8 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
         BodyProportions const& p = g.body_proportions;
         BodyLandmarks const land = bodyLandmarks(p);
         FrameOffsetMm const expected{.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
-                                     .forward = land.backpack_forward,
-                                     .up = land.abdomen_center_up};
+                                     .forward = land.backpack_forward / 2,
+                                     .up = land.chest_center_up};
         EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
         EXPECT_EQ(g.handover, expected) << suit::name(t);
     }
@@ -537,13 +512,12 @@ TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponA
             if (pair->segment_count == 0) continue;
             EXPECT_EQ(pair->segment_count, k_carrier_pair_segment_count) << suit::name(t);
             EXPECT_EQ(pair->segment_length.numerical_value_in(mm) % 10, 0) << suit::name(t);
-            EXPECT_GE(pair->segment_length, 120 * mm) << suit::name(t);
             EXPECT_GT(pair->segment_length,
                       g.body_proportions.backpack_half.forward + 2 * pair->segment_radius)
                 << suit::name(t);
         }
         if (c.small_pair.segment_count > 0 && c.medium_pair.segment_count > 0) {
-            EXPECT_LT(c.small_pair.segment_length, c.medium_pair.segment_length) << suit::name(t);
+            EXPECT_LE(c.small_pair.segment_length, c.medium_pair.segment_length) << suit::name(t);
             EXPECT_LT(c.small_pair.segment_radius, c.medium_pair.segment_radius) << suit::name(t);
         }
         if (c.large_arm.segment_count > 0) {

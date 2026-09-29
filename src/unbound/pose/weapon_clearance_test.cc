@@ -358,7 +358,7 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
     }
 }
 
-// --- PLAN-utility-arm-rig criterion 6: the hang angle (level aim, yaw 0) ---
+// --- ArmGeometry::idle_tilt_back's rule (PLAN-weapon-stow-and-equip; level aim, yaw 0) ---
 
 // `box` grown by `grow_mm` on every half extent.
 WeaponBoxPose grown(WeaponBoxPose box, double grow_mm) {
@@ -413,15 +413,25 @@ double distanceToBox(WeaponBoxPose const& b, P3 p) {
     return std::sqrt(x * x + y * y + z * z);
 }
 
-// Every rest box of `suit` at level aim, yaw 0: each weapon `carrierClass` can put on the small
-// rest (side arm, small) and on the medium rest (side arm, small, medium), resting.
-std::vector<std::pair<std::string, WeaponBoxPose>> restBoxes(suit::SuitType suit) {
+// The drawn trigger box of `weapon` on its envelope pose `box` (the last part of
+// `weaponPartPoses`); nullopt when the weapon has none.
+std::optional<WeaponBoxPose> triggerBoxOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
+    if (!weaponTriggerBox(weapon).has_value()) return std::nullopt;
+    WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0);
+    return parts.parts[parts.count - 1].pose;
+}
+
+// Every stow solid of `suit` at level aim, yaw 0: each weapon `carrierClass` can put on the small
+// carrier (side arm, small) and on the medium carrier (side arm, small, medium) except the ball
+// launcher, stowed, and its trigger box.
+std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType suit) {
     std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
     for (Category const carrier : {Category::k_small, Category::k_medium}) {
         if (carriersOf(suit, carrier) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const type = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(type);
+            if (type == weapon::WeaponType::k_ball_launcher) continue;
             if (own != Category::k_side_arm && own != Category::k_small &&
                 !(own == Category::k_medium && carrier == Category::k_medium)) {
                 continue;
@@ -433,39 +443,53 @@ std::vector<std::pair<std::string, WeaponBoxPose>> restBoxes(suit::SuitType suit
             state.slots.previous = state.slots.current;
             Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
             WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
-            boxes.emplace_back(std::string(weapon::name(type)) + " on the " +
-                                   (carrier == Category::k_small ? "small" : "medium") + " rest",
-                               idleWeaponPose(state, aim, k_now, h.slot));
+            std::string const name = std::string(weapon::name(type)) + " on the " +
+                                     (carrier == Category::k_small ? "small" : "medium") + " stow";
+            WeaponBoxPose const stow = idleWeaponPose(state, aim, k_now, h.slot);
+            boxes.emplace_back(name, stow);
+            if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(stow, type)) {
+                boxes.emplace_back(name + " (trigger)", *trigger);
+            }
         }
     }
     return boxes;
 }
 
-// The hanging boxes of `suit`: the railgun on the utility arm, and on a suit with a large carrier
-// every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`, the
-// `ArmGeometry::idle_hang_back` rule).
-std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType suit) {
+// The hanging solids of `suit`: the railgun on the utility arm, and on a suit with a large carrier
+// every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
+// its trigger box.
+std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
     Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
     std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
-    boxes.emplace_back(
-        "railgun",
+    auto const add = [&](std::string const& name, WeaponBoxPose const& box,
+                         weapon::WeaponType type) {
+        boxes.emplace_back(name, box);
+        if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(box, type)) {
+            boxes.emplace_back(name + " (trigger)", *trigger);
+        }
+    };
+    add("railgun",
         hangingWeaponPose(state, frame, 1.0,
-                          weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun))));
+                          weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun))),
+        weapon::WeaponType::k_railgun);
     if (carriersOf(suit, Category::k_large) > 0) {
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const type = static_cast<weapon::WeaponType>(i);
             if (weapon::category(type) != Category::k_large) continue;
-            boxes.emplace_back(weapon::name(type),
-                               hangingWeaponPose(state, frame, -1.0,
-                                                 weaponFrameVec(weaponFoldedHalfExtents(type))));
+            add(std::string(weapon::name(type)),
+                hangingWeaponPose(state, frame, -1.0,
+                                  weaponFrameVec(weaponFoldedHalfExtents(type))),
+                type);
         }
     }
     return boxes;
 }
 
-TEST(HangAngleClearanceTest, TheIdleForearmGrownByItsRadiusPlusTwentyMmEntersNoRestBox) {
+// Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
+// 10 mm, enters a stow solid grown by 10 mm.
+TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
@@ -474,35 +498,41 @@ TEST(HangAngleClearanceTest, TheIdleForearmGrownByItsRadiusPlusTwentyMmEntersNoR
             armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
         ASSERT_EQ(arm.segment_count, 3);
         double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
-        for (auto const& [name, rest] : restBoxes(suit)) {
-            for (int k = 0; k <= 100; ++k) {
-                P3 const p = mmOf(arm.joint[2] + (arm.joint[3] - arm.joint[2]) * (k / 100.0));
-                EXPECT_GE(distanceToBox(rest, p), clearance)
-                    << suit::name(suit) << " " << name << " sample " << k;
+        for (auto const& [name, stow] : stowSolids(suit)) {
+            for (std::size_t segment = 0; segment < 3; ++segment) {
+                for (int k = 0; k <= 100; ++k) {
+                    P3 const p = mmOf(arm.joint[segment] +
+                                      (arm.joint[segment + 1] - arm.joint[segment]) * (k / 100.0));
+                    EXPECT_GE(distanceToBox(stow, p), clearance - 1e-9)
+                        << suit::name(suit) << " " << name << " segment " << segment << " sample "
+                        << k;
+                }
             }
         }
     }
 }
 
-TEST(HangAngleClearanceTest, HangingWeaponsGrownByTenMmMeetNoRestBoxGrownByTenMm) {
+// Clause (b), stows: the hanging solids grown by 10 mm meet no stow solid grown by 10 mm.
+TEST(TiltBackClearanceTest, HangingSolidsGrownByTenMmMeetNoStowSolidGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<std::pair<std::string, WeaponBoxPose>> const rests = restBoxes(suit);
-        ASSERT_FALSE(rests.empty());
-        for (auto const& [hanging_name, hanging] : hangingBoxes(suit)) {
-            for (auto const& [rest_name, rest] : rests) {
-                EXPECT_FALSE(boxesOverlap(grown(hanging, 10.0), grown(rest, 10.0)))
-                    << suit::name(suit) << " hanging " << hanging_name << " vs " << rest_name;
+        std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
+        ASSERT_FALSE(stows.empty());
+        for (auto const& [hanging_name, hanging] : hangingSolids(suit)) {
+            for (auto const& [stow_name, stow] : stows) {
+                EXPECT_FALSE(boxesOverlap(grown(hanging, 10.0), grown(stow, 10.0)))
+                    << suit::name(suit) << " hanging " << hanging_name << " vs " << stow_name;
             }
         }
     }
 }
 
-TEST(HangAngleClearanceTest, HangingWeaponsHaveNoPointInsideTheBody) {
+// Clause (b), body: no hanging solid has a point strictly inside the body.
+TEST(TiltBackClearanceTest, HangingSolidsHaveNoPointInsideTheBody) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
-        for (auto const& [name, hanging] : hangingBoxes(suit)) {
+        for (auto const& [name, hanging] : hangingSolids(suit)) {
             std::optional<std::pair<double, std::string>> const clash =
                 deepestClash(hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "

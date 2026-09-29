@@ -480,6 +480,21 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
         HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
         HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration);
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+        weapon::WeaponCategoryType const carrier =
+            carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
+        // A medium-carried gun is caught by the left hand at the hand-over key at half the
+        // switch; the right arm is still exactly the ready pose.
+        if (carrier == weapon::WeaponCategoryType::k_medium) {
+            EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+            expectReachingFor(
+                hc.suit, arms.left,
+                fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                              hc.weapons[static_cast<std::size_t>(hc.slot)],
+                              detail::handRadius(hc.suit)));
+            EXPECT_EQ(arms.right.hold, HandHold::k_ready);
+            expectReadyArm(arms.right, body, BodySide::k_right);
+            continue;
+        }
         for (auto const& [arm, done, side] :
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
@@ -505,17 +520,16 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
             }
-            // A pair-carried gun is caught at the hand-over pose at half the switch: the grip
-            // target is its grip there, the steadying hand still waits at the ready wrist.
-            weapon::WeaponCategoryType const carrier =
-                carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
-            if (carrier == weapon::WeaponCategoryType::k_small ||
-                carrier == weapon::WeaponCategoryType::k_medium) {
+            // A small-carried gun is caught by the right hand at the hand-over key at half the
+            // switch: the grip target is its grip there, the steadying hand still waits at the
+            // ready wrist.
+            if (carrier == weapon::WeaponCategoryType::k_small) {
                 if (done.hold == HandHold::k_grip) {
-                    expectReachingFor(hc.suit, arm,
-                                      fistGripPoint(handoverWeaponPose(state, aim, hc.slot),
-                                                    hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                                    detail::handRadius(hc.suit)));
+                    expectReachingFor(
+                        hc.suit, arm,
+                        fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                                      hc.weapons[static_cast<std::size_t>(hc.slot)],
+                                      detail::handRadius(hc.suit)));
                 } else {
                     expectReachingFor(hc.suit, arm, ready_wrist);
                 }

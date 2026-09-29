@@ -43,9 +43,9 @@ double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
 // Elevation of a heading-frame direction (r, f, u) above the horizontal plane.
 double elevation(Vec3<double> const& d) { return std::atan2(d.z, std::hypot(d.x, d.y)); }
 
-double hangBackRad(suit::SuitType suit) {
+double tiltBackRad(suit::SuitType suit) {
     return radians(
-        static_cast<double>(suitGeometry(suit).arm.idle_hang_back.numerical_value_in(deg)));
+        static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
 }
 
 void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual, Length tol) {
@@ -96,7 +96,10 @@ TEST(ArmKeyframeDirectionsTest, SideMinusOneIsTheRightNegatedMirror) {
             for (std::size_t i = 0; i < 3; ++i) {
                 EXPECT_EQ(minus.segment[i].x, -plus.segment[i].x);
                 EXPECT_EQ(minus.segment[i].y, plus.segment[i].y);
-                EXPECT_EQ(minus.segment[i].z, plus.segment[i].z);
+                // k_weapon_idle's third direction is the hanging weapon's axis: down on side +1,
+                // up on side -1 (the large weapon hangs muzzle up).
+                bool const weapon_axis = k == ArmKeyframe::k_weapon_idle && i == 2;
+                EXPECT_EQ(minus.segment[i].z, weapon_axis ? -plus.segment[i].z : plus.segment[i].z);
             }
         }
     }
@@ -126,16 +129,25 @@ TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsThe
     }
 }
 
-// The idle forearm (and the hanging weapon's axis in k_weapon_idle) makes the suit's
-// idle_hang_back with straight down, tilted backward.
-TEST(ArmKeyframeDirectionsTest, IdleForearmMakesTheHangAngleWithStraightDown) {
+// The idle arm leans its first segment back by the suit's idle_tilt_back, points its second
+// straight back and hangs its third straight down; k_weapon_idle's third direction is the hanging
+// weapon's axis: down on side +1, up on side -1.
+TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndHangsTheThirdStraightDown) {
     Vec3<double> const down{0.0, 0.0, -1.0};
+    Vec3<double> const up{0.0, 0.0, 1.0};
     for (suit::SuitType const suit : k_suits) {
-        for (ArmKeyframe const k : {ArmKeyframe::k_idle, ArmKeyframe::k_weapon_idle}) {
-            Vec3<double> const d3 = armKeyframeDirections(k, suit, 1.0).segment[2];
-            EXPECT_NEAR(angleBetween(d3, down), hangBackRad(suit), 1e-9) << static_cast<int>(suit);
-            EXPECT_LE(d3.y, 0.0) << "tilted back, never forward";
-            EXPECT_NEAR(d3.x, 0.0, 1e-12);
+        for (double const side : {1.0, -1.0}) {
+            for (ArmKeyframe const k : {ArmKeyframe::k_idle, ArmKeyframe::k_weapon_idle}) {
+                ArmDirections const d = armKeyframeDirections(k, suit, side);
+                EXPECT_NEAR(angleBetween(d.segment[0], up), tiltBackRad(suit), 1e-9);
+                EXPECT_LE(d.segment[0].y, 0.0) << "tilted back, never forward";
+                EXPECT_NEAR(d.segment[0].x, 0.0, 1e-12);
+                EXPECT_NEAR(angleBetween(d.segment[1], Vec3<double>{0.0, -1.0, 0.0}), 0.0, 1e-9);
+                Vec3<double> const third =
+                    k == ArmKeyframe::k_weapon_idle && side < 0.0 ? up : down;
+                EXPECT_NEAR(angleBetween(d.segment[2], third), 0.0, 1e-9)
+                    << static_cast<int>(suit) << " side " << side;
+            }
         }
     }
 }
@@ -266,7 +278,7 @@ double sideFor(suit::SuitType suit) {
     return suitGeometry(suit).carriers.large_arm.segment_count > 0 ? -1.0 : 1.0;
 }
 
-TEST(HangingWeaponPoseTest, HangsByTheRearOfItsBottomFaceFromTheIdleWeaponArm) {
+TEST(HangingWeaponPoseTest, HangsByItsRailEndFromTheIdleWeaponArm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = stateOf(suit);
         for (double const side : {1.0, sideFor(suit)}) {
@@ -276,14 +288,15 @@ TEST(HangingWeaponPoseTest, HangsByTheRearOfItsBottomFaceFromTheIdleWeaponArm) {
                 Vec3<Length> const effector = armForward(
                     weaponArmRoot(state, aim, side), aim,
                     armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side), l, 2)[2];
-                expectNearPoint(effector, armGripPoint(box, -box.half_extents.z), 1e-9 * mm);
+                Length const end = side > 0.0 ? -box.half_extents.z : box.half_extents.z;
+                expectNearPoint(effector, armGripPoint(box, end), 1e-9 * mm);
                 expectNearPoint(k_railish_half, box.half_extents, 0.0 * mm);
             }
         }
     }
 }
 
-TEST(HangingWeaponPoseTest, AxesAreOrthonormalAndTheBoxTiltsBackWithItsTopFaceAwayFromThePack) {
+TEST(HangingWeaponPoseTest, HangsStraightDownOnPlusOneAndMuzzleUpOnMinusOneTopFaceAwayFromThePack) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = stateOf(suit);
@@ -297,11 +310,9 @@ TEST(HangingWeaponPoseTest, AxesAreOrthonormalAndTheBoxTiltsBackWithItsTopFaceAw
                 EXPECT_NEAR(dot(box.forward, box.right), 0.0, 1e-12);
                 EXPECT_NEAR(dot(box.forward, box.up), 0.0, 1e-12);
                 EXPECT_NEAR(dot(box.right, box.up), 0.0, 1e-12);
-                EXPECT_NEAR(angleBetween(box.forward, down), hangBackRad(suit), 1e-9);
-                EXPECT_LE(dot(box.forward, h.horizontal), 0.0);
-                if (hangBackRad(suit) < radians(90.0)) {
-                    EXPECT_LT(dot(box.up, h.horizontal), 0.0) << static_cast<int>(suit);
-                }
+                EXPECT_NEAR(magnitude(cross(box.right, box.forward) - box.up), 0.0, 1e-12);
+                EXPECT_NEAR(dot(box.forward, down), side > 0.0 ? 1.0 : -1.0, 1e-12);
+                EXPECT_NEAR(dot(box.up, h.horizontal), -1.0, 1e-12);
             }
         }
     }
