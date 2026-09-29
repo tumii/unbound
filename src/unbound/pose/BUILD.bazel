@@ -232,6 +232,7 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
