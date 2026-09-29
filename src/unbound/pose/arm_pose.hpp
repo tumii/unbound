@@ -568,4 +568,23 @@ struct FlagReach {
     return held;
 }
 
+/// \brief Where the round being thrown sits in the hand: `armPose(state, aim, now, {}).joint[3]`
+///   (the hand) while `state.arm.item == ArmItem::k_grenade`, `!armPlaces(state.arm.item,
+///   state.arm.weapon)` (a thrown grenade or hover mine, not a ground mine) and
+///   `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise (idle, return,
+///   placing, every other item). So the in-hand round ends on the release tick (`k_return` at
+///   progress 0, the tick the live round spawns at `throwOrigin`); on the tick before, the throw's
+///   end (`k_throw` at progress 1), the hand is on the release pose, `throwOrigin` within 1e-6 mm.
+///   Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline std::optional<Vec3<Length>> heldThrowableCenter(PlayerState const& state,
+                                                                     WeaponAim const& aim,
+                                                                     TickPoint now) {
+    if (state.arm.item != ArmItem::k_grenade) return std::nullopt;
+    if (armPlaces(state.arm.item, state.arm.weapon)) return std::nullopt;
+    ArmPhase const phase = armMotion(state).phase;
+    if (phase != ArmPhase::k_windup && phase != ArmPhase::k_throw) return std::nullopt;
+    return armPose(state, aim, now, {}).joint[3];
+}
+
 }  // namespace unbound
