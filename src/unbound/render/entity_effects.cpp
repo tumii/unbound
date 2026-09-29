@@ -25,6 +25,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
@@ -53,6 +54,16 @@ SDL_FColor scaledRgb(SDL_FColor c, double scale) {
 
 SDL_FColor lerpToWhite(SDL_FColor c, float t) {
     return {c.r + (1.0f - c.r) * t, c.g + (1.0f - c.g) * t, c.b + (1.0f - c.b) * t, c.a};
+}
+
+/// \brief Rotates the unit vector `v` about the unit `axis` by `angle_rad` (Rodrigues' rotation
+///   formula).
+/// \pre `v`/`axis` are unit length; `axis` is not required to be perpendicular to `v`.
+unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
+                                          unbound::Vec3<double> const& axis, double angle_rad) {
+    double const cos_a = std::cos(angle_rad);
+    double const sin_a = std::sin(angle_rad);
+    return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
 }
 
 void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
@@ -324,13 +335,116 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
                               hand_color);
 }
 
+HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
+    unbound::Vec3<double> const world_x{1.0, 0.0, 0.0};
+    unbound::Vec3<double> const world_y{0.0, 1.0, 0.0};
+    unbound::Vec3<double> const world_z{0.0, 0.0, 1.0};
+    return {rotateAboutUnitAxis(world_z, world_y, pose.horizontal_pitch_rad),
+            rotateAboutUnitAxis(world_x, world_z, pose.vertical_yaw_rad)};
+}
+
+void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::DeployableState const& deployable,
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns) {
+    using unbound::render3d::Vec3;
+    Vec3 const center = toRenderVec3(frame.center);
+    Vec3 const half_extents = toRenderVec3(frame.half_extents);
+    Vec3 const forward = toRenderDir(frame.forward);
+    Vec3 const right = toRenderDir(frame.right);
+    Vec3 const up = toRenderDir(frame.up);
+    auto const along_up = [&](double distance_mm) {
+        return Vec3{center.x + up.x * distance_mm, center.y + up.y * distance_mm,
+                    center.z + up.z * distance_mm};
+    };
+    double const hitpoint_fraction =
+        deployable.hitpoints_max > 0
+            ? static_cast<double>(deployable.hitpoints) / deployable.hitpoints_max
+            : 0.0;
+    switch (deployable.kind) {
+        case unbound::DeployableKind::k_box:
+            entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
+                                           deployableColor(hitpoint_fraction));
+            break;
+        case unbound::DeployableKind::k_marker_turret: {
+            entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
+                                           deployableColor(hitpoint_fraction));
+            Vec3 const emitter = along_up(
+                static_cast<double>(deployable.half_extents.z.numerical_value_in(unbound::mm)));
+            entity_renderer.addSphere(emitter, k_marker_emitter_draw_radius_mm,
+                                      markerTeamColor(deployable.team_id));
+            unbound::Vec3<double> const aim_dir = unbound::markerAimDirection(deployable);
+            Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
+            Vec3 const barrel_right_raw = unbound::render3d::cross(barrel_forward, up);
+            double const barrel_right_length = unbound::render3d::length(barrel_right_raw);
+            Vec3 const barrel_right = barrel_right_length > 1e-9
+                                          ? Vec3{barrel_right_raw.x / barrel_right_length,
+                                                 barrel_right_raw.y / barrel_right_length,
+                                                 barrel_right_raw.z / barrel_right_length}
+                                          : right;
+            Vec3 const barrel_up = unbound::render3d::cross(barrel_right, barrel_forward);
+            double const half_length_mm = k_marker_barrel_length_mm * 0.5;
+            Vec3 const barrel_center{emitter.x + aim_dir.x * half_length_mm,
+                                     emitter.y + aim_dir.y * half_length_mm,
+                                     emitter.z + aim_dir.z * half_length_mm};
+            entity_renderer.addOrientedBox(
+                barrel_center,
+                Vec3{k_marker_barrel_half_width_mm, k_marker_barrel_half_width_mm, half_length_mm},
+                barrel_forward, barrel_right, barrel_up, deployableColor(hitpoint_fraction));
+            break;
+        }
+        case unbound::DeployableKind::k_mine: {
+            double const mine_radius_mm = unbound::toMillimetersF64(unbound::k_mine_radius_mm);
+            double const mine_half_thickness_mm =
+                unbound::toMillimetersF64(unbound::k_mine_half_thickness_mm);
+            if (deployable.mine_hovers) {
+                HoverMineDiscAxes const axes =
+                    hoverMineDiscAxes(hoverMinePose(now_ns, deployable.id));
+                entity_renderer.addOrientedCylinder(center, toRenderDir(axes.horizontal),
+                                                    mine_radius_mm, mine_half_thickness_mm * 0.5,
+                                                    mineDisplayColor(deployable, now_ns));
+                entity_renderer.addOrientedCylinder(center, toRenderDir(axes.vertical),
+                                                    mine_radius_mm, mine_half_thickness_mm * 0.5,
+                                                    mineCoreColor(deployable.payload));
+                break;
+            }
+            entity_renderer.addOrientedCylinder(center, up, mine_radius_mm, mine_half_thickness_mm,
+                                                mineDisplayColor(deployable, now_ns));
+            double const core_half_extent_mm = mine_radius_mm * k_mine_core_radius_scale;
+            entity_renderer.addOrientedBox(
+                along_up(mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm),
+                Vec3{core_half_extent_mm, k_mine_core_cap_half_thickness_mm, core_half_extent_mm},
+                forward, right, up, mineCoreColor(deployable.payload));
+            break;
+        }
+        case unbound::DeployableKind::k_protector_turret: {
+            entity_renderer.addOrientedCylinder(
+                along_up(-k_turret_tower_half_height_mm), up, k_protector_dome_radius_mm,
+                k_turret_tower_half_height_mm, deployableColor(hitpoint_fraction));
+            entity_renderer.addSphere(center, k_protector_dome_radius_mm,
+                                      deployableColor(hitpoint_fraction));
+            unbound::Vec3<double> const aim_dir =
+                unbound::aimDirFromYawPitch(unbound::yawFromQuantum(deployable.aim_yaw),
+                                            unbound::pitchFromQuantum(deployable.aim_pitch));
+            Vec3 const barrel_center{center.x + aim_dir.x * k_protector_barrel_offset_mm,
+                                     center.y + aim_dir.y * k_protector_barrel_offset_mm,
+                                     center.z + aim_dir.z * k_protector_barrel_offset_mm};
+            entity_renderer.addOrientedCylinder(
+                barrel_center, Vec3{aim_dir.x, aim_dir.y, aim_dir.z}, k_protector_barrel_radius_mm,
+                k_protector_barrel_half_length_mm,
+                weaponColor(unbound::weapon::WeaponType::k_chaingun_s));
+            break;
+        }
+    }
+}
+
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now) {
     std::optional<unbound::WeaponBoxPose> const pose = unbound::heldPlaceablePose(state, aim, now);
-    if (!pose.has_value()) return;
-    addWeaponPart(entity_renderer, unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, *pose},
-                  deployableColor(1.0));
+    std::optional<unbound::DeployableState> const held =
+        unbound::heldDeployableState(state, aim, now);
+    if (!pose.has_value() || !held.has_value()) return;
+    addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now));
 }
 
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,

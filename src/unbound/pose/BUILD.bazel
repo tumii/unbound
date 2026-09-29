@@ -193,9 +193,11 @@ cc_library(
         ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:extension",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable",
         "//unbound/game:flag",
     ],
 )
