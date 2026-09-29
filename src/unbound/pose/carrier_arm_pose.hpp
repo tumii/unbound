@@ -113,13 +113,10 @@ struct CarrierArmPoses {
 ///   backpack_half.right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other stows:
 ///   on the light, medium and heavy default loadouts, with each slot drawn in turn and settled (so
 ///   every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no point of a
-///   pair member's reaching segments (from the waypoint `joint[1]` on) lies inside the
+///   pair member's segment axes (every segment, folded members included) lies inside the
 ///   `idleWeaponPose` box of a slot the other pair carries (the large weapon's box does not
-///   count). The first segment and a folded member are fixed geometry and not part of this
-///   clause: on the medium a medium stow taller than the pack's upper part (the disc launcher M
-///   of its default loadout, also the shuriken launcher M and the ball launcher) reaches down past
-///   the small pair's root, so the small pair's first segment and, with its own gun drawn, its
-///   fold zigzag cross it (about 15 mm deep for the disc launcher M).
+///   count): the small pair's root on the pack's bottom side edge and the medium pair's on its top
+///   side edge (fix round 2) keep their first segments and folds below and above the stows.
 ///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2; draft "heavy slot
 ///   assumes a rail attached to the weapons bottom"): the joints of `weaponArmPoseAt(state,

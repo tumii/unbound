@@ -106,7 +106,8 @@ namespace detail {
                 forward = r * -1.0;
                 up = f;
                 right = u * -1.0;
-                anchor.up = land.backpack_bottom;
+                anchor.up =
+                    land.backpack_bottom + geometry.carriers.small_pair.segment_radius + k_stow_gap;
                 offset = f * -y + u * x;
             }
             break;
@@ -190,10 +191,12 @@ namespace detail {
 ///   detail::headingBasis(aim.frame)`, `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)`, `P(o) =
 ///   detail::bodyPoint(state, h, o)`, `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)` and a box
 ///   written `{forward, up, right; center}`, the small carrier's keys are:
-///   - `k_stow`: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_bottom) - F*y + U*x}`:
-///     lying across the lower pack pointing left, rolled so its top face lies on the plane
-///     `k_stow_gap` behind the pack's rear face and its grip and trigger box face back, away from
-///     the pack; its lower side (the `right` extent is vertical) on the pack's bottom.
+///   - `k_stow`: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_bottom + s) - F*y +
+///     U*x}` with `s = G.carriers.small_pair.segment_radius + k_stow_gap`: lying across the lower
+///     pack pointing left, rolled so its top face lies on the plane `k_stow_gap` behind the pack's
+///     rear face and its grip and trigger box face back, away from the pack; its lower side (the
+///     `right` extent is vertical) `s` above the pack's bottom, so the small pair's first segment,
+///     rooted on the pack's bottom side edge, runs under it (fix round 2).
 ///   - `k_hip_down`: `{-U, R, -F; P(G.swing) + R*y}`: pointing down beside the right hip, top face
 ///     outward, its bottom face on the swing anchor's plane.
 ///   - `k_hand_over`: `{F, U, R; P(G.handover) + R*x}`: pointing ahead beside the right flank,
@@ -213,9 +216,9 @@ namespace detail {
 ///   behind the pack, its top side `k_medium_stow_drop` below the pack's top; not the small stow's
 ///   mirror image, because only the small stow is rolled grip-back (`ArmGeometry` explains why).
 ///   Both stows lie on the mirror plane (centre `right == 0`). When the two stowed guns are
-///   together taller than the pack less `k_medium_stow_drop` (`2 x_small + 2 x_medium > 2
-///   backpack_half.up - k_medium_stow_drop`) they overlap by the excess: accepted (up to 95 mm for
-///   a disc launcher S under a disc launcher M on the medium, 35 mm on the heavy; the ball
+///   together taller than the pack less `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium > 2
+///   backpack_half.up - k_medium_stow_drop - s`) they overlap by the excess: accepted (up to 118
+///   mm for a disc launcher S under a disc launcher M on the medium, 66 mm on the heavy; the ball
 ///   launcher, a 310 mm cube, overlaps any medium stow). Axes unit, orthogonal, `up == cross(right,
 ///   forward)`. Depends on `aim.frame` through its heading only. Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied, and carried by `k_small` or
