@@ -94,6 +94,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
+        ":byte_delta",
         ":serialization",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",

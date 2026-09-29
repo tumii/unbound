@@ -670,8 +670,9 @@ int main(int argc, char** argv) {
             std::ranges::any_of(world.deployables, [](unbound::DeployableState const& d) {
                 return d.kind == unbound::DeployableKind::k_marker_turret && d.hitpoints > 0;
             });
+        bool const any_laser_shown = unbound::app::anyLaserShown(world);
         if (script.predict_agent.has_value() || script.laser || ego_charges_grapple ||
-            any_marker_turret) {
+            any_marker_turret || any_laser_shown) {
             unbound::app::PreviewOverlayInputs preview_inputs;
             preview_inputs.world = &world;
             preview_inputs.map = &map;
@@ -710,6 +711,8 @@ int main(int argc, char** argv) {
             if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
                                       overlays.turret_beams.end());
+            scene.marker_beams.insert(scene.marker_beams.end(), overlays.agent_beams.begin(),
+                                      overlays.agent_beams.end());
             scene.grapple_aim = overlays.grapple_aim;
         }
         if (script.menu == SceneMenu::k_map_select) {

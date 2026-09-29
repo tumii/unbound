@@ -21,6 +21,8 @@ namespace unbound {
 ///   skiable face (a fresh grab and a continued ride both read it). `view_yaw`: uint16 turns
 ///   (1/65536 of a circle, core/angle.hpp convention; every bit pattern valid, wraps).
 ///   `view_pitch`: int16 turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn).
+///   `laser_held`: the wrist laser is on this tick (V held or toggled on). No sim effect; `step()`
+///   copies it into `AgentLook::laser_on` so every viewer sees it.
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
     bool move_left = false;
@@ -31,6 +33,7 @@ struct PlayerControls {
     std::int8_t thrust_z = 0;
     bool ski_held = false;
     bool attach_held = false;
+    bool laser_held = false;
     std::uint16_t view_yaw = 0;
     std::int16_t view_pitch = 0;
     /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none

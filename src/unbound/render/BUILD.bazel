@@ -521,6 +521,22 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "entity_effects_test",
+    srcs = ["entity_effects_test.cc"],
+    deps = [
+        ":api",
+        ":entity_effects",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/pose:human_arm",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Moved from net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
 # should not depend on render/, and the original test's server/client/link plumbing would have
 # pulled physics:sim into a render/ test -- something no render/ target may reach even test-only
@@ -1034,6 +1050,7 @@ cc_library(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/pose",
         "//src/unbound/pose:body",
+        "//src/unbound/pose:human_arm",
         "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
@@ -1551,6 +1568,7 @@ cc_library(
         "//src/unbound/pose:body",
         "//src/unbound/pose:body_frame",
         "//src/unbound/pose:carrier_arm",
+        "//src/unbound/pose:human_arm",
         "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",

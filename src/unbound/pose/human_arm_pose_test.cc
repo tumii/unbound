@@ -119,6 +119,28 @@ BodyPartPose const& partOf(BodyPartPoses const& poses, BodyPartKind kind, BodySi
     return poses.parts[0];
 }
 
+// The hand sphere's radius as the body table (`suitBody`, the left `k_hand`) has it.
+Length handRadius(suit::SuitType suit) {
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_hand && part.side == BodySide::k_left) {
+            return MilliMeterF64{part.radius};
+        }
+    }
+    ADD_FAILURE() << "no left hand in " << suit::name(suit);
+    return 0.0 * mm;
+}
+
+// The forearm capsule's radius as the body table (`suitBody`, the left `k_forearm`) has it.
+Length forearmCapsuleRadius(suit::SuitType suit) {
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_forearm && part.side == BodySide::k_left) {
+            return MilliMeterF64{part.radius};
+        }
+    }
+    ADD_FAILURE() << "no left forearm in " << suit::name(suit);
+    return 0.0 * mm;
+}
+
 bool isArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
            kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
@@ -335,7 +357,7 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
             expectReachingFor(suit, arms.right,
                               fistGripPoint(firingWeaponPose(state, aim, slot),
                                             state.loadout.weapons[static_cast<std::size_t>(slot)],
-                                            detail::handRadius(suit)));
+                                            handRadius(suit)));
             if (c == Category::k_side_arm) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
@@ -489,8 +511,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             expectReachingFor(
                 hc.suit, arms.left,
                 fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
-                              hc.weapons[static_cast<std::size_t>(hc.slot)],
-                              detail::handRadius(hc.suit)));
+                              hc.weapons[static_cast<std::size_t>(hc.slot)], handRadius(hc.suit)));
             EXPECT_EQ(arms.right.hold, HandHold::k_ready);
             expectReadyArm(arms.right, body, BodySide::k_right);
             continue;
@@ -509,7 +530,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             if (done.hold == HandHold::k_grip) {
                 full_target = fistGripPoint(firingWeaponPose(state, aim, hc.slot),
                                             hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                            detail::handRadius(hc.suit));
+                                            handRadius(hc.suit));
             } else if (done.hold == HandHold::k_laser) {
                 full_target =
                     done.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
@@ -529,7 +550,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                         hc.suit, arm,
                         fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
                                       hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                      detail::handRadius(hc.suit)));
+                                      handRadius(hc.suit)));
                 } else {
                     expectReachingFor(hc.suit, arm, ready_wrist);
                 }
@@ -568,7 +589,7 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
             Vec3<Length> const ready_right =
                 partOf(body, BodyPartKind::k_hand, BodySide::k_right).a;
             Vec3<Length> const ready_left = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
-            Length const hand_radius = detail::handRadius(hc.suit);
+            Length const hand_radius = handRadius(hc.suit);
             WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
             Vec3<Length> const caught = fistGripPoint(h, w, hand_radius);
             Vec3<Length> const carried = fistGripPoint(
@@ -746,7 +767,7 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                                    BodySide::k_right)
                                 .a;
                         EXPECT_LE(magnitude(fistGripPoint(firingWeaponPose(state, aim, hc.slot), w,
-                                                          detail::handRadius(suit)) -
+                                                          handRadius(suit)) -
                                             shoulder),
                                   reachOf(suit))
                             << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
@@ -948,7 +969,7 @@ TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(type));
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            Vec3<Length> const wrist = fistGripPoint(spine, type, detail::handRadius(suit));
+            Vec3<Length> const wrist = fistGripPoint(spine, type, handRadius(suit));
             expectReachingFor(suit, arms.right, wrist);
             if (reachable(suit, arms.right.shoulder, wrist)) ++checked;
         }
@@ -1095,7 +1116,7 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
                     partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a;
                 Vec3<Length> const fist =
                     fistGripPoint(swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
-                                  w, detail::handRadius(suit));
+                                  w, handRadius(suit));
                 EXPECT_LE(magnitude(fist - shoulder).numerical_value_in(mm),
                           reachOf(suit).numerical_value_in(mm))
                     << suit::name(suit) << " " << weapon::name(w) << " yaw " << yaw;
@@ -1104,6 +1125,248 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- PLAN-wrist-laser: laserShown, the laser arm and the wrist laser box ---
+
+// The hold cases plus an empty current slot (the `k_none` carrier).
+std::vector<HoldCase> laserCases() {
+    std::vector<HoldCase> cases = holdCases();
+    for (suit::SuitType const suit : k_suits) {
+        cases.push_back({suit, emptyWeapons(), InventorySlot::k_weapon_1});
+    }
+    return cases;
+}
+
+TEST(LaserShownTest, TrueExactlyWhenLaserOnOrTheCurrentCarrierIsLarge) {
+    std::array<int, static_cast<std::size_t>(Category::k_count)> seen{};
+    for (HoldCase const& hc : laserCases()) {
+        Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
+        ++seen[static_cast<std::size_t>(c)];
+        for (bool const on : {false, true}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.look.laser_on = on;
+            EXPECT_EQ(laserShown(state), on || c == Category::k_large)
+                << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " on " << on;
+        }
+    }
+    for (Category const c :
+         {Category::k_none, Category::k_melee, Category::k_side_arm, Category::k_small,
+          Category::k_medium, Category::k_large, Category::k_arm}) {
+        EXPECT_GT(seen[static_cast<std::size_t>(c)], 0) << static_cast<int>(c);
+    }
+}
+
+// With laser_on, the left arm points the laser for every carrier, suit and pitch in -45..45
+// degrees, and the right arm is exactly the one the same state has without the laser.
+TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightArmAlone) {
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState const plain = holding(hc.suit, hc.weapons, hc.slot);
+        PlayerState lasering = plain;
+        lasering.look.laser_on = true;
+        for (double const yaw_deg : {0.0, 125.0}) {
+            for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
+                Vec3<double> const view = aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
+                WeaponAim const aim = aimAlong(plain, view);
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                             << " yaw " << yaw_deg << " pitch " << pitch_deg);
+                HumanArmPoses const with = humanArmPoses(lasering, aim, k_now);
+                HumanArmPoses const without = humanArmPoses(plain, aim, k_now);
+                EXPECT_EQ(with.left.hold, HandHold::k_laser);
+                expectReachingFor(
+                    hc.suit, with.left,
+                    with.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction));
+                EXPECT_EQ(with.right.hold, without.right.hold);
+                expectVecNear(without.right.shoulder, with.right.shoulder, k_tol);
+                expectVecNear(without.right.elbow, with.right.elbow, k_tol);
+                expectVecNear(without.right.wrist, with.right.wrist, k_tol);
+            }
+        }
+    }
+}
+
+// Halfway through a switch to a carrier that is not pair-carried, the laser arm's target is the
+// midpoint from the ready wrist; a small gun's laser arm rests at the ready wrist for the first
+// half and is halfway to the laser point at t = 3/4; a medium gun's left hand is back on the laser
+// after t = 3/4.
+TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
+    int blended = 0;
+    int medium = 0;
+    int small = 0;
+    for (HoldCase const& hc : laserCases()) {
+        Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
+        PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+        state.look.laser_on = true;
+        NanosecondI64 const duration = slotSwitchDuration(hc.suit, hc.weapons, hc.slot);
+        WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 15.0 * k_deg));
+        BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+        SCOPED_TRACE(::testing::Message()
+                     << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot));
+        if (c == Category::k_medium) {
+            state.slots.switched_at = k_now - (duration * 7 / 8);
+            ASSERT_GT(slotSwitchProgress(state, k_now), 0.75);
+            ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
+            EXPECT_EQ(humanArmPoses(state, aim, k_now).left.hold, HandHold::k_laser);
+            ++medium;
+            continue;
+        }
+        Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+        if (c == Category::k_small) {
+            state.slots.switched_at = k_now - (duration / 4);
+            ASSERT_LT(slotSwitchProgress(state, k_now), 0.5);
+            HumanArmPoses const early = humanArmPoses(state, aim, k_now);
+            EXPECT_EQ(early.left.hold, HandHold::k_laser);
+            expectReachingFor(hc.suit, early.left, ready_wrist);
+            state.slots.switched_at = k_now - (duration * 3 / 4);
+            ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.75, 1e-9);
+            HumanArmPoses const late = humanArmPoses(state, aim, k_now);
+            Vec3<Length> const point =
+                late.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
+            EXPECT_EQ(late.left.hold, HandHold::k_laser);
+            expectReachingFor(hc.suit, late.left, ready_wrist + (point - ready_wrist) * 0.5);
+            ++small;
+            continue;
+        }
+        state.slots.switched_at = k_now - (duration / 2);
+        ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
+        HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+        Vec3<Length> const full =
+            arms.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
+        EXPECT_EQ(arms.left.hold, HandHold::k_laser);
+        expectReachingFor(hc.suit, arms.left, ready_wrist + (full - ready_wrist) * 0.5);
+        ++blended;
+    }
+    EXPECT_GT(blended, 0);
+    EXPECT_GT(medium, 0);
+    EXPECT_GT(small, 0);
+}
+
+// The box's frame and placement relations of wristLaserBox's \detail and the beam point on its
+// front face, for every suit, carrier, laser state and aim.
+TEST(WristLaserBoxTest, SitsOnTopOfThePosedForearmWithOrthonormalAxesAndTheBeamOnItsFrontFace) {
+    for (HoldCase const& hc : laserCases()) {
+        for (bool const on : {false, true}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.look.laser_on = on;
+            Length const capsule = forearmCapsuleRadius(hc.suit);
+            Length const hand_radius = handRadius(hc.suit);
+            for (double const yaw_deg : {0.0, 125.0}) {
+                for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+                    WeaponAim const aim =
+                        aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                                 << " on " << on << " yaw " << yaw_deg << " pitch " << pitch_deg);
+                    HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                    WeaponBoxPose const box = wristLaserBox(state, aim, k_now);
+                    // Axes: unit, orthogonal, right-handed, forward along the forearm.
+                    EXPECT_NEAR(magnitude(box.forward), 1.0, 1e-9);
+                    EXPECT_NEAR(magnitude(box.right), 1.0, 1e-9);
+                    EXPECT_NEAR(magnitude(box.up), 1.0, 1e-9);
+                    EXPECT_NEAR(dot(box.forward, box.right), 0.0, 1e-9);
+                    EXPECT_NEAR(dot(box.forward, box.up), 0.0, 1e-9);
+                    EXPECT_NEAR(dot(box.right, box.up), 0.0, 1e-9);
+                    Vec3<double> const rh = cross(box.right, box.forward);
+                    EXPECT_NEAR(rh.x, box.up.x, 1e-9);
+                    EXPECT_NEAR(rh.y, box.up.y, 1e-9);
+                    EXPECT_NEAR(rh.z, box.up.z, 1e-9);
+                    EXPECT_NEAR(dot(box.forward, normalized(left.wrist - left.elbow)), 1.0, 1e-9);
+                    // Bottom face within 1 mm of the forearm capsule's surface along up; every
+                    // corner on the far side of that tangent plane, so none inside the capsule.
+                    Vec3<Length> const bottom = box.center - box.up * box.half_extents.y;
+                    EXPECT_QUANTITY_NEAR(capsule, dot(bottom - left.wrist, box.up), 1.0 * mm);
+                    for (double const sx : {-1.0, 1.0}) {
+                        for (double const sy : {-1.0, 1.0}) {
+                            for (double const sz : {-1.0, 1.0}) {
+                                Vec3<Length> const corner = box.center +
+                                                            box.right * (box.half_extents.x * sx) +
+                                                            box.up * (box.half_extents.y * sy) +
+                                                            box.forward * (box.half_extents.z * sz);
+                                EXPECT_GE(dot(corner - left.wrist, box.up), capsule - 1.0 * mm);
+                            }
+                        }
+                    }
+                    // Centred over the forearm: no sideways offset from the wrist.
+                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(box.center - left.wrist, box.right), k_tol);
+                    // The beam point: the front face centre, one hand radius behind the wrist.
+                    Vec3<Length> const point = wristLaserPoint(state, aim, k_now);
+                    Vec3<Length> const from_center = point - box.center;
+                    EXPECT_QUANTITY_NEAR(box.half_extents.z, dot(from_center, box.forward), k_tol);
+                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.right), k_tol);
+                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.up), k_tol);
+                    EXPECT_QUANTITY_NEAR(hand_radius, dot(left.wrist - point, box.forward), k_tol);
+                }
+            }
+        }
+    }
+}
+
+// Turning the aim's heading turns the box and the beam point about the vertical through the body
+// by the same angle. `holding` starts no melee swing, the one case the promise excludes.
+TEST(WristLaserBoxTest, TurningTheHeadingTurnsTheBoxAboutTheBody) {
+    auto rotate = [](Vec3<double> const& v, double a) {
+        return Vec3<double>{(v.x * std::cos(a)) - (v.y * std::sin(a)),
+                            (v.x * std::sin(a)) + (v.y * std::cos(a)), v.z};
+    };
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+        state.look.laser_on = true;
+        std::optional<double> const swing = meleeSwingProgress(state);
+        ASSERT_FALSE(swing.has_value() && *swing < 1.0) << "a swing in flight is excluded";
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        auto rotate_point = [&](Vec3<Length> const& p, double a) {
+            Vec3<Length> const d = p - feet;
+            return feet + Vec3<Length>{(d.x * std::cos(a)) - (d.y * std::sin(a)),
+                                       (d.x * std::sin(a)) + (d.y * std::cos(a)), d.z};
+        };
+        double const yaw = 20.0 * k_deg;
+        double const pitch = 10.0 * k_deg;
+        WeaponAim const base = aimAlong(state, aimDirFromYawPitch(yaw, pitch));
+        WeaponBoxPose const b0 = wristLaserBox(state, base, k_now);
+        Vec3<Length> const p0 = wristLaserPoint(state, base, k_now);
+        for (double const turn_deg : {90.0, -135.0}) {
+            double const a = turn_deg * k_deg;
+            WeaponAim const turned = aimAlong(state, aimDirFromYawPitch(yaw + a, pitch));
+            WeaponBoxPose const b1 = wristLaserBox(state, turned, k_now);
+            SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " slot "
+                                              << static_cast<int>(hc.slot) << " turn " << turn_deg);
+            expectVecNear(rotate_point(b0.center, a), b1.center, 1e-3 * mm);
+            expectVecNear(rotate_point(p0, a), wristLaserPoint(state, turned, k_now), 1e-3 * mm);
+            for (auto const& [v0, v1] : {std::pair{b0.forward, b1.forward}, std::pair{b0.up, b1.up},
+                                         std::pair{b0.right, b1.right}}) {
+                Vec3<double> const want = rotate(v0, a);
+                EXPECT_NEAR(want.x, v1.x, 1e-6);
+                EXPECT_NEAR(want.y, v1.y, 1e-6);
+                EXPECT_NEAR(want.z, v1.z, 1e-6);
+            }
+        }
+    }
+}
+
+// Moving the body moves the box and the beam point by the same offset, axes unchanged.
+TEST(WristLaserBoxTest, MovingTheBodyTranslatesTheBox) {
+    Vec3<Length> const offset{500.0 * mm, -300.0 * mm, 800.0 * mm};
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+        state.look.laser_on = true;
+        PlayerState moved = state;
+        moved.body.position = Vec3Point<ExactLength>{1700 * mm, -1000 * mm, 1100 * mm};
+        moved.body.prev_position = moved.body.position;
+        Vec3<double> const view = aimDirFromYawPitch(30.0 * k_deg, -10.0 * k_deg);
+        WeaponAim const a0 = aimAlong(state, view);
+        WeaponAim const a1 = aimAlong(moved, view);
+        WeaponBoxPose const b0 = wristLaserBox(state, a0, k_now);
+        WeaponBoxPose const b1 = wristLaserBox(moved, a1, k_now);
+        SCOPED_TRACE(::testing::Message()
+                     << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot));
+        expectVecNear(b0.center + offset, b1.center, 1e-3 * mm);
+        expectVecNear(wristLaserPoint(state, a0, k_now) + offset, wristLaserPoint(moved, a1, k_now),
+                      1e-3 * mm);
+        EXPECT_NEAR(dot(b0.forward, b1.forward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(b0.up, b1.up), 1.0, 1e-9);
+    }
 }
 
 }  // namespace
