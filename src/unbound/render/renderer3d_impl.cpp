@@ -1123,6 +1123,8 @@ class Renderer3d final : public Renderer {
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
                                effect);
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick);
+                render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
+                                         colorForProjectile);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1180,6 +1182,7 @@ class Renderer3d final : public Renderer {
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
                                player_effect_color);
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick);
+                render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);

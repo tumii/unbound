@@ -447,6 +447,33 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
     addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now));
 }
 
+void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
+                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now,
+                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
+    std::optional<unbound::Vec3<unbound::Length>> const center =
+        unbound::heldThrowableCenter(state, aim, now);
+    if (!center.has_value()) return;
+    unbound::weapon::WeaponType const round = state.arm.weapon;
+    unbound::render3d::Vec3 const at = toRenderVec3(*center);
+    if (unbound::weapon::behavior(round) == unbound::weapon::ImpactBehavior::k_hover) {
+        HoverMineDiscAxes const axes = hoverMineDiscAxes(hoverMinePose(unbound::toNanos(now), 0));
+        double const mine_radius_mm = unbound::toMillimetersF64(unbound::k_mine_radius_mm);
+        double const half_thickness_mm =
+            unbound::toMillimetersF64(unbound::k_mine_half_thickness_mm) * 0.5;
+        SDL_FColor const color = mineCoreColor(unbound::weapon::payload(round));
+        entity_renderer.addOrientedCylinder(at, toRenderDir(axes.horizontal), mine_radius_mm,
+                                            half_thickness_mm, color);
+        entity_renderer.addOrientedCylinder(at, toRenderDir(axes.vertical), mine_radius_mm,
+                                            half_thickness_mm, color);
+        return;
+    }
+    entity_renderer.addSphere(at,
+                              projectileHeadRenderRadiusMm(unbound::weapon::projectile(round))
+                                  .numerical_value_in(unbound::mm),
+                              color_for_weapon(round));
+}
+
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color) {

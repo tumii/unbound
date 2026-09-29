@@ -212,6 +212,21 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now);
 
+/// \brief The round in the throwing hand: at `pose/arm_pose.hpp`'s `heldThrowableCenter(state,
+///   aim, now)`, the figure the 3D projectile pass draws for a live round of `state.arm.weapon`: a
+///   hover-mine chassis (`weapon::behavior(state.arm.weapon) == k_hover`) as the two hover-mine
+///   discs of `hoverMineDiscAxes(hoverMinePose(toNanos(now), 0))` (radius `k_mine_radius_mm`, half
+///   thickness half of `k_mine_half_thickness_mm`) in `mineCoreColor(weapon::payload(
+///   state.arm.weapon))`; every other round as an opaque sphere of
+///   `projectileHeadRenderRadiusMm(weapon::projectile(state.arm.weapon))` in
+///   `color_for_weapon(state.arm.weapon)`. Nothing when `heldThrowableCenter` is `nullopt`. From
+///   state alone, so a joined client draws a remote throw identically.
+/// \pre `aim.frame` is a unit vector.
+void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
+                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now,
+                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
+
 /// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
