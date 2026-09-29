@@ -29,6 +29,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
+#include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -136,6 +137,18 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     SDL_FColor color = render::k_shield_shell_color;
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
     return color;
+}
+
+/// \brief The shield flash shell's per-draw glow (PLAN-add-glow): `k_glow_shield_flash` at the
+///   shell's peak alpha `render::k_shield_flash_peak_alpha`, so the halo fades with the flash.
+[[nodiscard]] float shieldFlashGlow() {
+    return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_flash_peak_alpha);
+}
+
+/// \brief The overcharge rim's per-draw glow (PLAN-add-glow): `k_glow_overcharge_rim` at the rim's
+///   nominal alpha `render::k_overcharge_outline_alpha`.
+[[nodiscard]] float overchargeRimGlow() {
+    return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
 /// \brief PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by
@@ -1240,13 +1253,14 @@ class Renderer3d final : public Renderer {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                     toRenderVec3(agent.state.body.position),
                                                     render::k_shield_shell_inflate_scale,
-                                                    *shell_color);
+                                                    *shell_color, shieldFlashGlow());
                 }
                 if (render::overchargeBlinkOn(agent.state, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                 toRenderVec3(agent.state.body.position),
                                                 render::k_shield_shell_inflate_scale,
-                                                render::k_overcharge_shell_color);
+                                                render::k_overcharge_shell_color,
+                                                overchargeRimGlow());
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, agent.state, *m_map, frame_tick,
                                    effect);
@@ -1283,12 +1297,13 @@ class Renderer3d final : public Renderer {
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                     render::k_shield_shell_inflate_scale,
-                                                    *shell_color);
+                                                    *shell_color, shieldFlashGlow());
                 }
                 if (render::overchargeBlinkOn(s.ego, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                 render::k_shield_shell_inflate_scale,
-                                                render::k_overcharge_shell_color);
+                                                render::k_overcharge_shell_color,
+                                                overchargeRimGlow());
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, s.ego, *m_map, frame_tick,
                                    player_effect_color);
@@ -1394,7 +1409,8 @@ class Renderer3d final : public Renderer {
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
             cache.start + diff * 0.5, diff * (1.0 / length_mm),
-            weapon::describe(cache.kind).radius.numerical_value_in(mm), length_mm * 0.5, color);
+            weapon::describe(cache.kind).radius.numerical_value_in(mm), length_mm * 0.5, color,
+            render::glowForAlpha(render::k_glow_beam_trail, 1.0f));
     }
 
     /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
@@ -1423,6 +1439,7 @@ class Renderer3d final : public Renderer {
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
             render::tracerTailRadiusScaleForProjectile(kind)};
         std::int64_t const window_ns = trailWindowNsForProjectile(kind);
+        float const tracer_glow = render::glowForAlpha(render::k_glow_projectile_tracer, 1.0f);
         if (render::usesConeTracer(kind)) {
             for (ui::TracerCone const& cone :
                  ui::buildTracerCones(path_head_first, params, window_ns, sim_now_ns)) {
@@ -1432,7 +1449,7 @@ class Renderer3d final : public Renderer {
                 end_color.a = cone.end_alpha * fade;
                 m_entity->addTranslucentOrientedCone(
                     cone.start, cone.end, floored(cone.start, cone.start_radius_mm),
-                    floored(cone.end, cone.end_radius_mm), start_color, end_color);
+                    floored(cone.end, cone.end_radius_mm), start_color, end_color, tracer_glow);
             }
             return;
         }
@@ -1441,7 +1458,7 @@ class Renderer3d final : public Renderer {
             SDL_FColor streak_color = color;
             streak_color.a = sample.alpha * fade;
             m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
-                                           streak_color);
+                                           streak_color, tracer_glow);
         }
     }
 
@@ -1461,6 +1478,7 @@ class Renderer3d final : public Renderer {
                                              0.0, 1.0);
         std::int64_t const sim_now_ns =
             s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);
+        float const head_glow = render::glowForAlpha(render::k_glow_projectile_head, 1.0f);
         std::unordered_set<std::uint64_t> live_ids;
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
@@ -1503,9 +1521,10 @@ class Renderer3d final : public Renderer {
             auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
                                           double half_length, SDL_FColor const& c) {
                 if (faded) {
-                    m_entity->addTranslucentOrientedCylinder(center, axis, radius, half_length, c);
+                    m_entity->addTranslucentOrientedCylinder(center, axis, radius, half_length, c,
+                                                             head_glow);
                 } else {
-                    m_entity->addOrientedCylinder(center, axis, radius, half_length, c);
+                    m_entity->addOrientedCylinder(center, axis, radius, half_length, c, head_glow);
                 }
             };
             if (is_disc) {
@@ -1542,9 +1561,9 @@ class Renderer3d final : public Renderer {
                                             viewport_px_per_radian)
                         .numerical_value_in(mm);
                 if (faded) {
-                    m_entity->addTranslucentSphere(head, head_radius_mm, color);
+                    m_entity->addTranslucentSphere(head, head_radius_mm, color, head_glow);
                 } else {
-                    m_entity->addSphere(head, head_radius_mm, color);
+                    m_entity->addSphere(head, head_radius_mm, color, head_glow);
                 }
             }
         }
@@ -1595,7 +1614,8 @@ class Renderer3d final : public Renderer {
             m_entity->addTranslucentSphere(toRenderVec3(explosion.position),
                                            explosionRadius(explosion).numerical_value_in(mm) *
                                                static_cast<double>(age_fraction),
-                                           color);
+                                           color,
+                                           render::glowForAlpha(render::k_glow_explosion, 1.0f));
         }
     }
 
