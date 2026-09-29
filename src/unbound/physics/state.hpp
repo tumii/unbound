@@ -32,6 +32,9 @@ struct AgentLook {
     /// This tick's `PlayerControls::aim_target`, replicated so every viewer poses this agent's
     /// weapons toward the point its rounds converge on (`weaponAimOf`).
     std::optional<Vec3Point<ExactLength>> aim_target;
+    /// This tick's `PlayerControls::laser_held`, replicated so every viewer draws this agent's
+    /// laser and its pointing arm.
+    bool laser_on = false;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/
