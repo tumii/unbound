@@ -171,6 +171,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "master_volume_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
+        if (field.key == "glow_percent") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }

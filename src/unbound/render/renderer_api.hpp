@@ -199,6 +199,9 @@ struct FrameScene {
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in both
     /// modes.
     render::SuitModel suit_model = render::SuitModel::k_body;
+    /// Bloom strength in percent for this frame (`graphics` config `glow_percent`, applied live);
+    /// 0 skips the bloom passes; the 2D backend ignores it.
+    int glow_percent = 100;
     bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
     bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)

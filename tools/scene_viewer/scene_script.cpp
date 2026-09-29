@@ -9,6 +9,7 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/loadout.hpp"
@@ -441,6 +442,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
             script.suit_model = *model;
+        } else if (flag == "--glow-percent") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > render::k_glow_percent_max) {
+                return "invalid --glow-percent '" + std::string(value) + "'";
+            }
+            script.glow_percent = static_cast<int>(*n);
         } else if (flag == "--size") {
             std::size_t const x_pos = value.find('x');
             if (x_pos == std::string_view::npos)
