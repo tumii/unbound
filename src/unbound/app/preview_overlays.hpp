@@ -31,6 +31,9 @@ struct PreviewOverlayInputs {
     /// the scene viewer.
     std::optional<PlayerState> path_subject;
     bool show_path = false;
+    /// The V laser as the local keys hold it this frame (kept for the frames before the ego's own
+    /// input reaches the world's `look.laser_on`); the ego's laser is shown when this or
+    /// `laserShown(ego)` holds.
     bool laser_on = false;
     RenderColor effect_color;
     /// The viewing client's agent id and team (`k_spectator_team` for a spectator): whose marker
@@ -39,8 +42,8 @@ struct PreviewOverlayInputs {
     std::uint8_t viewer_team = 0;
 };
 
-/// \brief What the frame previews: tubes in draw order, the V laser's beam, the lasered agent,
-///   the grapple aim help and the marker turrets' beams.
+/// \brief What the frame previews: tubes in draw order, the ego's wrist laser beam, the lasered
+///   agent, the grapple aim help, the marker turrets' beams and the other agents' laser beams.
 struct PreviewOverlays {
     std::vector<TrajectoryTube> tubes;
     std::optional<MarkerBeam> beam;
@@ -49,6 +52,9 @@ struct PreviewOverlays {
     std::optional<GrappleAimOverlay> grapple_aim;
     /// One per live marker turret, in `world->deployables` order.
     std::vector<MarkerBeam> turret_beams;
+    /// One per agent other than the ego whose wrist laser is shown (`laserShown`), in
+    /// `world->agents` order, for every viewer.
+    std::vector<MarkerBeam> agent_beams;
 };
 
 /// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
@@ -70,15 +76,17 @@ struct PreviewOverlays {
 ///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   (2) when laser_on, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
+///   Let `L = laser_on || laserShown(ego)` (pose/human_arm_pose.hpp: V, or the large weapon
+///   held).
+///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with inferHeldControls(agent), same
 ///   start tick, constraint, solids, ticks and sampling.
 ///   Every tube uses effect_color's RGB with alpha k_trajectory_tube_alpha, and its radius and
-///   centres converted to mm doubles. `beam` is set exactly when laser_on and ego_has_body: from
-///   markerLaserOrigin(ego, aimDirFromViewAngles(ego)) to the cast's `end` (mm doubles), in
+///   centres converted to mm doubles. `beam` is set exactly when L and ego_has_body: from
+///   wristLaserPoint(ego, weaponAimOf(ego), world->tick) to the cast's `end` (mm doubles), in
 ///   effect_color's RGB at alpha 1. `lasered_agent` is the cast's agent id when tube (2) exists,
-///   else empty. With laser_on false or no body: no beam, no second tube, lasered_agent empty.
+///   else empty. With L false or no body: no beam, no second tube, lasered_agent empty.
 ///   A lasered agent equal to path_subject's id still gets its own tube.
 ///   `grapple_aim` is set iff ego_has_body and previewGrappleAim(*world, *map, ego,
 ///   held.aim_target) has a value: origin_mm and range_mm from it (mm doubles), shell_color =
@@ -92,6 +100,12 @@ struct PreviewOverlays {
 ///   nullopt, markerEmitterPoint(d), markerAimDirection(d), Marker::range,
 ///   k_marker_laser_solid_step_mm).end (mm doubles), in markerBeamColor(d); for every viewer,
 ///   with or without a body.
+///   `agent_beams`: one per agent of world->agents with laserShown(agent), in world->agents
+///   order, skipping the ego (the agent with ego.agent_id) when ego_has_body (a bodiless viewer
+///   skips none), from wristLaserPoint(agent, weaponAimOf(agent), world->tick) to
+///   castMarkerLaser(*world, *map, agent.agent_id, eyePoint(agent), aimDirFromViewAngles(agent),
+///   k_marker_laser_range_mm).end (mm doubles), in markerTeamColor(agent.team_id)'s RGB at alpha
+///   1; for every viewer, spectators included.
 ///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
 ///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
 ///   world->agents: that agent's predictTrajectory with inferHeldControls(agent) (same start
@@ -141,14 +155,16 @@ struct PreviewFrame {
 ///     and there is no cached path, or the tick, the effect colour's RGB or the held movement keys
 ///     (move_left/right/forward/back, jet_held, thrust_z, ski_held, attach_held; view angles, aim
 ///     point and tick of `held` are ignored) differ from those it was built with;
-///   - the laser part (beam, lasered agent and its tube, shown when laser_on and ego_has_body) is
+///   - the laser part (beam, lasered agent and its tube, shown when `laser_on ||
+///     laserShown(ego)` and ego_has_body) is
 ///     rebuilt when it is shown and there is none cached, or the tick or the effect colour's RGB
 ///     changed since it was built; a change of the held keys alone never rebuilds it.
 ///   A part not shown this frame is not built and draws nothing; a cached part survives hidden
 ///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
 ///   constraint, map) is assumed to change only with the tick. `pathBuilds()`/`laserBuilds()`
 ///   count the rebuilds since construction.
-///   - the marker part (turret_beams and the marker tubes, always shown) is rebuilt when the tick
+///   - the marker part (turret_beams, agent_beams and the marker tubes, always shown) is rebuilt
+///     when the tick
 ///     changes or it has not been built yet; a change of anything else within a tick (colour,
 ///     keys, viewer) never rebuilds it. Its tubes are built for every visible mark and the one for
 ///     the agent the shown laser part tubes (`lasered_agent`) is dropped when the overlays are
@@ -182,6 +198,7 @@ class PreviewOverlayCache {
     bool m_marker_built = false;
     TickPoint m_marker_tick = tickFromNanos(0);
     std::vector<MarkerBeam> m_turret_beams;
+    std::vector<MarkerBeam> m_agent_beams;
     std::vector<std::pair<std::uint64_t, TrajectoryTube>> m_marker_tubes;
     PreviewOverlays m_overlays;
     std::uint64_t m_path_builds = 0;

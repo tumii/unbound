@@ -20,6 +20,7 @@
 #include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/grapple_pose.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
@@ -1400,7 +1401,9 @@ void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 /// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
 ///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
 ///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
-///   on top of their tone, then the centre parts, then the near side.
+///   on top of their tone, then the centre parts, then the near side. The wrist laser box
+///   (`wristLaserBox`) draws right after the left side's parts, in `effect_color` (darkened
+///   likewise when the left side is far).
 void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                   PlayerState const& state, WeaponAim const& aim, TickPoint now,
                   SDL_FColor const& color, SDL_FColor const& effect_color) {
@@ -1427,6 +1430,11 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
             SDL_FColor tone = render::bodyPartTone(part.kind, color, effect_color);
             if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
             drawBodyPart(renderer, camera, slice, part, tone);
+        }
+        if (side == BodySide::k_left) {
+            SDL_FColor tone = effect_color;
+            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
+            drawWeaponBoxRect(renderer, camera, slice, wristLaserBox(state, aim, now), tone);
         }
     }
 }

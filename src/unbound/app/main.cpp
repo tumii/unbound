@@ -3215,6 +3215,8 @@ int main(int argc, char** argv) {
             if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),
                                       previews.turret_beams.end());
+            scene.marker_beams.insert(scene.marker_beams.end(), previews.agent_beams.begin(),
+                                      previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
         } else {
             preview_cache.reset();

@@ -315,7 +315,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (`addOrientedWedge`) on each side filling the taper. Tone: `effect_color` for the visor;
 ///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, hip and knee joints, the
 ///   hands and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length
-///   draws only its end spheres (capsule) or nothing (cylinder).
+///   draws only its end spheres (capsule) or nothing (cylinder). `k_body` also draws the wrist
+///   laser box `wristLaserBox(state, aim, now)` (pose/human_arm_pose.hpp) as one `addOrientedBox`
+///   in `effect_color`; `k_capsule` has no posed forearm and draws no box.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
@@ -324,7 +326,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`).
+///   (shape and `bodyPartTone`), plus the wrist laser box on the left forearm (`wristLaserBox`,
+///   one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,

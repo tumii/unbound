@@ -710,6 +710,8 @@ int main(int argc, char** argv) {
             if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
                                       overlays.turret_beams.end());
+            scene.marker_beams.insert(scene.marker_beams.end(), overlays.agent_beams.begin(),
+                                      overlays.agent_beams.end());
             scene.grapple_aim = overlays.grapple_aim;
         }
         if (script.menu == SceneMenu::k_map_select) {
