@@ -140,9 +140,11 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 }
 
 /// \brief The shield flash shell's per-draw glow (PLAN-add-glow): `k_glow_shield_flash` at the
-///   shell's peak alpha `render::k_shield_flash_peak_alpha`, so the halo fades with the flash.
+///   shell's peak alpha, `render::k_shield_shell_color.a` (the alpha agentShieldShellColor draws
+///   the shell at while the flash is at its own peak), so the halo has the level's size at the
+///   flash peak and fades with the flash.
 [[nodiscard]] float shieldFlashGlow() {
-    return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_flash_peak_alpha);
+    return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_shell_color.a);
 }
 
 /// \brief The overcharge rim's per-draw glow (PLAN-add-glow): `k_glow_overcharge_rim` at the rim's
