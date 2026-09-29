@@ -149,6 +149,16 @@ cc_library(
 )
 
 cc_test(
+    name = "side_view_yaw_test",
+    srcs = ["side_view_yaw_test.cc"],
+    deps = [
+        ":side_view_yaw",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "mouselook_pitch_test",
     srcs = ["mouselook_pitch_test.cc"],
     deps = [
