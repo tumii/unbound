@@ -327,15 +327,14 @@ namespace detail {
 ///   that differ only in `look` give the same result. With `v = aimDirFromYawPitch(heading_yaw_rad,
 ///   view_pitch_rad)`, a target on the view ray from the eye (`target` equal to `e + v * D` with
 ///   `e = eyePoint(state)`, rounded to whole mm per axis as `roundedAimPoint` does, `D >= 1 m`)
-///   gives a `frame`
-///   within 2e-3 rad of `v` for every `|view_pitch_rad| <= k_aim_frame_max_elevation`, steep
-///   pitches included (the steep band's heading is the given heading, not the tick's `view_yaw`),
-///   whatever `state.look` and `state.body.position` hold. So a viewmodel drawn from this aim, with
-///   the eye and the crosshair point taken from the same frame, sits still relative to that frame's
-///   camera however far the sub-tick blend has moved the body; only `D` (the distance to what the
-///   crosshair is on) and the look angles move it. Translating `state.body.position` and `target`
-///   by the same vector leaves `frame` unchanged (up to floating-point rounding) and moves `target`
-///   by that vector, as for `weaponAim`.
+///   gives a `frame` within 2e-3 rad of `v` for every `|view_pitch_rad| <=
+///   k_aim_frame_max_elevation`, steep pitches included (the steep band's heading is the given
+///   heading, not the tick's `view_yaw`), whatever `state.look` and `state.body.position` hold. So
+///   a viewmodel drawn from this aim, with the eye and the crosshair point taken from the same
+///   frame, sits still relative to that frame's camera however far the sub-tick blend has moved the
+///   body; only `D` (the distance to what the crosshair is on) and the look angles move it.
+///   Translating `state.body.position` and `target` by the same vector leaves `frame` unchanged (up
+///   to floating-point rounding) and moves `target` by that vector, as for `weaponAim`.
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
     state.look.view_yaw = yawToQuantum(heading_yaw_rad);
