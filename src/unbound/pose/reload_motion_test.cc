@@ -572,5 +572,35 @@ TEST(HumanArmPosesReloadTest, AMeleeSwingInFlightOverridesAReload) {
     }
 }
 
+// --- the named reload windows and magazine constants ---
+
+TEST(ReloadConstantsTest, TheHandWindowsAndTheMagazineScheduleAgree) {
+    EXPECT_GT(k_reload_hand_in, 0.0);
+    EXPECT_LT(k_reload_hand_in, k_reload_hand_out);
+    EXPECT_LT(k_reload_hand_out, 1.0);
+    EXPECT_EQ(k_pistol_magazine_seated_from, k_reload_hand_out);
+    // k_reload_hand_in is one fifth of the magazine schedule, and the hand leaves at four fifths.
+    EXPECT_NEAR(5.0 * k_reload_hand_in, 1.0, 1e-12);
+    EXPECT_NEAR(4.0 * k_reload_hand_in, k_reload_hand_out, 1e-12);
+}
+
+TEST(ReloadConstantsTest, TheBreakOpensThenHoldsThenCloses) {
+    EXPECT_GT(k_shotgun_break_open_at, 0.0);
+    EXPECT_LT(k_shotgun_break_open_at, k_shotgun_break_close_from);
+    EXPECT_LT(k_shotgun_break_close_from, 1.0);
+    EXPECT_EQ(detail::shotgunBreakShare(0.0), 0.0);
+    EXPECT_NEAR(detail::shotgunBreakShare(k_shotgun_break_open_at), 1.0, 1e-12);
+    EXPECT_NEAR(detail::shotgunBreakShare(k_shotgun_break_close_from), 1.0, 1e-12);
+    EXPECT_NEAR(detail::shotgunBreakShare(1.0), 0.0, 1e-12);
+    EXPECT_NEAR(detail::shotgunBreakShare(k_shotgun_break_open_at / 2.0), 0.5, 1e-12);
+    EXPECT_NEAR(detail::shotgunBreakShare((1.0 + k_shotgun_break_close_from) / 2.0), 0.5, 1e-12);
+}
+
+// The out magazine is wholly below the grip: its travel exceeds the magazine's full height.
+TEST(ReloadConstantsTest, TheMagazineSlidesFullyOutOfTheGrip) {
+    EXPECT_GT(k_pistol_magazine_out_mm, 2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up});
+    EXPECT_GT(k_pistol_magazine_drop_mm, 0.0 * mm);
+}
+
 }  // namespace
 }  // namespace unbound

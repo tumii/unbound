@@ -1810,11 +1810,11 @@ TEST(HeldDeployableStateTest, AHeldMineCarriesItsArmWeaponsPayload) {
 
 // --- flagPullInGrip's path around the body (PLAN-reload-and-flag-reach criterion 8) ---
 
-// The pull-in polyline flagPullInGrip's \detail documents, rebuilt from its named inputs.
+// The pull-in polyline flagPullInGrip's \detail documents, rebuilt from its named inputs: `points`
+// are G0, W1, W2, G1 and `side` is sigma.
 struct PullInPath {
-    std::vector<Vec3<Length>> points;  // G0, (W1), W2, G1
-    std::size_t first_waypoint = 1;    // index of W1 (or W2 when W1 is skipped)
-    double side = 1.0;                 // sigma
+    std::vector<Vec3<Length>> points;
+    double side = 1.0;
 };
 
 PullInPath documentedPullInPath(PlayerState const& state, Vec3<double> const& aim,
@@ -2071,6 +2071,81 @@ TEST(FlagPullInGripPathTest, AFlagBehindNeverSwingsInFrontOfTheBody) {
                 EXPECT_LE(dot(*grip - feet, h.horizontal), front + 1e-6 * mm)
                     << "suit " << static_cast<int>(suit) << " bearing " << bearing << " i " << i;
             }
+        }
+    }
+}
+
+// The side blend: sigma = clamp(1 + 2u / k_flag_swing_side_blend_mm, -1, 1), read at W2 (R_c beside
+// the body) for a flag in front at lateral offsets u = 0, -100 and -200 mm.
+TEST(FlagPullInGripPathTest, TheSideBlendsLinearlyAcrossTheBandLeftOfTheMidPlane) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    Length const blend = MilliMeterF64{k_flag_swing_side_blend_mm};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        Length const r_c = MilliMeterF64{suit::describe(suit).radius} + k_flag_pole_radius_mm +
+                           k_flag_swing_clearance_mm;
+        Vec3Point<ExactLength> const probe = grabbedAtBearing(state, aim, 0.0);
+        Length const grip_lateral = dot(detail::standingFlagGrip(probe) - feet, h.right);
+        for (double const share : {0.0, -0.5, -1.0}) {
+            // Shift the flag sideways so its grip sits at u = share * blend (to the nearest mm).
+            Vec3<Length> const shift = h.right * (blend * share - grip_lateral);
+            Vec3Point<ExactLength> const from =
+                pointMm(std::round((toLength(probe).x + shift.x).numerical_value_in(mm)),
+                        std::round((toLength(probe).y + shift.y).numerical_value_in(mm)),
+                        toLength(probe).z.numerical_value_in(mm));
+            Length const u = dot(detail::standingFlagGrip(from) - feet, h.right);
+            EXPECT_QUANTITY_NEAR(blend * share, u, 1.0 * mm);
+            double const sigma =
+                std::clamp(1.0 + (2.0 * (u / blend).numerical_value_in(mp_units::one)), -1.0, 1.0);
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " u " << u.numerical_value_in(mm));
+            EXPECT_QUANTITY_NEAR(r_c * sigma, dot(gripAtTheTurn(state, aim, from) - feet, h.right),
+                                 1e-3 * mm);
+        }
+    }
+}
+
+// A puller moving sideways and turning during the pull-in (the flag's lateral offset crossing the
+// whole blend band) keeps the grip continuous. Bound per 1 ms step: the grip's own path step
+// (total length / steps) plus what the documented waypoints can move with the body -- the feet's
+// step, the turn times the lever (at most |G1 - feet| or R_c-scale waypoints, under 2 m), and the
+// side blend's slope (2 R_c / k_flag_swing_side_blend_mm per mm of lateral step) -- times 2 for the
+// arc-length re-parametrisation. A side switch would move it by about 2 R_c at once.
+TEST(FlagPullInGripPathTest, AMovingAndTurningPullerKeepsTheGripContinuous) {
+    constexpr int k_steps = 300;
+    constexpr double k_step_mm = 1.0;
+    constexpr double k_turn_rad = 0.0005;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = puller(suit);
+        Length const r_c = MilliMeterF64{suit::describe(suit).radius} + k_flag_pole_radius_mm +
+                           k_flag_swing_clearance_mm;
+        Vec3Point<ExactLength> const from = grabbedAtBearing(state, {1.0, 0.0, 0.0}, 0.0);
+        Length const path = pathLength(documentedPullInPath(state, {1.0, 0.0, 0.0}, from));
+        Length const bound =
+            2.0 * (path / static_cast<double>(k_steps) + k_step_mm * mm + k_turn_rad * 2000.0 * mm +
+                   r_c * (2.0 * k_step_mm / k_flag_swing_side_blend_mm.numerical_value_in(mm)));
+        ASSERT_LT(bound, r_c) << "the bound must be well below a side switch";
+        std::optional<Vec3<Length>> previous;
+        Vec3Point<ExactLength> const start = state.body.position;
+        for (int i = 0; i < k_steps; ++i) {
+            // The puller walks to its right (the flag drifts left of its mid-plane) and turns left.
+            double const yaw = k_turn_rad * i;
+            state.body.position =
+                pointMm(toLength(start).x.numerical_value_in(mm),
+                        toLength(start).y.numerical_value_in(mm) - (k_step_mm * i),
+                        toLength(start).z.numerical_value_in(mm));
+            Vec3<double> const aim{std::cos(yaw), std::sin(yaw), 0.0};
+            std::optional<Vec3<Length>> const grip = flagPullInGrip(
+                state, along(state, aim), k_now, pulledFrom(state, from, i, k_steps));
+            ASSERT_TRUE(grip.has_value()) << i;
+            if (previous.has_value()) {
+                EXPECT_LE(magnitude(*grip - *previous), bound)
+                    << "suit " << static_cast<int>(suit) << " i " << i;
+            }
+            previous = grip;
         }
     }
 }
