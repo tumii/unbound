@@ -286,10 +286,11 @@ namespace detail {
 ///   It is continuous in `target` everywhere (including across 75 and 85 deg of elevation) except
 ///   for steep targets (`|e| > 75 deg`) whose azimuth is exactly `a_v + pi` (directly behind the
 ///   view yaw), where `wrap` switches arcs (a heading jump of up to `2 * w * 180 deg`). Neither
-///   first person (target on the view ray), third person looking down in front of the body, nor
-///   side view (whose view yaw faces the cursor's side, app/side_view_yaw.hpp) produces such a
-///   target. For a target on the view ray the target azimuth is the view yaw, so the band changes
-///   nothing but the elevation cap. Rounds still fly at `target` (`roundDirection`).
+///   first person (target on the view ray) nor third person looking down in front of the body
+///   produces such a target; side view, whose view yaw is always the slice direction, does when
+///   the cursor is steeply up or down on the side behind that direction. For a target on the view
+///   ray the target azimuth is the view yaw, so the band changes nothing but the elevation cap.
+///   Rounds still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
                                          Vec3<double> const& view_dir) {
     Vec3<Length> const eye_to_target = target - eyePoint(state);
