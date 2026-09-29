@@ -383,7 +383,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# discRenderRadiusMm and isDiscLikeProjectile.
+# isDiscLikeProjectile, and the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],
@@ -391,6 +391,7 @@ cc_test(
         ":weapon_parts",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -20,7 +20,7 @@ struct DiscPose {
 
 /// \brief The disc for `p` (Design "Disc axis"): axis = world up when `|velocity| < 1 mm/s`,
 ///   world +x when `|v_hat.z| > k_weapon_pose_near_vertical_dot`, else `normalize(up - v_hat
-///   (up . v_hat))`; `radius_mm = discRenderRadiusMm(p.weapon)`, `half_thickness_mm =
+///   (up . v_hat))`; `radius_mm = discDrawRadius(p.weapon)`, `half_thickness_mm =
 ///   k_disc_half_thickness_fraction * radius_mm`. Pure; defined for every `p` (kind is not
 ///   checked -- the caller only asks for `isDiscLikeProjectile` kinds: `k_disc` or, since
 ///   PLAN-shuriken-launcher, the shuriken (a kinetic disc)).

@@ -54,6 +54,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -1414,7 +1415,7 @@ class Renderer3d final : public Renderer {
 
     /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
     ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
-    ///   kind's own head/streak radius (already resolved by the caller -- `discRenderRadiusMm` for
+    ///   kind's own head/streak radius (already resolved by the caller -- `discDrawRadius` for
     ///   a disc-like kind, `projectileHeadRenderRadiusMm` otherwise), in `color`.
     /// \detail `render::usesConeTracer(kind)` (currently only `k_bullet_light`, including its
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
@@ -1490,7 +1491,7 @@ class Renderer3d final : public Renderer {
             bool const is_disc = isDiscLikeProjectile(projectileBody(p));
             bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
             double const radius_mm =
-                is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                is_disc ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
             float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)));
             bool const faded = fade < 1.0f;

@@ -41,6 +41,12 @@ modelling -> common
 physics -> modelling
 pose -> modelling
 render:entity_effects -> modelling
+# PLAN-weapon-models: the drawn round sizes (round_size.hpp) moved into modelling; the live-round
+# draw (visuals' projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
+render:visuals -> modelling
+render:disc_pose -> modelling
+render:backend_2d -> modelling
+render:backend_3d -> modelling
 
 input -> core
 input -> physics

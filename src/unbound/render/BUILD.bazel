@@ -327,6 +327,7 @@ cc_library(
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -431,8 +432,8 @@ cc_library(
     ],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -443,8 +444,8 @@ cc_test(
         "//unbound/common:weapon",
         ":disc_pose",
         "//src/unbound/core",
-        "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1069,6 +1070,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",
+        "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlrenderer3",
@@ -1156,6 +1158,7 @@ cc_library(
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
     ],

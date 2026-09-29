@@ -3,7 +3,7 @@
 #include <cmath>
 
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 namespace unbound::render {
 
@@ -29,7 +29,8 @@ DiscPose discPose(unbound::ProjectileState const& p) {
         }
     }
 
-    double const radius_mm = unbound::discRenderRadiusMm(p.weapon).numerical_value_in(unbound::mm);
+    auto const radius_mm =
+        static_cast<double>(unbound::discDrawRadius(p.weapon).numerical_value_in(unbound::mm));
     double const half_thickness_mm = unbound::k_disc_half_thickness_fraction * radius_mm;
     return DiscPose{center_mm, axis, radius_mm, half_thickness_mm};
 }
