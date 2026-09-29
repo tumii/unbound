@@ -923,7 +923,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             app::TutorialChannels{});
+                             app::TutorialChannels{}, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -961,7 +961,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             app::TutorialChannels{});
+                             app::TutorialChannels{}, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
@@ -1043,7 +1043,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             app::TutorialChannels{});
+                             app::TutorialChannels{}, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1140,7 +1140,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
                              &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
                              spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
-                             app::TutorialChannels{});
+                             app::TutorialChannels{}, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

@@ -49,6 +49,7 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
+#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
@@ -695,6 +696,7 @@ int main(int argc, char** argv) {
     // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
     // server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
+    unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
     // its live `bots` row -- which disappears the moment the bot is pruned
@@ -785,7 +787,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, current_map_name, initial_state, active_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-                effective_bots, config.bot_team, tutorial_channels);
+                effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
