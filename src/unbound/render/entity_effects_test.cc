@@ -140,6 +140,19 @@ TEST(WristAnchoredBeamTest, ABodilessEgosIdResolvesThroughTheAgentsOrFallsBack) 
     expectEndAndColorKept(beam, via_agents);
 }
 
+// With a body, the ego's id resolves to the ego even when an agents entry carries it too.
+TEST(WristAnchoredBeamTest, ABodiedEgosIdResolvesToTheEgoEvenWhenAnAgentSharesIt) {
+    FrameScene scene = laserScene();
+    ASSERT_TRUE(scene.ego_has_body);
+    PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
+    scene.agents.insert(scene.agents.begin(), renderAgent(listed));
+    WeaponAim const aim = egoAim(scene.ego);
+    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim);
+    expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
+    expectEndAndColorKept(beam, out);
+}
+
 TEST(WristAnchoredBeamTest, AnIdMatchingNoDrawnAgentKeepsTheFallbackStart) {
     FrameScene const scene = laserScene();
     MarkerBeam const beam = fallbackBeam(99);
