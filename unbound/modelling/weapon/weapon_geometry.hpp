@@ -3,93 +3,92 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <span>
 
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The geometric facts of every weapon, in integer mm and whole degrees: the box envelope, the
-// solids it is built from, the chaingun barrel and crossbow limb counts, the muzzles and the
-// grapple launcher's envelope. Every offset here is in the weapon frame (the box's own
-// right/forward/up). Constexpr data and lookups only.
+// The geometric facts of every weapon, in integer mm and whole degrees: the class envelopes and
+// bore floors, the box envelope, the solids it is built from, the chaingun barrel and crossbow
+// limb counts, the trigger box, the muzzles and the grapple launcher's envelope. Every offset here
+// is in the weapon frame (the box's own right/forward/up). Constexpr data and lookups only.
 namespace unbound {
 inline namespace modelling {
 
-/// \brief A chaingun barrel's drawn radius, the same for s/m/l. Every chaingun part table and
-///   envelope is built from it.
+/// \brief A chaingun barrel's drawn radius, the same for s/m/l (the developer's visibility tune).
+///   Every chaingun part table and bore floor is built from it.
 inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 
-/// \brief The weapon's box envelope as half extents in the weapon frame (`right` = half width,
-///   `up` = half height, `forward` = half length).
-/// \detail Zero on every axis for `k_none` and every `k_arm`-category weapon except `k_railgun`
-///   (throwables, grapple, protector never occupy a drawn slot box); strictly positive on every
-///   axis for every other weapon, including `k_railgun`. Within each s/m/l family (chaingun, disc
-///   launcher, shuriken launcher, grenade launcher, impaler) every axis strictly increases with
-///   size. The impaler and ex-tip impaler of one size share one envelope. The pistol is longer
-///   (`forward`) and narrower (`right`) than the shotgun. A chaingun's `right`/`up` bound its
-///   barrel clusters to within 1 mm (ring radius plus `k_chaingun_barrel_draw_radius`, plus the
-///   large chaingun's cluster axis offset; the 1 mm is the rounding allowance of `weaponParts`);
-///   an impaler's bound a crossbow limb at every roll (see `weaponParts`).
-[[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
+/// \brief The gap between neighbouring chaingun barrels of one cluster (`chaingunRingRadius`).
+inline constexpr MilliMeterI32 k_chaingun_barrel_gap = 5 * mm;
+
+/// \brief The gap between the large chaingun's two barrel clusters (their outer circles).
+inline constexpr MilliMeterI32 k_chaingun_cluster_gap = 6 * mm;
+
+/// \brief The wall every bore keeps around its drawn round (developer 2026-09-29).
+inline constexpr MilliMeterI32 k_weapon_bore_wall = 5 * mm;
+
+/// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
+///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
+///   (one cluster for s and m, two for l).
+[[nodiscard]] constexpr U8 chaingunBarrelCount(weapon::WeaponType type) {
     switch (type) {
-        case weapon::WeaponType::k_melee:
-        case weapon::WeaponType::k_shock_lance:
-            return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
-        case weapon::WeaponType::k_pistol:
-            return {.right = 25 * mm, .forward = 160 * mm, .up = 35 * mm};
-        case weapon::WeaponType::k_shotgun:
-            return {.right = 60 * mm, .forward = 110 * mm, .up = 50 * mm};
-        case weapon::WeaponType::k_thumper:
-            return {.right = 55 * mm, .forward = 130 * mm, .up = 55 * mm};
-        case weapon::WeaponType::k_ball_launcher:
-            return {.right = 55 * mm, .forward = 130 * mm, .up = 55 * mm};
         case weapon::WeaponType::k_chaingun_s:
-            return {.right = 115 * mm, .forward = 200 * mm, .up = 115 * mm};
+            return 3;
         case weapon::WeaponType::k_chaingun_m:
-            return {.right = 155 * mm, .forward = 260 * mm, .up = 155 * mm};
+            return 5;
         case weapon::WeaponType::k_chaingun_l:
-            return {.right = 325 * mm, .forward = 320 * mm, .up = 160 * mm};
-        case weapon::WeaponType::k_disc_launcher_s:
-            return {.right = 90 * mm, .forward = 200 * mm, .up = 22 * mm};
-        case weapon::WeaponType::k_disc_launcher_m:
-            return {.right = 105 * mm, .forward = 250 * mm, .up = 27 * mm};
-        case weapon::WeaponType::k_disc_launcher_l:
-            return {.right = 120 * mm, .forward = 300 * mm, .up = 32 * mm};
-        case weapon::WeaponType::k_shuriken_launcher_s:
-            return {.right = 85 * mm, .forward = 190 * mm, .up = 20 * mm};
-        case weapon::WeaponType::k_shuriken_launcher_m:
-            return {.right = 100 * mm, .forward = 240 * mm, .up = 25 * mm};
-        case weapon::WeaponType::k_shuriken_launcher_l:
-            return {.right = 115 * mm, .forward = 290 * mm, .up = 30 * mm};
-        case weapon::WeaponType::k_grenade_launcher_s:
-            return {.right = 65 * mm, .forward = 170 * mm, .up = 70 * mm};
-        case weapon::WeaponType::k_grenade_launcher_m:
-            return {.right = 75 * mm, .forward = 220 * mm, .up = 80 * mm};
-        case weapon::WeaponType::k_grenade_launcher_l:
-            return {.right = 85 * mm, .forward = 270 * mm, .up = 90 * mm};
-        case weapon::WeaponType::k_mortar:
-            return {.right = 100 * mm, .forward = 360 * mm, .up = 100 * mm};
-        case weapon::WeaponType::k_railgun:
-            return {.right = 60 * mm, .forward = 550 * mm, .up = 60 * mm};
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+/// \brief Crossbow limbs: impaler / ex-tip impaler s 2, m 4, l 6 (design data); 0 otherwise.
+///   Counts whole bars: equals `(weaponParts(type).size() - 1) / 2` for those six weapons.
+[[nodiscard]] constexpr U8 crossbowLimbCount(weapon::WeaponType type) {
+    switch (type) {
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
-            return {.right = 193 * mm, .forward = 220 * mm, .up = 193 * mm};
+            return 2;
         case weapon::WeaponType::k_impaler_m:
         case weapon::WeaponType::k_impaler_ex_m:
-            return {.right = 234 * mm, .forward = 260 * mm, .up = 234 * mm};
+            return 4;
         case weapon::WeaponType::k_impaler_l:
         case weapon::WeaponType::k_impaler_ex_l:
-            return {.right = 275 * mm, .forward = 300 * mm, .up = 275 * mm};
+            return 6;
         default:
-            break;
+            return 0;
     }
-    return {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+}
+
+/// \brief The class target envelope (half extents) of `category`: side arm (40, 130, 45), small
+///   (80, 200, 80), medium (100, 250, 95), large (130, 300, 120) as (right, forward, up); zero
+///   for every other category. Strictly increasing on every axis from side arm to large.
+/// \detail Developer 2026-09-29 ("per size class"): the lengths are the former per-class median
+///   lengths rounded to 10 mm; the cross-sections an engineering choice.
+[[nodiscard]] constexpr FrameOffsetMm weaponClassTarget(weapon::WeaponCategoryType category) {
+    switch (category) {
+        case weapon::WeaponCategoryType::k_side_arm:
+            return {.right = 40 * mm, .forward = 130 * mm, .up = 45 * mm};
+        case weapon::WeaponCategoryType::k_small:
+            return {.right = 80 * mm, .forward = 200 * mm, .up = 80 * mm};
+        case weapon::WeaponCategoryType::k_medium:
+            return {.right = 100 * mm, .forward = 250 * mm, .up = 95 * mm};
+        case weapon::WeaponCategoryType::k_large:
+            return {.right = 130 * mm, .forward = 300 * mm, .up = 120 * mm};
+        default:
+            return {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    }
 }
 
 }  // namespace modelling
@@ -98,137 +97,297 @@ inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 // inline namespace would make detail:: ambiguous everywhere.
 namespace detail {
 
-inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 32 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 25 * mm, .forward = 110 * mm, .up = 45 * mm}},
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = -32 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 25 * mm, .forward = 110 * mm, .up = 45 * mm}},
-}};
+/// \brief `sin(x)` for any finite `x` (radians), usable in constant expressions: `x` reduced into
+///   [-pi, pi], then its Taylor series to the 25th power (error below 1e-12).
+[[nodiscard]] constexpr double constexprSin(double x) {
+    double const two_pi = 2.0 * std::numbers::pi;
+    while (x > std::numbers::pi) x -= two_pi;
+    while (x < -std::numbers::pi) x += two_pi;
+    double term = x;
+    double sum = x;
+    for (int k = 1; k <= 12; ++k) {
+        term *= -(x * x) / static_cast<double>((2 * k) * ((2 * k) + 1));
+        sum += term;
+    }
+    return sum;
+}
+
+/// \brief `cos(x)` as `constexprSin(x + pi/2)`.
+[[nodiscard]] constexpr double constexprCos(double x) {
+    return constexprSin(x + (std::numbers::pi / 2.0));
+}
+
+/// \brief `x` rounded to the nearest whole mm, halves away from zero.
+[[nodiscard]] constexpr MilliMeterI32 roundedMm(double x) {
+    return (x >= 0.0 ? static_cast<I32>(x + 0.5) : -static_cast<I32>(-x + 0.5)) * mm;
+}
+
+/// \brief The smallest integer `r >= 0` with `r * r >= value`.
+/// \pre `value >= 0`.
+[[nodiscard]] constexpr I64 ceilSqrt(I64 value) {
+    I64 r = 0;
+    while (r * r < value) ++r;
+    return r;
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief The ring radius of `type`'s barrel cluster: the smallest integer mm `R` with `2 R sin(pi
+///   / n) >= 2 * k_chaingun_barrel_draw_radius + k_chaingun_barrel_gap` (neighbouring barrels 5 mm
+///   apart), `n = chaingunBarrelCount(type)`: 38 (s), 56 (m), 46 (l); 0 for a non-chaingun.
+[[nodiscard]] constexpr MilliMeterI32 chaingunRingRadius(weapon::WeaponType type) {
+    U8 const n = chaingunBarrelCount(type);
+    if (n == 0) return 0 * mm;
+    double const chord = static_cast<double>(
+        ((2 * k_chaingun_barrel_draw_radius) + k_chaingun_barrel_gap).numerical_value_in(mm));
+    double const half_angle_sin = detail::constexprSin(std::numbers::pi / static_cast<double>(n));
+    I32 radius = 0;
+    while (2.0 * static_cast<double>(radius) * half_angle_sin < chord) ++radius;
+    return radius * mm;
+}
+
+/// \brief The smallest `(right, up)` half cross-section (`forward` is 0) that holds `type`'s drawn
+///   round (`r = drawnRoundRadius(type)`) with `k_weapon_bore_wall` (`w`) around it, by the
+///   constructions of this header:
+///   - a single bore on the axis (pistol, thumper, ball launcher, grenade launchers s/m/l, mortar,
+///     railgun): `(r + w, r + w)`;
+///   - the shotgun (two barrels side by side): `(2 (r + w), r + w)`;
+///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
+///     `k_disc_half_thickness_fraction`, integer mm, `/` truncating);
+///   - a chaingun: its barrel clusters' outer bound, `c = chaingunRingRadius(type) +
+///     k_chaingun_barrel_draw_radius`: s and m `(c, c)`; l (two clusters side by side, axes at
+///     `right = +-(c + k_chaingun_cluster_gap / 2)`) `(2c + k_chaingun_cluster_gap / 2, c)`;
+///   - an impaler or ex-tip impaler: its spine's bore `(r + w, r + w)`.
+///   Zero for every other type (`k_none`, melee, and every arm item but the railgun: none of
+///   them fires through a bore).
+[[nodiscard]] constexpr FrameOffsetMm weaponBoreHalfExtents(weapon::WeaponType type) {
+    MilliMeterI32 const bore = drawnRoundRadius(type) + k_weapon_bore_wall;
+    if (chaingunBarrelCount(type) > 0) {
+        MilliMeterI32 const cluster = chaingunRingRadius(type) + k_chaingun_barrel_draw_radius;
+        if (type == weapon::WeaponType::k_chaingun_l) {
+            return {.right = (2 * cluster) + (k_chaingun_cluster_gap / 2),
+                    .forward = 0 * mm,
+                    .up = cluster};
+        }
+        return {.right = cluster, .forward = 0 * mm, .up = cluster};
+    }
+    if (type == weapon::WeaponType::k_shotgun) {
+        return {.right = 2 * bore, .forward = 0 * mm, .up = bore};
+    }
+    weapon::WeaponCategoryType const category = weapon::describe(type).category;
+    bool const gun = category == weapon::WeaponCategoryType::k_side_arm ||
+                     category == weapon::WeaponCategoryType::k_small ||
+                     category == weapon::WeaponCategoryType::k_medium ||
+                     category == weapon::WeaponCategoryType::k_large;
+    if (!gun && type != weapon::WeaponType::k_railgun) {
+        return {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    }
+    if (weapon::describe(type).projectile == weapon::ProjectileType::k_disc) {
+        MilliMeterI32 const round = drawnRoundRadius(type);
+        return {.right = bore, .forward = 0 * mm, .up = (round * 12 / 100) + k_weapon_bore_wall};
+    }
+    return {.right = bore, .forward = 0 * mm, .up = bore};
+}
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief The class rule of `type` (a weapon of category side arm, small, medium or large):
+///   `forward = weaponClassTarget(c).forward`, `right`/`up` the larger of the class target's and
+///   `weaponBoreHalfExtents(type)`'s, `c = weapon::describe(type).category`. The envelope of
+///   every such gun except the impalers, and the impalers' spine.
+[[nodiscard]] constexpr FrameOffsetMm classRuleHalfExtents(weapon::WeaponType type) {
+    FrameOffsetMm const target = weaponClassTarget(weapon::describe(type).category);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(type);
+    return {.right = std::max(target.right, bore.right),
+            .forward = target.forward,
+            .up = std::max(target.up, bore.up)};
+}
+
+/// \brief A crossbow half-limb's half extents across the bar (`forward`) and its half thickness
+///   (`up`); its half span is `impalerLimbHalfSpan`.
+inline constexpr MilliMeterI32 k_impaler_limb_half_width = 25 * mm;
+inline constexpr MilliMeterI32 k_impaler_limb_half_thickness = 8 * mm;
+
+/// \brief How far a crossbow limb's hinge sits outside the spine's top face.
+inline constexpr MilliMeterI32 k_impaler_hinge_standoff = 10 * mm;
+
+/// \brief A crossbow half-limb's half span by size (s/m/l 90/110/130); 0 for a non-impaler.
+[[nodiscard]] constexpr MilliMeterI32 impalerLimbHalfSpan(weapon::WeaponType type) {
+    switch (crossbowLimbCount(type)) {
+        case 2:
+            return 90 * mm;
+        case 4:
+            return 110 * mm;
+        case 6:
+            return 130 * mm;
+        default:
+            return 0 * mm;
+    }
+}
+
+/// \brief The envelope of an impaler whose spine follows the class rule: `forward` the spine's,
+///   `right == up == R` with `R` the smallest integer mm `>= max(spine.right, spine.up)` whose
+///   square is `>= e^2 + (r + t)^2`, `e = 2 * impalerLimbHalfSpan(type)` (a limb's outer end), `r =
+///   spine.up + k_impaler_hinge_standoff` (the hinge radius), `t =
+///   k_impaler_limb_half_thickness`: it bounds a half-limb at every roll.
+[[nodiscard]] constexpr FrameOffsetMm impalerEnvelope(weapon::WeaponType type) {
+    FrameOffsetMm const spine = classRuleHalfExtents(type);
+    I64 const e = (2 * impalerLimbHalfSpan(type)).numerical_value_in(mm);
+    I64 const rt = (spine.up + k_impaler_hinge_standoff + k_impaler_limb_half_thickness)
+                       .numerical_value_in(mm);
+    I64 const radius = std::max<I64>(ceilSqrt((e * e) + (rt * rt)),
+                                     std::max(spine.right, spine.up).numerical_value_in(mm));
+    return {.right = static_cast<I32>(radius) * mm,
+            .forward = spine.forward,
+            .up = static_cast<I32>(radius) * mm};
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief The weapon's box envelope as half extents in the weapon frame (`right` = half width,
+///   `up` = half height, `forward` = half length).
+/// \detail For every weapon of category side arm, small, medium or large except the impalers
+///   (`c = weapon::describe(type).category`): `forward == weaponClassTarget(c).forward` and per
+///   cross axis the larger of `weaponClassTarget(c)` and `weaponBoreHalfExtents(type)` (the class
+///   length; the class cross-section, or just big enough for the round where that is bigger).
+///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
+///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
+///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 550, 60).
+///   `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for `k_none` and every other
+///   `k_arm`-category weapon (throwables, grapple, protector, marker never occupy a drawn slot
+///   box). Strictly positive on every axis for every other weapon. Within each s/m/l family
+///   (chaingun, disc launcher, shuriken launcher, grenade launcher, impaler) every axis strictly
+///   increases with size; every weapon's cross-section holds its round (`right >=
+///   weaponBoreHalfExtents(type).right`, `up >= weaponBoreHalfExtents(type).up`).
+[[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
+    switch (type) {
+        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_shock_lance:
+            return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
+        case weapon::WeaponType::k_railgun:
+            return {.right = 60 * mm, .forward = 550 * mm, .up = 60 * mm};
+        default:
+            break;
+    }
+    if (crossbowLimbCount(type) > 0) return detail::impalerEnvelope(type);
+    switch (weapon::describe(type).category) {
+        case weapon::WeaponCategoryType::k_side_arm:
+        case weapon::WeaponCategoryType::k_small:
+        case weapon::WeaponCategoryType::k_medium:
+        case weapon::WeaponCategoryType::k_large:
+            return detail::classRuleHalfExtents(type);
+        default:
+            return {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    }
+}
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief The shotgun's two barrel boxes: at `right = +-envelope.right / 2`, half extents
+///   `(envelope.right / 2 - 2, envelope.forward, envelope.up - 5)`, the `+` barrel first.
+[[nodiscard]] constexpr std::array<WeaponPart, 2> shotgunParts() {
+    FrameOffsetMm const envelope = weaponBoxHalfExtents(weapon::WeaponType::k_shotgun);
+    WeaponPart const plus{.shape = WeaponPartShape::k_box,
+                          .offset = {.right = envelope.right / 2, .forward = 0 * mm, .up = 0 * mm},
+                          .half_extents = {.right = (envelope.right / 2) - (2 * mm),
+                                           .forward = envelope.forward,
+                                           .up = envelope.up - (5 * mm)}};
+    WeaponPart minus = plus;
+    minus.offset = mirroredAcrossRight(plus.offset);
+    return {plus, minus};
+}
+
+inline constexpr std::array<WeaponPart, 2> k_shotgun_parts = shotgunParts();
 
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {.shape = WeaponPartShape::k_cylinder,
      .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = 60 * mm, .forward = 550 * mm, .up = 60 * mm}},
+     .half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun)},
 }};
 
-inline constexpr FrameOffsetMm k_chaingun_s_barrel_half_extents{
-    .right = k_chaingun_barrel_draw_radius,
-    .forward = 120 * mm,
-    .up = k_chaingun_barrel_draw_radius};
-inline constexpr FrameOffsetMm k_chaingun_m_barrel_half_extents{
-    .right = k_chaingun_barrel_draw_radius,
-    .forward = 160 * mm,
-    .up = k_chaingun_barrel_draw_radius};
-inline constexpr FrameOffsetMm k_chaingun_l_barrel_half_extents{
-    .right = k_chaingun_barrel_draw_radius,
-    .forward = 200 * mm,
-    .up = k_chaingun_barrel_draw_radius};
-
-inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = -120 * mm, .up = 0 * mm},
-     .half_extents = {.right = 97 * mm, .forward = 80 * mm, .up = 97 * mm}},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 0 * mm, .forward = 80 * mm, .up = 85 * mm},
-     .half_extents = k_chaingun_s_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -74 * mm, .forward = 80 * mm, .up = -43 * mm},
-     .half_extents = k_chaingun_s_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 74 * mm, .forward = 80 * mm, .up = -43 * mm},
-     .half_extents = k_chaingun_s_barrel_half_extents,
-     .spins = true},
-}};
-
-inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = -160 * mm, .up = 0 * mm},
-     .half_extents = {.right = 137 * mm, .forward = 100 * mm, .up = 137 * mm}},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 0 * mm, .forward = 100 * mm, .up = 125 * mm},
-     .half_extents = k_chaingun_m_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -119 * mm, .forward = 100 * mm, .up = 39 * mm},
-     .half_extents = k_chaingun_m_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -73 * mm, .forward = 100 * mm, .up = -101 * mm},
-     .half_extents = k_chaingun_m_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 73 * mm, .forward = 100 * mm, .up = -101 * mm},
-     .half_extents = k_chaingun_m_barrel_half_extents,
-     .spins = true},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 119 * mm, .forward = 100 * mm, .up = 39 * mm},
-     .half_extents = k_chaingun_m_barrel_half_extents,
-     .spins = true},
-}};
-
+/// \brief The large chaingun's cluster axis offset: `chaingunRingRadius(k_chaingun_l) +
+///   k_chaingun_barrel_draw_radius + k_chaingun_cluster_gap / 2` (79 mm), right of the axis for
+///   the right cluster, left for the left.
+inline constexpr MilliMeterI32 k_chaingun_l_axis_right =
+    chaingunRingRadius(weapon::WeaponType::k_chaingun_l) + k_chaingun_barrel_draw_radius +
+    (k_chaingun_cluster_gap / 2);
 inline constexpr FrameOffsetMm k_chaingun_l_right_axis{
-    .right = 190 * mm, .forward = 0 * mm, .up = 0 * mm};
+    .right = k_chaingun_l_axis_right, .forward = 0 * mm, .up = 0 * mm};
 inline constexpr FrameOffsetMm k_chaingun_l_left_axis{
-    .right = -190 * mm, .forward = 0 * mm, .up = 0 * mm};
+    .right = -k_chaingun_l_axis_right, .forward = 0 * mm, .up = 0 * mm};
 
-inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
-    {.shape = WeaponPartShape::k_box,
-     .offset = {.right = 0 * mm, .forward = -200 * mm, .up = 0 * mm},
-     .half_extents = {.right = 190 * mm, .forward = 120 * mm, .up = 140 * mm}},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 264 * mm, .forward = 120 * mm, .up = 74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_right_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 116 * mm, .forward = 120 * mm, .up = 74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_right_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 116 * mm, .forward = 120 * mm, .up = -74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_right_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = 264 * mm, .forward = 120 * mm, .up = -74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_right_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -116 * mm, .forward = 120 * mm, .up = 74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_left_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -264 * mm, .forward = 120 * mm, .up = 74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_left_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -264 * mm, .forward = 120 * mm, .up = -74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_left_axis},
-    {.shape = WeaponPartShape::k_cylinder,
-     .offset = {.right = -116 * mm, .forward = 120 * mm, .up = -74 * mm},
-     .half_extents = k_chaingun_l_barrel_half_extents,
-     .spins = true,
-     .spin_axis_offset = k_chaingun_l_left_axis},
-}};
+/// \brief The parts of chaingun `type` (`N` = 1 + barrels): the rear block, a box from
+///   `-forward` to the barrels' rear end (half extents `(right, forward / 5, up)` of the envelope,
+///   centred at `-forward * 4 / 5`), then per cluster (s, m: one on the axis; l: the right
+///   cluster, then the left, on `k_chaingun_l_right_axis`/`k_chaingun_l_left_axis`)
+///   `chaingunBarrelCount(type)` spinning cylinders of radius `k_chaingun_barrel_draw_radius`,
+///   half length `forward * 3 / 5`, front ends at `+forward`, on a ring of
+///   `chaingunRingRadius(type)` about the cluster axis: barrel `k` at angle `2 pi k / n` from `+up`
+///   toward `-right` (the first at the top), offsets rounded to whole mm.
+template <std::size_t N>
+[[nodiscard]] constexpr std::array<WeaponPart, N> chaingunParts(weapon::WeaponType type) {
+    FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
+    U8 const n = chaingunBarrelCount(type);
+    MilliMeterI32 const ring = chaingunRingRadius(type);
+    MilliMeterI32 const half_length = envelope.forward * 3 / 5;
+    std::array<WeaponPart, N> parts{};
+    parts[0] = WeaponPart{
+        .shape = WeaponPartShape::k_box,
+        .offset = {.right = 0 * mm, .forward = -(envelope.forward * 4 / 5), .up = 0 * mm},
+        .half_extents = {
+            .right = envelope.right, .forward = envelope.forward / 5, .up = envelope.up}};
+    FrameOffsetMm const on_axis{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+    std::size_t const clusters = type == weapon::WeaponType::k_chaingun_l ? 2 : 1;
+    std::size_t next = 1;
+    for (std::size_t cluster = 0; cluster < clusters; ++cluster) {
+        FrameOffsetMm const axis =
+            clusters == 1 ? on_axis
+                          : (cluster == 0 ? k_chaingun_l_right_axis : k_chaingun_l_left_axis);
+        for (U8 k = 0; k < n; ++k) {
+            double const angle =
+                2.0 * std::numbers::pi * static_cast<double>(k) / static_cast<double>(n);
+            double const ring_mm = static_cast<double>(ring.numerical_value_in(mm));
+            parts[next++] = WeaponPart{
+                .shape = WeaponPartShape::k_cylinder,
+                .offset = {.right = axis.right + roundedMm(-ring_mm * constexprSin(angle)),
+                           .forward = envelope.forward - half_length,
+                           .up = axis.up + roundedMm(ring_mm * constexprCos(angle))},
+                .half_extents = {.right = k_chaingun_barrel_draw_radius,
+                                 .forward = half_length,
+                                 .up = k_chaingun_barrel_draw_radius},
+                .spins = true,
+                .spin_axis_offset = axis};
+        }
+    }
+    return parts;
+}
+
+inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts =
+    chaingunParts<4>(weapon::WeaponType::k_chaingun_s);
+inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts =
+    chaingunParts<6>(weapon::WeaponType::k_chaingun_m);
+inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts =
+    chaingunParts<9>(weapon::WeaponType::k_chaingun_l);
 
 /// \brief The two half-limbs of the bar `(0, forward, up)` with half span `2 * half_span`: one
-///   part per side of the hinge, each `(half_span, 25, 8)` half extents, spinning and folding.
+///   part per side of the hinge, each `(half_span, k_impaler_limb_half_width,
+///   k_impaler_limb_half_thickness)` half extents, spinning and folding.
 [[nodiscard]] constexpr std::array<WeaponPart, 2> halfLimbs(MilliMeterI32 half_span,
                                                             MilliMeterI32 forward,
                                                             MilliMeterI32 up) {
     WeaponPart const plus{.shape = WeaponPartShape::k_box,
                           .offset = {.right = half_span, .forward = forward, .up = up},
-                          .half_extents = {.right = half_span, .forward = 25 * mm, .up = 8 * mm},
+                          .half_extents = {.right = half_span,
+                                           .forward = k_impaler_limb_half_width,
+                                           .up = k_impaler_limb_half_thickness},
                           .spins = true,
                           .folds = true};
     WeaponPart minus = plus;
@@ -236,24 +395,32 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
     return {plus, minus};
 }
 
-inline constexpr std::array<WeaponPart, 2> k_impaler_s_limb = halfLimbs(90 * mm, 120 * mm, 60 * mm);
-inline constexpr std::array<WeaponPart, 2> k_impaler_m_limb =
-    halfLimbs(110 * mm, 150 * mm, 70 * mm);
-inline constexpr std::array<WeaponPart, 2> k_impaler_l_limb =
-    halfLimbs(130 * mm, 180 * mm, 80 * mm);
+/// \brief The spine box of impaler `type` at offset 0: half extents `classRuleHalfExtents(type)`.
+[[nodiscard]] constexpr WeaponPart impalerSpine(weapon::WeaponType type) {
+    return WeaponPart{.shape = WeaponPartShape::k_box,
+                      .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+                      .half_extents = classRuleHalfExtents(type)};
+}
 
-inline constexpr WeaponPart k_impaler_s_spine{
-    .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-    .half_extents = {.right = 30 * mm, .forward = 220 * mm, .up = 30 * mm}};
-inline constexpr WeaponPart k_impaler_m_spine{
-    .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-    .half_extents = {.right = 30 * mm, .forward = 260 * mm, .up = 30 * mm}};
-inline constexpr WeaponPart k_impaler_l_spine{
-    .shape = WeaponPartShape::k_box,
-    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-    .half_extents = {.right = 30 * mm, .forward = 300 * mm, .up = 30 * mm}};
+/// \brief The half-limbs of impaler `type` on its spine: `halfLimbs(impalerLimbHalfSpan(type),
+///   spine.forward * 3 / 5, spine.up + k_impaler_hinge_standoff)` (hinges on the spine's surface,
+///   three fifths toward its front).
+[[nodiscard]] constexpr std::array<WeaponPart, 2> impalerLimb(weapon::WeaponType type) {
+    FrameOffsetMm const spine = classRuleHalfExtents(type);
+    return halfLimbs(impalerLimbHalfSpan(type), spine.forward * 3 / 5,
+                     spine.up + k_impaler_hinge_standoff);
+}
+
+inline constexpr std::array<WeaponPart, 2> k_impaler_s_limb =
+    impalerLimb(weapon::WeaponType::k_impaler_s);
+inline constexpr std::array<WeaponPart, 2> k_impaler_m_limb =
+    impalerLimb(weapon::WeaponType::k_impaler_m);
+inline constexpr std::array<WeaponPart, 2> k_impaler_l_limb =
+    impalerLimb(weapon::WeaponType::k_impaler_l);
+
+inline constexpr WeaponPart k_impaler_s_spine = impalerSpine(weapon::WeaponType::k_impaler_s);
+inline constexpr WeaponPart k_impaler_m_spine = impalerSpine(weapon::WeaponType::k_impaler_m);
+inline constexpr WeaponPart k_impaler_l_spine = impalerSpine(weapon::WeaponType::k_impaler_l);
 
 /// \brief `limb` rolled to `roll`, every other field unchanged.
 [[nodiscard]] constexpr WeaponPart rolledLimb(WeaponPart limb, DegreeI32 roll) {
@@ -326,13 +493,28 @@ inline namespace modelling {
 
 /// \brief The solids `type` is built from, around the envelope centre in the weapon frame;
 ///   empty means "one box equal to the envelope".
-/// \detail Non-empty for the shotgun (2 boxes), chaingun s/m/l (1 block plus
-///   `chaingunBarrelCount` spinning cylinders per cluster, where a cluster is the set of barrels
-///   sharing one `spin_axis_offset`: one cluster for s and m, two for l, so 3 / 5 / 8 barrels),
-///   railgun (1 cylinder filling the envelope), impaler / ex-tip impaler
-///   s/m/l (1 spine box at offset 0, then `2 * crossbowLimbCount` spinning half-limbs with `folds
-///   == true`, consecutive pairs mirrored in `offset.right` and sharing one `roll`; shared by both
-///   families of one size). Every other part of every weapon has `folds == false`.
+/// \detail Non-empty for the shotgun, the chaingun s/m/l, the railgun and the impaler / ex-tip
+///   impaler s/m/l, each built by a stated construction inside its envelope `E =
+///   weaponBoxHalfExtents(type)`:
+///   - shotgun: 2 barrel boxes at `right = +-E.right / 2`, half extents `(E.right / 2 - 2,
+///     E.forward, E.up - 5)` mm;
+///   - chaingun: 1 rear block, a box from `-E.forward` to the barrels' rear end (half extents
+///     `(E.right, E.forward / 5, E.up)` centred at `forward = -E.forward * 4 / 5`), then
+///     `chaingunBarrelCount` spinning cylinders per cluster, where a cluster is the set of barrels
+///     sharing one `spin_axis_offset` (one cluster on the axis for s and m; two for l, the right
+///     one first, axes at `right = +-(chaingunRingRadius + k_chaingun_barrel_draw_radius +
+///     k_chaingun_cluster_gap / 2)`, so 3 / 5 / 8 barrels): radius
+///     `k_chaingun_barrel_draw_radius`, half length `E.forward * 3 / 5`, front ends at
+///     `+E.forward`, on a ring of `chaingunRingRadius(type)` about the cluster axis, barrel `k` at
+///     `2 pi k / n` from `+up` toward `-right` (the first at the top), offsets rounded to whole mm;
+///   - railgun: 1 cylinder filling the envelope;
+///   - impaler / ex-tip impaler (shared by both families of one size): 1 spine box at offset 0
+///     whose half extents follow the class rule (`weaponGripHalfExtents`), then `2 *
+///     crossbowLimbCount` spinning half-limbs with `folds == true`, consecutive pairs mirrored in
+///     `offset.right` and sharing one `roll`, hinged at `up = spine.up + 10` (on the spine's
+///     surface) and `forward = spine.forward * 3 / 5`, half spans 90 / 110 / 130 (s/m/l), half
+///     width 25 and half thickness 8 mm.
+///   Every other part of every weapon has `folds == false`.
 ///   Every part lies inside `weaponBoxHalfExtents(type)`: a part with `spins == false` and
 ///   `roll == 0 deg` satisfies `|offset| + half_extents <= envelope` per axis; a chaingun barrel
 ///   satisfies `|spin_axis_offset.right| + ring radius + barrel radius <= envelope.right + 1 mm`
@@ -373,40 +555,6 @@ inline namespace modelling {
 
 /// \brief Upper bound of `weaponParts(t).size()` over every weapon.
 inline constexpr std::size_t k_weapon_part_max = 13;
-
-/// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
-///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
-///   (one cluster for s and m, two for l).
-[[nodiscard]] constexpr U8 chaingunBarrelCount(weapon::WeaponType type) {
-    switch (type) {
-        case weapon::WeaponType::k_chaingun_s:
-            return 3;
-        case weapon::WeaponType::k_chaingun_m:
-            return 5;
-        case weapon::WeaponType::k_chaingun_l:
-            return 4;
-        default:
-            return 0;
-    }
-}
-
-/// \brief Crossbow limbs: impaler / ex-tip impaler s 2, m 4, l 6 (design data); 0 otherwise.
-///   Counts whole bars: equals `(weaponParts(type).size() - 1) / 2` for those six weapons.
-[[nodiscard]] constexpr U8 crossbowLimbCount(weapon::WeaponType type) {
-    switch (type) {
-        case weapon::WeaponType::k_impaler_s:
-        case weapon::WeaponType::k_impaler_ex_s:
-            return 2;
-        case weapon::WeaponType::k_impaler_m:
-        case weapon::WeaponType::k_impaler_ex_m:
-            return 4;
-        case weapon::WeaponType::k_impaler_l:
-        case weapon::WeaponType::k_impaler_ex_l:
-            return 6;
-        default:
-            return 0;
-    }
-}
 
 /// \brief The strapped (idle) length of every melee weapon.
 inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
@@ -524,34 +672,31 @@ namespace detail {
 /// \brief How far every muzzle of `type` sits behind the envelope's front face, in whole 10 mm
 ///   steps: the smallest such value that keeps the held weapon out of its own body at level and
 ///   upward aims on every suit and carrier allowed to hold it (the clearance contract of
-///   `firingWeaponPose`, //src/unbound/physics:weapon_pose); 0 for every weapon that already
-///   clears and for `k_none` and the zero-envelope arm items.
+///   `firingWeaponPose`, //src/unbound/physics:weapon_pose, trigger box excepted); 0 for every
+///   weapon that already clears and for `k_none` and the zero-envelope arm items.
+/// \detail Re-derived with a throwaway probe for the class envelopes (2026-09-29,
+///   PLAN-weapon-models): chaingun s 90, m 190; disc launcher s 100, m 210; shuriken launcher s
+///   100, m 200; impaler and ex-tip impaler s 90, m 190; grenade launcher s 90, m 190 mm; every
+///   other weapon 0 (the large weapons at the left shoulder, the side arms, the railgun).
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
-            return 70 * mm;
-        case weapon::WeaponType::k_chaingun_m:
-            return 200 * mm;
-        case weapon::WeaponType::k_chaingun_l:
-            return 250 * mm;
-        case weapon::WeaponType::k_disc_launcher_s:
-            return 80 * mm;
-        case weapon::WeaponType::k_disc_launcher_m:
-            return 180 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_s:
-            return 60 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_m:
-            return 160 * mm;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
-            return 20 * mm;
+        case weapon::WeaponType::k_grenade_launcher_s:
+            return 90 * mm;
+        case weapon::WeaponType::k_chaingun_m:
         case weapon::WeaponType::k_impaler_m:
         case weapon::WeaponType::k_impaler_ex_m:
-            return 100 * mm;
-        case weapon::WeaponType::k_grenade_launcher_s:
-            return 20 * mm;
         case weapon::WeaponType::k_grenade_launcher_m:
-            return 110 * mm;
+            return 190 * mm;
+        case weapon::WeaponType::k_disc_launcher_s:
+        case weapon::WeaponType::k_shuriken_launcher_s:
+            return 100 * mm;
+        case weapon::WeaponType::k_disc_launcher_m:
+            return 210 * mm;
+        case weapon::WeaponType::k_shuriken_launcher_m:
+            return 200 * mm;
         default:
             return 0 * mm;
     }
@@ -568,8 +713,10 @@ namespace detail {
 }
 
 /// \brief The large chaingun's cluster ring radius (a barrel's distance from its cluster's spin
-///   axis), rounded to whole mm; the `up` of both of its muzzles.
-inline constexpr MilliMeterI32 k_chaingun_l_ring_radius = 105 * mm;
+///   axis), `chaingunRingRadius(k_chaingun_l)`; the `up` of both of its muzzles (each cluster's top
+///   barrel).
+inline constexpr MilliMeterI32 k_chaingun_l_ring_radius =
+    chaingunRingRadius(weapon::WeaponType::k_chaingun_l);
 
 /// \brief True when every `spins` part of the large chaingun lies at a squared distance `ring²`
 ///   from its `spin_axis_offset` with `(k_chaingun_l_ring_radius - 1)² < ring² <=

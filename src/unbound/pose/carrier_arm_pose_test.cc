@@ -1041,15 +1041,18 @@ TEST(CarrierArmClearanceTest, OnTheLightAndHeavyDefaultLoadoutsNoPairEntersTheOt
     }
 }
 
-// The documented medium exception is the medium pair in the small carrier's (chaingun S) rest box
-// only: the small pair never enters the medium weapons' rest boxes.
-TEST(CarrierArmClearanceTest, OnTheMediumDefaultLoadoutOnlyTheMediumPairEntersTheChaingunRestBox) {
+// The documented medium exception (re-checked with PLAN-weapon-models' class envelopes) is the
+// small pair's left member in the medium carrier's (disc launcher M) rest box only: the medium pair
+// never enters the small weapons' rest boxes.
+TEST(CarrierArmClearanceTest,
+     OnTheMediumDefaultLoadoutOnlyTheSmallPairsLeftMemberEntersTheDiscRestBox) {
     SlotWeapons const weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
     for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit::SuitType::k_medium)) {
-        EXPECT_EQ(hit.carrier, Category::k_medium)
-            << "small pair enters slot " << static_cast<int>(hit.rest_slot);
+        EXPECT_EQ(hit.carrier, Category::k_small)
+            << "medium pair enters slot " << static_cast<int>(hit.rest_slot);
+        EXPECT_EQ(hit.side, BodySide::k_left);
         EXPECT_EQ(weapons[static_cast<std::size_t>(hit.rest_slot)],
-                  weapon::WeaponType::k_chaingun_s);
+                  weapon::WeaponType::k_disc_launcher_m);
     }
 }
 
@@ -1066,11 +1069,11 @@ TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheFiringGripInTheDocumentedPitch
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);
     for (Range const r : {Range{weapon::WeaponType::k_impaler_l, -45.0},
                           Range{weapon::WeaponType::k_impaler_ex_l, -45.0},
-                          Range{weapon::WeaponType::k_mortar, -30.0},
-                          Range{weapon::WeaponType::k_disc_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_shuriken_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_grenade_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_chaingun_l, -15.0}}) {
+                          Range{weapon::WeaponType::k_mortar, -45.0},
+                          Range{weapon::WeaponType::k_disc_launcher_l, -30.0},
+                          Range{weapon::WeaponType::k_shuriken_launcher_l, -30.0},
+                          Range{weapon::WeaponType::k_grenade_launcher_l, -30.0},
+                          Range{weapon::WeaponType::k_chaingun_l, -45.0}}) {
         ASSERT_EQ(weapon::category(r.weapon), Category::k_large) << weapon::name(r.weapon);
         auto const [weapons, slot] = placedOn(suit, r.weapon, Category::k_large);
         ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);

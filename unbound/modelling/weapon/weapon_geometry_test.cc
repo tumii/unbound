@@ -87,29 +87,6 @@ TEST(WeaponBoxHalfExtentsTest, FamiliesStrictlyIncreaseSToMToLInEveryComponent) 
                              weapon::WeaponType::k_shuriken_launcher_l);
 }
 
-TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherIsThinnerThanTheDiscLauncherAtEverySize) {
-    std::array<weapon::WeaponType, 3> const disc = {weapon::WeaponType::k_disc_launcher_s,
-                                                    weapon::WeaponType::k_disc_launcher_m,
-                                                    weapon::WeaponType::k_disc_launcher_l};
-    std::array<weapon::WeaponType, 3> const shuriken = {weapon::WeaponType::k_shuriken_launcher_s,
-                                                        weapon::WeaponType::k_shuriken_launcher_m,
-                                                        weapon::WeaponType::k_shuriken_launcher_l};
-    for (std::size_t i = 0; i < disc.size(); ++i) {
-        FrameOffsetMm const disc_extents = weaponBoxHalfExtents(disc[i]);
-        FrameOffsetMm const shuriken_extents = weaponBoxHalfExtents(shuriken[i]);
-        EXPECT_LT(shuriken_extents.right, disc_extents.right) << i;
-        EXPECT_LT(shuriken_extents.up, disc_extents.up) << i;
-        EXPECT_LT(shuriken_extents.forward, disc_extents.forward) << i;
-    }
-}
-
-TEST(WeaponBoxHalfExtentsTest, PistolIsLongerAndNarrowerThanShotgun) {
-    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
-    FrameOffsetMm const shotgun = weaponBoxHalfExtents(weapon::WeaponType::k_shotgun);
-    EXPECT_GT(pistol.forward, shotgun.forward);
-    EXPECT_LT(pistol.right, shotgun.right);
-}
-
 TEST(WeaponBoxHalfExtentsTest, RailgunIsAPositiveBoxOnEveryAxis) {
     FrameOffsetMm const extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
     EXPECT_GT(extents.right, 0 * mm);
