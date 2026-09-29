@@ -341,6 +341,17 @@ namespace detail {
         .wrist;
 }
 
+/// \brief Whether `state`'s wrist laser is on: `state.look.laser_on`, or the current slot is
+///   occupied and carried by the large carrier (`carrierClass(state.suit_type,
+///   state.loadout.weapons, current) == k_large`; the large weapon always shows the laser). Pure.
+/// \pre `state.slots.current < k_inventory_slot_count`.
+[[nodiscard]] inline bool laserShown(PlayerState const& state) {
+    if (state.look.laser_on) return true;
+    auto const current = static_cast<InventorySlot>(state.slots.current);
+    return carrierClass(state.suit_type, state.loadout.weapons, current) ==
+           weapon::WeaponCategoryType::k_large;
+}
+
 /// \brief Both human arms of `state` for `aim` at `now`.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid.
 /// \detail `R = upper_arm_length + forearm_length` of the suit; shoulders are the `suitBody`
@@ -356,8 +367,11 @@ namespace detail {
 ///   `fistGripPoint(B, weapon, h)` (under the trigger box, the fist's top on `B`'s bottom face),
 ///   left `k_ready`; `k_small`/`k_medium` -> right `k_grip` at `fistGripPoint(B, weapon, h)`, left
 ///   `k_steady` at `leftSteadyPoint(B_h, left shoulder, R * k_steady_reach_fraction)` or `k_ready`
-///   when that is `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_laser` at `left shoulder
-///   + aim.frame * R * k_laser_reach_fraction`; `k_melee`/`k_none` -> both `k_ready`. While
+///   when that is `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_ready`; `k_melee`/
+///   `k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or `c == k_arm`, the left arm
+///   instead holds `k_laser` at `left shoulder + aim.frame * R * k_laser_reach_fraction` (pointing
+///   the wrist laser along the aim) for every carrier; the right arm keeps its carrier's rule
+///   (a side-arm, small or medium gun keeps its right grip while the left arm points). While
 ///   `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee` at
 ///   `meleeHandPoint(state, q)` instead. With `t = slotSwitchProgress(state, now) < 1`, a
 ///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t` --
@@ -373,8 +387,9 @@ namespace detail {
 ///     the way to the firing pose, developer 2026-09-29): the left arm is `k_grip` with target
 ///     `ready_left_wrist + (fist(H) - ready_left_wrist) * 2t` while `t <= 1/2`, `fist(C)` while
 ///     `t <= 3/4`, and `fist(C) + (T_left - fist(C)) * (4t - 3)` after, where `T_left` is its own
-///     final target (the steady point `T`, or the ready wrist when that is `nullopt`), holding
-///     `k_steady` after `3/4` when it steadies, else still `k_grip`; the right arm is exactly the
+///     final target (the laser point when the laser is shown, else the steady point `T`, or the
+///     ready wrist when that is `nullopt`), holding `k_laser` after `3/4` when the laser is shown,
+///     `k_steady` when it steadies, else still `k_grip`; the right arm is exactly the
 ///     ready pose while `t <= 1/2`, then `k_grip` with target `ready_wrist + (fist(C) -
 ///     ready_wrist) * (4t - 2)` while `t <= 3/4` (on the gun with the left hand at `t = 3/4`)
 ///     and `fist(C)` after.
@@ -421,7 +436,8 @@ namespace detail {
 ///   ready pose's own offset from a two-bone solve (no numeric bound is promised); the wrist is
 ///   still the solved one. The right arm is unchanged by a reload. A melee swing in flight still
 ///   takes the left hand (`k_melee`) and overrides a left-hand hold of the outgoing gun or a
-///   reload.
+///   reload. A reload, a melee swing and a left hand holding the outgoing gun each take the left
+///   hand from the laser (`k_laser`) while they run, exactly as from any other left hold.
 ///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
 ///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
@@ -466,13 +482,14 @@ namespace detail {
         }
         case Category::k_large:
         case Category::k_arm:
-            left_hold = HandHold::k_laser;
-            left_target = ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction);
-            break;
         case Category::k_melee:
         case Category::k_none:
         case Category::k_count:
             break;
+    }
+    if (laserShown(state) || carrier == Category::k_arm) {
+        left_hold = HandHold::k_laser;
+        left_target = ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction);
     }
 
     double const switch_progress = slotSwitchProgress(state, now);
@@ -500,6 +517,7 @@ namespace detail {
         } else {
             Vec3<Length> const final_left = left_target;
             bool const steadies = left_hold == HandHold::k_steady;
+            bool const lasers = left_hold == HandHold::k_laser;
             left_hold = HandHold::k_grip;
             if (switch_progress <= 0.5) {
                 left_target =
@@ -513,6 +531,7 @@ namespace detail {
                 left_target =
                     carried_point + (final_left - carried_point) * (4.0 * switch_progress - 3.0);
                 if (steadies) left_hold = HandHold::k_steady;
+                if (lasers) left_hold = HandHold::k_laser;
                 right_target = carried_point;
             }
         }
@@ -620,6 +639,49 @@ namespace detail {
                                             heading.right - world_up, right_hold);
     }
     return poses;
+}
+
+/// \brief The laser box on `state`'s left forearm, built into the suit and drawn for every agent.
+/// \pre as `humanArmPoses`.
+/// \detail On the left arm of `humanArmPoses(state, aim, now)` with elbow `E`, wrist `W` and `a =
+///   unit(W - E)`: `forward = a` (the forearm's direction); `up` = world up made orthogonal to
+///   `a` and normalised, or, when that is shorter than 1e-6, `h.right` (`h =
+///   detail::headingBasis(aim.frame)`) made orthogonal to `a` and normalised; `right =
+///   cross(forward, up)`. The axes are unit and orthogonal with `up == cross(right, forward)`.
+///   With `r` the suit's `arm_radius` and `h_r` its hand sphere radius (`r * 6/5`): half extents
+///   `(r * 3/5, r * 2/5, r)` (right, up, forward: a flat box a hand long), centre `W - a * (h_r +
+///   r) + up * (r * 9/10 + r * 2/5)`. Its bottom face lies on the forearm capsule's surface
+///   (radius `r * 9/10`) along `up`, and its front face is one hand radius behind the wrist
+///   centre. Pure.
+[[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
+                                                 TickPoint now) {
+    HumanArmPose const left = humanArmPoses(state, aim, now).left;
+    Vec3<double> const forward = normalized(left.wrist - left.elbow);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> up = world_up - forward * dot(world_up, forward);
+    if (magnitude(up) < 1e-6) {
+        Vec3<double> const side = detail::headingBasis(aim.frame).right;
+        up = side - forward * dot(side, forward);
+    }
+    up = normalized(up);
+    Vec3<double> const right = cross(forward, up);
+    Length const r = MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius};
+    Length const hand_radius = detail::handRadius(state.suit_type);
+    return WeaponBoxPose{
+        .center = left.wrist - forward * (hand_radius + r) + up * (r * (9.0 / 10.0 + 2.0 / 5.0)),
+        .forward = forward,
+        .right = right,
+        .up = up,
+        .half_extents = Vec3<Length>{r * (3.0 / 5.0), r * (2.0 / 5.0), r}};
+}
+
+/// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now)`,
+///   `center + forward * half_extents.z`. Pure.
+/// \pre as `humanArmPoses`.
+[[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
+                                                  TickPoint now) {
+    WeaponBoxPose const box = wristLaserBox(state, aim, now);
+    return box.center + box.forward * box.half_extents.z;
 }
 
 }  // namespace unbound
