@@ -147,7 +147,8 @@ std::optional<std::pair<WeaponBoxPose, InventorySlot>> carriedBoxOf(PlayerState 
 
 // Whether pair member `arm` holds the gun of `slot` (header \detail): at rest both; equip (current)
 // the aft member while progress <= 1/2 and the front member only at 0; unequip (just-left
-// previous, progress < 1) the front member from 1/2 on.
+// previous, progress < 1) from 1/2 on the front member, or the aft member when the gun returns
+// beside its own flank (`returnsBesideOwnFlank`).
 bool pairHolds(PlayerState const& state, InventorySlot slot, CarrierArmPose const& arm) {
     double const t = slotSwitchProgress(state, k_now);
     auto const s = static_cast<std::uint8_t>(slot);
@@ -156,7 +157,8 @@ bool pairHolds(PlayerState const& state, InventorySlot slot, CarrierArmPose cons
     bool const leaving =
         state.slots.previous != state.slots.current && s == state.slots.previous && t < 1.0;
     if (!leaving) return true;
-    return front && t >= 0.5;
+    bool const holder = returnsBesideOwnFlank(state, slot) ? !front : front;
+    return holder && t >= 0.5;
 }
 
 // A pair member's waypoint `joint[1]` (header \detail).
@@ -1258,6 +1260,157 @@ TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheTriggerInTheDocumentedPitchRan
                     << weapon::name(r.weapon) << " pitch " << pitch;
             }
             EXPECT_TRUE(seen);
+        }
+    }
+}
+
+// --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
+
+// Reviewer N2: in a direct small <-> medium switch the outgoing gun's aft member takes it back at
+// the reverse hand-over key (t = 1/2) and holds it at the reverse hip-down key (t = 3/4), effector
+// on the aft end within tolerance; the front member stays folded.
+TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::optional<InventorySlot> small;
+        std::optional<InventorySlot> medium;
+        for (InventorySlot const slot : k_positions) {
+            Category const c = carrierClass(suit, weapons, slot);
+            if (c == Category::k_small && !small) small = slot;
+            if (c == Category::k_medium && !medium) medium = slot;
+        }
+        if (!small || !medium) continue;
+        std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+        for (auto const [from, to] : {std::pair{*small, *medium}, std::pair{*medium, *small}}) {
+            Category const c = carrierClass(suit, weapons, from);
+            for (double const t : {0.5, 0.75}) {
+                PlayerState state = stateWith(suit, weapons, to, 0.0, 0.0);
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.switched_at =
+                    k_now -
+                    static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
+                ASSERT_TRUE(returnsBesideOwnFlank(state, from));
+                WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                WeaponBoxPose const box =
+                    *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    CarrierArmPose const& arm = poses.arms[i];
+                    if (arm.carrier != c) continue;
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " t " + std::to_string(t) +
+                                 " arm " + std::to_string(i));
+                    EXPECT_EQ(pairHolds(state, from, arm), !isFrontMember(arm));
+                    Vec3<Length> const effector = arm.joint[arm.segment_count];
+                    if (isFrontMember(arm)) {
+                        EXPECT_LE(lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
+                                  1e-6);
+                    } else {
+                        EXPECT_LE(lengthMm(magnitude(effector - attachPoint(box, arm))),
+                                  lengthMm(effectorTolerance(c)));
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// The fix-round-3 invariant: every frame of an unequip the outgoing pair-carried gun has a holder
+// -- a human wrist on its fistGripPoint (k_on_target 0.01 mm) or a pair member's effector on its
+// end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot of the
+// default loadout (plus the railgun in the arm slot), every incoming slot, pitches -45..+45 and t
+// over the whole switch.
+TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons weapons = defaultLoadout(suit).weapons;
+        if (suitHasSlot(suit, InventorySlot::k_arm)) {
+            weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+        }
+        std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+        for (InventorySlot const from : k_positions) {
+            Category const c = carrierClass(suit, weapons, from);
+            if (c != Category::k_small && c != Category::k_medium) continue;
+            weapon::WeaponType const w = weapons[static_cast<std::size_t>(from)];
+            for (std::size_t to_index = 0; to_index < k_inventory_slot_count; ++to_index) {
+                auto const to = static_cast<InventorySlot>(to_index);
+                if (to == from || weapons[to_index] == weapon::WeaponType::k_none) continue;
+                for (int pitch = -45; pitch <= 45; pitch += 15) {
+                    std::vector<double> ts;
+                    for (int k = 0; k < 48; ++k) ts.push_back(k / 48.0);
+                    ts.push_back(k_outgoing_hand_pass - 1e-3);
+                    ts.push_back(k_outgoing_hand_pass + 1e-3);
+                    ts.push_back(0.5 - 1e-3);
+                    for (double const t : ts) {
+                        PlayerState state = stateWith(suit, weapons, to, 0.0, pitch);
+                        if (to == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
+                        state.slots.previous = static_cast<std::uint8_t>(from);
+                        state.slots.switched_at = k_now - static_cast<std::int64_t>(std::llround(
+                                                              static_cast<double>(duration) * t)) *
+                                                              ns;
+                        WeaponAim const aim = aimOf(state, 0.0, pitch);
+                        std::optional<WeaponBoxPose> const box =
+                            weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                        ASSERT_TRUE(box.has_value());
+                        Vec3<Length> const grip = fistGripPoint(*box, w, detail::handRadius(suit));
+                        HumanArmPoses const hands = humanArmPoses(state, aim, k_now);
+                        double best_hand = std::min(lengthMm(magnitude(hands.left.wrist - grip)),
+                                                    lengthMm(magnitude(hands.right.wrist - grip)));
+                        double best_member = 1e18;
+                        CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                        for (std::size_t i = 0; i < poses.count; ++i) {
+                            CarrierArmPose const& arm = poses.arms[i];
+                            if (arm.carrier != c) continue;
+                            best_member = std::min(best_member,
+                                                   lengthMm(magnitude(arm.joint[arm.segment_count] -
+                                                                      attachPoint(*box, arm))));
+                        }
+                        bool const held =
+                            best_hand <= 0.01 ||
+                            best_member <= lengthMm(Length{k_arm_chain_target_tolerance_mm});
+                        EXPECT_TRUE(held)
+                            << suit::name(suit) << " from " << static_cast<int>(from) << " to "
+                            << to_index << " pitch " << pitch << " t " << t << ": hand "
+                            << best_hand << " mm, member " << best_member << " mm";
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
+// member's segment axes lies above the pack's top or below its bottom.
+TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons weapons{};
+        weapons.fill(weapon::WeaponType::k_none);
+        weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        for (double const yaw : {0.0, 140.0}) {
+            for (int pitch = -45; pitch <= 45; pitch += 15) {
+                PlayerState const state =
+                    stateWith(suit, weapons, InventorySlot::k_melee, yaw, pitch);
+                WeaponAim const aim = aimOf(state, yaw, pitch);
+                detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                Vec3<Length> const origin = detail::bodyPoint(state, h, FrameOffsetMm{});
+                CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    CarrierArmPose const& arm = poses.arms[i];
+                    if (arm.carrier == Category::k_large) continue;
+                    for (std::size_t j = 0; j <= arm.segment_count; ++j) {
+                        double const up = lengthMm(arm.joint[j].z - origin.z);
+                        EXPECT_LE(up, lengthMm(MilliMeterF64{land.backpack_top}) + 1e-6)
+                            << suit::name(suit) << " arm " << i << " joint " << j;
+                        EXPECT_GE(up, lengthMm(MilliMeterF64{land.backpack_bottom}) - 1e-6)
+                            << suit::name(suit) << " arm " << i << " joint " << j;
+                    }
+                }
+            }
         }
     }
 }
