@@ -84,9 +84,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
-///   exhaust
-///   -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what is
-///   drawn is what the sim used for the ground-effect gain.
+///   exhaust -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what
+///   is drawn is what the sim used for the ground-effect gain.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
@@ -114,21 +113,22 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   aim, now)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot))` (PLAN-impaler:
-///   exactly one of the two spins is ever nonzero; PLAN-folding-weapons: the fold) and
-///   draws
-///   whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
-///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim`
-///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
-///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
-///   `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's
-///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this
-///   file itself stays decoupled from the colour palette, same as `effect_color` above being a
-///   parameter rather than a lookup here; `weaponColor` is the one every call site actually
-///   passes since PLAN-night8-shock-lance, so the melee slot's own box reads cyan for the shock
-///   lance -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the
-///   melee slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
-///   nothing.
+///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
+///   shotgunBreakRad(state, slot, now))` (PLAN-impaler: exactly one of the two spins is ever
+///   nonzero; PLAN-folding-weapons: the fold; PLAN-reload-and-flag-reach: the shotgun's break) and
+///   draws whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`), plus
+///   `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
+///   `color_for_weapon(k_pistol)`. `aim` drives every hand/shoulder/side/back pose's orientation --
+///   the caller supplies it (the ego's own `weaponAim` of its own aim point for itself; a remote
+///   agent's comes off the wire, see `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon`
+///   resolves each part's colour (the caller passes `render/visuals.hpp`'s `weaponColor` or
+///   `weaponColor` -- this file itself stays decoupled from the colour palette, same as
+///   `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the one
+///   every call site actually passes since PLAN-night8-shock-lance, so the melee slot's own box
+///   reads cyan for the shock lance -- it is identical to `weaponColor` for every other
+///   `weapon::WeaponType`, since only the melee slot can ever hold `k_shock_lance`). A slot holding
+///   `weapon::WeaponType::k_none` draws nothing.
 ///   `now` is the published world tick (the chaingun barrel spin reads it).
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
@@ -153,15 +153,14 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The utility arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per segment
 ///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]` (joint
-///   centre to joint centre); joint
-///   spheres of `segment_radius * k_arm_root_joint_radius_scale` at `joint[0]` and `segment_radius
-///   * k_arm_elbow_joint_radius_scale` at `joint[1] .. joint[segment_count - 1]`, the joints and
-///   every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
-///   `k_arm_darken_scale` (both scales from pose/weapon_parts.hpp). The hand sphere
-///   (`segment_radius
-///   * k_arm_hand_radius_scale`) at `joint[segment_count]` reads in the plain `body_color`
-///   (undarkened) whenever something hangs off it -- `state.arm.item` is `k_weapon`, `k_grapple` or
-///   `k_flag`, or the arm places (`armPlaces(item, state.arm.weapon)`: protector, marker, ground
+///   centre to joint centre); joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at
+///   `joint[0]` and `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[1] ..
+///   joint[segment_count - 1]`, the joints and every segment in `body_color` scaled by
+///   `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale` (both scales from
+///   pose/weapon_parts.hpp). The hand sphere (`segment_radius * k_arm_hand_radius_scale`) at
+///   `joint[segment_count]` reads in the plain `body_color` (undarkened) whenever something hangs
+///   off it -- `state.arm.item` is `k_weapon`, `k_grapple` or `k_flag`, or the arm places
+///   (`armPlaces(item, state.arm.weapon)`: protector, marker, ground
 ///   mine) -- and in the darkened body colour otherwise (`effect_color` is unused here but kept for
 ///   the signature every other `add*` entity-effect function in this header shares). Drawn in every
 ///   phase. From state alone, so a joined client draws a remote throw identically.
@@ -241,17 +240,15 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
 ///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
-///   aim.frame))`
-///   (PLAN-weapon-presentation: the player end used to be `armPose`'s own drawn hand, now the
-///   launcher's own muzzle -- the same point the sim casts from) as a chain of cylinders (one per
-///   consecutive point pair) in `k_grapple_line_color` with its own alpha applied. Draws nothing
-///   when
-///   `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached case) or when
-///   a given segment's own two points coincide (a degenerate, zero-length leg -- skipped, not a
-///   reason to skip the rest of the polyline). From state alone, so a joined client draws a
-///   remote cast/tether/miss identically -- an attached rope's anchor follows a hooked agent/flag
-///   every tick (`applyGrappleTethers`), so the last leg stays attached to it, not a fixed cast
-///   point.
+///   aim.frame))` (PLAN-weapon-presentation: the player end used to be `armPose`'s own drawn hand,
+///   now the launcher's own muzzle -- the same point the sim casts from) as a chain of cylinders
+///   (one per consecutive point pair) in `k_grapple_line_color` with its own alpha applied. Draws
+///   nothing when `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached
+///   case) or when a given segment's own two points coincide (a degenerate, zero-length leg --
+///   skipped, not a reason to skip the rest of the polyline). From state alone, so a joined client
+///   draws a remote cast/tether/miss identically -- an attached rope's anchor follows a hooked
+///   agent/flag every tick (`applyGrappleTethers`), so the last leg stays attached to it, not a
+///   fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on (art
 ///   critic finding, review round 1). Two corrections per segment, both keyed off
@@ -309,16 +306,16 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now)`
 ///   (pose/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms holding
-///   what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
-///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`:
-///   every `posedBodyPartPoses` part: a sphere as
-///   `addSphere(a, radius)`; a capsule as `addOrientedCylinder` from `a` to `b` plus an
-///   `addSphere` at each end; a cylinder as `addOrientedCylinder` only; a box as `addOrientedBox`
-///   on its `box` pose, except a box with `taper_bottom_half_right > 0`, drawn as a central box
-///   of that half width plus a wedge (`addOrientedWedge`) on each side filling the taper. Tone:
-///   `effect_color` for the visor; `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow,
-///   hip and knee joints, the hands and the backpack; `body_color` otherwise. A capsule or cylinder
-///   part of zero length draws only its end spheres (capsule) or nothing (cylinder).
+///   what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color` (exactly
+///   the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`: every
+///   `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
+///   `addOrientedCylinder` from `a` to `b` plus an `addSphere` at each end; a cylinder as
+///   `addOrientedCylinder` only; a box as `addOrientedBox` on its `box` pose, except a box with
+///   `taper_bottom_half_right > 0`, drawn as a central box of that half width plus a wedge
+///   (`addOrientedWedge`) on each side filling the taper. Tone: `effect_color` for the visor;
+///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, hip and knee joints, the
+///   hands and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length
+///   draws only its end spheres (capsule) or nothing (cylinder).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,

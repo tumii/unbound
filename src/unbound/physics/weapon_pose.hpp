@@ -463,12 +463,12 @@ namespace detail {
 ///   `<= c` (for `c = k_arm`: the railgun), held at the mount `firingMount(c)` -- in a loadout
 ///   where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [0, +45] degrees
 ///   with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state, eye +
-///   view * d, view)`), no point of any part of `weaponPartPoses(pose, w, spin, 0)` at any `spin`,
-///   except its trigger box (the last part when `weaponTriggerBox(w)` is engaged; it sits in the
-///   fist), lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other than the kinds
-///   `k_upper_arm`, `k_elbow_joint`, `k_forearm` and `k_hand` (the arm parts that hold the
-///   weapon) -- spheres; capsules, with cylinders taken as capsules of the same radius; boxes as
-///   oriented boxes.
+///   view * d, view)`), no point of any part of `weaponPartPoses(pose, w, spin, 0, 0)` at any
+///   `spin`, except its trigger box (the last part when `weaponTriggerBox(w)` is engaged; it sits
+///   in the fist), lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other than
+///   the kinds `k_upper_arm`, `k_elbow_joint`, `k_forearm` and `k_hand` (the arm parts that hold
+///   the weapon) -- spheres; capsules, with cylinders taken as capsules of the same radius; boxes
+///   as oriented boxes.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
