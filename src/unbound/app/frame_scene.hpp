@@ -11,6 +11,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 
@@ -30,6 +31,11 @@ struct FrameSceneInput {
     std::int64_t now_ns = 0;
     std::int64_t snapshot_ns = 0;
     std::int64_t snapshot_arrival_ns = -1;
+    /// Wall-clock ns one sim tick takes to arrive at the current time scale
+    /// (`app::tickWallPeriodNs`); the sub-tick blends divide by it. Defaults to the sim tick, so a
+    /// caller without a time scale (scene_viewer) is unchanged. Copied unchanged into
+    /// `FrameScene::tick_wall_ns`.
+    std::int64_t tick_wall_ns = k_physics_tick_ns;
 
     Slice slice;
     AppMode app_mode = AppMode::k_playing;
@@ -101,18 +107,27 @@ struct FrameSceneInput {
     float mouse_y = 0.0f;
 
     /// The sub-tick blend factor already resolved by the caller (main.cpp's
-    /// `subTickFraction(now_ns, snapshot_arrival_ns, k_physics_tick_ns)`, or `1.0` for a caller
+    /// `subTickFraction(now_ns, snapshot_arrival_ns, tick_wall_ns)`, or `1.0` for a caller
     /// with no wall clock to blend against -- e.g. scene_viewer renders at the exact simulated
     /// tick, so `1.0` keeps `position` as-is instead of lerping toward a stale `prev_position`).
     /// Applied to the ego, the follow target and every bot alike, via
     /// `lerpPoint(prev_position, position, agent_frac)`.
     double agent_frac = 1.0;
+    /// How far into the current tick the drawn poses are, as a fraction in [0, 1] (main.cpp: the
+    /// same scaled fraction as `agent_frac`; 0 for a caller that draws exact ticks, e.g.
+    /// scene_viewer). `buildFrameScene` turns it into `pose_ns` and advances every agent's
+    /// animation timers with `subTickPoseState`.
+    double pose_frac = 0.0;
 };
 
 /// \brief Builds the world-facing part of a `FrameScene` from `input`: timing and camera fields
 ///   copied straight through, the ego/follow-target/bots sub-tick blended by `input.agent_frac`,
 ///   and each bot resolved to a `RenderAgent` against `input.roster`. Every `FrameScene` field this
-///   function does not list on `FrameSceneInput` is left default-constructed. Pure.
+///   function does not list on `FrameSceneInput` is left default-constructed, except `pose_ns`:
+///   `snapshot_ns + llround(pose_frac * k_physics_tick_ns)`; the ego, the follow target and every
+///   agent are also passed through `subTickPoseState(·, pose_ns - snapshot_ns)`
+///   (pose/sub_tick.hpp) after the position blend. Pure.
+/// \pre `0 <= input.pose_frac <= 1`.
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
 
 }  // namespace unbound::app

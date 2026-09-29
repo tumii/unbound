@@ -1,0 +1,36 @@
+#pragma once
+
+#include <algorithm>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/state.hpp"
+
+// The drawn state between two sim ticks (PLAN-dev-time-scale's smooth poses): an agent's
+// animation timers advanced by the elapsed part of the current tick. Presentation only.
+namespace unbound {
+
+/// \brief `state` as it will be drawn `ahead` into the current tick: `arm.charge_ns` grows by
+///   `ahead` while it is positive (a charge in progress; zero stays zero);
+///   `arm.cooldown_remaining`, `melee.cooldown_remaining`, every `slots.cooldown_remaining[i]` and
+///   every `slots.magazine_reload_remaining[i]` shrink by `ahead`, floored at 0 (a zero timer
+///   stays zero). Every other field is copied unchanged. `ahead == 0` returns `state` exactly.
+///   Presentation only: the simulation never calls it. Pure.
+/// \detail A timer already negative is treated like a zero one by the floor (the result is 0
+///   unless `ahead == 0`); the simulation never produces one.
+/// \pre `0 <= ahead <= k_physics_tick_ns`.
+[[nodiscard]] inline PlayerState subTickPoseState(PlayerState state, NanosecondI64 ahead) {
+    if (ahead == 0 * ns) return state;
+    auto const shrink = [ahead](NanosecondI64 remaining) {
+        return std::max<NanosecondI64>(remaining - ahead, 0 * ns);
+    };
+    if (state.arm.charge_ns > 0 * ns) state.arm.charge_ns += ahead;
+    state.arm.cooldown_remaining = shrink(state.arm.cooldown_remaining);
+    state.melee.cooldown_remaining = shrink(state.melee.cooldown_remaining);
+    for (NanosecondI64& remaining : state.slots.cooldown_remaining) remaining = shrink(remaining);
+    for (NanosecondI64& remaining : state.slots.magazine_reload_remaining) {
+        remaining = shrink(remaining);
+    }
+    return state;
+}
+
+}  // namespace unbound

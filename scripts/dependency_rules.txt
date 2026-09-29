@@ -14,6 +14,9 @@
 # that was under it lives here as `render:<target>`).
 
 app -> *
+# PLAN-dev-time-scale: app:frame_scene advances the drawn agents' animation timers with
+# pose:sub_tick. pose never reaches app or render.
+app -> pose
 
 audio -> physics
 audio -> sync

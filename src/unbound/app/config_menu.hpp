@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -110,11 +111,19 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   The `loadouts` section (PLAN-loadout-screen-v2) shows `loadoutHintText(*config)` above its
 ///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
 ///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
-///   screen the same way the N key does.
-/// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr.
+///   screen the same way the N key does. After the config sections it draws a closed-by-default
+///   `development (this session only, not saved)` section (PLAN-dev-time-scale): the time-scale
+///   slider over [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
+///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
+///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,
+///   when `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes
+///   a change. `*time_scale` is untouched while the menu is closed.
+/// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
+///   time_scale != nullptr.
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
-                    bool* out_open_hud_browser, bool* out_open_loadout_screen);
+                    bool* out_open_hud_browser, bool* out_open_loadout_screen,
+                    TimeScale* time_scale, bool time_scale_allowed);
 
 /// \brief The settings menu's `loadouts` section hint: "Raw loadout fields. Edit them in the
 ///   loadout screen (<key>)." where `<key>` is `config.bind_loadout_screen.primary`, or
