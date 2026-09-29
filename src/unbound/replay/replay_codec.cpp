@@ -1,0 +1,153 @@
+#include "src/unbound/replay/replay_codec.hpp"
+
+#include <stdexcept>
+#include <string>
+
+#include "src/unbound/sync/byte_delta.hpp"
+#include "src/unbound/sync/serialization.hpp"
+
+namespace unbound::replay {
+
+namespace {
+
+constexpr std::size_t k_fixed_header_bytes = 4 + 1 + 1 + 1 + 1 + 8 + 1;
+
+template <typename Unsigned>
+void putLittleEndian(std::vector<std::byte>& out, Unsigned value) {
+    for (std::size_t i = 0; i < sizeof(Unsigned); ++i) {
+        out.push_back(static_cast<std::byte>((value >> (8 * i)) & 0xFFu));
+    }
+}
+
+template <typename Unsigned>
+Unsigned getLittleEndian(std::span<std::byte const> bytes, std::size_t offset) {
+    Unsigned value = 0;
+    for (std::size_t i = 0; i < sizeof(Unsigned); ++i) {
+        value |= static_cast<Unsigned>(static_cast<Unsigned>(bytes[offset + i]) << (8 * i));
+    }
+    return value;
+}
+
+[[noreturn]] void fail(std::string const& what) { throw std::runtime_error("replay: " + what); }
+
+}  // namespace
+
+std::vector<std::byte> encodeHeader(Header const& header) {
+    std::vector<std::byte> out;
+    out.reserve(k_fixed_header_bytes + header.map_stem.size());
+    putLittleEndian<std::uint32_t>(out, k_replay_magic);
+    out.push_back(static_cast<std::byte>(k_replay_format_version));
+    out.push_back(static_cast<std::byte>(k_snapshot_format_version));
+    out.push_back(static_cast<std::byte>(header.role));
+    out.push_back(static_cast<std::byte>(header.fidelity));
+    putLittleEndian<std::uint64_t>(out, static_cast<std::uint64_t>(header.started_unix_s));
+    out.push_back(static_cast<std::byte>(header.map_stem.size()));
+    for (char const c : header.map_stem) out.push_back(static_cast<std::byte>(c));
+    return out;
+}
+
+std::vector<std::byte> encodeRecord(Record const& record) {
+    std::vector<std::byte> out;
+    out.reserve(k_record_header_bytes + record.payload.size());
+    out.push_back(static_cast<std::byte>(record.kind));
+    putLittleEndian<std::uint64_t>(out, static_cast<std::uint64_t>(toNanos(record.time)));
+    putLittleEndian<std::uint32_t>(out, static_cast<std::uint32_t>(record.payload.size()));
+    out.insert(out.end(), record.payload.begin(), record.payload.end());
+    return out;
+}
+
+DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
+    if (bytes.size() < k_fixed_header_bytes) fail("file shorter than the header");
+    if (getLittleEndian<std::uint32_t>(bytes, 0) != k_replay_magic) fail("not a replay file");
+    if (static_cast<std::uint8_t>(bytes[4]) != k_replay_format_version) {
+        fail("replay format version " + std::to_string(static_cast<unsigned>(bytes[4])) +
+             ", this build reads " + std::to_string(k_replay_format_version));
+    }
+    if (static_cast<std::uint8_t>(bytes[5]) != k_snapshot_format_version) {
+        fail("snapshot format version " + std::to_string(static_cast<unsigned>(bytes[5])) +
+             ", this build reads " + std::to_string(k_snapshot_format_version));
+    }
+    auto const role_byte = static_cast<std::uint8_t>(bytes[6]);
+    if (role_byte >= k_role_count) fail("bad role byte");
+    auto const fidelity_byte = static_cast<std::uint8_t>(bytes[7]);
+    if (fidelity_byte >= k_fidelity_count) fail("bad fidelity byte");
+    DecodedReplay decoded;
+    decoded.header.role = static_cast<Role>(role_byte);
+    decoded.header.fidelity = static_cast<Fidelity>(fidelity_byte);
+    decoded.header.started_unix_s =
+        static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, 8));
+    std::size_t const stem_length = static_cast<std::uint8_t>(bytes[16]);
+    if (bytes.size() < k_fixed_header_bytes + stem_length) fail("map stem cut short");
+    for (std::size_t i = 0; i < stem_length; ++i) {
+        decoded.header.map_stem.push_back(static_cast<char>(bytes[k_fixed_header_bytes + i]));
+    }
+    std::size_t offset = k_fixed_header_bytes + stem_length;
+    std::int64_t previous_time_ns = 0;
+    bool first = true;
+    while (offset < bytes.size()) {
+        if (bytes.size() - offset < k_record_header_bytes) {
+            decoded.truncated = true;
+            break;
+        }
+        auto const kind_byte = static_cast<std::uint8_t>(bytes[offset]);
+        if (kind_byte >= k_record_kind_count) fail("bad record kind byte");
+        auto const time_ns =
+            static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, offset + 1));
+        if (!first && time_ns < previous_time_ns) fail("record time goes backwards");
+        std::size_t const payload_length = getLittleEndian<std::uint32_t>(bytes, offset + 9);
+        std::size_t const payload_offset = offset + k_record_header_bytes;
+        if (bytes.size() - payload_offset < payload_length) {
+            decoded.truncated = true;
+            break;
+        }
+        Record record;
+        record.kind = static_cast<RecordKind>(kind_byte);
+        record.time = time_ns * ns;
+        record.payload.assign(
+            bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset),
+            bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset + payload_length));
+        decoded.records.push_back(std::move(record));
+        previous_time_ns = time_ns;
+        first = false;
+        offset = payload_offset + payload_length;
+    }
+    return decoded;
+}
+
+std::optional<std::vector<std::byte>> ChainDecoder::feed(Record const& record) {
+    std::optional<std::vector<std::byte>>* base = nullptr;
+    bool is_key = false;
+    switch (record.kind) {
+        case RecordKind::k_world_key:
+            base = &m_world_base;
+            is_key = true;
+            break;
+        case RecordKind::k_world_delta:
+            base = &m_world_base;
+            break;
+        case RecordKind::k_input_key:
+            base = &m_input_base;
+            is_key = true;
+            break;
+        case RecordKind::k_input_delta:
+            base = &m_input_base;
+            break;
+        case RecordKind::k_own_controls:
+        case RecordKind::k_message:
+        case RecordKind::k_viewer:
+            return std::nullopt;
+    }
+    if (is_key) {
+        *base = record.payload;
+        return record.payload;
+    }
+    if (!base->has_value()) {
+        ++m_orphan_deltas;
+        return std::nullopt;
+    }
+    std::vector<std::byte> full = decodeByteDelta(**base, record.payload);
+    *base = full;
+    return full;
+}
+
+}  // namespace unbound::replay
