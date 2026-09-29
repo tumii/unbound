@@ -448,6 +448,8 @@ tools/scene_viewer -> render:hud_layout
 # pattern-only graph query hid (it dropped real edges):
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
+# PLAN-add-glow: --glow-percent's upper bound is k_glow_percent_max.
+tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> testing
