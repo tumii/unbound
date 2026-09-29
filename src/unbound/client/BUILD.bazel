@@ -118,7 +118,7 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/net:game_events",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
     ],
 )
 
@@ -131,7 +131,6 @@ cc_test(
         ":remote_explosion_feed",
         "//src/unbound/core",
         "//src/unbound/net:game_events",
-        "//src/unbound/physics:sim",
         "@googletest//:gtest_main",
     ],
 )

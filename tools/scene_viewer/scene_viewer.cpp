@@ -27,6 +27,7 @@
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -777,8 +778,10 @@ int main(int argc, char** argv) {
                 unbound::app::drawModalDim();
                 bool open_hud_browser = false;
                 bool open_loadout_screen_unused = false;
+                unbound::app::TimeScale time_scale_unused;
                 unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors,
-                                             &open_hud_browser, &open_loadout_screen_unused);
+                                             &open_hud_browser, &open_loadout_screen_unused,
+                                             &time_scale_unused, false);
                 break;
             }
             case SceneMenu::k_loadout: {

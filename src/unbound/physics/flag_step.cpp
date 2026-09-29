@@ -7,7 +7,9 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/world/play_bounds.hpp"
@@ -40,13 +42,6 @@ Vec3<ExactLength> flagCentreOffset() {
         weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
     return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
                              exactLengthFromMm(std::llround(radius_mm))};
-}
-
-/// \brief The pole base of a flag projectile centred at `centre`: `centre` minus
-///   `flagCentreOffset()`.
-Vec3Point<ExactLength> poleBaseOf(Vec3Point<ExactLength> centre) {
-    centre.z = centre.z - flagCentreOffset().z;
-    return centre;
 }
 
 PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
@@ -95,7 +90,7 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
     if (it == next->projectiles.end()) return;
     if (it->motion != ProjectileMotion::k_free) {
         flag.phase = FlagPhase::k_dropped;
-        flag.position = poleBaseOf(it->position);
+        flag.position = flagPoleBaseOf(it->position);
         flag.velocity = Vec3<ExactSpeed>{};
         next->projectiles.erase(it);
         return;
@@ -113,7 +108,7 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
         it->position.y = exactLengthFromMm(std::llround(clamped_y_mm));
         it->velocity.y = 0 * (mm / s);
     }
-    flag.position = poleBaseOf(it->position);
+    flag.position = flagPoleBaseOf(it->position);
     flag.velocity = it->velocity;
 }
 
@@ -304,52 +299,32 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions) {
     if (explosions.empty()) return;
-    double const flag_mass_kg =
-        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
     double const unearth_threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
     double const unearth_lift_mm_s = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
     for (std::size_t i = 0; i < next->flags.size(); ++i) {
         FlagState const& flag = next->flags[i];
         if (flag.phase != FlagPhase::k_dropped) continue;
-        double const cx = static_cast<double>(toMillimeters(flag.position.x));
-        double const cy = static_cast<double>(toMillimeters(flag.position.y));
-        double const cz = static_cast<double>(toMillimeters(flag.position.z)) +
-                          toMillimetersF64(k_flag_com_height_mm);
-        double vx = 0.0;
-        double vy = 0.0;
-        double vz = 0.0;
+        Vec3<Length> const base{flag.position.x, flag.position.y, flag.position.z};
+        Vec3d sum{};
         std::optional<std::uint64_t> owner;
         for (ExplosionEvent const& event : explosions) {
             weapon::Explosion const* const blast = extension<weapon::Explosion>(event.weapon);
-            if (blast == nullptr) continue;
-            double const radius_mm = toMillimetersF64(blast->radius);
-            if (radius_mm <= 0.0) continue;
-            double const dx = cx - static_cast<double>(toMillimeters(event.position.x));
-            double const dy = cy - static_cast<double>(toMillimeters(event.position.y));
-            double const dz = cz - static_cast<double>(toMillimeters(event.position.z));
-            double const distance_mm = std::sqrt(dx * dx + dy * dy + dz * dz);
-            if (distance_mm >= radius_mm) continue;
-            double dir_x = 0.0;
-            double dir_y = 0.0;
-            double dir_z = 1.0;
-            if (distance_mm > 1e-6) {
-                dir_x = dx / distance_mm;
-                dir_y = dy / distance_mm;
-                dir_z = dz / distance_mm;
-            }
-            double const push_speed_mm_s =
-                blast->peak_impulse.numerical_value_in(kg * mm / s) *
-                (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0) *
-                (1.0 - distance_mm / radius_mm) / flag_mass_kg * k_flag_impulse_scale;
-            vx += dir_x * push_speed_mm_s;
-            vy += dir_y * push_speed_mm_s;
-            vz += dir_z * push_speed_mm_s;
+            if (blast == nullptr || blast->radius <= 0.0 * mm) continue;
+            Vec3<Length> const centre{event.position.x, event.position.y, event.position.z};
+            if (magnitude(nearestFlagPoint(base, centre) - centre) >= blast->radius) continue;
+            Explosion explosion;
+            explosion.position = event.position;
+            explosion.source_weapon = event.weapon;
+            MomentumF64 const scaled_peak_impulse =
+                blast->peak_impulse *
+                (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0);
+            sum = sum + flagBlastVelocityDelta(explosion, scaled_peak_impulse, base);
             if (!owner.has_value()) owner = event.owner;
         }
         if (!owner.has_value()) continue;
-        double const magnitude_mm_s = std::sqrt(vx * vx + vy * vy + vz * vz);
-        if (magnitude_mm_s < unearth_threshold_mm_s || vz < unearth_lift_mm_s) continue;
-        launchFlagProjectile(next, i, flag.position, toExactSpeedVecMm(vx, vy, vz), *owner,
+        double const magnitude_mm_s = std::sqrt(dot(sum, sum));
+        if (magnitude_mm_s < unearth_threshold_mm_s || sum.z < unearth_lift_mm_s) continue;
+        launchFlagProjectile(next, i, flag.position, toExactSpeedVecMm(sum.x, sum.y, sum.z), *owner,
                              /*keep_return_timer=*/true);
     }
 }

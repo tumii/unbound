@@ -46,7 +46,7 @@ doing the wrong thing and tell the agent why; they are not a security boundary.
    on the way (open should-fix items go to `ISSUES.md` or the next coder round
    on `main`). That is the throughput rule: merge early, minimise interaction.
    It will not merge while `main` has uncommitted changes of yours. It merges
-   with `--no-ff`, runs `bazel test //...` on `main`, writes the docs back,
+   with `--no-ff`, runs `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check` on `main`, writes the docs back,
    removes the worktree and branch, and reports what landed and what to
    playtest. It never rewrites history: no rebase, amend, reset or force
    anywhere; a bad merge is reverted with a new commit.
@@ -181,8 +181,7 @@ carries them:
 
 ## When something is stuck
 
-- Orphaned worktree: `git worktree list`, then `git worktree remove <path>`
-  (`--force` if it has uncommitted work you do not want), `git branch -D
+- Orphaned worktree: `git worktree list`, then `git worktree remove <path>`, `git branch -D
   worktree-<name>`. A locked worktree needs `git worktree unlock <path>` first.
 - Red `main` after a merge: the orchestrator's first task is to fix forward or
   revert the merge (`git revert -m 1 <merge-commit>`), before any new plan.

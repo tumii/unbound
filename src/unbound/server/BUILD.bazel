@@ -152,7 +152,6 @@ cc_test(
     name = "chat_commands_test",
     srcs = ["chat_commands_test.cc"],
     deps = [
-        ":bot_roster",
         ":chat_commands",
         ":game_server",
         ":server_command",
@@ -223,7 +222,6 @@ cc_test(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/physics:types",
         "//src/unbound/testing:net_test_util",
-        "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
@@ -285,7 +283,6 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/net:game_events",
         "//src/unbound/net:reliable_stream",
-        "//src/unbound/physics:sim",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",

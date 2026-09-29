@@ -216,5 +216,43 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
             weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed);
 }
 
+/// \brief An arm pouch: how many items are ready and the running refill's remaining time.
+struct ArmPouch {
+    std::uint8_t items_ready = 0;
+    NanosecondI64 refill_remaining = 0 * ns;
+    constexpr bool operator==(ArmPouch const&) const = default;
+};
+
+/// \brief The pouch a respawn starts with: `last` (the pouch of the agent's last live tick) aged
+///   by `dead_for` under the refill rule of `step()` for item `new_item` on suit `suit`, then
+///   clamped to `armCapacity(suit, new_item)`.
+/// \detail With `cap = armCapacity(suit, new_item)`, `r = armReloadNs(new_item)`, `n =
+///   min(last.items_ready, cap)`, `left = last.refill_remaining` if `n < cap` else 0: if `n ==
+///   cap` the result is `{cap, 0}`. Otherwise time `dead_for` first finishes the running refill
+///   (`left`, or a fresh `r` when `left == 0`), then whole refills of `r` each, one item per
+///   finished refill, until `cap`; the result's `refill_remaining` is what is left of the refill
+///   running at the end (0 when full). So `dead_for < left` gives `{n, left - dead_for}` (no item
+///   added, even 1 ns short of the finish); `dead_for == left` gives `{n + 1, r}` (or `{cap, 0}`
+///   when `n + 1 == cap`). A running `left` longer than `r` (a refill carried over from an item
+///   with a longer reload) still has to finish first. `r <= 0` (an item without reload) gives
+///   `{cap, 0}`. Pure, integer arithmetic on ns.
+/// \pre `dead_for >= 0`; `suit` valid.
+[[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
+                                                 suit::SuitType suit, ArmItem new_item) {
+    std::uint8_t const cap = armCapacity(suit, new_item);
+    std::int64_t const reload = toNanos(armReloadNs(new_item));
+    std::uint8_t const count = last.items_ready < cap ? last.items_ready : cap;
+    if (count >= cap || reload <= 0) return ArmPouch{cap, 0 * ns};
+    std::int64_t const running = toNanos(last.refill_remaining);
+    std::int64_t const left = running > 0 ? running : reload;
+    std::int64_t const elapsed = toNanos(dead_for);
+    if (elapsed < left) return ArmPouch{count, (left - elapsed) * ns};
+    std::int64_t const after_first = elapsed - left;
+    std::int64_t const gained = 1 + after_first / reload;
+    if (gained >= static_cast<std::int64_t>(cap - count)) return ArmPouch{cap, 0 * ns};
+    return ArmPouch{static_cast<std::uint8_t>(count + gained),
+                    (reload - after_first % reload) * ns};
+}
+
 }  // namespace game
 }  // namespace unbound

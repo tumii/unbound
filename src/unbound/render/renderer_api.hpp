@@ -12,6 +12,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -182,6 +183,14 @@ struct FrameScene {
     std::int64_t now_ns = 0;
     std::int64_t snapshot_ns = 0;
     std::int64_t snapshot_arrival_ns = -1;
+    /// Wall-clock ns one sim tick takes to arrive at the current time scale
+    /// (`app::tickWallPeriodNs`); the sub-tick blends divide by it. Defaults to the sim tick, so a
+    /// caller without a time scale (scene_viewer) is unchanged.
+    std::int64_t tick_wall_ns = k_physics_tick_ns;
+    /// The time every pose and entity-effect call draws at: `snapshot_ns + llround(pose_frac *
+    /// k_physics_tick_ns)` (app `FrameSceneInput::pose_frac`). Equals `snapshot_ns` when
+    /// `pose_frac` is 0.
+    std::int64_t pose_ns = 0;
 
     Slice slice;
     AppMode app_mode = AppMode::k_playing;

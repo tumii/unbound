@@ -37,13 +37,14 @@ namespace unbound {
 ///   the next tick. How the flag projectile meets the rest of the tick: the agent and proximity
 ///   passes skip it (a flying flag passes through agents and never hits, attaches or detonates);
 ///   the projectile-pair pass and `applyExplosionForce` treat it as a `k_free` round without a
-///   countdown, with the `k_flag` body, its velocity change scaled by `k_flag_impulse_scale`, no
-///   cap: in the pair pass other rounds meet its hit volume (`sweptSphereFlagHit`, pole base =
-///   centre - (0, 0, r)), it never triggers (it continues through every contact, its velocity
-///   changed by the partner) while a triggering partner such as a disc despawns at the contact;
-///   `applyExplosionForce` gives it the blast push; once it has come to rest (`k_stuck`) neither
-///   moves it. A planted flag is an obstacle (see `resolveProjectileCollisions`). Pure over its
-///   inputs.
+///   countdown, with the `k_flag` body: in the pair pass (velocity change scaled by
+///   `k_flag_impulse_scale`, no cap) other rounds meet its hit volume (`sweptSphereFlagHit`, pole
+///   base = centre - (0, 0, r)), it never triggers (it continues through every contact, its
+///   velocity changed by the partner) while a triggering partner such as a disc despawns at the
+///   contact; `applyExplosionForce` gives it the blast push `flagBlastVelocityDelta`
+///   (physics/flag_hit_volume.hpp) at pole base `flagPoleBaseOf(centre)`; once it has come to rest
+///   (`k_stuck`) neither moves it. A planted flag is an obstacle (see
+///   `resolveProjectileCollisions`). Pure over its inputs.
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer = false);
@@ -119,27 +120,26 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
                 WorldStepEvents* events_out);
 
 /// \brief Unearths planted (`k_dropped`) flags pushed by this tick's blasts. Per `k_dropped` flag,
-///   with `c` its centre of mass `position + (0, 0, k_flag_com_height_mm)` and `m` the `k_flag`
-///   body mass, the push is summed over every event of `explosions` whose
-///   `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies strictly within
-///   that radius of `c`: `k_flag_impulse_scale * normalize(c - centre) * peak_impulse * (push /
-///   100) * (1 - d / radius) / m`, with `d = |c - centre|` (`+z` as the direction when `d` is below
-///   1e-6 mm) and `peak_impulse`, `push`, `radius` that weapon's `weapon::Explosion`. A sum whose
-///   magnitude is
+///   with `base` its `position` (the pole base), the push is summed over every event of
+///   `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies
+///   strictly within that radius of `nearestFlagPoint(base, centre)` (physics/flag_hit_volume.hpp):
+///   each such event adds `flagBlastVelocityDelta(explosion, peak_impulse * push / 100, base)`,
+///   `explosion` at the event's position with the event's weapon as source, `peak_impulse` and
+///   `push` that weapon's `weapon::Explosion`. A sum whose magnitude is
 ///   `>= k_flag_unearth_min_delta_mm_s` and whose z component is `>= k_flag_unearth_min_lift_mm_s`
 ///   launches the flag through `launchFlagProjectile` at its `position` with that sum as velocity
 ///   (rounded to mm/s), owner the first contributing event's `owner`, keeping the return timer.
 ///   Every other flag, and a planted flag whose sum misses either threshold, is untouched. No
 ///   event is emitted.
 /// \pre `next->flags.size() < 2^30`.
-/// \detail The push is the one `applyExplosionForce` gives a free `k_flag` body (same falloff, push
-///   percent, mass and `k_flag_impulse_scale`, no cap); the thresholds compare against the scaled
-///   sum. It is evaluated at the centre of mass rather than at the pole
-///   base: every blast centre sits at least its own body radius above the floor it hit, higher
-///   than a projectile-centre point 40 mm above the ground, so only a point well up the pole lets
-///   a blast on the ground beside the flag lift it. Pure over its inputs; no flags or no explosions
-///   is a no-op. Direct hits never move a planted flag: a planted flag has no projectile, so
-///   neither the agent nor the pair pass moves it (it is a static obstacle for flying rounds, see
+/// \detail The push is the one `applyExplosionForce` gives a free `k_flag` body (same nearest-point
+///   rule, falloff, push percent, mass and `k_flag_impulse_scale`, no cap), so a planted flag and
+///   a flying one react alike; the thresholds compare against the scaled sum. A blast beside the
+///   pole pushes horizontally (its nearest point is level with it), so only a blast below the pole
+///   base or one whose nearest point is a lower corner of the volume (for instance below the patch
+///   and outboard of the pole) gives lift. Pure over its inputs; no flags or no explosions is a
+///   no-op. Direct hits never move a planted flag: a planted flag has no projectile, so neither
+///   the agent nor the pair pass moves it (it is a static obstacle for flying rounds, see
 ///   `resolveProjectileCollisions`).
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions);
 

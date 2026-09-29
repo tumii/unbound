@@ -4,7 +4,8 @@ C++20, Bazel (bzlmod), clang-21, SDL3 + Dear ImGui. A 2D/3D prototype of a jetpa
 
 ```sh
 bazel build //...          # both binaries, all maps
-bazel test //...           # the safety net (77 test targets)
+tools/run_tests.sh         # the safety net: bazel test //... (248 targets), then //:smoke
+python3 scripts/unused_deps.py --check   # unused first-party deps (part of the merge gate)
 ./play                     # client; --host / --connect IP / --serve / --configure
 ```
 

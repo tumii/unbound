@@ -88,46 +88,6 @@ TEST(HurtRingAlphaTest, DropsFasterThanALinearFadeEarlyOn) {
     EXPECT_LT(hurtRingAlpha(state, k_now), 0.75f * k_hurt_ring_peak_alpha);
 }
 
-// --- hurtRingRadialFactor ---
-
-TEST(HurtRingRadialFactorTest, ZeroAtTheInnerRadius) {
-    EXPECT_NEAR(hurtRingRadialFactor(0.0f), 0.0f, 1e-6f);
-}
-
-TEST(HurtRingRadialFactorTest, ZeroAtTheOuterRadius) {
-    EXPECT_NEAR(hurtRingRadialFactor(1.0f), 0.0f, 1e-6f);
-}
-
-TEST(HurtRingRadialFactorTest, PeaksAtTheMidpoint) {
-    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.5f), 1.0f);
-    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.25f));
-    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.75f));
-}
-
-TEST(HurtRingRadialFactorTest, SymmetricAboutTheMidpoint) {
-    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.3f), hurtRingRadialFactor(0.7f));
-}
-
-// --- hurtRingRadii ---
-
-TEST(HurtRingRadiiTest, InnerLessThanOuterBothPositive) {
-    HurtRingRadii const radii = hurtRingRadii(720.0f);
-    EXPECT_GT(radii.inner_px, 0.0f);
-    EXPECT_LT(radii.inner_px, radii.outer_px);
-}
-
-TEST(HurtRingRadiiTest, InnerIsExactlyHeightOverSix) {
-    HurtRingRadii const radii = hurtRingRadii(720.0f);
-    EXPECT_FLOAT_EQ(radii.inner_px, 720.0f / 6.0f);
-}
-
-TEST(HurtRingRadiiTest, LinearInHeight) {
-    HurtRingRadii const at_720 = hurtRingRadii(720.0f);
-    HurtRingRadii const at_1440 = hurtRingRadii(1440.0f);
-    EXPECT_FLOAT_EQ(at_1440.inner_px, at_720.inner_px * 2.0f);
-    EXPECT_FLOAT_EQ(at_1440.outer_px, at_720.outer_px * 2.0f);
-}
-
 // --- hurtArcScreenAngle ---
 
 TEST(HurtArcScreenAngleTest, SourceAheadOfViewIsZero) {
@@ -214,20 +174,6 @@ TEST(HurtArcWeightTest, SymmetricLeftAndRightOfCentre) {
     EXPECT_FLOAT_EQ(hurtArcWeight(offset, 0.0), hurtArcWeight(-offset, 0.0));
 }
 
-// --- hurtRingUsesOverchargeColor ---
-
-TEST(HurtRingUsesOverchargeColorTest, TrueWhileOvercharged) {
-    PlayerState state = freshAgent();
-    state.vitals.overcharge_remaining_ns = k_overcharge_ns;
-    EXPECT_TRUE(hurtRingUsesOverchargeColor(state));
-}
-
-TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
-    PlayerState state = freshAgent();
-    state.vitals.overcharge_remaining_ns = 0 * ns;
-    EXPECT_FALSE(hurtRingUsesOverchargeColor(state));
-}
-
 // --- overchargeRingAlpha ---
 
 PlayerState overchargedState(NanosecondI64 remaining) {
@@ -270,31 +216,145 @@ TEST(OverchargeRingAlphaTest, IndependentOfLastDamage) {
     EXPECT_EQ(overchargeRingAlpha(old), overchargeRingAlpha(unset));
 }
 
+// --- ringLayout ---
+
+TEST(RingLayoutTest, BorderAndWidthFollowTheDocumentedFormulaAtTwoHeights) {
+    for (float const height : {720.0f, 1080.0f}) {
+        RingLayout const layout = ringLayout(height);
+        float const middle = (k_hurt_ring_inner_fraction + k_hurt_ring_outer_fraction) / 2.0f;
+        EXPECT_FLOAT_EQ(layout.border_px, k_ring_border_scale * middle * height);
+        EXPECT_FLOAT_EQ(layout.width_px,
+                        (k_hurt_ring_outer_fraction - k_hurt_ring_inner_fraction) * height);
+    }
+}
+
+TEST(RingLayoutTest, ScalesLinearlyWithHeight) {
+    RingLayout const small = ringLayout(720.0f);
+    RingLayout const large = ringLayout(1440.0f);
+    EXPECT_FLOAT_EQ(large.border_px, 2.0f * small.border_px);
+    EXPECT_FLOAT_EQ(large.width_px, 2.0f * small.width_px);
+}
+
+TEST(RingLayoutTest, OverchargeInnerEdgeStaysOutsideTheCentre) {
+    for (float const height : {1.0f, 240.0f, 720.0f, 1080.0f, 4320.0f}) {
+        RingLayout const layout = ringLayout(height);
+        EXPECT_GT(layout.width_px, 0.0f);
+        EXPECT_GT(layout.border_px - layout.width_px, 0.0f);
+    }
+}
+
+// --- overchargeRingVertexAlpha ---
+
+TEST(OverchargeRingVertexAlphaTest, ZeroAtTheInnerEdge) {
+    EXPECT_NEAR(overchargeRingVertexAlpha(overchargedState(k_overcharge_ns), 0.0f), 0.0f, 1e-6f);
+}
+
+TEST(OverchargeRingVertexAlphaTest, PeaksAtTheBorderWithTheSteadyAlpha) {
+    PlayerState const state = overchargedState(k_overcharge_ns);
+    EXPECT_FLOAT_EQ(overchargeRingVertexAlpha(state, 1.0f), overchargeRingAlpha(state));
+}
+
+TEST(OverchargeRingVertexAlphaTest, StrictlyIncreasingTowardTheBorder) {
+    PlayerState const state = overchargedState(k_overcharge_ns);
+    float previous = overchargeRingVertexAlpha(state, 0.0f);
+    for (int i = 1; i <= 10; ++i) {
+        float const current = overchargeRingVertexAlpha(state, static_cast<float>(i) / 10.0f);
+        EXPECT_GT(current, previous) << "t = " << i / 10.0;
+        previous = current;
+    }
+}
+
+TEST(OverchargeRingVertexAlphaTest, ZeroOutsideItsSpan) {
+    PlayerState const state = overchargedState(k_overcharge_ns);
+    EXPECT_EQ(overchargeRingVertexAlpha(state, -0.01f), 0.0f);
+    EXPECT_EQ(overchargeRingVertexAlpha(state, 1.01f), 0.0f);
+}
+
+TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenNotOvercharged) {
+    PlayerState const state = overchargedState(0 * ns);
+    for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(state, t), 0.0f);
+}
+
+TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereForADeadAgent) {
+    PlayerState state = overchargedState(k_overcharge_ns);
+    state.vitals.armor = 0;
+    for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(state, t), 0.0f);
+}
+
+// --- hurtRingOuterPx ---
+
+TEST(HurtRingOuterPxTest, OnTheArcReachesTheFullExtraWidth) {
+    RingLayout const layout = ringLayout(1080.0f);
+    float const expected = layout.border_px + layout.width_px * (1.0f + k_hurt_arc_extra_width);
+    EXPECT_FLOAT_EQ(hurtRingOuterPx(layout, 0.3, 0.3), expected);
+    EXPECT_FLOAT_EQ(hurtRingOuterPx(layout, 0.3 + k_hurt_arc_half_width_rad, 0.3), expected);
+}
+
+TEST(HurtRingOuterPxTest, OffTheArcIsOneWidthPastTheBorder) {
+    RingLayout const layout = ringLayout(1080.0f);
+    double const beyond = k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad + 0.1;
+    EXPECT_FLOAT_EQ(hurtRingOuterPx(layout, beyond, 0.0), layout.border_px + layout.width_px);
+    EXPECT_FLOAT_EQ(hurtRingOuterPx(layout, std::numbers::pi, 0.0),
+                    layout.border_px + layout.width_px);
+}
+
+TEST(HurtRingOuterPxTest, MidFeatherIsHalfwayBetweenOnAndOffTheArc) {
+    RingLayout const layout = ringLayout(1080.0f);
+    float const on = hurtRingOuterPx(layout, 0.0, 0.0);
+    float const off = hurtRingOuterPx(layout, std::numbers::pi, 0.0);
+    double const mid = k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad / 2.0;
+    EXPECT_NEAR(hurtRingOuterPx(layout, mid, 0.0), (on + off) / 2.0f, 1e-3f);
+    EXPECT_NEAR(hurtRingOuterPx(layout, -mid, 0.0), (on + off) / 2.0f, 1e-3f);
+}
+
+TEST(HurtRingOuterPxTest, NeverInsideTheBorderAtAnyAngle) {
+    RingLayout const layout = ringLayout(720.0f);
+    for (double angle = -std::numbers::pi; angle <= std::numbers::pi; angle += 0.05) {
+        EXPECT_GT(hurtRingOuterPx(layout, angle, 1.0), layout.border_px);
+    }
+}
+
 // --- hurtRingVertexAlpha ---
 
-TEST(HurtRingVertexAlphaTest, DamageDominates) {
-    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.8f, 0.5f, 0.1f, 0.5f), 0.8f * 0.5f * 0.5f);
+TEST(HurtRingVertexAlphaTest, PeaksAtTheBorderWithTheProduct) {
+    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.5f, 0.8f, 0.0f), 0.5f * 0.8f);
 }
 
-TEST(HurtRingVertexAlphaTest, OverchargeDominates) {
-    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.4f, 0.35f, 0.6f, 0.5f), 0.6f * 0.5f);
+TEST(HurtRingVertexAlphaTest, ZeroAtTheOuterEdge) {
+    EXPECT_NEAR(hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 1.0f, 1.0f), 0.0f, 1e-6f);
 }
 
-TEST(HurtRingVertexAlphaTest, ZeroRadialFactorIsZero) {
-    EXPECT_EQ(hurtRingVertexAlpha(0.45f, 1.0f, 0.6f, 0.0f), 0.0f);
+TEST(HurtRingVertexAlphaTest, StrictlyDecreasingOutward) {
+    float previous = hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 1.0f, 0.0f);
+    for (int i = 1; i <= 10; ++i) {
+        float const current =
+            hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 1.0f, static_cast<float>(i) / 10.0f);
+        EXPECT_LT(current, previous) << "t = " << i / 10.0;
+        previous = current;
+    }
 }
 
-TEST(HurtRingVertexAlphaTest, ProductAboveOneClampsToOne) {
-    EXPECT_EQ(hurtRingVertexAlpha(3.0f, 1.0f, 0.0f, 1.0f), 1.0f);
-    EXPECT_EQ(hurtRingVertexAlpha(0.0f, 0.0f, 2.0f, 1.0f), 1.0f);
+TEST(HurtRingVertexAlphaTest, ZeroOutsideItsSpan) {
+    EXPECT_EQ(hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 1.0f, -0.01f), 0.0f);
+    EXPECT_EQ(hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 1.0f, 1.01f), 0.0f);
 }
 
-TEST(HurtRingVertexAlphaTest, EqualTermsGiveTheSameValueFromEitherSide) {
-    float const equal = hurtRingVertexAlpha(0.5f, 1.0f, 0.5f, 0.8f);
-    EXPECT_FLOAT_EQ(equal, 0.5f * 0.8f);
-    // Approaching the tie from the damage side and from the overcharge side meets at one value.
-    EXPECT_NEAR(hurtRingVertexAlpha(0.5f + 1e-6f, 1.0f, 0.5f, 0.8f), equal, 1e-5f);
-    EXPECT_NEAR(hurtRingVertexAlpha(0.5f, 1.0f, 0.5f + 1e-6f, 0.8f), equal, 1e-5f);
+TEST(HurtRingVertexAlphaTest, ClampsAProductAboveOne) {
+    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(2.0f, 1.0f, 0.0f), 1.0f);
+    EXPECT_LE(hurtRingVertexAlpha(2.0f, 1.0f, 0.1f), 1.0f);
+}
+
+TEST(HurtRingVertexAlphaTest, ZeroWhenEitherFactorIsZero) {
+    EXPECT_EQ(hurtRingVertexAlpha(0.0f, 1.0f, 0.3f), 0.0f);
+    EXPECT_EQ(hurtRingVertexAlpha(k_hurt_ring_peak_alpha, 0.0f, 0.3f), 0.0f);
+}
+
+TEST(HurtRingVertexAlphaTest, ArcIsBrighterThanTheBaseRing) {
+    float const on_arc = hurtRingVertexAlpha(k_hurt_ring_peak_alpha, hurtArcWeight(0.0, 0.0), 0.2f);
+    float const off_arc =
+        hurtRingVertexAlpha(k_hurt_ring_peak_alpha, hurtArcWeight(std::numbers::pi, 0.0), 0.2f);
+    EXPECT_GT(on_arc, off_arc);
+    EXPECT_GT(off_arc, 0.0f);
 }
 
 }  // namespace

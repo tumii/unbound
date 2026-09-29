@@ -62,7 +62,9 @@ struct KeyPickerState {
 ///   bind_screenshot.
 /// \detail Together with keyPickerEssentials() this is every action the shipped
 ///   `configs/default.input.cfg` binds, minus `bind_trajectory_preview` and `bind_marker_laser`
-///   (PLAN-trajectory-preview keeps them out of the walkthrough) and minus `bind_open_menu`: Escape
+///   (PLAN-trajectory-preview keeps them out of the walkthrough), minus the four development
+///   time-scale bindings `bind_time_faster`, `bind_time_slower`, `bind_time_reset` and
+///   `bind_time_pause` (PLAN-dev-time-scale), and minus `bind_open_menu`: Escape
 ///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
 ///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu
 ///   like any other.

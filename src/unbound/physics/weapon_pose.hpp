@@ -4,12 +4,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -107,6 +109,36 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return {world_up, side_right, -horizontal, horizontal};
 }
 
+/// \brief `aim_dir`'s `AimBasis` with its roll taken from the heading `heading` near vertical.
+/// \pre `aim_dir` and `heading` are unit vectors, `heading` horizontal.
+/// \detail When `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` the result is exactly
+///   `aimBasis(aim_dir)` (`right = normalize(cross(aim_dir, world_up))`). Steeper, with `s =
+///   |aim_dir.xy|`, `s0 = sqrt(1 - k_weapon_pose_near_vertical_dot^2)` and `h = cross(heading,
+///   world_up)` (the heading's right): `right` = `cross(aim_dir, world_up) + (s0 - s) * h` made
+///   orthogonal to `aim_dir` and normalized (if that is shorter than 1e-9: `h` made orthogonal to
+///   `aim_dir`, normalized). So `right` is continuous across the threshold, tends to the heading's
+///   right as the aim reaches vertical (for `(0, 0, +-1)` it is exactly `h`), and for an `aim_dir`
+///   whose horizontal part points along `heading` it is the heading's right at every pitch; unlike
+///   `aimBasis`, it never falls back to a world axis. `up = cross(right, aim_dir)`; orthonormal.
+///   The only discontinuity is the short-vector fallback, reachable only when the aim's horizontal
+///   part points against `heading`'s right side (`cross(aim_dir, world_up)` anti-parallel to `h`)
+///   at `s = s0 / 2`.
+inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& heading) {
+    if (std::abs(aim_dir.z) <= k_weapon_pose_near_vertical_dot) return aimBasis(aim_dir);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const s0 =
+        std::sqrt(1.0 - k_weapon_pose_near_vertical_dot * k_weapon_pose_near_vertical_dot);
+    double const s = std::hypot(aim_dir.x, aim_dir.y);
+    Vec3<double> const heading_right = cross(heading, world_up);
+    Vec3<double> const raw = cross(aim_dir, world_up) + heading_right * std::max(s0 - s, 0.0);
+    Vec3<double> const orthogonal = raw - aim_dir * dot(aim_dir, raw);
+    Vec3<double> const right =
+        dot(orthogonal, orthogonal) > 1e-18
+            ? normalized(orthogonal)
+            : normalized(heading_right - aim_dir * dot(aim_dir, heading_right));
+    return {aim_dir, right, cross(right, aim_dir)};
+}
+
 /// \brief The wielder's horizontal left at yaw \p yaw_rad: perpendicular to both the horizontal
 ///   heading `(cos yaw, sin yaw, 0)` and world up, unit length, independent of pitch -- the melee
 ///   swing plane's in-plane "sideways" axis (PLAN-night7-melee-pitch).
@@ -201,21 +233,79 @@ struct WeaponAim {
     Vec3<Length> target;
 };
 
+namespace detail {
+
+/// \brief `angle_rad` wrapped into (-pi, pi].
+[[nodiscard]] inline double wrapAngle(double angle_rad) {
+    double const two_pi = 2.0 * std::numbers::pi;
+    double wrapped = std::remainder(angle_rad, two_pi);
+    if (wrapped <= -std::numbers::pi) wrapped += two_pi;
+    return wrapped;
+}
+
+/// \brief The steep-band aim frame (see `weaponAim`) for the eye-to-target offset `d` (mm),
+///   its elevation `elevation` and the view yaw `view_yaw_rad`.
+/// \pre `d` is non-zero and `|elevation| > k_aim_frame_blend_start` (the domain `weaponAim` calls
+///   it on).
+/// \detail With `a_t` the azimuth of `d.xy` (`view_yaw_rad` when `|d.xy| < 1e-9 mm`), the
+///   azimuth is `a_t + w * wrap(view_yaw_rad - a_t)` with `w = smoothstep(clamp((|elevation| - 75
+///   deg) / 10 deg, 0, 1))`; the elevation is clamped to `+/-k_aim_frame_max_elevation`.
+[[nodiscard]] inline Vec3<double> steepAimFrame(Vec3<double> const& d, double elevation,
+                                                double view_yaw_rad) {
+    double const horizontal = std::hypot(d.x, d.y);
+    double const target_azimuth = horizontal < 1e-9 ? view_yaw_rad : std::atan2(d.y, d.x);
+    double const x = std::clamp((std::abs(elevation) - k_aim_frame_blend_start) /
+                                    (k_aim_frame_blend_end - k_aim_frame_blend_start),
+                                0.0, 1.0);
+    double const weight = x * x * (3.0 - 2.0 * x);
+    double const azimuth = target_azimuth + weight * wrapAngle(view_yaw_rad - target_azimuth);
+    return aimDirFromYawPitch(
+        azimuth, std::clamp(elevation, -k_aim_frame_max_elevation, k_aim_frame_max_elevation));
+}
+
+}  // namespace detail
+
 /// \brief The aim of `state` toward `target` with view direction `view_dir`.
 /// \pre `view_dir` is a unit vector.
-/// \detail `target` is stored as given. `frame = normalize(target - eyePoint(state))` when that
-///   distance exceeds `k_degenerate_aim_from_spawn_mm`, else `view_dir` exactly. So `frame` is
-///   always unit; it does not depend on `view_dir` for any target farther than that threshold
-///   (including targets behind the view); for a target on the eye ray ahead of the eye it equals
-///   `view_dir` up to rounding. Translating the body and the target by the same vector leaves
-///   `frame` unchanged.
+/// \detail `target` is stored as given. With `d = target - eyePoint(state)` and its elevation
+///   `e = atan2(d.z, |d.xy|)`:
+///   - `|d| <= k_degenerate_aim_from_spawn_mm`: `frame = view_dir` exactly.
+///   - `|e| <= k_aim_frame_blend_start` (75 deg): `frame = normalize(d)`, bit-identical to the
+///     previous rule; it does not depend on `view_dir` or the view yaw (third person: the mount
+///     follows the target direction, not the camera).
+///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
+///     yawFromQuantum(state.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg -
+///     75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
+///     a_t)` (the shorter arc, `wrap` into (-pi, pi]) and `frame = aimDirFromYawPitch(azimuth,
+///     clamp(e, -k_aim_frame_max_elevation, +k_aim_frame_max_elevation))`. So from 85 deg on the
+///     heading is the view yaw up to floating-point rounding: a target straight below or above
+///     gives heading = `a_v`, elevation -/+89 deg, and `detail::headingBasis(frame)` never takes
+///     its fallback.
+///   `view_dir` is read only in the degenerate case (the view yaw comes from `state`). `frame` is
+///   always unit and unchanged when the body and the target are translated by the same vector.
+///   It is continuous in `target` everywhere (including across 75 and 85 deg of elevation) except
+///   for steep targets (`|e| > 75 deg`) whose azimuth is exactly `a_v + pi` (directly behind the
+///   view yaw), where `wrap` switches arcs (a heading jump of up to `2 * w * 180 deg`). Neither
+///   first person (target on the view ray) nor third person looking down in front of the body
+///   produces such a target; side view, whose view yaw is always the slice direction, does when
+///   the cursor is steeply up or down on the side behind that direction. For a target on the view
+///   ray the target azimuth is the view yaw, so the band changes nothing but the elevation cap.
+///   Rounds still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
                                          Vec3<double> const& view_dir) {
     Vec3<Length> const eye_to_target = target - eyePoint(state);
-    if (magnitude(eye_to_target) > k_degenerate_aim_from_spawn_mm) {
+    if (magnitude(eye_to_target) <= k_degenerate_aim_from_spawn_mm) {
+        return WeaponAim{view_dir, target};
+    }
+    Vec3<double> const d{eye_to_target.x.numerical_value_in(mm),
+                         eye_to_target.y.numerical_value_in(mm),
+                         eye_to_target.z.numerical_value_in(mm)};
+    double const elevation = std::atan2(d.z, std::hypot(d.x, d.y));
+    if (std::abs(elevation) <= k_aim_frame_blend_start) {
         return WeaponAim{normalized(eye_to_target), target};
     }
-    return WeaponAim{view_dir, target};
+    return WeaponAim{detail::steepAimFrame(d, elevation, yawFromQuantum(state.look.view_yaw)),
+                     target};
 }
 
 /// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),
@@ -271,8 +361,9 @@ struct WeaponAim {
 /// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
 ///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward` with `pivot =
-///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir)`, `o = firingOffset(state.suit_type,
-///   mount)`, `e = eyeHeightMm(state.suit_type)`, `s =
+///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir,
+///   detail::headingBasis(aim_dir).horizontal)`, `o = firingOffset(state.suit_type, mount)`, `e =
+///   eyeHeightMm(state.suit_type)`, `s =
 ///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
 /// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
 /// \detail For a level aim along world +x every mount gives `eye + (o.forward, -o.right, o.up)`.
@@ -281,11 +372,15 @@ struct WeaponAim {
 ///   the same yaw whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about
 ///   +-87 degrees, where `b.right` is horizontal), the distance from either shoulder joint centre
 ///   to the result is the same. `k_throw` is rigid about the eye (`|result - eye| == |o|`).
-///   Translating `state.body.position` translates the result by the same vector. For the
-///   vertical aims `(0, 0, +-1)` `b.right` is world +x and the result is finite.
+///   Translating `state.body.position` translates the result by the same vector. `b.right` is
+///   horizontal and the heading's right for every aim with a horizontal part (including aims
+///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
+///   aim's yaw alike at every yaw; for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
+///   `headingBasis` fallback heading +x) and the result is finite.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
     if (mount == FiringMount::k_throw) {
         return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
@@ -303,7 +398,7 @@ struct WeaponAim {
 /// \brief Where the marker laser leaves the suit: the left wrist, by the eye-rigid construction
 ///   with the offset `m = mirroredAcrossRight(firingOffset(state.suit_type, FiringMount::k_hand))`:
 ///   `eyePoint(state) + b.right * m.right + b.up * m.up + b.forward * m.forward`, `b =
-///   detail::aimBasis(aim_dir)`.
+///   detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal)`.
 /// \pre `aim_dir` is a unit vector; `state.suit_type` valid.
 /// \detail Rigid in the aim frame about the eye: `|result - eyePoint(state)|` equals
 ///   `|firingOffset(suit, k_hand)|` for every unit aim; translating `state.body.position`
@@ -313,7 +408,8 @@ struct WeaponAim {
 ///   the eye along the aim.
 [[nodiscard]] inline Vec3<Length> markerLaserOrigin(PlayerState const& state,
                                                     Vec3<double> const& aim_dir) {
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
     FrameOffsetMm const offset =
         mirroredAcrossRight(firingOffset(state.suit_type, FiringMount::k_hand));
     return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
@@ -326,7 +422,10 @@ struct WeaponAim {
 /// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
 ///   firingMountForSlot(state.suit_type, slot, state.loadout.weapons))`, `a =
 ///   weaponMuzzleAnchor(w)`:
-///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward)`'s;
+///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward,
+///     detail::headingBasis(aim.frame).horizontal)`'s (identical to `detail::aimBasis(forward)`
+///     unless the barrel is within about 2.6 degrees of vertical; there the box's roll follows the
+///     aim frame's heading, the view yaw for steep aims, the same way at every yaw);
 ///     `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`;
 ///   - `center + forward * half_extents.z + right * a.right + up * a.up + forward * a.forward
 ///     == F` (the anchor sits on the firing position).
@@ -348,7 +447,8 @@ struct WeaponAim {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const firing = firingPoint(
         state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
-    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
+    detail::AimBasis const basis =
+        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
     Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
     Vec3<Length> const center =
@@ -380,7 +480,8 @@ struct WeaponAim {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const firing = firingPoint(
         state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
-    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
+    detail::AimBasis const basis =
+        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
     FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
     return firing + basis.right * MilliMeterF64{muzzle.right - anchor.right} +

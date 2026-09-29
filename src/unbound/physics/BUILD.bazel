@@ -477,6 +477,7 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
+        "//unbound/game:flag",
         "//unbound/game:shield",
         "//unbound/game:shock",
         ":sim",
@@ -594,11 +595,15 @@ cc_test(
 )
 
 # A performance safeguard probe (see the file's own doc comment), not a
-# correctness test -- kept separate from collision_test so the fast unit
-# tests stay fast and this can be skipped/run on its own.
+# correctness test -- tagged manual so `bazel test //...` skips it; the //:smoke
+# suite (tools/run_tests.sh's second stage) runs it after the unit tests pass.
 cc_test(
     name = "collision_performance_test",
     srcs = ["collision_performance_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":sim",
         "//unbound/common:suit",

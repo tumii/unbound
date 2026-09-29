@@ -16,6 +16,7 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -2167,20 +2168,27 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
 // --- PLAN-flag-as-projectile: unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
-// evaluated at the centre of mass, from the weapon's Explosion row and the k_flag body mass,
-// scaled by k_flag_impulse_scale.
+// measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from the weapon's
+// Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale.
 Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
-    Vec3<Length> const com{pole_base.x, pole_base.y, pole_base.z + k_flag_com_height_mm};
+    Vec3<Length> const base{pole_base.x, pole_base.y, pole_base.z};
     Vec3<Length> const centre{e.position.x, e.position.y, e.position.z};
-    Vec3<Length> const diff = com - centre;
+    Vec3<Length> const diff = nearestFlagPoint(base, centre) - centre;
     Length const d = magnitude(diff);
     if (d >= ex.radius) return Vec3<Speed>{};
     double const falloff = 1.0 - (d / ex.radius).numerical_value_in(mp_units::one);
     double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
     Speed const magnitude_speed = ex.peak_impulse * push * falloff * k_flag_impulse_scale /
                                   weapon::describe(weapon::ProjectileType::k_flag).mass;
-    return diff * (magnitude_speed / d);
+    Vec3<double> direction{0.0, 0.0, 1.0};
+    if (d >= 1.0 * mm) {
+        direction = normalized(diff);
+    } else {
+        Vec3<Length> const across{base.x - centre.x, base.y - centre.y, 0.0 * mm};
+        if (magnitude(across) >= 1.0 * mm) direction = normalized(across);
+    }
+    return direction * magnitude_speed;
 }
 
 ExplosionEvent blastAt(Vec3Point<ExactLength> const& at, std::uint64_t owner) {
@@ -2222,20 +2230,30 @@ TEST(UnearthPlantedFlagsTest, ABlastAtTheFlagsPointUnearthsItWithTheDocumentedVe
     EXPECT_EQ(toMillimeters(p->position.x), 1000);
 }
 
-TEST(UnearthPlantedFlagsTest, TheSameBlastAtItsRadiusFromTheCentreOfMassDoesNothing) {
+// The strictly-within-radius boundary, straight below the pole base (nearest point: the bottom
+// cap). Each case pairs the boundary blast (owner 11, first) with a blast at the pole base that
+// unearths on its own (owner 12); the launched round's owner is the first contributing event's.
+std::uint64_t unearthOwnerWithABoundaryBlastBelow(Length below_cap) {
     Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
     WorldState world = plantedFlagWorld(base, 3);
+    Vec3<Length> const at{Length{base.x}, Length{base.y},
+                          Length{base.z} - k_flag_pole_radius_mm - below_cap};
+    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11), blastAt(base, 12)});
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying);
+    if (world.projectiles.empty()) return 0;
+    return world.projectiles[0].owner;
+}
+
+TEST(UnearthPlantedFlagsTest, ABlastExactlyItsRadiusFromTheBottomCapDoesNotContribute) {
     weapon::Explosion const& ex =
         *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
-    // Level with the centre of mass, exactly one radius away: not strictly within.
-    Vec3<Length> const at{Length{base.x} - ex.radius, Length{base.y},
-                          Length{base.z} + k_flag_com_height_mm};
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius), 12u);
+}
 
-    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11)});
-
-    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
-    EXPECT_EQ(world.flags[0].launches, 3u);
-    EXPECT_TRUE(world.projectiles.empty());
+TEST(UnearthPlantedFlagsTest, ABlastOneMillimetreInsideItsRadiusContributes) {
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius - 1.0 * mm), 11u);
 }
 
 TEST(UnearthPlantedFlagsTest, AStrongSidewaysPushWithTooLittleLiftDoesNothing) {
@@ -2257,7 +2275,7 @@ TEST(UnearthPlantedFlagsTest, AStrongSidewaysPushWithTooLittleLiftDoesNothing) {
     EXPECT_TRUE(world.projectiles.empty());
 }
 
-// Two blasts straight below the centre of mass, each pushing up with 3/4 of the magnitude
+// Two blasts straight below the pole base, each pushing up with 3/4 of the magnitude
 // threshold: one alone misses it, the two in one tick sum above both thresholds.
 TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
@@ -2270,7 +2288,7 @@ TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
                                .numerical_value_in(mp_units::one);
     Length const d = ex.radius * (1.0 - falloff);
     Vec3<Length> const at{Length{base.x}, Length{base.y},
-                          Length{base.z} + k_flag_com_height_mm - d};
+                          Length{base.z} - k_flag_pole_radius_mm - d};
     ExplosionEvent const first = blastAt(pointFromLength(at), 21);
     ExplosionEvent const second = blastAt(pointFromLength(at), 22);
     Vec3<Speed> const one = documentedPush(base, first);
@@ -2292,7 +2310,7 @@ TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
     EXPECT_EQ(p->owner, 21u) << "owner is the first contributing event's";
 }
 
-// A blast straight below the centre of mass whose unscaled push would clear both thresholds but
+// A blast straight below the pole base whose unscaled push would clear both thresholds but
 // whose push scaled by k_flag_impulse_scale does not: the thresholds read the scaled sum.
 TEST(UnearthPlantedFlagsTest, ThresholdsCompareAgainstTheScaledPush) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
@@ -2313,7 +2331,7 @@ TEST(UnearthPlantedFlagsTest, ThresholdsCompareAgainstTheScaledPush) {
         found = true;
         Length const d = ex->radius * (1.0 - falloff);
         Vec3<Length> const at{Length{base.x}, Length{base.y},
-                              Length{base.z} + k_flag_com_height_mm - d};
+                              Length{base.z} - k_flag_pole_radius_mm - d};
         ExplosionEvent blast = blastAt(pointFromLength(at), 21);
         blast.weapon = w.type;
         Vec3<Speed> const scaled = documentedPush(base, blast);
@@ -2340,8 +2358,10 @@ TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
     EXPECT_TRUE(world.projectiles.empty());
 }
 
-// Through stepWorld: a disc exploding on the ground right beside a planted flag pops it out.
-TEST(StepWorldFlagIntegrationTest, ADiscExplodingBesideAPlantedFlagUnearthsIt) {
+// Through stepWorld: a disc rising into the underside of a planted flag's patch explodes there and
+// pops the flag out (PLAN-flag-blast-push: a blast beside the pole pushes only horizontally, so
+// the lift comes from below the volume).
+TEST(StepWorldFlagIntegrationTest, ADiscExplodingUnderAPlantedFlagsPatchUnearthsIt) {
     GameMap const map = flatFloor();
     WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
     ProjectileState disc;
@@ -2349,9 +2369,9 @@ TEST(StepWorldFlagIntegrationTest, ADiscExplodingBesideAPlantedFlagUnearthsIt) {
     disc.owner = 9;
     disc.weapon = weapon::WeaponType::k_disc_launcher_s;
     disc.spawn_timestamp = world.tick;
-    disc.position = pointAt(500.0, 0.0, 300.0);
+    disc.position = pointAt(300.0, 0.0, 1200.0);
     disc.prev_position = disc.position;
-    disc.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -60'000 * (mm / s)};
+    disc.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 60'000 * (mm / s)};
     world.projectiles = {disc};
 
     bool flying = false;
@@ -2359,7 +2379,7 @@ TEST(StepWorldFlagIntegrationTest, ADiscExplodingBesideAPlantedFlagUnearthsIt) {
         world = stepWorld(world, WorldInput{}, map);
         flying = world.flags[0].phase == FlagPhase::k_flying;
     }
-    ASSERT_TRUE(flying) << "the blast beside the planted flag never unearthed it";
+    ASSERT_TRUE(flying) << "the blast under the planted flag's patch never unearthed it";
     EXPECT_EQ(flagProjectileCount(world), 1u);
 }
 

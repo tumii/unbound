@@ -37,9 +37,17 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   never runs `glslc`; after editing a `.vert`/`.frag` run
   `tools/shaders/recompile.sh` (needs `glslc` on PATH) and commit the `.spv`;
   `recompile.sh --check` fails naming any stale one.
-- `bazel build //...`, `bazel test //...`, and `scripts/dependency-graph.sh
-  --check` (package-graph rules + structural `bazel query` assertions; part of
-  every merge since the 2026-09-03 re-cut — MAP.md "Dependency direction").
+- `bazel build //...`, `tools/run_tests.sh` (since 2026-09-29, PLAN-test-and-deps-hygiene
+  `eebef38`: `bazel test //...`, then the manual `//:smoke` stage holding the wall-clock
+  `collision_performance_test`, which `//...` no longer runs; stops after a failing first stage),
+  and `scripts/dependency-graph.sh --check` (package-graph rules + structural `bazel query`
+  assertions + `scripts/unused_deps.py --check`; part of every merge since the 2026-09-03 re-cut —
+  MAP.md "Dependency direction"). The wrapper stops at the 11 pre-existing disallowed render
+  edges before reaching the later stages, so run `python3 scripts/unused_deps.py --check` directly
+  until those are fixed. `unused_deps.py` reports first-party deps none of whose headers a target's
+  files include, minus `scripts/unused_deps_allow.txt` (each line with a reason: link-only `:sim`
+  deps of simulation runners, symbols used without an include, umbrella re-exports); it cannot see
+  free functions or templates reached transitively (module docstring "limits").
   Run the client via `./play` from the repo root. Lint/format run via the pre-commit hook — do not run
   clang-format/clang-tidy by hand. `.bazelignore` excludes `.claude`: agent
   worktrees live under `.claude/worktrees/` and carry their own `bazel-*`
@@ -292,6 +300,18 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   (eye → aim point) + target; the held box points from its muzzle anchor to the target
   (`roundDirection`), rounds leave `muzzlePoint` toward the target. Remote agents are posed with
   `weaponAimOf`; the side-view peer's gun now follows its cursor for everyone.
+- Steep aims (PLAN-steady-aim-frame, merged 2026-09-29 `8096fea`; design in the plan's git
+  history): for an aim point more than 75° above or below the eye the frame's heading blends
+  (smoothstep, 75°..85°) from the target's azimuth to the view yaw along the shorter arc, and the
+  elevation is capped at 89° (`k_aim_frame_*` in `sim_constants.hpp`; the first-person pitch limit
+  is tied to it by a static_assert). The one discontinuity is a steep target exactly behind the view
+  yaw: side view (view yaw along the slice) hits it when the cursor is steeply up or down behind
+  that direction (ISSUES "Steady-aim-frame leftovers" (a)). Near vertical (> ~87.4°) the weapon and
+  firing bases (`firingPoint`, `muzzlePoint`, `markerLaserOrigin`, the held and grapple boxes) take
+  their roll from the frame's heading via `detail::aimBasis(aim_dir, heading)` instead of world +x,
+  so the gun's roll no longer depends on the world yaw; these are sim spawn origins too.
+  `buildFrameScene` moves `look.aim_target` by the same whole-mm offset as the sub-tick position
+  blend (bots, remotes, follow target; the own viewmodel is drawn from the crosshair pick).
 - `PlayerControls::aim_target` (optional, on the wire every tick) replaces the intents field;
   `step()` copies it to `AgentLook::aim_target`. Wire/snapshot version 49 (presence byte + point).
   Unset → 1 km along the view (`effectiveAimTarget`).
@@ -330,10 +350,16 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   from the hand, large from the left shoulder, arm weapons from the right shoulder. Capsule and
   first-person clipping accepted until the body model (ISSUES "Modelling-firing-positions leftovers").
 - `SuitDescription::height`/`radius` are `MilliMeterI32`; `slot_switch_duration` = 150 ms for
-  every suit. Any switch performed on a tick raises the new current slot's cooldown to the
-  remaining switch time (late authored fires stay ungated); melee and arm throws are not gated.
-  The swap animation (`pose` `slotSwitchProgress`) lasts exactly as long.
-- Kernel identity hash `0x6fa6d96ac2de0e8d`.
+  every suit. A switch lasts `game/loadout.hpp` `slotSwitchDuration(suit, weapons, slot)`: the
+  suit's duration, or a tenth of it rounded up to 10 ms (20 ms) when the destination slot is on the
+  side-arm carrier (PLAN-grenade-dps-and-sidearm-swap, merged 2026-09-29 `9156158`). Any switch
+  performed on a tick raises the new current slot's cooldown to the remaining switch time (late
+  authored fires stay ungated); melee and arm throws are not gated. The swap animation (`pose`
+  `slotSwitchProgress`) lasts exactly as long.
+- Weapon rating: `targetDps(category, profile, payload)` scales by `payloadFactorPercent` (impulse
+  payload 50 %, all others 100 %); thumper cooldown 800 ms, grenade launchers S/M/L 400 ms
+  (PLAN-grenade-dps-and-sidearm-swap).
+- Kernel identity hash `0x2394cca4c8a31b33` (2026-09-29, PLAN-grenade-dps-and-sidearm-swap).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
@@ -1286,6 +1312,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   colour untouched); 2D: a second border in `drawPlayer`; HUD: the arm row
   greys out for the whole second and a yellow pulse blinks over the energy bar
   and the arm row (`drawOverchargePulse`); the " OC" text suffix is gone.
+  Since PLAN-hud-ring-split (merged 2026-09-29 `efef403`, PLAYTEST §ET) there are two rings around
+  one border at `ringLayout(h)` = 1.1 x the former ring's middle radius, width h/12: the overcharge
+  ring inside it (alpha 0.54, `overchargeRingVertexAlpha` rising to the border) and the hurt ring
+  outside it, always red (`hurtRingVertexAlpha` fading outward, floor 0.2, peak 0.6), whose bearing
+  arc reaches `hurtRingOuterPx` = border + width x (1 + `k_hurt_arc_extra_width`); `hurtRingRadii`,
+  `hurtRingRadialFactor` and `hurtRingUsesOverchargeColor` are gone. The history below describes the
+  single ring they replaced.
   Hurt ring since PLAN-hurt-ring (merged 2026-09-20 `2f7ce04`, PLAYTEST §CQ;
   snapshot format 33): `PlayerState::last_damage_yaw` (16-bit world yaw,
   written only by `recordDamageDirection` after a hit that removed hitpoints:
@@ -1391,7 +1424,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   live-mine count), the HUD crosses those pips out (`HudState::live_owned_mines`);
   `GameServer::resetAgent` detonates the agent's own mines when the new loadout
   carries none (`armCarriesMines`), and since `f6414c0` starts a respawned pouch at
-  capacity minus the agent's live mines or markers (`livePlacedCountForArm`; run log D10, O4). Arm: 400 mm segments on every suit (no suit
+  capacity minus the agent's live mines or markers (`livePlacedCountForArm`; run log D10, O4). Since 2026-09-29 (PLAN-grenade-pouch-persists `e585cea`) the pouch and its running refill carry over death and respawn: `GameServer` records each live, non-flag agent's pouch after every tick, and `resetAgent` applies `game/arm.hpp` `carriedArmPouch(last, dead_for, suit, new_item)` (aged by the time dead, clamped to the new item's capacity) before the live-placed trim; the local respawn rebuild carries the ego's; only `resetWorld` (map change, `/restart`, `/mode`), `removeAgent` and a first spawn start full, so rounds and ladder matches carry it too (run log O4). Arm: 400 mm segments on every suit (no suit
   scaling), idle first segment down / second up, windup a tall Z beside the
   pack (seg1 exactly up, seg2 down), the throw sweeps below → behind → over the
   right shoulder; elbow joint sphere in both backends; the thrown/placed object
@@ -1892,7 +1925,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   bit 62), one 20 kg body (throw about half as far, carry load about doubled); `k_landing`: it
   slides down walls and plants on the first floor it touches; `advanceFlags` mirrors, plants
   and erases the round, a flying flag without its round is held (joined client). A planted flag
-  is unearthed by the tick's summed blasts at its centre of mass (lift threshold); direct hits
+  is unearthed by the tick's summed blasts (lift threshold); since PLAN-flag-blast-push (merged
+  2026-09-29 `1f0ac04`) every blast push on a flag, free or planted, is measured from the nearest
+  point of its hit volume (`flag_hit_volume.hpp` `nearestFlagPoint`, `flagBlastVelocityDelta`;
+  horizontal away across the pole when the blast is inside, straight up on the axis), so a disc at a
+  thrown flag's patch knocks it sideways, not down, and a floor blast beside a planted pole only
+  nudges it sideways (no longer unearths it; developer judges by playtest, run log D13); direct hits
   on the pole do nothing. Forced drops run after the blasts (a carrier killed by a conc hit
   conc-drops). Flag rounds pass through players, deal no damage to deployables and are never
   a protector target; the grapple pulls flags through `launchFlagProjectile` (drag every other
@@ -3516,6 +3554,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   never its own local value. The rest of launch-only `graphics`/`server` (window/
   backend/net) are marked "restart to apply" at domain granularity. Works
   under both render backends. (Feel is playtest-pending — see ISSUES.md.)
+- **Development time scale** (PLAN-dev-time-scale, merged 2026-09-29 `f44a929`; design in the
+  plan's git history): local sessions only. Keypad + / - step the tick's wall period by 5 % of
+  normal (5..400 %), Keypad * resets, Keypad / pauses (`app/time_scale.hpp`, published to
+  `runPhysicsThread` through a `SnapshotBuffer<app::TimeScale>`; a change never causes a catch-up
+  burst). The settings menu has a closed "development (this session only, not saved)" section
+  (slider, paused, reset), disabled outside local play. An amber `TIME <p>%` / `TIME PAUSED (<p>%)`
+  label shows while not at 100 %. Poses now advance between ticks: `FrameScene::pose_ns` and
+  `pose/sub_tick.hpp` `subTickPoseState` advance the arm, switch, melee, throw and charge timers by
+  the (monotone per snapshot) sub-tick fraction, so slow motion is smooth; scene_viewer keeps
+  `pose_frac = 0` and its pictures are unchanged. Not a config field, never saved.
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
   every joiner over UDP (up to `max_players`). First step of the client/server split.
 
