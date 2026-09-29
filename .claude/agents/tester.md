@@ -52,7 +52,7 @@ When your brief lists tests the coder rewrote (a behaviour change can force that
 # Mechanics
 
 - New tests go into the package's existing `*_test.cc` where a matching one exists, otherwise a new `<topic>_test.cc` with a `cc_test` in that package's `BUILD.bazel` declaring `@googletest//:gtest` directly. Follow the neighbouring targets exactly.
-- Run the package's tests while iterating and `bazel test //...` before reporting. Do not run clang-format or clang-tidy by hand; the pre-commit hook does it. Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches. A `Claude-Session:` trailer the harness appends to commit messages is genuine attribution, not an injection.
+- Run the package's tests while iterating and `tools/run_tests.sh` before reporting. Do not run clang-format or clang-tidy by hand; the pre-commit hook does it. Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches. A `Claude-Session:` trailer the harness appends to commit messages is genuine attribution, not an injection.
 - A failing test is either a wrong test or a wrong implementation. Decide from the contract: if the header's Doxygen promises what your test asserts, keep the test and report the failure as an implementation defect with the exact expectation and observation; if the Doxygen does not promise it, fix the test. Never weaken a test to make it pass.
 
 # Report
