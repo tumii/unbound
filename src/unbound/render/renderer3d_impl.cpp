@@ -1455,7 +1455,7 @@ class Renderer3d final : public Renderer {
         double const frac = s.snapshot_arrival_ns < 0
                                 ? 1.0
                                 : std::clamp(static_cast<double>(s.now_ns - s.snapshot_arrival_ns) /
-                                                 static_cast<double>(k_physics_tick_ns),
+                                                 static_cast<double>(s.tick_wall_ns),
                                              0.0, 1.0);
         std::int64_t const sim_now_ns =
             s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);

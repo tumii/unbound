@@ -33,6 +33,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.now_ns = input.now_ns;
     scene.snapshot_ns = input.snapshot_ns;
     scene.snapshot_arrival_ns = input.snapshot_arrival_ns;
+    scene.tick_wall_ns = input.tick_wall_ns;
     scene.slice = input.slice;
     scene.app_mode = input.app_mode;
     scene.view_mode = input.view_mode;
