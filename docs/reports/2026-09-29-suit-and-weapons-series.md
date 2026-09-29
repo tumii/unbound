@@ -114,6 +114,20 @@ MERGED `efef403`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: none.
 
+### PLAN-flag-blast-push
+Blasts push flags from the nearest point of the flag's hit volume, so a disc at a thrown flag's patch knocks it sideways instead of down; planted flags follow the same rule (a floor blast beside the pole no longer unearths, D13). One fix round (doc block, vacuous boundary test, `flagPoleBaseOf` moved into `flag_hit_volume`); reviewer mergeable; no art critic (motion only).
+
+MERGED `1f0ac04`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: flag paragraph (unearth and blast push rule).
+- ISSUES: touched: new "Flag-blast-push leftovers"; closes none.
+- PLAYTEST: touched: §EU, steps 801-802.
+- KEYS: unchanged: no binding.
+- MAP: touched: physics `flag_hit_volume.hpp` entry (three new functions); no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
 ## Points of attention
 
 - The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.
