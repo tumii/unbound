@@ -106,8 +106,8 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The utility arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per segment
-///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`, trimmed to
-///   start at `joint[i]`'s sphere surface and (except the last) to end at `joint[i+1]`'s; joint
+///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]` (joint
+///   centre to joint centre); joint
 ///   spheres of `segment_radius * k_arm_root_joint_radius_scale` at `joint[0]` and `segment_radius
 ///   * k_arm_elbow_joint_radius_scale` at `joint[1] .. joint[segment_count - 1]`, the joints and
 ///   every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
@@ -136,8 +136,8 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
-///   `segment_radius` per segment, trimmed at the spheres (the last one untrimmed at the
-///   effector), all in `body_color` darkened by `k_arm_darken_scale`; no hand sphere (the effector
+///   `segment_radius` from `joint[i]` to `joint[i+1]` per segment (joint centre to joint centre),
+///   all in `body_color` darkened by `k_arm_darken_scale`; no hand sphere (the effector
 ///   sits on the weapon). From state alone, so a joined client draws the same.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
