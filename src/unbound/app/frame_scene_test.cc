@@ -461,9 +461,12 @@ TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
     input.ego_has_body = true;
     input.ego = makeState(1, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
                           Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm});
+    input.follow_active = true;
+    input.follow_state = input.ego;
     input.bots.push_back(input.ego);
     FrameScene const scene = buildFrameScene(input);
     EXPECT_FALSE(scene.ego.look.aim_target.has_value());
+    EXPECT_FALSE(scene.follow_state.look.aim_target.has_value());
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_FALSE(scene.agents[0].state.look.aim_target.has_value());
 }

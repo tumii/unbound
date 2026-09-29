@@ -1295,7 +1295,9 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
 }
 
 // PLAN-steady-aim-frame smoke: walking uphill with the view pitched down 30 deg and aiming at the
-// terrain the view ray hits, the aim frame's heading never leaves the view yaw.
+// terrain the view ray hits, the aim frame's heading never leaves the view yaw. The view yaw is
+// not the walk direction (the slice runs along x), so the aim point lies off the slice axis and a
+// heading taken from the movement or the slice would fail.
 TEST(StepTest, WalkingUphillAimingAtTheTerrainKeepsTheAimHeadingOnTheViewYaw) {
     GameMap const map = makeXTiltedTestMap();  // height = 0.3*x, +x uphill
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
@@ -1303,24 +1305,30 @@ TEST(StepTest, WalkingUphillAimingAtTheTerrainKeepsTheAimHeadingOnTheViewYaw) {
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
     input.controls.move_right = true;
-    input.controls.view_yaw = yawToQuantum(0.0);
+    input.controls.view_yaw = yawToQuantum(0.6);
     input.controls.view_pitch = pitchToQuantum(-30.0 * std::numbers::pi / 180.0);
     double const yaw = yawFromQuantum(input.controls.view_yaw);
     Vec3<double> const view = aimDirFromYawPitch(yaw, pitchFromQuantum(input.controls.view_pitch));
 
-    Length const start_x = toLength(state.body.position).x;
-    for (int i = 0; i < 100; ++i) {
-        // The terrain point on the view ray from the eye: z = 0.3 x.
-        state.look.view_yaw = input.controls.view_yaw;
-        state.look.view_pitch = input.controls.view_pitch;
-        Vec3<Length> const eye = eyePoint(state);
+    // The terrain point on the view ray from the agent's current eye: z = 0.3 x.
+    auto const terrain_aim = [&](PlayerState const& s) {
+        Vec3<Length> const eye = eyePoint(s);
         Length const t = (eye.z - 0.3 * eye.x) / (0.3 * view.x - view.z);
         Vec3<Length> const hit = eye + view * t;
-        input.controls.aim_target =
-            Vec3Point<ExactLength>{std::llround(hit.x.numerical_value_in(mm)) * mm,
-                                   std::llround(hit.y.numerical_value_in(mm)) * mm,
-                                   std::llround(hit.z.numerical_value_in(mm)) * mm};
+        return Vec3Point<ExactLength>{std::llround(hit.x.numerical_value_in(mm)) * mm,
+                                      std::llround(hit.y.numerical_value_in(mm)) * mm,
+                                      std::llround(hit.z.numerical_value_in(mm)) * mm};
+    };
+
+    Length const start_x = toLength(state.body.position).x;
+    for (int i = 0; i < 100; ++i) {
         state = step(state, input, k_step_now, map, slice).state;
+        // What the client sends next: the terrain point under the crosshair from where it now is.
+        state.look.aim_target = terrain_aim(state);
+        input.controls.aim_target = state.look.aim_target;
+        Vec3<Length> const off_axis =
+            toLength(*state.look.aim_target) - toLength(state.body.position);
+        EXPECT_GT(abs(off_axis.y), 500.0 * mm) << "tick " << i;
         Vec3<double> const frame = weaponAimOf(state).frame;
         EXPECT_NEAR(std::remainder(std::atan2(frame.y, frame.x) - yaw, 2.0 * std::numbers::pi), 0.0,
                     1e-3)
