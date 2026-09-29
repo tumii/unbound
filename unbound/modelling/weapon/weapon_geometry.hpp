@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
@@ -443,6 +446,42 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
 [[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
     if (crossbowLimbCount(type) > 0) return weaponParts(type)[0].half_extents;
     return weaponBoxHalfExtents(type);
+}
+
+/// \brief The trigger box every gun carries under its grip: half extents (right 15, forward 25,
+///   up 40), small enough that the smallest suit's hand sphere contains it (its half diagonal,
+///   `sqrt(15^2 + 25^2 + 40^2)` = 49.5 mm, is below every suit's hand radius; static_asserted in
+///   suit_geometry.hpp).
+inline constexpr FrameOffsetMm k_weapon_trigger_half_extents{
+    .right = 15 * mm, .forward = 25 * mm, .up = 40 * mm};
+
+/// \brief The trigger box of `type` as a `k_box` part in the weapon frame: `half_extents =
+///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * 2 / 3, -(g.up +
+///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` (integer mm, `/`
+///   truncating toward zero). So its top face touches the grip box's bottom face, centred under
+///   the grip box's rear third, and it lies outside `weaponBoxHalfExtents(type)` (below it; for an
+///   impaler, whose envelope is taller than its spine, below the spine). Engaged for every weapon
+///   of category side arm, small, medium, large (`weapon::describe(type).category`) and for
+///   `k_railgun`; `nullopt` for every other type (`k_none`, melee, shock lance, every other arm
+///   item). `spins`, `folds` false and `roll` 0: it never spins or folds. Not part of
+///   `weaponParts`.
+[[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(weapon::WeaponType type) {
+    switch (weapon::describe(type).category) {
+        case weapon::WeaponCategoryType::k_side_arm:
+        case weapon::WeaponCategoryType::k_small:
+        case weapon::WeaponCategoryType::k_medium:
+        case weapon::WeaponCategoryType::k_large:
+            break;
+        default:
+            if (type != weapon::WeaponType::k_railgun) return std::nullopt;
+            break;
+    }
+    FrameOffsetMm const grip = weaponGripHalfExtents(type);
+    return WeaponPart{.shape = WeaponPartShape::k_box,
+                      .offset = {.right = 0 * mm,
+                                 .forward = -(grip.forward * 2 / 3),
+                                 .up = -(grip.up + k_weapon_trigger_half_extents.up)},
+                      .half_extents = k_weapon_trigger_half_extents};
 }
 
 }  // namespace modelling

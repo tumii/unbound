@@ -721,8 +721,8 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     EXPECT_LT(lengthMm(magnitude(chaingun->center - h.center)), 1e-6);
     EXPECT_NEAR(dot(chaingun->forward, h.forward), 1.0, 1e-9);
     EXPECT_NEAR(dot(chaingun->up, h.up), 1.0, 1e-9);
-    Vec3<Length> const grip =
-        rightGripPoint(detail::loweredBox(h, detail::handRadius(agent->suit_type)));
+    Vec3<Length> const grip = triggerGripPoint(
+        h, agent->loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)]);
     HumanArmPoses const arms = humanArmPoses(*agent, aim, half);
     EXPECT_LT(lengthMm(magnitude(arms.right.wrist - grip)), 1e-6)
         << "the right wrist is on the hand-over grip";
