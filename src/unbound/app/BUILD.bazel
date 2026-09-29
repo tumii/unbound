@@ -968,6 +968,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":binding_capture",
+        ":time_scale",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
         "//third_party/sdl3",
