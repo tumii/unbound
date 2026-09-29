@@ -292,6 +292,18 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   (eye → aim point) + target; the held box points from its muzzle anchor to the target
   (`roundDirection`), rounds leave `muzzlePoint` toward the target. Remote agents are posed with
   `weaponAimOf`; the side-view peer's gun now follows its cursor for everyone.
+- Steep aims (PLAN-steady-aim-frame, merged 2026-09-29 `8096fea`; design in the plan's git
+  history): for an aim point more than 75° above or below the eye the frame's heading blends
+  (smoothstep, 75°..85°) from the target's azimuth to the view yaw along the shorter arc, and the
+  elevation is capped at 89° (`k_aim_frame_*` in `sim_constants.hpp`; the first-person pitch limit
+  is tied to it by a static_assert). The one discontinuity is a steep target exactly behind the view
+  yaw: side view (view yaw along the slice) hits it when the cursor is steeply up or down behind
+  that direction (ISSUES "Steady-aim-frame leftovers" (a)). Near vertical (> ~87.4°) the weapon and
+  firing bases (`firingPoint`, `muzzlePoint`, `markerLaserOrigin`, the held and grapple boxes) take
+  their roll from the frame's heading via `detail::aimBasis(aim_dir, heading)` instead of world +x,
+  so the gun's roll no longer depends on the world yaw; these are sim spawn origins too.
+  `buildFrameScene` moves `look.aim_target` by the same whole-mm offset as the sub-tick position
+  blend (bots, remotes, follow target; the own viewmodel is drawn from the crosshair pick).
 - `PlayerControls::aim_target` (optional, on the wire every tick) replaces the intents field;
   `step()` copies it to `AgentLook::aim_target`. Wire/snapshot version 49 (presence byte + point).
   Unset → 1 km along the view (`effectiveAimTarget`).
