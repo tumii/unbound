@@ -1,4 +1,4 @@
-// PLAN-held-weapon-poses: pose/human_arm_pose.hpp (rightGripPoint, leftSteadyPoint,
+// PLAN-held-weapon-poses: pose/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
 // meleeHandPoint, humanArmPoses), body_pose.hpp's posedBodyPartPoses, the right hand's reach to
 // every held grip, and the stepWorld smoke of a heavy's medium weapon riding the large carrier.
 #include "src/unbound/pose/human_arm_pose.hpp"
@@ -143,35 +143,6 @@ void expectSegmentLengths(suit::SuitType suit, HumanArmPose const& arm) {
 void expectReachingFor(suit::SuitType suit, HumanArmPose const& arm, Vec3<Length> const& target) {
     expectSegmentLengths(suit, arm);
     if (reachable(suit, arm.shoulder, target)) expectVecNear(target, arm.wrist, k_on_target);
-}
-
-// --- rightGripPoint ---
-
-// The grip relative to `box`: on the bottom face, centred across, a sixth of the length from the
-// rear face.
-void expectGripOnBottomRearSixth(WeaponBoxPose const& box, Vec3<Length> const& grip) {
-    Vec3<Length> const d = grip - box.center;
-    EXPECT_QUANTITY_NEAR(-box.half_extents.y, dot(d, box.up), k_tol);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(d, box.right), k_tol);
-    EXPECT_QUANTITY_NEAR(box.half_extents.z * 2.0 / 6.0, dot(d, box.forward) + box.half_extents.z,
-                         k_tol);
-}
-
-TEST(RightGripPointTest, AxisAlignedBoxGripsTheBottomFaceASixthFromTheRear) {
-    WeaponBoxPose const box{Vec3<Length>{100.0 * mm, 50.0 * mm, 1300.0 * mm},
-                            Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0},
-                            Vec3<double>{0.0, 0.0, 1.0},
-                            Vec3<Length>{30.0 * mm, 45.0 * mm, 240.0 * mm}};
-    expectGripOnBottomRearSixth(box, rightGripPoint(box));
-}
-
-TEST(RightGripPointTest, RotatedBoxGripsTheBottomFaceASixthFromTheRear) {
-    Vec3<double> const forward = normalized(Vec3<double>{0.6, 0.5, 0.3});
-    Vec3<double> const right = normalized(cross(forward, Vec3<double>{0.0, 0.0, 1.0}));
-    Vec3<double> const up = cross(right, forward);
-    WeaponBoxPose const box{Vec3<Length>{-400.0 * mm, 900.0 * mm, 1500.0 * mm}, forward, right, up,
-                            Vec3<Length>{25.0 * mm, 60.0 * mm, 330.0 * mm}};
-    expectGripOnBottomRearSixth(box, rightGripPoint(box));
 }
 
 // --- leftSteadyPoint ---
@@ -336,7 +307,7 @@ std::vector<HoldCase> holdCases() {
 }
 
 // The held box of `slot` lowered along its own -up by the suit's hand-sphere radius: the box
-// humanArmPoses' \detail takes the grip and steady points from (`B_h`).
+// humanArmPoses' \detail takes the steady point from (`B_h`).
 WeaponBoxPose handHeldBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
     WeaponBoxPose box = firingWeaponPose(state, aim, slot);
     Length const hand_radius =
@@ -361,7 +332,10 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         case Category::k_medium: {
             WeaponBoxPose const box = handHeldBox(state, aim, slot);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(suit, arms.right, rightGripPoint(box));
+            expectReachingFor(
+                suit, arms.right,
+                triggerGripPoint(firingWeaponPose(state, aim, slot),
+                                 state.loadout.weapons[static_cast<std::size_t>(slot)]));
             if (c == Category::k_side_arm) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
@@ -518,7 +492,8 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, side).a;
             Vec3<Length> full_target{};
             if (done.hold == HandHold::k_grip) {
-                full_target = rightGripPoint(handHeldBox(state, aim, hc.slot));
+                full_target = triggerGripPoint(firingWeaponPose(state, aim, hc.slot),
+                                               hc.weapons[static_cast<std::size_t>(hc.slot)]);
             } else if (done.hold == HandHold::k_laser) {
                 full_target =
                     done.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
@@ -538,8 +513,8 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 if (done.hold == HandHold::k_grip) {
                     expectReachingFor(
                         hc.suit, arm,
-                        rightGripPoint(detail::loweredBox(handoverWeaponPose(state, aim, hc.slot),
-                                                          detail::handRadius(hc.suit))));
+                        triggerGripPoint(handoverWeaponPose(state, aim, hc.slot),
+                                         hc.weapons[static_cast<std::size_t>(hc.slot)]));
                 } else {
                     expectReachingFor(hc.suit, arm, ready_wrist);
                 }
@@ -563,9 +538,10 @@ Length distanceToBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
     return sqrt(x * x + y * y + z * z);
 }
 
-// humanArmPoses' \detail: a hand sphere centred on its grip or steady target (B_h's face) touches
-// the held box B from below and never shows through it.
-TEST(HumanArmPosesTest, AHandOnItsGripOrSteadyTargetStaysOutsideTheHeldBox) {
+// humanArmPoses' \detail: a steadying hand sphere centred on its target (B_h's face) touches the
+// held box B from below and never shows through it. (The gripping hand closes around the trigger
+// box under B since PLAN-weapon-models, so it is not checked here.)
+TEST(HumanArmPosesTest, ASteadyingHandOnItsTargetStaysOutsideTheHeldBox) {
     int checked = 0;
     for (HoldCase const& hc : holdCases()) {
         PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
@@ -580,9 +556,7 @@ TEST(HumanArmPosesTest, AHandOnItsGripOrSteadyTargetStaysOutsideTheHeldBox) {
                 for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
                                                 std::pair{arms.right, BodySide::k_right}}) {
                     Vec3<Length> target{};
-                    if (arm.hold == HandHold::k_grip) {
-                        target = rightGripPoint(lowered);
-                    } else if (arm.hold == HandHold::k_steady) {
+                    if (arm.hold == HandHold::k_steady) {
                         std::optional<Vec3<Length>> const steady = leftSteadyPoint(
                             lowered, arm.shoulder, reachOf(hc.suit) * k_steady_reach_fraction);
                         ASSERT_TRUE(steady.has_value());
@@ -670,14 +644,9 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                             partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
                                    BodySide::k_right)
                                 .a;
-                        EXPECT_LE(magnitude(rightGripPoint(firingWeaponPose(state, aim, hc.slot)) -
-                                            shoulder),
-                                  reachOf(suit))
-                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
-                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
-                            << pitch_deg;
                         EXPECT_LE(
-                            magnitude(rightGripPoint(handHeldBox(state, aim, hc.slot)) - shoulder),
+                            magnitude(triggerGripPoint(firingWeaponPose(state, aim, hc.slot), w) -
+                                      shoulder),
                             reachOf(suit))
                             << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
                             << " carrier " << static_cast<int>(carrier) << " yaw " << yaw_deg
@@ -853,8 +822,8 @@ InventorySlot slotFor(weapon::WeaponType type) {
     }
 }
 
-// humanArmPoses' \detail: the right hand grips the impaler's spine (weaponGripHalfExtents), not
-// its limb envelope, lowered by one hand radius.
+// humanArmPoses' \detail: the right hand grips the impaler's trigger box, which hangs under its
+// spine (weaponGripHalfExtents), not under its limb envelope.
 TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -868,13 +837,18 @@ TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
             }
             PlayerState const state = holding(suit, weapons, slot);
             WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 0.0));
-            WeaponBoxPose spine = handHeldBox(state, aim, slot);
-            spine.half_extents = weaponFrameVec(weaponGripHalfExtents(type));
+            WeaponBoxPose const spine = firingWeaponPose(state, aim, slot);
+            Vec3<Length> const trigger = triggerGripPoint(spine, type);
+            Vec3<double> const below = spine.up * -1.0;
+            EXPECT_QUANTITY_NEAR(
+                dot(trigger - spine.center, below),
+                MilliMeterF64{weaponGripHalfExtents(type).up + k_weapon_trigger_half_extents.up},
+                k_tol);
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(type));
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(suit, arms.right, rightGripPoint(spine));
-            if (reachable(suit, arms.right.shoulder, rightGripPoint(spine))) ++checked;
+            expectReachingFor(suit, arms.right, trigger);
+            if (reachable(suit, arms.right.shoulder, trigger)) ++checked;
         }
     }
     EXPECT_GT(checked, 0);

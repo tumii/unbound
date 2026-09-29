@@ -994,5 +994,18 @@ static_assert(
         return true;
     }(),
     "every suit geometry row keeps the documented invariants");
+static_assert(
+    [] {
+        I64 const x = k_weapon_trigger_half_extents.right.numerical_value_in(mm);
+        I64 const y = k_weapon_trigger_half_extents.forward.numerical_value_in(mm);
+        I64 const z = k_weapon_trigger_half_extents.up.numerical_value_in(mm);
+        for (SuitGeometry const& row : k_suit_geometries) {
+            I64 const hand = (row.body_proportions.arm_radius * 6 / 5).numerical_value_in(mm);
+            if (!((x * x) + (y * y) + (z * z) < hand * hand)) return false;
+        }
+        return true;
+    }(),
+    "every suit's hand sphere (arm_radius * 6 / 5) contains the weapon trigger box: its half "
+    "diagonal is below the hand radius");
 
 }  // namespace unbound
