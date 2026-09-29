@@ -26,6 +26,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
 
@@ -122,6 +123,20 @@ class GameServer {
     ///   as a departed row for the rest of the match. Removing an unknown id is a no-op.
     void removeAgent(std::uint64_t agent_id);
 
+    /// \brief The pouch `agent_id` would respawn with holding `item` on `suit`: `carriedArmPouch(
+    ///   record.pouch, current world tick - record.at, suit, item)` when `agent_id` has a pouch
+    ///   record, nullopt otherwise.
+    /// \detail The record is written at the end of every `tick()` for every agent in the world
+    ///   with `vitals.armor > 0` and `arm.item != ArmItem::k_flag` (its `items_ready`,
+    ///   `refill_remaining_ns` and the world tick after the step), keyed by agent id, so it
+    ///   outlives the body on death like the team. A flag carrier's record keeps the pouch from
+    ///   before the grab. `removeAgent` erases the id's record and `resetWorld` erases all of
+    ///   them, so a first spawn, a rejoin after removal, and every agent after `resetWorld` start
+    ///   full; `addAgent` and `resetAgent` leave records as they are.
+    /// \pre `suit` valid.
+    [[nodiscard]] std::optional<ArmPouch> carriedPouchFor(std::uint64_t agent_id,
+                                                          suit::SuitType suit, ArmItem item) const;
+
     /// \brief Sets the display name the scoreboard shows for `agent_id`.
     /// \detail An empty `name` is ignored. Unknown ids are accepted (the name waits for the id).
     ///   Until called, an agent's name is `botDisplayName` of the suit it was added with.
@@ -168,7 +183,12 @@ class GameServer {
     ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
     ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
     ///   marker turrets (marker arm) keep their pouch slots across a respawn or arm switch, as the
-    ///   refill cap does while alive (PLAN-arm-aim-aids).
+    ///   refill cap does while alive (PLAN-arm-aim-aids). Before that trim, when `agent_id` has a
+    ///   pouch record (see `carriedPouchFor`), `state.arm.items_ready` and
+    ///   `state.arm.refill_remaining_ns` are replaced by `carriedPouchFor(agent_id,
+    ///   state.suit_type, state.arm.item)` and the trim then yields `min(carried, capacity -
+    ///   live placed)`; with no record the pouch starts full (minus the trim) and
+    ///   `refill_remaining_ns` is kept as given. The record is not changed here.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
@@ -575,6 +595,12 @@ class GameServer {
     // its team across death/respawn (the body carrying it is pruned on death).
     // Stamped onto every agent this server adds or resets.
     std::unordered_map<std::uint64_t, std::uint8_t> m_teams;
+    /// \brief An agent's pouch on its last live tick and that tick, see carriedPouchFor.
+    struct PouchRecord {
+        ArmPouch pouch;
+        TickPoint at = tickFromNanos(0);
+    };
+    std::unordered_map<std::uint64_t, PouchRecord> m_pouches;
     void applyTeam(PlayerState& state) const;
     /// \brief Takes `agent_id`'s body out of the world with its buffered inputs and pending slot
     ///   grant; presence, stats row, name, team and uid association stay as they are.

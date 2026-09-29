@@ -104,6 +104,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_agent_uid.clear();
     m_uid_owner.clear();
     m_eliminated.clear();
+    m_pouches.clear();
     m_match_over = false;
     m_match_winner = 0;
     setModeRules(m_rules);
@@ -498,6 +499,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
         m_uid_owner[uid] = survivor;
     }
     removeBody(agent_id);
+    m_pouches.erase(agent_id);
     m_authored.erase(agent_id);
     m_highest_action_seq.erase(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names/m_teams) stays -- only the body
@@ -505,6 +507,13 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
     // rejoining agent (or resetWorld drops it for good).
     if (survivor == 0 && known) m_departed.insert(agent_id);
+}
+
+std::optional<ArmPouch> GameServer::carriedPouchFor(std::uint64_t agent_id, suit::SuitType suit,
+                                                    ArmItem item) const {
+    auto const it = m_pouches.find(agent_id);
+    if (it == m_pouches.end()) return std::nullopt;
+    return carriedArmPouch(it->second.pouch, m_world.tick - it->second.at, suit, item);
 }
 
 void GameServer::removeBody(std::uint64_t agent_id) {
@@ -553,10 +562,17 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
         }
     }
     std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
+    std::uint8_t pouch_items = capacity;
+    if (std::optional<ArmPouch> const carried =
+            carriedPouchFor(agent_id, state.suit_type, state.arm.item)) {
+        pouch_items = carried->items_ready;
+        state.arm.refill_remaining_ns = carried->refill_remaining;
+    }
     std::uint8_t const live_placed =
         livePlacedCountForArm(m_world.deployables, agent_id, state.arm.item, state.arm.weapon);
-    state.arm.items_ready =
+    std::uint8_t const trimmed =
         static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
+    state.arm.items_ready = std::min(pouch_items, trimmed);
     state.agent_id = agent_id;
     state.body.prev_position = state.body.position;
     applyTeam(state);  // the team outlives the body, like the id
@@ -837,6 +853,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
                 m_late_actions.erase(late_it);
             }
         }
+    }
+    for (PlayerState const& agent : m_world.agents) {
+        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
+        m_pouches[agent.agent_id] = PouchRecord{
+            ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns}, m_world.tick};
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
