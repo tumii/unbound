@@ -64,6 +64,17 @@ struct MeshData {
 [[nodiscard]] MeshData buildBoxMesh(float half_width_mm, float half_height_mm,
                                     float half_length_mm);
 
+/// \brief A right triangular prism filling the box `[-hx, hx] x [-hy, hy] x [-hz, hz]` (x right,
+///   y up, z forward): its cross-section in every `z` plane is the triangle `(-hx, -hy)`, `(-hx,
+///   +hy)`, `(+hx, +hy)` -- full width at the top face `y = +hy`, zero width at the bottom edge
+///   `x = -hx, y = -hy`, the vertical face at `x = -hx`, the slanted face from the bottom edge to
+///   the top face's `+x` edge. Hard edges (each face its own vertices and one outward unit
+///   normal), outward CCW winding. Closed form: 5 faces, `vertices = 18` (two triangles of 3,
+///   three quads of 4), `triangles = 8` (`indices = 24`).
+/// \pre every half extent > 0 -- returns an empty mesh otherwise.
+[[nodiscard]] MeshData buildWedgeMesh(float half_width_mm, float half_height_mm,
+                                      float half_length_mm);
+
 /// \brief A cone mesh with its apex at `(0, 0, height_mm)` and a circular base of `base_radius_mm`
 ///   centered at the origin (z = 0) -- a closed solid (lateral surface plus the base cap).
 /// \detail Hard edges throughout (each triangle its own 3 vertices, one flat face normal computed
