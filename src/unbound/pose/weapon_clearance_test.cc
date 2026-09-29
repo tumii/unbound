@@ -179,7 +179,7 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
     std::optional<std::pair<double, std::string>> deepest;
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
-        WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin, 0.0);
+        WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin, 0.0, 0.0);
         std::size_t const drawn_parts =
             parts.count - (weaponTriggerBox(weapon).has_value() ? 1 : 0);
         for (std::size_t i = 0; i < drawn_parts; ++i) {
@@ -418,7 +418,7 @@ double distanceToBox(WeaponBoxPose const& b, P3 p) {
 // `weaponPartPoses`); nullopt when the weapon has none.
 std::optional<WeaponBoxPose> triggerBoxOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
     if (!weaponTriggerBox(weapon).has_value()) return std::nullopt;
-    WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0);
+    WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0, 0.0);
     return parts.parts[parts.count - 1].pose;
 }
 
@@ -763,7 +763,7 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                 }
                 ASSERT_GT(head_radius, 0.0);
                 WeaponPartPoses const parts =
-                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot));
+                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot), 0.0);
                 for (std::size_t k = 0; k < parts.count; ++k) {
                     for (P3 const& p : samples(parts.parts[k])) {
                         nearest = std::min(nearest, length3(p - head) - head_radius);

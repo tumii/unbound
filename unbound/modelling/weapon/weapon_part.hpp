@@ -20,7 +20,9 @@ enum class WeaponPartShape : U8 { k_box, k_cylinder };
 ///   also rolls the part's own right/up basis about `forward` (a crossbow limb's static place
 ///   around the ring; 0 for every other part). `folds` marks a half-limb that folds back along the
 ///   weapon: its `offset` is `(±half_extents.right, f, r)` and its hinge the inner end `(0, f, r)`
-///   (weapon frame, before the roll); how far it is folded is `weaponPartPoses`' `fold`.
+///   (weapon frame, before the roll); how far it is folded is `weaponPartPoses`' `fold`. `breaks`
+///   marks a break-action barrel: it rotates about the hinge at the rear of the envelope's bottom
+///   face (parallel to the weapon's right) by `weaponPartPoses`' `break_rad`, muzzle down.
 struct WeaponPart {
     WeaponPartShape shape = WeaponPartShape::k_box;
     FrameOffsetMm offset{};
@@ -29,6 +31,7 @@ struct WeaponPart {
     FrameOffsetMm spin_axis_offset{};
     DegreeI32 roll{};
     bool folds = false;
+    bool breaks = false;
 };
 
 }  // namespace modelling

@@ -23,6 +23,7 @@
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
@@ -97,8 +98,18 @@ struct ArmPose {
 };
 
 /// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag (draft "1
-///   meter before").
-inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 1000.0 * mm;
+///   meter before", extended by another metre in PLAN-reload-and-flag-reach; presentation only,
+///   the grab radius is unchanged).
+inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 2000.0 * mm;
+
+/// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
+///   body (`flagPullInGrip`). Engineering.
+inline constexpr MilliMeterF64 k_flag_swing_clearance_mm = 100.0 * mm;
+
+/// \brief The width of the lateral band left of the body's mid-plane over which the pull-in's
+///   side blends from right to left (`flagPullInGrip`), so the path is continuous in the
+///   puller's position and heading. Engineering (fix round 1).
+inline constexpr MilliMeterF64 k_flag_swing_side_blend_mm = 200.0 * mm;
 
 /// \brief How long the arm takes to pull a just-grabbed flag into the carry pose. Engineering:
 ///   shorter than the 500 ms spin-up (`k_arm_spinup_ns`), so a pull-in always ends before a throw
@@ -212,9 +223,35 @@ struct FlagReach {
 ///   clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
 ///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe (`armForward` from the arm root,
-///   `armPose`'s `FK(k_flag_carry)[3]`), the result is `G0 + (G1 - G0) * s`: the flag travels
-///   straight from where it was to the carry grip. Pure.
+///   `armPose`'s `FK(k_flag_carry)[3]`), the result is the point at arc-length fraction `s` of the
+///   polyline `G0 -> W1 -> W2 -> G1` (constant speed along its length): the flag swings around
+///   a side of the body instead of through it. So `s = 0` gives `G0` and `s = 1` gives `G1`.
+///   Pure.
 /// \pre `aim.frame` unit.
+/// \detail With `h = detail::headingBasis(aim.frame)`, `feet = state.body.position`, `P =
+///   detail::bodyPoint(state, h, .)`, `R_c = suit::describe(suit).radius + k_flag_pole_radius_mm +
+///   k_flag_swing_clearance_mm`, `z_c` the height of `G1` above the feet, `u = dot(G0 - feet,
+///   h.right)` and `v = dot(G0 - feet, h.horizontal)`:
+///   - side `σ = clamp(1 + 2 u / k_flag_swing_side_blend_mm, -1, 1)`: `+1` (right) for a flag on
+///     the right, straight ahead or straight behind (`u >= 0`), `-1` (left) for `u <=
+///     -k_flag_swing_side_blend_mm`, linear in between;
+///   - front share `f = clamp(v / R_c, -1, 1)`;
+///   - `W1 = P(σ R_c, f R_c, z_c)` (beside the body, as far forward as the flag up to `R_c`; equal
+///     to `W2` for a flag at least `R_c` behind the feet), `W2 = P(σ R_c, -R_c, z_c)` (beside the
+///     body, behind).
+///   Continuity (fix round 1): every waypoint is a continuous function of `feet` and `aim.frame`
+///   and the arc-length parametrisation is continuous (a zero-length leg contributes nothing), so
+///   the grip moves continuously however the puller moves or turns during the pull-in; the side
+///   never jumps. What it cannot do: `PlayerState` and `FlagState` hold no heading or position of
+///   the grab, so the side follows the flag's current bearing; a flag that crosses the blend band
+///   during the pull-in (running past it, turning) makes the waypoints slide across the front or
+///   back of the body continuously instead of switching sides.
+///   Clearance: with `|σ| = 1` the leg `W1 -> W2` runs at exactly `R_c` to the side, `100 mm`
+///   (`k_flag_swing_clearance_mm`) outside `radius + k_flag_pole_radius_mm` horizontally. The
+///   chord `W2 -> G1` clears `radius + k_flag_pole_radius_mm` for a level aim on every suit
+///   (criterion 8: the carry grip is behind the back, measured margins >= 23 mm); for a pitched aim
+///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
+///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
 [[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                                 WeaponAim const& aim, TickPoint now,
                                                                 FlagState const& flag) {
@@ -233,7 +270,39 @@ struct FlagReach {
         root, aim.frame, armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
         detail::armSegmentLengths(state.suit_type), 3)[3];
     Vec3<Length> const start = detail::standingFlagGrip(flag.grabbed_from);
-    return start + (carry_hand - start) * share;
+    Vec3<Length> const feet = toLength(state.body.position);
+    Vec3<Length> const from_feet = start - feet;
+    double const clear_mm = toMillimetersF64(MilliMeterF64{suit::describe(state.suit_type).radius} +
+                                             k_flag_pole_radius_mm + k_flag_swing_clearance_mm);
+    double const lateral_mm = dot(from_feet, heading.right).numerical_value_in(mm);
+    double const ahead_mm = dot(from_feet, heading.horizontal).numerical_value_in(mm);
+    double const side = std::clamp(
+        1.0 + (2.0 * lateral_mm / toMillimetersF64(k_flag_swing_side_blend_mm)), -1.0, 1.0);
+    double const front = std::clamp(ahead_mm / clear_mm, -1.0, 1.0);
+    Vec3<Length> const lift = Vec3<Length>{0.0 * mm, 0.0 * mm, carry_hand.z - feet.z};
+    auto const beside = [&](double forward_share) {
+        return feet + heading.right * ((side * clear_mm) * mm) +
+               heading.horizontal * ((forward_share * clear_mm) * mm) + lift;
+    };
+    std::array<Vec3<Length>, 4> const path{start, beside(front), beside(-1.0), carry_hand};
+    std::size_t const count = path.size();
+    std::array<double, 3> legs{};
+    double total_mm = 0.0;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        legs[i] = magnitude(path[i + 1] - path[i]).numerical_value_in(mm);
+        total_mm += legs[i];
+    }
+    if (!(total_mm > 0.0)) return start;
+    double remaining_mm = share * total_mm;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        if (legs[i] <= 0.0) continue;
+        if (remaining_mm <= legs[i] || i + 2 == count) {
+            double const t = std::clamp(remaining_mm / legs[i], 0.0, 1.0);
+            return path[i] + (path[i + 1] - path[i]) * t;
+        }
+        remaining_mm -= legs[i];
+    }
+    return carry_hand;
 }
 
 /// \brief The arm-held weapon box. `k_weapon` (half extents `e =
