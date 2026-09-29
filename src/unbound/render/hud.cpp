@@ -1003,7 +1003,8 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 }
 
 /// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point, plus the
-///   hurt ring (PLAN-hurt-ring) centred on that same point.
+///   overcharge ring and the hurt ring (`drawHurtRing`, PLAN-hud-ring-split) centred on that
+///   same point.
 /// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle

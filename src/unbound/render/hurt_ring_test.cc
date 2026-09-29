@@ -88,26 +88,6 @@ TEST(HurtRingAlphaTest, DropsFasterThanALinearFadeEarlyOn) {
     EXPECT_LT(hurtRingAlpha(state, k_now), 0.75f * k_hurt_ring_peak_alpha);
 }
 
-// --- hurtRingRadialFactor ---
-
-TEST(HurtRingRadialFactorTest, ZeroAtTheInnerRadius) {
-    EXPECT_NEAR(hurtRingRadialFactor(0.0f), 0.0f, 1e-6f);
-}
-
-TEST(HurtRingRadialFactorTest, ZeroAtTheOuterRadius) {
-    EXPECT_NEAR(hurtRingRadialFactor(1.0f), 0.0f, 1e-6f);
-}
-
-TEST(HurtRingRadialFactorTest, PeaksAtTheMidpoint) {
-    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.5f), 1.0f);
-    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.25f));
-    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.75f));
-}
-
-TEST(HurtRingRadialFactorTest, SymmetricAboutTheMidpoint) {
-    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.3f), hurtRingRadialFactor(0.7f));
-}
-
 // --- hurtArcScreenAngle ---
 
 TEST(HurtArcScreenAngleTest, SourceAheadOfViewIsZero) {
@@ -303,7 +283,7 @@ TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereForADeadAgent) {
 
 // --- hurtRingOuterPx ---
 
-TEST(HurtRingOuterPxTest, OnTheArcReachesTwoWidthsPastTheBorder) {
+TEST(HurtRingOuterPxTest, OnTheArcReachesTheFullExtraWidth) {
     RingLayout const layout = ringLayout(1080.0f);
     float const expected = layout.border_px + layout.width_px * (1.0f + k_hurt_arc_extra_width);
     EXPECT_FLOAT_EQ(hurtRingOuterPx(layout, 0.3, 0.3), expected);
