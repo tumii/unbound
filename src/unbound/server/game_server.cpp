@@ -410,7 +410,7 @@ void GameServer::beginRound() {
     m_sudden_death_spent = false;
     m_overtime_started_ticks = 0;
     m_eliminated.clear();
-    m_pouches.clear();
+    refillPouchesForNewRound();
     if (!roundBased()) return;
     std::vector<std::uint64_t> const front = duelists();
     m_match_events.push_back(MatchEventData{MatchEventKind::k_round_start, m_round_index,
@@ -425,12 +425,25 @@ void GameServer::beginRound() {
     }
 }
 
+void GameServer::refillPouchesForNewRound() {
+    m_pouches.clear();
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
+        std::uint8_t const capacity = armCapacity(agent.suit_type, agent.arm.item);
+        std::uint8_t const live_placed = livePlacedCountForArm(m_world.deployables, agent.agent_id,
+                                                               agent.arm.item, agent.arm.weapon);
+        agent.arm.items_ready =
+            static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
+        agent.arm.refill_remaining_ns = 0 * ns;
+    }
+}
+
 void GameServer::sliceWarsRoundEndReset(std::uint8_t front) {
     for (std::uint64_t id : duelists()) removeBody(id);
     m_world.flags = initialFlags(m_map);
     m_world.deployables.clear();
     m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
-    m_pouches.clear();
+    refillPouchesForNewRound();
 }
 
 void GameServer::sliceWarsHandleCapture(std::uint64_t holder) {
@@ -1136,7 +1149,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             }
             m_world.phase = MatchPhase::k_warmup;
             m_phase_ticks = 0;
-            m_pouches.clear();
+            refillPouchesForNewRound();
             m_team_scores.fill(0);  // fresh scores for the next match
             if (roundBased()) {
                 rotateQueue(m_match_winner);
@@ -1185,7 +1198,7 @@ void GameServer::endRoundIfDecided() {
     // The round is over, so nobody is out of it any more: the intermission is
     // when the beaten player spawns back in.
     m_eliminated.clear();
-    m_pouches.clear();
+    refillPouchesForNewRound();
     if (m_slice_wars_active) {
         std::size_t const zone_count = m_map.zones.size();
         std::uint8_t const current_front =
