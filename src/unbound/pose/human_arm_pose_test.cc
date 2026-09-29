@@ -452,6 +452,48 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
     }
 }
 
+// PLAN-grenade-dps-and-sidearm-swap: slotSwitchProgress runs on the destination's
+// slotSwitchDuration -- 0 at the stamp, non-decreasing, below 1 on every tick before the first tick
+// at or after the stamp plus that duration (the switch gate's admitting tick) and exactly 1 there.
+// The side arm (k_weapon_1) and a small weapon (k_weapon_2) on every suit; the slot switched from
+// plays no part.
+TEST(SlotSwitchProgressTest, ReachesOneExactlyOnTheFirstTickAtOrAfterTheDestinationsDuration) {
+    SlotWeapons weapons{};
+    weapons.fill(weapon::WeaponType::k_none);
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_pistol;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = weapon::WeaponType::k_chaingun_s;
+    TickPoint const stamp = k_now;
+    for (suit::SuitType const suit : k_suits) {
+        ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1),
+                  weapon::WeaponCategoryType::k_side_arm);
+        ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_2),
+                  weapon::WeaponCategoryType::k_small);
+        for (InventorySlot const to : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2}) {
+            std::int64_t const d = toNanos(slotSwitchDuration(suit, weapons, to));
+            std::int64_t const n = (d + k_physics_tick_ns - 1) / k_physics_tick_ns;
+            for (InventorySlot const from :
+                 {InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2}) {
+                if (from == to) continue;
+                PlayerState state = holding(suit, weapons, to);
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.switched_at = stamp;
+                double last = -1.0;
+                for (std::int64_t k = 0; k <= n; ++k) {
+                    double const p = slotSwitchProgress(state, stamp + k * k_physics_tick_ns * ns);
+                    EXPECT_GE(p, last) << suit::name(suit) << " tick " << k;
+                    if (k == 0) EXPECT_EQ(p, 0.0) << suit::name(suit);
+                    if (k < n) EXPECT_LT(p, 1.0) << suit::name(suit) << " tick " << k;
+                    if (k == n) EXPECT_EQ(p, 1.0) << suit::name(suit);
+                    last = p;
+                }
+            }
+        }
+        EXPECT_LT(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1),
+                  slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_2));
+    }
+}
+
 TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheReadyWrist) {
     for (HoldCase const& hc : holdCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
