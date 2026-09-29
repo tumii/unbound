@@ -9,6 +9,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
@@ -727,6 +728,39 @@ TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {
               k_shield_max_hitpoints - 200);
     EXPECT_EQ(blastBetween(0, 0, /*friendly_fire=*/false).firer_shield,
               k_shield_max_hitpoints - 200);
+}
+
+// PLAN-flag-blast-push regression: a blast at patch height 0.3 m beside the patch's +x face of a
+// free flag pushes it away (-x), not down toward its pole base.
+TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
+    GTEST_SKIP() << "PLAN-flag-blast-push: enabled once the flag push is measured at the nearest "
+                    "point of the flag hit volume";
+    constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
+    Explosion explosion;
+    explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
+    double const patch_half_mm = toMillimetersF64(k_flag_patch_mm) / 2.0;
+    double const patch_mid_z_mm = toMillimetersF64(k_flag_pole_height_mm) - patch_half_mm;
+    explosion.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(patch_half_mm + 300.0)) * mm,
+                               0 * mm, static_cast<Millimeters>(std::llround(patch_mid_z_mm)) * mm};
+
+    PlayerState ego = freshAgent();
+    ego.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].weapon = weapon::WeaponType::k_flag_throw;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const body_radius_mm =
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
+    projectiles[0].position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<Millimeters>(std::llround(body_radius_mm)) * mm};
+
+    applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
+
+    Vec3d const v = toVec3d(projectiles[0].velocity);
+    double const horizontal = std::hypot(v.x, v.y);
+    EXPECT_LT(v.x, 0.0);
+    EXPECT_GT(-v.x, std::abs(v.y));
+    EXPECT_LT(std::abs(v.z), 0.25 * horizontal);
 }
 
 }  // namespace unbound
