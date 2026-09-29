@@ -1731,3 +1731,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "glow_test",
+    srcs = ["glow_test.cc"],
+    deps = [
+        ":glow",
+        ":glow_tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
