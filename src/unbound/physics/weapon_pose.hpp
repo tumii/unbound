@@ -315,6 +315,33 @@ namespace detail {
                      aimDirFromViewAngles(state));
 }
 
+/// \brief The aim of `state` toward `target` under the look `(heading_yaw_rad, view_pitch_rad)`
+///   instead of the tick's: `weaponAim(s, target, aimDirFromYawPitch(heading_yaw_rad,
+///   view_pitch_rad))`, where `s` is `state` with `look.view_yaw = yawToQuantum(heading_yaw_rad)`
+///   and every other field as given. Presentation only: the 3D renderer poses the own body in first
+///   and third person with it, from the frame's mouselook angles and a crosshair point picked on
+///   the frame's own camera ray; the simulation never calls it (it aims with `weaponAim` of the
+///   tick's state toward the controls' `aim_target`). Pure.
+/// \pre `heading_yaw_rad` finite; `|view_pitch_rad| <= pi/2`.
+/// \detail `state.look` is never read (`view_pitch` and `aim_target` play no part), so two states
+///   that differ only in `look` give the same result. With `v = aimDirFromYawPitch(heading_yaw_rad,
+///   view_pitch_rad)`, a target on the view ray from the eye, i.e. `target` equal to
+///   `eyePoint(state)
+///   + v * D` rounded to whole mm per axis (`roundedAimPoint`) with `D >= 1 m`, gives a `frame`
+///   within 2e-3 rad of `v` for every `|view_pitch_rad| <= k_aim_frame_max_elevation`, steep
+///   pitches included (the steep band's heading is the given heading, not the tick's `view_yaw`),
+///   whatever `state.look` and `state.body.position` hold. So a viewmodel drawn from this aim, with
+///   the eye and the crosshair point taken from the same frame, sits still relative to that frame's
+///   camera however far the sub-tick blend has moved the body; only `D` (the distance to what the
+///   crosshair is on) and the look angles move it. Translating `state.body.position` and `target`
+///   by the same vector leaves `frame` unchanged (up to floating-point rounding) and moves `target`
+///   by that vector, as for `weaponAim`.
+[[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
+                                                double heading_yaw_rad, double view_pitch_rad) {
+    state.look.view_yaw = yawToQuantum(heading_yaw_rad);
+    return weaponAim(state, target, aimDirFromYawPitch(heading_yaw_rad, view_pitch_rad));
+}
+
 /// \brief The direction a round leaving `spawn` flies for `aim` (before any pellet pattern).
 /// \detail `normalize(aim.target - spawn)` when `|aim.target - spawn| >
 ///   k_degenerate_aim_from_spawn_mm` and `dot(aim.target - spawn, aim.frame) > 0`; otherwise
