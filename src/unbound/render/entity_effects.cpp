@@ -18,6 +18,8 @@
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/glow.hpp"
+#include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -164,7 +166,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
     SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, draw->alpha};
     entity_renderer.addTranslucentDish(to_render(pose.bottom_mm), to_render(pose.up),
                                        to_render(pose.long_axis), pose.long_radius_mm,
-                                       pose.short_radius_mm, pose.height_mm, color);
+                                       pose.short_radius_mm, pose.height_mm, color,
+                                       glowForAlpha(k_glow_ski_dish, k_ski_dish_alpha));
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
@@ -206,11 +209,13 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 
         if (firing) {
             entity_renderer.addSphere(toRenderVec3(outlet_center), outlet_radius_mm,
-                                      lerpToWhite(effect_color, k_thruster_outlet_firing_whiten));
+                                      lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
+                                      glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
         } else {
             entity_renderer.addTranslucentSphere(
                 toRenderVec3(outlet_center), outlet_radius_mm,
-                withAlpha(effect_color, k_thruster_outlet_idle_alpha));
+                withAlpha(effect_color, k_thruster_outlet_idle_alpha),
+                glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
         }
 
         if (!firing) continue;
@@ -222,6 +227,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             dash_active ? withAlpha(lerpToWhite(effect_color, k_thruster_dash_whiten),
                                     k_thruster_dash_flame_alpha)
                         : withAlpha(effect_color, k_thruster_flame_alpha);
+        float const flame_glow =
+            dash_active ? glowForAlpha(k_glow_thruster_dash_flame, k_thruster_dash_flame_alpha)
+                        : glowForAlpha(k_glow_thruster_flame, k_thruster_flame_alpha);
 
         unbound::Vec3<double> const flame_apex = outlet_center + e * k_thruster_flame_length_mm;
         unbound::Vec3<double> const flame_base_axis_point =
@@ -245,9 +253,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                     base_center + (ring_u * std::cos(theta) + ring_v * std::sin(theta)) *
                                       (k_thruster_flame_ring_radius_scale * thruster_radius_mm);
             }
-            entity_renderer.addTranslucentOrientedCone(toRenderVec3(flame_apex),
-                                                       toRenderVec3(base_center),
-                                                       flame_base_radius_mm, flame_color);
+            entity_renderer.addTranslucentOrientedCone(
+                toRenderVec3(flame_apex), toRenderVec3(base_center), flame_base_radius_mm,
+                flame_color, flame_glow);
         }
 
         unbound::ClearanceHit const clearance = unbound::clearanceAlong(

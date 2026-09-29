@@ -306,7 +306,7 @@ MeshData buildWedgeMesh(float half_width_mm, float half_height_mm, float half_le
     push_face({bottom_back, bottom_front, inner_top_front, inner_top_back}, {-1.0, 0.0, 0.0});
     push_face({inner_top_back, inner_top_front, outer_top_front, outer_top_back}, {0.0, 1.0, 0.0});
     push_face({bottom_back, outer_top_back, outer_top_front, bottom_front},
-             {hy / slant_length, -hx / slant_length, 0.0});
+              {hy / slant_length, -hx / slant_length, 0.0});
 
     return mesh;
 }

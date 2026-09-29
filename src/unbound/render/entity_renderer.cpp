@@ -367,8 +367,9 @@ EntityRenderer::~EntityRenderer() {
 }
 
 void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
-                           Vec3 const& camera_forward) {
+                           Vec3 const& camera_forward, bool emissive) {
     m_view_proj = view_proj;
+    m_emissive = emissive;
     m_camera_pos_mm = camera_pos_mm;
     m_camera_forward = normalized(camera_forward);
     m_opaque.clear();
@@ -379,7 +380,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
                              Mat4 const& model, Mat4 const& normal_matrix, SDL_FColor const& color,
-                             double radius_start_mm, double radius_end_mm) {
+                             float glow, double radius_start_mm, double radius_end_mm) {
     Mat4 const mvp = m_view_proj * model;
     Vec3 const center_mm{model.at(0, 3), model.at(1, 3), model.at(2, 3)};
 
@@ -393,13 +394,15 @@ void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& me
     draw.color[1] = color.g;
     draw.color[2] = color.b;
     draw.color[3] = color.a;
+    draw.glow = glow > 0.0f ? glow : 0.0f;
     draw.radius_start_mm = static_cast<float>(radius_start_mm);
     draw.radius_end_mm = static_cast<float>(radius_end_mm);
     draw.view_depth_mm = dot(m_camera_forward, center_mm - m_camera_pos_mm);
     list->push_back(draw);
 }
 
-void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color) {
+void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color,
+                                float glow) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
     // Feet anchor -> mesh center: the capsule mesh is origin-centered, the
     // game anchors players at the ground-contact point (lowest point).
@@ -409,11 +412,25 @@ void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FCo
     // narrowed to float32 in addDraw -- the upload boundary). Uniform scale, so the normal
     // matrix is the model matrix itself (see addDraw's own doc comment).
     Mat4 const model = translation(center) * uniformScale(1.0);
-    addDraw(&m_opaque, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model, color);
+    addDraw(&m_opaque, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model, color,
+            glow);
+}
+
+void EntityRenderer::applyRimFalloff(PendingDraw* draw, Vec3 const& center_mm,
+                                     float rim_exponent) const {
+    if (!(rim_exponent > 0.0f)) return;
+    Vec3 const to_center = center_mm - m_camera_pos_mm;
+    double const distance_mm = std::sqrt(dot(to_center, to_center));
+    if (distance_mm <= 0.0) return;
+    Vec3 const scaled = to_center * (static_cast<double>(rim_exponent) / distance_mm);
+    draw->rim[0] = static_cast<float>(scaled.x);
+    draw->rim[1] = static_cast<float>(scaled.y);
+    draw->rim[2] = static_cast<float>(scaled.z);
 }
 
 void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm,
-                                           double inflate_scale, SDL_FColor const& color) {
+                                           double inflate_scale, SDL_FColor const& color,
+                                           float glow, float rim_exponent) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
     // Same feet -> mesh-center offset as addCapsule; translation(center) *
     // uniformScale(inflate_scale) then scales the origin-centered mesh about that center before
@@ -422,57 +439,61 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
     Mat4 const model = translation(center) * uniformScale(inflate_scale);
     addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
-            color);
+            color, glow);
+    applyRimFalloff(&m_translucent.back(), center, rim_exponent);
 }
 
 void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
-                                       double inflate_scale, SDL_FColor const& color) {
+                                       double inflate_scale, SDL_FColor const& color, float glow,
+                                       float rim_exponent) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
     // Identical placement math to addTranslucentCapsule -- only the target list (and therefore the
     // front-face-culled pipeline render() binds for it) differs.
     Vec3 center = feet_pos_mm;
     center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
     Mat4 const model = translation(center) * uniformScale(inflate_scale);
-    addDraw(&m_outline, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
-            color);
+    addDraw(&m_outline, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model, color,
+            glow);
+    applyRimFalloff(&m_outline.back(), center, rim_exponent);
 }
 
-void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color) {
+void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
+                               float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_opaque, m_sphere_mesh, model, model, color);
+    addDraw(&m_opaque, m_sphere_mesh, model, model, color, glow);
 }
 
 void EntityRenderer::addTranslucentSphere(Vec3 const& center_mm, double radius_mm,
-                                          SDL_FColor const& color) {
+                                          SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_translucent, m_sphere_mesh, model, model, color);
+    addDraw(&m_translucent, m_sphere_mesh, model, model, color, glow);
 }
 
-void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm,
-                                   SDL_FColor const& color) {
+void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
+                                   float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_ghost_shell, m_sphere_mesh, model, model, color);
+    addDraw(&m_ghost_shell, m_sphere_mesh, model, model, color, glow);
 }
 
 void EntityRenderer::addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up,
                                         Vec3 const& long_axis, double long_radius_mm,
                                         double short_radius_mm, double height_mm,
-                                        SDL_FColor const& color) {
+                                        SDL_FColor const& color, float glow) {
     if (long_radius_mm <= 0.0 || short_radius_mm <= 0.0 || height_mm <= 0.0) return;
     Vec3 const short_axis = cross(up, long_axis);
     OrientedBoxMatrices const matrices = orientedBoxMatrices(
         bottom_mm,
         Vec3{long_radius_mm, short_radius_mm, height_mm / unbound::render::k_ski_dish_mesh_height},
         up, long_axis, short_axis);
-    addDraw(&m_ghost_shell, m_dish_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_ghost_shell, m_dish_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
                                     Vec3 const& forward, Vec3 const& right, Vec3 const& up,
-                                    SDL_FColor const& color) {
+                                    SDL_FColor const& color, float glow) {
     if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
     // Accept either handedness (see the header's own doc comment): a box is symmetric under
     // mirroring any one local axis, so negating `right` when the input basis is left-handed
@@ -480,12 +501,12 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
     // baked CCW-outward triangles (primitives.hpp) need to stay front-facing under back-face cull.
     OrientedBoxMatrices const matrices =
         orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
-    addDraw(&m_opaque, m_box_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_opaque, m_box_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addOrientedWedge(Vec3 const& center_mm, Vec3 const& half_extents_mm,
                                       Vec3 const& forward, Vec3 const& right, Vec3 const& up,
-                                      SDL_FColor const& color) {
+                                      SDL_FColor const& color, float glow) {
     if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
     bool const left_handed = dot(right, cross(up, forward)) < 0.0;
     Vec3 const corrected_forward = left_handed ? forward * -1.0 : forward;
@@ -494,42 +515,44 @@ void EntityRenderer::addOrientedWedge(Vec3 const& center_mm, Vec3 const& half_ex
     Mat4 const normal_matrix =
         basisModel(right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
                    corrected_forward * (1.0 / half_extents_mm.z), Vec3{});
-    addDraw(&m_opaque, m_wedge_mesh, model, normal_matrix, color);
+    addDraw(&m_opaque, m_wedge_mesh, model, normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
                                                Vec3 const& forward, Vec3 const& right,
-                                               Vec3 const& up, SDL_FColor const& color) {
+                                               Vec3 const& up, SDL_FColor const& color,
+                                               float glow) {
     if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
     OrientedBoxMatrices const matrices =
         orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
-    addDraw(&m_translucent, m_box_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_translucent, m_box_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
-                                     double base_radius_mm, SDL_FColor const& color) {
+                                     double base_radius_mm, SDL_FColor const& color, float glow) {
     if (base_radius_mm <= 0.0) return;
     Vec3 const axis_vec = apex_mm - base_center_mm;
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
-    addDraw(&m_opaque, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_opaque, m_cone_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
-                                                double base_radius_mm, SDL_FColor const& color) {
+                                                double base_radius_mm, SDL_FColor const& color,
+                                                float glow) {
     if (base_radius_mm <= 0.0) return;
     Vec3 const axis_vec = apex_mm - base_center_mm;
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
-    addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                                 double start_radius_mm, double end_radius_mm,
                                                 SDL_FColor const& start_color,
-                                                SDL_FColor const& end_color) {
+                                                SDL_FColor const& end_color, float glow) {
     if (start_radius_mm <= 0.0 && end_radius_mm <= 0.0) return;
     Vec3 const axis_vec = end_mm - start_mm;
     double const length_mm = std::sqrt(dot(axis_vec, axis_vec));
@@ -544,39 +567,41 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const
         (start_color.r + end_color.r) * 0.5f, (start_color.g + end_color.g) * 0.5f,
         (start_color.b + end_color.b) * 0.5f, (start_color.a + end_color.a) * 0.5f};
     addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, mean_color,
-            start_radius_mm, end_radius_mm);
+            glow, start_radius_mm, end_radius_mm);
 }
 
 void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                                         double half_length_mm, SDL_FColor const& color) {
+                                         double half_length_mm, SDL_FColor const& color,
+                                         float glow) {
     if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
     double const axis_len = std::sqrt(dot(axis, axis));
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis,
                                                     double radius_mm, double half_length_mm,
-                                                    SDL_FColor const& color) {
+                                                    SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
     double const axis_len = std::sqrt(dot(axis, axis));
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis,
                                                 double radius_mm, double half_length_mm,
-                                                SDL_FColor const& color) {
+                                                SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
     double const axis_len = std::sqrt(dot(axis, axis));
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_translucent, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color);
+    addDraw(&m_translucent, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color,
+            glow);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
@@ -605,6 +630,10 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             vert_uniforms.radius_range[3] = 0.0f;
             EntityFragUniforms frag_uniforms;
             std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
+            frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
+            frag_uniforms.glow[1] = m_emissive ? draw.rim[0] : 0.0f;
+            frag_uniforms.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
+            frag_uniforms.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,
