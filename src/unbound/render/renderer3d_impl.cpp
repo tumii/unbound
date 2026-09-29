@@ -54,6 +54,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -77,37 +78,14 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-// The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): the dome
-// radius and half the tower height (the dome sits above it, centred on `center`) are
-// weapon::Protector's radius and tower_height, the numbers the physics solid uses (derived here,
-// not duplicated, per the mine disc's own toMillimetersF64(k_mine_radius_mm) call below). The
-// barrel's own radius/span are presentation-only, not tied to the muzzle spawn point
-// Protector::muzzle (unbound/common/weapon/protector.hpp) uses for the actual round.
-constexpr double k_protector_dome_radius_mm =
-    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
 // The protector's own shield shell (below) reuses the medium suit's capsule mesh outright rather
 // than deriving its own -- only exact because the two radii happen to agree; catches either one
-// being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
+// being retuned in isolation before the shell silently stops matching the tower/dome silhouette
+// (render::addDeployableModel draws the tower and dome).
 static_assert(
     extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius ==
         suit::describe(suit::SuitType::k_medium).radius,
     "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
-constexpr double k_turret_tower_half_height_mm =
-    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
-    0.5;
-// Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
-// mount and protrudes about one dome radius past the dome's own silhouette (art-critic fix
-// round 1: the previous 60mm/300mm-half-length rod cleared the dome by only 300mm and read as a
-// nub against a 500mm dome).
-constexpr double k_protector_barrel_radius_mm = 90.0;
-constexpr double k_protector_barrel_embed_mm = 200.0;
-constexpr double k_protector_barrel_start_mm =
-    k_protector_dome_radius_mm - k_protector_barrel_embed_mm;
-constexpr double k_protector_barrel_end_mm = 2.0 * k_protector_dome_radius_mm;
-constexpr double k_protector_barrel_offset_mm =
-    (k_protector_barrel_start_mm + k_protector_barrel_end_mm) * 0.5;
-constexpr double k_protector_barrel_half_length_mm =
-    (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
 
 // A tutorial checkpoint's own translucent alpha (PLAN-tutorial-3d-parcours): never solid, so it
 // never reads as a spawn zone (opaque) or a deployable's own hitpoint tint.
@@ -135,34 +113,6 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     SDL_FColor color = render::k_shield_shell_color;
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
     return color;
-}
-
-/// \brief PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by
-///   `angle_rad` (Rodrigues' rotation formula).
-/// \detail Builds the hover mine's own two disc axes from hoverMinePose's angles
-///   (`hoverMineDiscAxes`, right below). Pure.
-/// \pre `v`/`axis` are unit length; `axis` is not required to be perpendicular to `v`.
-unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
-                                          unbound::Vec3<double> const& axis, double angle_rad) {
-    double const cos_a = std::cos(angle_rad);
-    double const sin_a = std::sin(angle_rad);
-    return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
-}
-
-/// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
-struct HoverMineDiscAxes {
-    unbound::Vec3<double> horizontal;
-    unbound::Vec3<double> vertical;
-};
-
-/// \brief `pose`'s two disc axes: `horizontal` is world +z rotated `pose.horizontal_pitch_rad`
-///   about world +y; `vertical` is world +x rotated `pose.vertical_yaw_rad` about world +z. Pure.
-HoverMineDiscAxes hoverMineDiscAxes(render::HoverMinePose const& pose) {
-    unbound::Vec3<double> const world_x{1.0, 0.0, 0.0};
-    unbound::Vec3<double> const world_y{0.0, 1.0, 0.0};
-    unbound::Vec3<double> const world_z{0.0, 0.0, 1.0};
-    return {rotateAboutUnitAxis(world_z, world_y, pose.horizontal_pitch_rad),
-            rotateAboutUnitAxis(world_x, world_z, pose.vertical_yaw_rad)};
 }
 
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
@@ -1016,6 +966,15 @@ class Renderer3d final : public Renderer {
             for (DeployableState const& deployable : s.deployables) {
                 double const yaw_rad = yawFromQuantum(deployable.yaw);
                 render3d::Vec3 const center = toRenderVec3(deployable.center);
+                WeaponBoxPose const frame{
+                    unbound::Vec3<Length>{deployable.center.x, deployable.center.y,
+                                          deployable.center.z},
+                    unbound::Vec3<double>{std::cos(yaw_rad), std::sin(yaw_rad), 0.0},
+                    unbound::Vec3<double>{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0},
+                    unbound::Vec3<double>{0.0, 0.0, 1.0},
+                    unbound::Vec3<Length>{deployable.half_extents.x, deployable.half_extents.y,
+                                          deployable.half_extents.z}};
+                render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns);
                 render3d::Vec3 const half_extents{
                     static_cast<double>(toMillimeters(deployable.half_extents.x)),
                     static_cast<double>(toMillimeters(deployable.half_extents.y)),
@@ -1023,119 +982,6 @@ class Renderer3d final : public Renderer {
                 render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
                 render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
                 render3d::Vec3 const up{0.0, 0.0, 1.0};
-                double const hitpoint_fraction =
-                    deployable.hitpoints_max > 0
-                        ? static_cast<double>(deployable.hitpoints) / deployable.hitpoints_max
-                        : 0.0;
-                switch (deployable.kind) {
-                    case DeployableKind::k_box:
-                        m_entity->addOrientedBox(center, half_extents, forward, right, up,
-                                                 deployableColor(hitpoint_fraction));
-                        break;
-                    case DeployableKind::k_marker_turret: {
-                        m_entity->addOrientedBox(center, half_extents, forward, right, up,
-                                                 deployableColor(hitpoint_fraction));
-                        unbound::Vec3<Length> const emitter_point = markerEmitterPoint(deployable);
-                        Vec3 const emitter{emitter_point.x.numerical_value_in(mm),
-                                           emitter_point.y.numerical_value_in(mm),
-                                           emitter_point.z.numerical_value_in(mm)};
-                        m_entity->addSphere(emitter, render::k_marker_emitter_draw_radius_mm,
-                                            markerTeamColor(deployable.team_id));
-                        unbound::Vec3<double> const aim_dir = markerAimDirection(deployable);
-                        Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
-                        Vec3 const barrel_right_raw = render3d::cross(barrel_forward, up);
-                        double const barrel_right_length = render3d::length(barrel_right_raw);
-                        Vec3 const barrel_right =
-                            barrel_right_length > 1e-9
-                                ? Vec3{barrel_right_raw.x / barrel_right_length,
-                                       barrel_right_raw.y / barrel_right_length,
-                                       barrel_right_raw.z / barrel_right_length}
-                                : right;
-                        Vec3 const barrel_up = render3d::cross(barrel_right, barrel_forward);
-                        double const half_length_mm = render::k_marker_barrel_length_mm * 0.5;
-                        Vec3 const barrel_center{emitter.x + aim_dir.x * half_length_mm,
-                                                 emitter.y + aim_dir.y * half_length_mm,
-                                                 emitter.z + aim_dir.z * half_length_mm};
-                        m_entity->addOrientedBox(
-                            barrel_center,
-                            Vec3{render::k_marker_barrel_half_width_mm,
-                                 render::k_marker_barrel_half_width_mm, half_length_mm},
-                            barrel_forward, barrel_right, barrel_up,
-                            deployableColor(hitpoint_fraction));
-                        break;
-                    }
-                    case DeployableKind::k_mine: {
-                        double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
-                        double const mine_half_thickness_mm =
-                            toMillimetersF64(k_mine_half_thickness_mm);
-                        if (deployable.mine_hovers) {
-                            // PLAN-night6-hover-mine-model: the settled hover mine keeps the same
-                            // two-spinning-disc figure a thrown k_mine-chassis grenade shows in
-                            // flight (see drawProjectiles' own is_hover_mine branch below) -- the
-                            // horizontal disc still carries mineDisplayColor's arm flash/alert
-                            // blink, the vertical disc carries the payload hue as the "core"
-                            // (night2), replacing the flat cap plate a ground mine still draws.
-                            render::HoverMinePose const pose =
-                                render::hoverMinePose(s.pose_ns, deployable.id);
-                            HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
-                            m_entity->addOrientedCylinder(center, toVec3(axes.horizontal),
-                                                          mine_radius_mm,
-                                                          mine_half_thickness_mm * 0.5,
-                                                          mineDisplayColor(deployable, s.pose_ns));
-                            m_entity->addOrientedCylinder(
-                                center, toVec3(axes.vertical), mine_radius_mm,
-                                mine_half_thickness_mm * 0.5, mineCoreColor(deployable.payload));
-                            break;
-                        }
-                        m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0}, mine_radius_mm,
-                                                      mine_half_thickness_mm,
-                                                      mineDisplayColor(deployable, s.pose_ns));
-                        // PLAN-night2-color-redesign: the payload core, a flat cap quad at
-                        // k_mine_core_radius_scale of the mine's own radius sitting on top of the
-                        // body -- a ground mine only (PLAN-night6-hover-mine-model's own two-disc
-                        // model above replaces this for a settled hover mine).
-                        // addOrientedBox maps half_extents.x along `right`, .y along `up`, .z
-                        // along `forward` (entity_renderer.cpp's orientedBoxMatrices) -- the thin
-                        // dimension must be .y (up, the mine's own up normal, never rotates with
-                        // yaw) with BOTH .x/.z (right/forward, the two horizontal axes) at the
-                        // full core radius, so the plate lies flat on the mine's top face and
-                        // reads the same width from every yaw instead of standing upright as a
-                        // yaw-rotating sliver (art-critic fix round 1).
-                        double const core_half_extent_mm =
-                            mine_radius_mm * k_mine_core_radius_scale;
-                        Vec3 const core_center{
-                            center.x, center.y,
-                            center.z + mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm};
-                        m_entity->addOrientedBox(
-                            core_center,
-                            Vec3{core_half_extent_mm, k_mine_core_cap_half_thickness_mm,
-                                 core_half_extent_mm},
-                            forward, right, up, mineCoreColor(deployable.payload));
-                        break;
-                    }
-                    case DeployableKind::k_protector_turret: {
-                        Vec3 const tower_center{center.x, center.y,
-                                                center.z - k_turret_tower_half_height_mm};
-                        m_entity->addOrientedCylinder(
-                            tower_center, Vec3{0.0, 0.0, 1.0}, k_protector_dome_radius_mm,
-                            k_turret_tower_half_height_mm, deployableColor(hitpoint_fraction));
-                        m_entity->addSphere(center, k_protector_dome_radius_mm,
-                                            deployableColor(hitpoint_fraction));
-                        unbound::Vec3<double> const aim_dir =
-                            aimDirFromYawPitch(yawFromQuantum(deployable.aim_yaw),
-                                               pitchFromQuantum(deployable.aim_pitch));
-                        Vec3 const barrel_axis{aim_dir.x, aim_dir.y, aim_dir.z};
-                        Vec3 const barrel_center{
-                            center.x + aim_dir.x * k_protector_barrel_offset_mm,
-                            center.y + aim_dir.y * k_protector_barrel_offset_mm,
-                            center.z + aim_dir.z * k_protector_barrel_offset_mm};
-                        m_entity->addOrientedCylinder(
-                            barrel_center, barrel_axis, k_protector_barrel_radius_mm,
-                            k_protector_barrel_half_length_mm,
-                            weaponColor(weapon::WeaponType::k_chaingun_s));
-                        break;
-                    }
-                }
                 if (deployable.shield > 0 &&
                     render::shieldDrawBorder(deployable.shield, deployable.shield_max,
                                              deployable.last_damage, deployable_now)) {
@@ -1149,7 +995,7 @@ class Renderer3d final : public Renderer {
                         // static_assert above) is ONE seamless shell reproducing the tower+dome
                         // silhouette exactly, anchored so its top pole lands on the dome's own
                         // top; its excess length below that sinks well underground, never seen.
-                        double const capsule_top_mm = center.z + k_protector_dome_radius_mm;
+                        double const capsule_top_mm = center.z + render::k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
                             capsule_top_mm -
                             2.0 * render::capsuleCenterUpMm(suit::SuitType::k_medium);
@@ -1277,6 +1123,8 @@ class Renderer3d final : public Renderer {
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
                                effect);
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick);
+                render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
+                                         colorForProjectile);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1334,6 +1182,7 @@ class Renderer3d final : public Renderer {
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
                                player_effect_color);
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick);
+                render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1414,7 +1263,7 @@ class Renderer3d final : public Renderer {
 
     /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
     ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
-    ///   kind's own head/streak radius (already resolved by the caller -- `discRenderRadiusMm` for
+    ///   kind's own head/streak radius (already resolved by the caller -- `discDrawRadius` for
     ///   a disc-like kind, `projectileHeadRenderRadiusMm` otherwise), in `color`.
     /// \detail `render::usesConeTracer(kind)` (currently only `k_bullet_light`, including its
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
@@ -1490,7 +1339,7 @@ class Renderer3d final : public Renderer {
             bool const is_disc = isDiscLikeProjectile(projectileBody(p));
             bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
             double const radius_mm =
-                is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                is_disc ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
             float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)));
             bool const faded = fade < 1.0f;
@@ -1541,7 +1390,7 @@ class Renderer3d final : public Renderer {
                 // state in flight). The tracer streak above is unaffected
                 // ("Its trail stays as is").
                 render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.id);
-                HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
+                render::HoverMineDiscAxes const axes = render::hoverMineDiscAxes(pose);
                 double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                 double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);
                 SDL_FColor mine_color = mineCoreColor(projectilePayload(p));

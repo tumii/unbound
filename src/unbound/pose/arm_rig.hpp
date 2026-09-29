@@ -322,13 +322,18 @@ namespace detail {
 /// \detail The grip is within the arm's `l1 + l2` of its root, so `weaponArmPose` puts the
 ///   effector on it (1e-6 mm), for these held (firing) boxes at yaw 0 and pitches -45..+45 in
 ///   15-degree steps, with the aim point on the view ray `k_view_aim_distance_mm` (1 km) from the
-///   eye (measured 2026-09-29 with the 200/200 weapon arm, PLAN-suit-pack-and-arms): on the heavy's
-///   large arm (side -1, root on the pack's top front edge) the impalers L at every pitch, the
-///   mortar at >= -30, the disc, shuriken and grenade launchers L at >= 0 and the chaingun L at >=
-///   -15 degrees; lower aims leave the grip out of reach (by up to 113 mm) and the arm stretches
-///   straight toward it. The arm-slot railgun (side +1) reaches its grip on the light at >= -30
-///   degrees (39 mm short at -45) and on the medium and heavy at >= 0 degrees (short by 30, 93, 158
-///   mm on the medium and 71, 159, 244 mm on the heavy at -15, -30, -45).
+///   eye (measured 2026-09-29 with the 200/200 weapon arm, PLAN-suit-pack-and-arms; re-measured
+///   with the bore-and-grip weapon envelopes and their muzzle insets, PLAN-weapon-models fix round
+///   1): on the heavy's large arm (side -1, root on the pack's top front edge) the impalers L and
+///   the mortar at every pitch, the chaingun L at >= -30 (22 mm short at -45), the grenade launcher
+///   L at >= -15 (21, 66 mm short at -30, -45), the disc and shuriken launchers L at >= 0 (16 to
+///   18, 68 to 71, 115 to 118 mm short at -15, -30, -45); below those the grip parameter is
+///   clamped at the box's rear end and the arm stretches straight toward it. The arm-slot railgun
+///   (side +1; its envelope and muzzle are unchanged by the class envelopes) reaches its grip on
+///   the light at >= -30 degrees (39 mm short at -45) and on the medium and heavy at >= 0 degrees
+///   (short by 30, 93, 158 mm on the medium and 71, 159, 244 mm on the heavy at -15, -30, -45); the
+///   grip parameter stays inside the box's length there, so the shortfall is the arm root's
+///   distance from the grip line, not the box's extent.
 /// \pre as `weaponArmRoot`; `held.forward` unit.
 [[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
                                                 Vec3<double> const& aim_frame, double side,

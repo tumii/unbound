@@ -8,8 +8,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 // discPose's own \detail (PLAN-visual-fidelity-weapons-arm, Design "Disc axis"): the drawn disc's
 // centre/axis/radius/thickness, a pure function of ProjectileState alone.
@@ -81,20 +81,17 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
                  weapon::WeaponType::k_disc_launcher_l);
 
-    EXPECT_DOUBLE_EQ(
-        discPose(disc_s).radius_mm,
-        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_s).numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(
-        discPose(disc_m).radius_mm,
-        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_m).numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(
-        discPose(disc_l).radius_mm,
-        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_l).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(discPose(disc_s).radius_mm,
+                     discDrawRadius(weapon::WeaponType::k_disc_launcher_s).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(discPose(disc_m).radius_mm,
+                     discDrawRadius(weapon::WeaponType::k_disc_launcher_m).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(discPose(disc_l).radius_mm,
+                     discDrawRadius(weapon::WeaponType::k_disc_launcher_l).numerical_value_in(mm));
 }
 
 // PLAN-shuriken-launcher: discPose's own kind is never checked (the caller only ever asks for
 // isDiscLikeProjectile kinds) -- a the shuriken projectile's drawn radius comes off
-// discRenderRadiusMm(p.weapon) exactly like a disc's, never a re-pinned literal.
+// discDrawRadius(p.weapon) exactly like a disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
@@ -104,7 +101,7 @@ TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     DiscPose const pose = discPose(p);
     EXPECT_DOUBLE_EQ(
         pose.radius_mm,
-        discRenderRadiusMm(weapon::WeaponType::k_shuriken_launcher_m).numerical_value_in(mm));
+        discDrawRadius(weapon::WeaponType::k_shuriken_launcher_m).numerical_value_in(mm));
 }
 
 TEST(DiscPoseTest, HalfThicknessIsTheDocumentedFractionOfTheRadius) {

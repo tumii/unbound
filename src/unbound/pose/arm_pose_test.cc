@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -20,10 +21,14 @@
 #include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/marker.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -1660,6 +1665,142 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
                                         << static_cast<int>(load.item) << " f " << f;
             }
         }
+    }
+}
+
+// --- PLAN-weapon-models: heldThrowableCenter, heldDeployableState ---
+
+TEST(HeldThrowableCenterTest, IsTheHandThroughWindupAndThrowOfAThrownRoundOnly) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : k_throwing) {
+            for (PlayerState const& state : phaseStates(loaded(suit, load))) {
+                ArmPhase const phase = armMotion(state).phase;
+                std::optional<Vec3<Length>> const center =
+                    heldThrowableCenter(state, along(state, aim), k_now);
+                bool const in_hand = phase == ArmPhase::k_windup || phase == ArmPhase::k_throw;
+                ASSERT_EQ(center.has_value(), in_hand)
+                    << static_cast<int>(suit) << " phase " << static_cast<int>(phase);
+                if (!in_hand) continue;
+                Vec3<Length> const hand = armPose(state, along(state, aim), k_now, {}).joint[3];
+                EXPECT_QUANTITY_NEAR(hand.x, center->x, k_tol);
+                EXPECT_QUANTITY_NEAR(hand.y, center->y, k_tol);
+                EXPECT_QUANTITY_NEAR(hand.z, center->z, k_tol);
+            }
+        }
+    }
+}
+
+TEST(HeldThrowableCenterTest, IsNulloptForAGroundMineAndEveryOtherArmItemInEveryPhase) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    std::vector<ArmLoad> others(k_placing.begin(), k_placing.end());
+    others.push_back(ArmLoad{ArmItem::k_flag, weapon::k_default_arm_throw});
+    others.push_back(ArmLoad{ArmItem::k_grapple, weapon::WeaponType::k_grapple});
+    others.push_back(ArmLoad{ArmItem::k_weapon, weapon::WeaponType::k_railgun});
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : others) {
+            for (PlayerState const& state : phaseStates(loaded(suit, load))) {
+                EXPECT_FALSE(heldThrowableCenter(state, along(state, aim), k_now).has_value())
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+            }
+        }
+    }
+}
+
+// The in-hand round ends on the release tick (k_return at progress 0); just before it the hand is
+// on throwOrigin, where the live round spawns.
+TEST(HeldThrowableCenterTest, EndsOnTheReleaseTickWithTheHandOnThrowOrigin) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState release = loaded(suit, k_throwing[0]);
+        release.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+        ASSERT_EQ(armMotion(release).phase, ArmPhase::k_return);
+        EXPECT_FALSE(heldThrowableCenter(release, along(release, aim), k_now).has_value());
+
+        PlayerState before = release;
+        before.arm.cooldown_remaining = release.arm.cooldown_remaining + 1 * ns;
+        ASSERT_EQ(armMotion(before).phase, ArmPhase::k_throw);
+        std::optional<Vec3<Length>> const center =
+            heldThrowableCenter(before, along(before, aim), k_now);
+        ASSERT_TRUE(center.has_value());
+        // 1 ns short of the swing's end; the hand moves far less than 1e-3 mm in 1 ns.
+        EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(*center - throwOrigin(before, aim)), 1e-3 * mm)
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(HeldDeployableStateTest, IsEngagedExactlyWhenHeldPlaceablePoseIs) {
+    Vec3<double> const aim{0.0, 1.0, 0.0};
+    std::vector<ArmLoad> loads(k_placing.begin(), k_placing.end());
+    loads.insert(loads.end(), k_throwing.begin(), k_throwing.end());
+    loads.push_back(ArmLoad{ArmItem::k_flag, weapon::k_default_arm_throw});
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : loads) {
+            for (PlayerState const& state : phaseStates(loaded(suit, load))) {
+                EXPECT_EQ(heldDeployableState(state, along(state, aim), k_now).has_value(),
+                          heldPlaceablePose(state, along(state, aim), k_now).has_value())
+                    << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
+            }
+        }
+    }
+}
+
+TEST(HeldDeployableStateTest, IsThePlacedKindAtFullHitPointsOnTheHoldersTeam) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLoad const& load : k_placing) {
+            if (!carries(suit, load)) continue;
+            PlayerState state = loaded(suit, load);
+            state.team_id = 2;
+            state.arm.charge_ns = k_arm_spinup_ns;
+            std::optional<DeployableState> const held =
+                heldDeployableState(state, along(state, aim), k_now);
+            ASSERT_TRUE(held.has_value()) << static_cast<int>(load.item);
+            DeployableKind const kind = armPlacedKind(load.item);
+            EXPECT_EQ(held->kind, kind);
+            Vec3<ExactLength> const extents = deployableHalfExtents(kind);
+            EXPECT_QUANTITY_EQ(extents.x, held->half_extents.x);
+            EXPECT_QUANTITY_EQ(extents.y, held->half_extents.y);
+            EXPECT_QUANTITY_EQ(extents.z, held->half_extents.z);
+            EXPECT_EQ(held->team_id, state.team_id);
+            EXPECT_EQ(held->hitpoints, held->hitpoints_max);
+            EXPECT_FALSE(held->mine_hovers);
+            switch (kind) {
+                case DeployableKind::k_mine:
+                    EXPECT_EQ(held->hitpoints, k_mine_hitpoints);
+                    EXPECT_EQ(held->payload, weapon::payload(load.weapon));
+                    break;
+                case DeployableKind::k_protector_turret:
+                    EXPECT_EQ(
+                        held->hitpoints,
+                        extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints);
+                    break;
+                case DeployableKind::k_marker_turret:
+                    EXPECT_EQ(held->hitpoints,
+                              extension<weapon::Marker>(weapon::WeaponType::k_marker)->hitpoints);
+                    break;
+                case DeployableKind::k_box:
+                    ADD_FAILURE() << "no arm item places a box";
+                    break;
+            }
+        }
+    }
+}
+
+// Every payload a ground mine can carry reaches the held mine.
+TEST(HeldDeployableStateTest, AHeldMineCarriesItsArmWeaponsPayload) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
+          weapon::PayloadType::k_shock}) {
+        weapon::WeaponType const mine =
+            weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, payload);
+        PlayerState state = loaded(suit::SuitType::k_medium, ArmLoad{ArmItem::k_grenade, mine});
+        state.arm.charge_ns = k_arm_spinup_ns;
+        std::optional<DeployableState> const held =
+            heldDeployableState(state, along(state, aim), k_now);
+        ASSERT_TRUE(held.has_value());
+        EXPECT_EQ(held->payload, weapon::payload(mine)) << static_cast<int>(payload);
     }
 }
 
