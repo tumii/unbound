@@ -270,6 +270,7 @@ TEST(SweptSphereFlagHitTest, AMovingFlagHitsAStationarySphereOnItsPath) {
 
 // --- applyExplosionForce on a flying flag round, every blast weapon ---
 
+// Measured at the nearest point of the flag hit volume (PLAN-flag-blast-push).
 TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormula) {
     Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
     ProjectileState const flag = flagRoundAt(base);
@@ -285,7 +286,8 @@ TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormul
         Vec3<double> const dir = normalized(Vec3<double>{3.0, 0.0, 4.0});
         Length const dist = ex->radius / 2.0;
         blast.position = roundedPoint(centre - dir * dist);
-        Vec3<Length> const from_blast = centre - len(blast.position);
+        Vec3<Length> const from_blast =
+            nearestFlagPoint(len(base), len(blast.position)) - len(blast.position);
         Length const dd = magnitude(from_blast);
         std::vector<PlayerState> agents;
         std::vector<ProjectileState> rounds = {flag};
