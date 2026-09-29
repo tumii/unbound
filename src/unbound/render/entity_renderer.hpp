@@ -55,7 +55,11 @@
 // (render/glow.hpp glowForAlpha). The entity shader adds `color.rgb / max(color.rgb) * glow` to
 // the lit colour, so a glowing draw can exceed 1.0 in the HDR scene target and the bloom pass
 // spreads it into a halo. `glow <= 0` (or NaN) draws exactly as without it. A colour whose rgb is
-// all zero gains no emissive term whatever `glow` is.
+// all zero gains no emissive term whatever `glow` is. addTranslucentCapsule and addOutlineCapsule
+// also take a `rim_exponent`: when positive, the emissive term is weighted by
+// `pow(1 - |dot(normal, view_dir)|, rim_exponent)`, so a shell glows at its silhouette and not
+// over the face that covers the body. begin()'s `emissive` switch turns every emissive term off
+// for the frame.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
@@ -97,8 +101,12 @@ class EntityRenderer {
     /// \brief Starts a frame: stores the view-projection matrix (double math, narrowed to float32
     ///   per draw at upload -- camera3d.hpp) and the camera position/forward (world mm; `forward`
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
-    ///   sort, and clears the submit lists.
-    void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward);
+    ///   sort and the rim falloff's view direction, and clears the submit lists.
+    /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
+    ///   this frame, whatever their add* call passed, so every draw looks exactly as it did before
+    ///   PLAN-add-glow (the `glow_percent` 0 path). It applies until the next begin().
+    void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
+               bool emissive = true);
 
     /// \brief Submits an OPAQUE suit capsule.
     /// \detail `feet_pos_mm` is the ground-contact point (the capsule's LOWEST point) --
@@ -116,9 +124,14 @@ class EntityRenderer {
     ///   uniformScale(inflate_scale)` (addDraw's composition) already scales about that center
     ///   before placing it in the world, exactly like addCapsule's scale=1.0 case. Drawn in the
     ///   translucent pass (alpha-blended, depth-sorted back-to-front) so it reads as a glow shell
-    ///   around the opaque body. `suit_index` out of range is ignored.
+    ///   around the opaque body. `suit_index` out of range is ignored. `rim_exponent > 0` weights
+    ///   the `glow` emissive term by `pow(1 - |dot(normal, view_dir)|, rim_exponent)`, `view_dir`
+    ///   being the direction from the camera (begin()) to the capsule's centre for the whole draw:
+    ///   full glow at the silhouette, none where the shell faces the camera. `rim_exponent <= 0`
+    ///   (the default) glows uniformly; a camera at the capsule's centre glows uniformly too.
     void addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                               SDL_FColor const& color, float glow = 0.0f);
+                               SDL_FColor const& color, float glow = 0.0f,
+                               float rim_exponent = 0.0f);
 
     /// \brief Submits an OUTLINE-only capsule shell (PLAN-overcharge-visuals fix round 1): same
     ///   feet anchor/per-suit mesh/`inflate_scale` convention as `addTranslucentCapsule`, but
@@ -135,8 +148,9 @@ class EntityRenderer {
     ///   ordinary translucent pass (so it composites on top of e.g. the shield shell within that
     ///   same ring) but before the ghost-shell pass (which must stay last, see the header's own
     ///   doc). `suit_index` out of range is ignored.
+    ///   `rim_exponent` weights the emissive term exactly as for `addTranslucentCapsule`.
     void addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                           SDL_FColor const& color, float glow = 0.0f);
+                           SDL_FColor const& color, float glow = 0.0f, float rim_exponent = 0.0f);
 
     /// \brief Submits an OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles). Color
     ///   alpha is ignored (opaque pipeline). `radius_mm <= 0` is ignored.
@@ -282,7 +296,8 @@ class EntityRenderer {
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
     ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    ///   normal_matrix) and fragment (set=3: color, glow) uniforms on `cmd`.
+    ///   normal_matrix) and fragment (set=3: color, glow and rim falloff; zero while begin()'s
+    ///   `emissive` is false) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
@@ -305,6 +320,9 @@ class EntityRenderer {
         // The add* call's trailing `glow`: the emissive peak before alpha, pushed as
         // EntityFragUniforms::glow[0].
         float glow = 0.0f;
+        // The rim falloff pushed as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
+        // direction scaled by the rim exponent, or zero for a uniform glow.
+        float rim[3] = {};
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
@@ -325,6 +343,11 @@ class EntityRenderer {
     void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Mat4 const& model,
                  Mat4 const& normal_matrix, SDL_FColor const& color, float glow,
                  double radius_start_mm = 1.0, double radius_end_mm = 1.0);
+
+    /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
+    ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
+    ///   at `center_mm`.
+    void applyRimFalloff(PendingDraw* draw, Vec3 const& center_mm, float rim_exponent) const;
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
@@ -351,6 +374,7 @@ class EntityRenderer {
     Mat4 m_view_proj = Mat4::identity();
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
+    bool m_emissive = true;
     std::vector<PendingDraw> m_opaque;
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;

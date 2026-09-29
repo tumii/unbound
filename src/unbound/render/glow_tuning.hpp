@@ -54,6 +54,11 @@ inline constexpr GlowLevel k_glow_explosion = GlowLevel::k_bright;
 /// The shield flash shell around an agent. Faint: the shell covers the whole body, so a stronger
 /// level bleaches the suit inside it.
 inline constexpr GlowLevel k_glow_shield_flash = GlowLevel::k_faint;
+/// The exponent of the rim falloff the shield flash shell and the overcharge rim glow with
+/// (EntityRenderer::addTranslucentCapsule's `rim_exponent`): their emissive term is weighted by
+/// `pow(1 - |cos(view angle)|, k_glow_rim_exponent)`, so the halo sits at the silhouette and the
+/// suit inside keeps its colour. Engineering choice (fix round 2).
+inline constexpr float k_glow_rim_exponent = 3.0f;
 /// The overcharge outline rim around an agent. Faint: the rim hugs the whole silhouette, so a
 /// stronger level blooms over the suit and hides its colour.
 inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;

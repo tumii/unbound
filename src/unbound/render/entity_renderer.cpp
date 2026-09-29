@@ -367,8 +367,9 @@ EntityRenderer::~EntityRenderer() {
 }
 
 void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
-                           Vec3 const& camera_forward) {
+                           Vec3 const& camera_forward, bool emissive) {
     m_view_proj = view_proj;
+    m_emissive = emissive;
     m_camera_pos_mm = camera_pos_mm;
     m_camera_forward = normalized(camera_forward);
     m_opaque.clear();
@@ -415,9 +416,21 @@ void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FCo
             glow);
 }
 
+void EntityRenderer::applyRimFalloff(PendingDraw* draw, Vec3 const& center_mm,
+                                     float rim_exponent) const {
+    if (!(rim_exponent > 0.0f)) return;
+    Vec3 const to_center = center_mm - m_camera_pos_mm;
+    double const distance_mm = std::sqrt(dot(to_center, to_center));
+    if (distance_mm <= 0.0) return;
+    Vec3 const scaled = to_center * (static_cast<double>(rim_exponent) / distance_mm);
+    draw->rim[0] = static_cast<float>(scaled.x);
+    draw->rim[1] = static_cast<float>(scaled.y);
+    draw->rim[2] = static_cast<float>(scaled.z);
+}
+
 void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm,
                                            double inflate_scale, SDL_FColor const& color,
-                                           float glow) {
+                                           float glow, float rim_exponent) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
     // Same feet -> mesh-center offset as addCapsule; translation(center) *
     // uniformScale(inflate_scale) then scales the origin-centered mesh about that center before
@@ -427,10 +440,12 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     Mat4 const model = translation(center) * uniformScale(inflate_scale);
     addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
             color, glow);
+    applyRimFalloff(&m_translucent.back(), center, rim_exponent);
 }
 
 void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
-                                       double inflate_scale, SDL_FColor const& color, float glow) {
+                                       double inflate_scale, SDL_FColor const& color, float glow,
+                                       float rim_exponent) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
     // Identical placement math to addTranslucentCapsule -- only the target list (and therefore the
     // front-face-culled pipeline render() binds for it) differs.
@@ -439,6 +454,7 @@ void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
     Mat4 const model = translation(center) * uniformScale(inflate_scale);
     addDraw(&m_outline, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model, color,
             glow);
+    applyRimFalloff(&m_outline.back(), center, rim_exponent);
 }
 
 void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
@@ -614,10 +630,10 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             vert_uniforms.radius_range[3] = 0.0f;
             EntityFragUniforms frag_uniforms;
             std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
-            frag_uniforms.glow[0] = draw.glow;
-            frag_uniforms.glow[1] = 0.0f;
-            frag_uniforms.glow[2] = 0.0f;
-            frag_uniforms.glow[3] = 0.0f;
+            frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
+            frag_uniforms.glow[1] = m_emissive ? draw.rim[0] : 0.0f;
+            frag_uniforms.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
+            frag_uniforms.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,
