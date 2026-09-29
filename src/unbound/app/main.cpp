@@ -232,6 +232,22 @@ void copyHudDomainFields(unbound::GameConfig const& src, unbound::GameConfig* ds
     }
 }
 
+constexpr float k_time_scale_label_top_px = 64.0f;
+constexpr ImU32 k_time_scale_label_color = IM_COL32(255, 191, 64, 255);
+
+/// \brief Draws the development time-scale label (PLAN-dev-time-scale) on ImGui's foreground draw
+///   list, horizontally centred on the main viewport with its top edge
+///   `k_time_scale_label_top_px` below the viewport top (below the default `score` element, above
+///   `announce`), in amber.
+/// \pre An ImGui frame is open.
+void drawTimeScaleLabel(std::string const& label) {
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    ImVec2 const text_size = ImGui::CalcTextSize(label.c_str());
+    ImVec2 const position{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
+                          viewport->Pos.y + k_time_scale_label_top_px};
+    ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -382,6 +398,10 @@ int main(int argc, char** argv) {
     SDL_Scancode chat_keys[2];
     SDL_Scancode chat_team_keys[2];
     SDL_Scancode screenshot_keys[2];
+    SDL_Scancode time_faster_keys[2];
+    SDL_Scancode time_slower_keys[2];
+    SDL_Scancode time_reset_keys[2];
+    SDL_Scancode time_pause_keys[2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -452,6 +472,10 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_chat, chat_keys);
         resolveBinding(config.bind_chat_team, chat_team_keys);
         resolveBinding(config.bind_screenshot, screenshot_keys);
+        resolveBinding(config.bind_time_faster, time_faster_keys);
+        resolveBinding(config.bind_time_slower, time_slower_keys);
+        resolveBinding(config.bind_time_reset, time_reset_keys);
+        resolveBinding(config.bind_time_pause, time_pause_keys);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -860,6 +884,14 @@ int main(int argc, char** argv) {
     // keyboard it releases mouselook and swallows every key exactly as the
     // settings menu does, so nothing typed leaks into gameplay input.
     bool chat_input_open = false;
+    // The development time scale (PLAN-dev-time-scale): owned here, session-only, published to
+    // the local session thread whenever it changes. It never leaves its default outside local play.
+    unbound::app::TimeScale time_scale;
+    auto const set_time_scale = [&](unbound::app::TimeScale const next) {
+        if (next == time_scale) return;
+        time_scale = next;
+        time_scale_buffer.publish(time_scale);
+    };
     unbound::ChatScope chat_scope = unbound::ChatScope::k_all;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     std::uint64_t next_chat_request_id = 1;
@@ -1783,6 +1815,24 @@ int main(int argc, char** argv) {
                 matchesBinding(event.key.scancode, screenshot_keys)) {
                 renderer->requestScreenshot();
             }
+            if (net.mode == NetMode::k_local && !unbound::app::keyPickerOpen(key_picker) &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                unbound::app::TimeScale next = time_scale;
+                if (matchesBinding(event.key.scancode, time_faster_keys)) {
+                    next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_faster);
+                }
+                if (matchesBinding(event.key.scancode, time_slower_keys)) {
+                    next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_slower);
+                }
+                if (matchesBinding(event.key.scancode, time_reset_keys)) {
+                    next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_reset);
+                }
+                if (matchesBinding(event.key.scancode, time_pause_keys)) {
+                    next =
+                        applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_toggle_pause);
+                }
+                set_time_scale(next);
+            }
             // F11 and Alt+Enter cycle the window mode (borderless -> fullscreen -> windowed ->
             // borderless, config/window_mode.hpp's nextWindowMode) -- a shell-level key like F5/F8
             // above, not a rebindable Binding, and never gated on app_mode/menu state (works in
@@ -2460,10 +2510,13 @@ int main(int argc, char** argv) {
         if (config_menu.open) unbound::app::drawModalDim();
         bool open_hud_browser = false;
         bool open_loadout_screen_from_menu = false;
+        unbound::app::TimeScale menu_time_scale = time_scale;
         if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
-                                         &open_hud_browser, &open_loadout_screen_from_menu)) {
+                                         &open_hud_browser, &open_loadout_screen_from_menu,
+                                         &menu_time_scale, net.mode == NetMode::k_local)) {
             apply_bindings();
         }
+        set_time_scale(menu_time_scale);
         // The loadouts section's "Open loadout screen" button (PLAN-loadout-screen-v2): close
         // this menu and open the loadout screen the same way bind_loadout_screen (N) does.
         if (open_loadout_screen_from_menu) config_menu.open = false;
@@ -3017,8 +3070,10 @@ int main(int argc, char** argv) {
         // by the wall-clock fraction into the current tick, exactly as the
         // projectile head does below. Presentation only -- camera/HUD read the
         // raw snapshot; only the scene's drawn body/plate/effects use this.
+        scene_input.tick_wall_ns =
+            unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
         scene_input.agent_frac =
-            unbound::subTickFraction(now_ns, snapshot_arrival_ns, unbound::k_physics_tick_ns);
+            unbound::subTickFraction(now_ns, snapshot_arrival_ns, scene_input.tick_wall_ns);
         scene_input.follow_active = followed != nullptr;
         scene_input.follow_first_person = spectate_view == 0;
         if (followed != nullptr) {
@@ -3181,6 +3236,10 @@ int main(int argc, char** argv) {
         // FrameScene::match is simply that value copied through.
         scene.match = match_view;
 
+        if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
+            !time_label.empty()) {
+            drawTimeScaleLabel(time_label);
+        }
         renderer->drawFrame(scene, hud_state);
 
         if (auto shot = renderer->takeScreenshot()) {
