@@ -527,6 +527,7 @@ cc_test(
     deps = [
         ":api",
         ":entity_effects",
+        "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/pose:human_arm",
         "//unbound/common:suit",
