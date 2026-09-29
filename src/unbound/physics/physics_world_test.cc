@@ -6263,6 +6263,38 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     EXPECT_FALSE(held.intents.throw_held);
 }
 
+// PLAN-wrist-laser: the laser has no sim effect but survives the freeze, so a spawning agent can
+// already point it.
+TEST(HeldInputTest, LaserHeldIsCopiedForBothValues) {
+    for (bool const on : {false, true}) {
+        PlayerInputState in;
+        in.controls.laser_held = on;
+        in.controls.jet_held = true;
+        EXPECT_EQ(heldInput(in).controls.laser_held, on);
+    }
+}
+
+// PLAN-wrist-laser: step() copies this tick's laser_held into look.laser_on, whatever the previous
+// tick's value was, for a live body and for a spawn-held one.
+TEST(StepLaserTest, LaserOnEqualsThisTicksLaserHeld) {
+    GameMap const map = makeFlatTestMap();
+    for (bool const was_on : {false, true}) {
+        for (bool const held : {false, true}) {
+            for (bool const spawn_held : {false, true}) {
+                PlayerState prev = freshAgent();
+                prev.look.laser_on = was_on;
+                if (spawn_held) prev.vitals.spawn_hold_remaining_ns = 30'000'000 * ns;
+                PlayerInputState in;
+                in.controls.tick = k_step_now;
+                in.controls.laser_held = held;
+                AgentStep const next = step(prev, AgentInput(in), k_step_now, map);
+                EXPECT_EQ(next.state.look.laser_on, held)
+                    << "was_on " << was_on << " spawn_held " << spawn_held;
+            }
+        }
+    }
+}
+
 TEST(HeldInputTest, DefaultInputIsIdempotent) {
     PlayerInputState const in;
     PlayerInputState const held = heldInput(in);
