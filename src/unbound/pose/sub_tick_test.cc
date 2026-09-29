@@ -8,9 +8,12 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 
 namespace unbound {
 namespace {
@@ -169,6 +172,48 @@ TEST(SubTickPoseStateTest, MeleeSwingProgressBetweenTicksIsMonotoneInAhead) {
         EXPECT_GE(*p, previous);
         previous = *p;
     }
+}
+
+// armMotion (arm_pose.hpp) of the drawn state a part of a tick ahead lies between this tick's
+// and the next tick's (`next` is `state` one sim tick on) and does not fall as `ahead` grows.
+void expectArmMotionBetweenTicks(PlayerState const& state, PlayerState const& next) {
+    ArmMotion const at_now = armMotion(state);
+    ArmMotion const at_next = armMotion(next);
+    ASSERT_EQ(at_now.phase, at_next.phase) << "fixture must stay in one phase for the tick";
+    double previous = at_now.progress;
+    for (int quarter = 0; quarter <= 4; ++quarter) {
+        ArmMotion const m = armMotion(subTickPoseState(state, k_tick * quarter / 4));
+        ASSERT_EQ(m.phase, at_now.phase) << quarter;
+        EXPECT_GE(m.progress, at_now.progress) << quarter;
+        EXPECT_LE(m.progress, at_next.progress) << quarter;
+        EXPECT_GE(m.progress, previous) << quarter;
+        previous = m.progress;
+    }
+    EXPECT_LT(at_now.progress, at_next.progress) << "fixture must be mid-phase";
+}
+
+// The throw windup: charge_ns counts up toward k_arm_spinup_ns.
+TEST(SubTickPoseStateTest, ArmWindupProgressBetweenTicksIsMonotoneInAhead) {
+    ASSERT_GT(k_arm_spinup_ns, 4 * k_tick);
+    PlayerState state;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.charge_ns = k_arm_spinup_ns / 2;
+    PlayerState next = state;
+    next.arm.charge_ns += k_tick;
+    ASSERT_EQ(armMotion(state).phase, ArmPhase::k_windup);
+    expectArmMotionBetweenTicks(state, next);
+}
+
+// The throw swing: the arm cooldown counts down from armFireCooldownNs(item).
+TEST(SubTickPoseStateTest, ArmThrowProgressBetweenTicksIsMonotoneInAhead) {
+    ASSERT_GT(k_arm_throw_swing_ns, 4 * k_tick);
+    PlayerState state;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.cooldown_remaining = armFireCooldownNs(ArmItem::k_grenade) - k_arm_throw_swing_ns / 4;
+    PlayerState next = state;
+    next.arm.cooldown_remaining -= k_tick;
+    ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
+    expectArmMotionBetweenTicks(state, next);
 }
 
 }  // namespace

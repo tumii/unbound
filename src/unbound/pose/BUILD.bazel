@@ -484,6 +484,7 @@ cc_test(
     name = "sub_tick_test",
     srcs = ["sub_tick_test.cc"],
     deps = [
+        ":pose",
         ":sub_tick",
         ":weapon_progress",
         "//src/unbound/core",
