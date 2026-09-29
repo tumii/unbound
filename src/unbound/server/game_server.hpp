@@ -127,10 +127,12 @@ class GameServer {
     ///   record.pouch, current world tick - record.at, suit, item)` when `agent_id` has a pouch
     ///   record, nullopt otherwise.
     /// \detail The record is written at the end of every `tick()` for every agent in the world
-    ///   with `vitals.armor > 0` and `arm.item != ArmItem::k_flag` (its `items_ready`,
-    ///   `refill_remaining_ns` and the world tick after the step), keyed by agent id, so it
-    ///   outlives the body on death like the team. A flag carrier's record keeps the pouch from
-    ///   before the grab. `removeAgent` erases the id's record and `resetWorld` erases all of
+    ///   with `vitals.armor > 0` (its `items_ready`, `refill_remaining_ns` and the world tick
+    ///   after the step), keyed by agent id, so it outlives the body on death like the team. A
+    ///   flag carrier (`arm.item == ArmItem::k_flag`) is recorded as the empty pouch with a fresh
+    ///   refill, `ArmPouch{0, 0}` (the pouch a flag release leaves), so a carrier who dies or
+    ///   suicides respawns from zero aged by the time dead, not with the pouch from before the
+    ///   grab. `removeAgent` erases the id's record and `resetWorld` erases all of
     ///   them, so a first spawn, a rejoin after removal, and every agent after `resetWorld` start
     ///   full; `addAgent` and `resetAgent` leave records as they are.
     /// \pre `suit` valid.
