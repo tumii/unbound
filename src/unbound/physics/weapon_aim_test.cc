@@ -19,6 +19,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -159,9 +160,9 @@ TEST(WeaponAimTest, JustBeyondTheThresholdTheFrameIsTheEyeToTargetDirection) {
     Vec3<double> const view{1.0, 0.0, 0.0};
     Vec3<Length> const target =
         eyePoint(state) +
-        Vec3<Length>{0.0 * mm, 0.0 * mm, k_degenerate_aim_from_spawn_mm + 0.5 * mm};
+        Vec3<Length>{0.0 * mm, k_degenerate_aim_from_spawn_mm + 0.5 * mm, 0.0 * mm};
     WeaponAim const aim = weaponAim(state, target, view);
-    expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, aim.frame);
+    expectDirNear(Vec3<double>{0.0, 1.0, 0.0}, aim.frame);
 }
 
 TEST(WeaponAimTest, ATargetOnTheEyeRayAimsAlongTheView) {
@@ -187,6 +188,235 @@ TEST(WeaponAimTest, TranslatingBodyAndTargetTogetherLeavesTheFrameUnchanged) {
     Vec3<Length> const shift{40'000.0 * mm, -13'000.0 * mm, 6000.0 * mm};
     expectDirNear(weaponAim(state, target, view).frame,
                   weaponAim(moved, target + shift, view).frame, 1e-9);
+}
+
+// --- weaponAim: the steep band (PLAN-steady-aim-frame) ---
+
+double const k_deg = std::numbers::pi_v<double> / 180.0;
+
+// The eye-to-target offset of azimuth `azimuth` and elevation `elevation` (radians), `dist` long.
+Vec3<Length> offsetAt(double azimuth, double elevation, MilliMeterF64 dist = 6000.0 * mm) {
+    return aimDirFromYawPitch(azimuth, elevation) * dist;
+}
+
+// Horizontal heading of a direction with a non-degenerate horizontal component.
+double headingOf(Vec3<double> const& dir) { return std::atan2(dir.y, dir.x); }
+
+TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
+    // Third-person parallax: targets off the view yaw, up to the band start, aim straight at the
+    // target bit for bit, independent of the view yaw and view_dir.
+    PlayerState state = agent(suit::SuitType::k_medium, 0.7, -0.2);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    Vec3<double> const view = aimDirFromViewAngles(state);
+    PlayerState turned = state;
+    turned.look.view_yaw = yawToQuantum(a_v + 2.0);
+    std::vector<double> elevations{k_aim_frame_blend_start - 1e-6,
+                                   -(k_aim_frame_blend_start - 1e-6)};
+    for (double e = -74.5; e <= 74.5; e += 7.45) elevations.push_back(e * k_deg);
+    for (double const el : elevations) {
+        for (double const off_deg : {40.0, 135.0, -100.0}) {
+            Vec3<Length> const target = eyePoint(state) + offsetAt(a_v + off_deg * k_deg, el);
+            WeaponAim const aim = weaponAim(state, target, view);
+            SCOPED_TRACE(std::to_string(el) + " " + std::to_string(off_deg));
+            expectDirEq(normalized(target - eyePoint(state)), aim.frame);
+            expectDirEq(aim.frame, weaponAim(turned, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+        }
+    }
+}
+
+TEST(WeaponAimSteepTest, MidBandTheHeadingIsHalfwayFromTheTargetAzimuthToTheYaw) {
+    PlayerState const state = agent(suit::SuitType::k_light, 1.3, 0.0);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
+    for (double const sign : {1.0, -1.0}) {
+        double const a_t = a_v + 30.0 * k_deg;
+        Vec3<Length> const target = eyePoint(state) + offsetAt(a_t, sign * mid);
+        WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+        SCOPED_TRACE(sign);
+        // smoothstep(1/2) = 1/2: halfway along the arc, elevation unchanged.
+        expectDirNear(aimDirFromYawPitch(a_v + 15.0 * k_deg, sign * mid), aim.frame, 1e-9);
+        EXPECT_NEAR(magnitude(aim.frame), 1.0, 1e-12);
+    }
+}
+
+TEST(WeaponAimSteepTest, TheBlendTurnsTowardTheViewYawAlongTheShorterArc) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.2, 0.0);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
+    // Target offset from the view yaw -> expected heading offset at w = 1/2, turned toward the view
+    // yaw along the shorter arc.
+    for (auto const [off_deg, expected_off_deg] :
+         {std::array<double, 2>{-60.0, -30.0}, std::array<double, 2>{170.0, 85.0},
+          std::array<double, 2>{200.0, -80.0}, std::array<double, 2>{-120.0, -60.0}}) {
+        Vec3<Length> const target = eyePoint(state) + offsetAt(a_v + off_deg * k_deg, mid);
+        WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+        SCOPED_TRACE(off_deg);
+        expectDirNear(aimDirFromYawPitch(a_v + expected_off_deg * k_deg, mid), aim.frame, 1e-9);
+    }
+}
+
+TEST(WeaponAimSteepTest, FromTheBandEndTheHeadingIsTheViewYaw) {
+    PlayerState const state = agent(suit::SuitType::k_medium, 4.0, 0.3);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    for (double const el : {k_aim_frame_blend_end, 87.0 * k_deg, -87.0 * k_deg}) {
+        for (double const off_deg : {120.0, -45.0, -170.0}) {
+            Vec3<Length> const target = eyePoint(state) + offsetAt(a_v + off_deg * k_deg, el);
+            WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+            SCOPED_TRACE(std::to_string(el) + " " + std::to_string(off_deg));
+            EXPECT_NEAR(std::remainder(headingOf(aim.frame) - a_v, 2.0 * std::numbers::pi), 0.0,
+                        1e-9);
+        }
+    }
+}
+
+TEST(WeaponAimSteepTest, JustEitherSideOfDirectlyBehindTheYawTheBlendTurnsOppositeWays) {
+    // The one documented discontinuity: a steep target exactly behind the view yaw. Mid-band, a
+    // target a hair to either side turns (almost) a quarter turn toward the yaw along its own
+    // shorter arc, so the two land on opposite sides of the yaw.
+    PlayerState const state = agent(suit::SuitType::k_light, 0.8, 0.0);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    double const pi = std::numbers::pi_v<double>;
+    double const mid = 0.5 * (k_aim_frame_blend_start + k_aim_frame_blend_end);
+    double const hair = 1e-4;
+    for (double const sign : {1.0, -1.0}) {
+        Vec3<Length> const target = eyePoint(state) + offsetAt(a_v + pi + sign * hair, mid);
+        WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+        SCOPED_TRACE(sign);
+        expectDirNear(aimDirFromYawPitch(a_v - sign * (pi / 2.0 - hair / 2.0), mid), aim.frame,
+                      1e-9);
+    }
+}
+
+TEST(WeaponAimSteepTest, ATargetBelowTheEyeAimsAlongTheViewYawForEveryYaw) {
+    // Criterion 1: straight below the eye, and 1 mm beside it in each world direction.
+    for (int q = 0; q < 65536; q += 97) {
+        PlayerState state = agent(suit::SuitType::k_medium, 0.0, -1.0);
+        state.look.view_yaw = static_cast<std::uint16_t>(q);
+        double const a_v = yawFromQuantum(state.look.view_yaw);
+        Vec3<double> const yaw_dir{std::cos(a_v), std::sin(a_v), 0.0};
+        Vec3<Length> const below = eyePoint(state) + Vec3<Length>{0.0 * mm, 0.0 * mm, -1500.0 * mm};
+        SCOPED_TRACE(q);
+        for (Vec3<Length> const& beside : {Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm},
+                                           Vec3<Length>{1.0 * mm, 0.0 * mm, 0.0 * mm},
+                                           Vec3<Length>{-1.0 * mm, 0.0 * mm, 0.0 * mm},
+                                           Vec3<Length>{0.0 * mm, 1.0 * mm, 0.0 * mm},
+                                           Vec3<Length>{0.0 * mm, -1.0 * mm, 0.0 * mm}}) {
+            Vec3<double> const frame =
+                weaponAim(state, below + beside, Vec3<double>{1.0, 0.0, 0.0}).frame;
+            expectDirNear(yaw_dir, detail::headingBasis(frame).horizontal, 1e-9);
+        }
+    }
+}
+
+TEST(WeaponAimSteepTest, AFineElevationSweepThroughTheBandNeverJumps) {
+    // Criterion 2b: 0.01 deg elevation steps from 70 to 89.5 deg change the frame by < 0.05 deg,
+    // for targets away from the line directly behind the view yaw.
+    PlayerState const state = agent(suit::SuitType::k_heavy, 1.1, 0.0);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    for (double const off_deg : {0.0, 40.0, -70.0, 140.0, 170.0, -170.0}) {
+        for (double const sign : {1.0, -1.0}) {
+            Vec3<double> prev{};
+            bool have_prev = false;
+            for (int i = 0; i <= 1950; ++i) {
+                double const el = sign * (70.0 + 0.01 * i) * k_deg;
+                Vec3<double> const frame =
+                    weaponAim(state, eyePoint(state) + offsetAt(a_v + off_deg * k_deg, el),
+                              Vec3<double>{1.0, 0.0, 0.0})
+                        .frame;
+                if (have_prev) {
+                    double const step = std::acos(std::clamp(dot(prev, frame), -1.0, 1.0)) / k_deg;
+                    EXPECT_LT(step, 0.05) << off_deg << " " << sign << " step " << i;
+                }
+                prev = frame;
+                have_prev = true;
+            }
+        }
+    }
+}
+
+TEST(WeaponAimSteepTest, StraightAboveOrBelowAimsAtTheViewYawAtTheElevationCap) {
+    PlayerState const state = agent(suit::SuitType::k_light, 2.5, -0.4);
+    double const a_v = yawFromQuantum(state.look.view_yaw);
+    for (double const sign : {1.0, -1.0}) {
+        Vec3<Length> const target =
+            eyePoint(state) + Vec3<Length>{0.0 * mm, 0.0 * mm, sign * 4000.0 * mm};
+        WeaponAim const aim = weaponAim(state, target, Vec3<double>{1.0, 0.0, 0.0});
+        SCOPED_TRACE(sign);
+        expectDirNear(aimDirFromYawPitch(a_v, sign * k_aim_frame_max_elevation), aim.frame, 1e-12);
+        expectPointNear(target, aim.target, 0.0 * mm);
+    }
+}
+
+TEST(WeaponAimSteepTest, TheElevationNeverExceedsTheCap) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.0, 0.0);
+    for (double const el : {80.0 * k_deg, 88.0 * k_deg, 89.5 * k_deg, -89.9 * k_deg}) {
+        Vec3<Length> const target = eyePoint(state) + offsetAt(1.0, el);
+        WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+        SCOPED_TRACE(el);
+        EXPECT_LE(std::abs(std::asin(aim.frame.z)), k_aim_frame_max_elevation + 1e-12);
+        EXPECT_NEAR(magnitude(aim.frame), 1.0, 1e-12);
+    }
+}
+
+TEST(WeaponAimSteepTest, TheFrameIsContinuousAcrossBothBandEdges) {
+    PlayerState const state = agent(suit::SuitType::k_medium, 0.9, 0.0);
+    double const a_t = yawFromQuantum(state.look.view_yaw) + 50.0 * k_deg;
+    double const eps = 1e-7;
+    for (double const edge : {k_aim_frame_blend_start, k_aim_frame_blend_end}) {
+        for (double const sign : {1.0, -1.0}) {
+            WeaponAim const below =
+                weaponAim(state, eyePoint(state) + offsetAt(a_t, sign * (edge - eps)),
+                          Vec3<double>{1.0, 0.0, 0.0});
+            WeaponAim const above =
+                weaponAim(state, eyePoint(state) + offsetAt(a_t, sign * (edge + eps)),
+                          Vec3<double>{1.0, 0.0, 0.0});
+            SCOPED_TRACE(std::to_string(edge) + " " + std::to_string(sign));
+            EXPECT_LT(magnitude(above.frame - below.frame), 1e-5);
+        }
+    }
+}
+
+TEST(WeaponAimSteepTest, TranslatingBodyAndASteepTargetTogetherLeavesTheFrameUnchanged) {
+    PlayerState const state = agent(suit::SuitType::k_light, 3.0, 0.0);
+    double const a_t = yawFromQuantum(state.look.view_yaw) - 70.0 * k_deg;
+    Vec3<double> const view = aimDirFromViewAngles(state);
+    PlayerState moved = state;
+    moved.body.position = Vec3Point<ExactLength>{state.body.position.x - 25'000 * mm,
+                                                 state.body.position.y + 8000 * mm,
+                                                 state.body.position.z + 3000 * mm};
+    Vec3<Length> const shift{-25'000.0 * mm, 8000.0 * mm, 3000.0 * mm};
+    for (double const el : {80.0 * k_deg, -88.0 * k_deg}) {
+        Vec3<Length> const target = eyePoint(state) + offsetAt(a_t, el);
+        expectDirNear(weaponAim(state, target, view).frame,
+                      weaponAim(moved, target + shift, view).frame, 1e-9);
+    }
+}
+
+TEST(WeaponAimSteepTest, OnTheViewRayOnlyTheElevationCapChangesTheFrame) {
+    // First person: the target on the view ray has the view yaw as its azimuth.
+    for (double const pitch : {80.0 * k_deg, -88.0 * k_deg, std::numbers::pi_v<double> / 2.0}) {
+        PlayerState const state = agent(suit::SuitType::k_medium, 1.9, pitch);
+        Vec3<double> const view = aimDirFromViewAngles(state);
+        WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (5000.0 * mm), view);
+        double const capped = std::clamp(pitchFromQuantum(state.look.view_pitch),
+                                         -k_aim_frame_max_elevation, k_aim_frame_max_elevation);
+        SCOPED_TRACE(pitch);
+        expectDirNear(aimDirFromYawPitch(yawFromQuantum(state.look.view_yaw), capped), aim.frame,
+                      1e-9);
+    }
+}
+
+TEST(WeaponAimSteepTest, ASteepTargetIsStoredAndRoundsStillFlyThroughIt) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.4, -1.4);
+    Vec3<Length> const eye = eyePoint(state);
+    Vec3<Length> const target = eye + offsetAt(2.0, -86.0 * k_deg, 3000.0 * mm);
+    WeaponAim const aim = weaponAim(state, target, aimDirFromViewAngles(state));
+    expectPointNear(target, aim.target, 0.0 * mm);
+    // A spawn beside the eye, as a muzzle would be.
+    Vec3<Length> const spawn = eye + aim.frame * (400.0 * mm);
+    Vec3<double> const dir = roundDirection(spawn, aim);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, distanceFromLine(spawn, dir, target), k_tol);
+    EXPECT_GT(dot(target - spawn, dir), 0.0 * mm);
 }
 
 // --- weaponAimOf ---

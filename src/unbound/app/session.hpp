@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/core/types.hpp"
@@ -418,6 +419,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   hold (main.cpp stamped it), so `respawn_delay_s` here is only what bots need. A
 ///   `RespawnRequest::reserve_only` request is swallowed exactly like a spectator's (local play
 ///   has nobody else to reserve against, and no separate reservation state to update).
+///   A respawn rebuilds the world and the GameServer; the ego's arm pouch is carried across it:
+///   the rebuilt ego's `arm.items_ready`/`arm.refill_remaining_ns` are the old server's
+///   `carriedPouchFor(k_ego_agent_id, initial_state.suit_type, initial_state.arm.item)` when that
+///   is engaged (full otherwise), so dying does not refill the pouch.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
@@ -438,7 +443,15 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
-///   the new team.
+///   the new team. `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
+///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
+///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
+///   command, chat or tutorial handling, no input consume, no `SessionView` publish; the jet and
+///   attach loops are silenced once, by publishing an empty loop set, on entering the pause) and
+///   the loop polls every 10 ms of wall time; otherwise one tick runs per
+///   `tickWallPeriodNs(scale, 10 ms)` of wall time. A change of scale (`percent` or `paused`)
+///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
+///   length) is unaffected.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -450,7 +463,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       LoopQueue* loop_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, app::TutorialChannels tutorial = {});
+                      int bots, int bot_team, app::TutorialChannels tutorial = {},
+                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr);
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).

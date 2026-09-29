@@ -83,12 +83,14 @@ struct Explosion {
 ///   without a running countdown (`armed_remaining_ns == 0`) are pushed: a stuck or attached
 ///   round, and a loose sticky round that came off its agent with its countdown running, keep
 ///   their velocity; each pushed one's mass is looked up via
-///   weapon::describe, and a pushed round whose body is `k_flag` receives `k_flag_impulse_scale`
-///   times the formula's velocity change (physics/flag.hpp). Only velocities (and each agent's
-///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
-///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent
-///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent
-///   per agent the splash actually hurts. `friendly_fire` is the session rule
+///   weapon::describe, and a pushed round whose body is `k_flag` instead receives
+///   `flagBlastVelocityDelta(explosion, scaled impulse, flagPoleBaseOf(position))`
+///   (physics/flag_hit_volume.hpp): falloff and direction measured at the nearest point of its hit
+///   volume, times `k_flag_impulse_scale`; every other round's push is unchanged. Only velocities
+///   (and each agent's shield/armor) change, never positions. Applied exactly once, on the tick the
+///   explosion is created -- not a sustained field; no chained detonations. `source_owner` is the
+///   stable agent id of whoever fired the spawning projectile; `damage_out` (optional) receives one
+///   DamageEvent per agent the splash actually hurts. `friendly_fire` is the session rule
 ///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
 ///   damage (see damageLands) -- so a boost from a teammate's blast still works while the damage
 ///   does not. Whenever an agent's own `applyDamage` call actually removes hitpoints (`removed >

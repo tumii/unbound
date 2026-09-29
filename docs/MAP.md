@@ -54,7 +54,11 @@ modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity
   merge; tighten the rules file when a plan removes an edge, never loosen it
   silently. `docs/graphs/before.svg` / `after.svg` (+ `.dot`) show the graph
   before and after the 2026-09-03 re-cut; regenerate with
-  `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed).
+  `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed); the current
+  diagram is `docs/graphs/packages.{dot,svg}`. Since PLAN-test-and-deps-hygiene the wrapper also
+  runs `scripts/unused_deps.py --check` (allowlist `scripts/unused_deps_allow.txt`, tests in
+  `scripts/unused_deps_test.py`, run by hand). `tools/run_tests.sh` is the test command: unit stage,
+  then `//:smoke` (root `BUILD.bazel`; `manual` + `smoke` tagged timing probes).
 - No renderer depends on `app` any more, and `backend_2d` / `backend_3d` never
   depend on each other. **Known leftovers** (ISSUES "Refactor / architecture"):
   `ui:projectile_tracer` needs `render3d::Vec3`/`Vec4`, which still live in
@@ -152,7 +156,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
   render read thrusters, arm geometry, carrier arms, rests and parts. Animation stays in pose.
 
 ### physics
-`deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
+`deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`, `nearestFlagPoint`, `flagPoleBaseOf`, `flagBlastVelocityDelta`, the blast push on a flag; includes `explosion.hpp`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `pose/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`, `stepMarker`, `turnYawLimited`; implementation in `:sim`); `laser_ray.hpp` (`:sim`: `castLaserRay`, `k_marker_laser_solid_step_mm`, the one eye-ray cast the marker turret and the V laser share);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
@@ -250,7 +254,7 @@ that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 
 ### pose
 `//src/unbound/pose` (PLAN-extract-5, 2026-09-27): presentation poses that renderers draw and the
-simulation never reads. `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
+simulation never reads. `:sub_tick` (`sub_tick.hpp`, `subTickPoseState`: a `PlayerState` with its animation timers advanced by a sub-tick amount, used by `app:frame_scene` for `FrameScene::pose_ns`; PLAN-dev-time-scale). `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
 `solveTwoBone`; PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
 the utility arm's named keyframes, `armForward`/`blendArmJoints` FK, the hanging weapon arms
 `hangingWeaponPose`/`weaponArmPose`/`firingGripParameter`; deps `:arm_chain`, `:body_frame`),
@@ -367,7 +371,7 @@ player view.
 The shell. `session.hpp` (the three per-role thread mains: local / host /
 joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
-both binaries), `launch.hpp` (child-process spawner for the panel),
+both binaries), `launch.hpp` (child-process spawner for the panel), `time_scale.hpp` (`:time_scale`, header-only pure leaf: `TimeScale`, its commands, wall period and label; PLAN-dev-time-scale),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge), `hold_or_toggle.hpp` (`:hold_or_toggle`, no deps: a shell key that is held or toggled), `view_cycle.hpp` (`:view_cycle`, header-only, no deps: `nextMouselookView`/`launchThirdPort`, the Z cycle over first person and the three third-person ports; PLAN-ego-view-polish), `preview_overlays.hpp` (`:preview_overlays`: `buildPreviewOverlays`, `PreviewOverlayCache`, `previewWorld` — the one place that decides what the trajectory tube and marker laser show; deps preview, physics, render:api),
 `loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `unbound/game/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),

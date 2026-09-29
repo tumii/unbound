@@ -15,3 +15,11 @@ platform(
         "@bazel_tools//tools/cpp:clang-cl",
     ],
 )
+
+# The smoke stage: wall-time probes kept out of `bazel test //...` (tagged manual) and run by
+# tools/run_tests.sh only after the unit tests pass.
+test_suite(
+    name = "smoke",
+    tags = ["manual"],
+    tests = ["//src/unbound/physics:collision_performance_test"],
+)

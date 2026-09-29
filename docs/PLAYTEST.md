@@ -548,3 +548,41 @@ Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 
 777. `rig_g_place` (heavy protector, light mine; first and side): the arm lifts the item, held by its top-rear edge, into the top of the view; on release it is placed ahead. Known: the protector covers about 2/3 of the heavy's view (O7).
 778. Live match on every suit: throw, place, grab and return flags, switch weapons; watch other players from third person for pops, and a grenade thrown under a low ceiling (ISSUES (g)).
 
+## EQ. Grenade dps and side-arm draw (PLAN-grenade-dps-and-sidearm-swap, merged 2026-09-29 `9156158`; payload factor, target dps, grenade/disc ratio, slotSwitchDuration per carrier, the switch gate through step and slotSwitchProgress tested; no pictures: timing only)
+
+All steps: `./play`, local, 3D.
+
+787. **Side-arm draw.** Medium with a pistol: from the small gun press the pistol's key and fire at once. Correct: the pistol fires almost instantly (about 0.02 s) and the swap animation is just as quick. Back to the small gun: the usual short delay (0.15 s). Wrong: the pistol waits as long as before, or the animation lags the first shot.
+788. **Grenade launcher L.** Heavy with a grenade launcher L, hold fire. Correct: about 2.5 shots per second (was 5); the knockback still moves targets usefully. Wrong: still 5 per second.
+789. **Thumper.** About 1.25 shots per second (was 2.5).
+
+## ER. Steady aim frame (PLAN-steady-aim-frame, merged 2026-09-29 `8096fea`; three fix rounds; steep-band blend, 89° cap, continuity sweeps, criterion-1 yaw sweep, heading-rolled near-vertical basis at every yaw, rigid aim-target shift and an uphill smoke tested; photographed in `/tmp/unbound_sv/steady-aim-frame/` (+ `r2/`); never photographed: a third-person target off the view ray, side view, motion)
+
+All steps: `./play`, local, 3D, first person, then third person port 1, then side view.
+
+790. **Straight down.** Look straight down and walk in circles, turning. Correct: arms and gun stay put relative to the view at every heading (the gun's roll no longer turns with the world yaw); the body does not turn around. Wrong: the gun or body swings, flips, or rolls as you turn. Known: the heavy's gun sits inside the chest at -78° to -89° (ISSUES (d)).
+791. **Uphill.** Walk and ski uphill on a slope, looking slightly down, in third person watching a bot do the same. Correct: the bot's weapon sits still on its body. Your own first-person viewmodel may still shiver (not reached by this plan; run log O2): report whether it does.
+792. **Third person, steep down.** Third person port 1, jet up high and look straight down. Correct: the gun points down in front of you, not backwards. Wrong: it turns to face behind.
+793. **Side view, steep (known regression).** Side view, cursor steeply above or below you on the side behind the slice direction. Expected until the follow-up: the gun's heading swings out of the slice around 75°-85°. Report how bad it looks; the follow-up threads the side-view slice into the aim frame.
+794. **Crosshair.** Fire at a wall at 10 m, level and 45° down: rounds hit the crosshair as before.
+
+## ES. Grenade pouch persists (PLAN-grenade-pouch-persists, merged 2026-09-29 `e585cea`; carriedArmPouch input classes, the server record through ticks, death, resetAgent, removeAgent and resetWorld, the live-placed trim and a local respawn smoke tested; no pictures: state only)
+
+All steps: `./play`, local, medium suit with grenades (4).
+
+795. **Immediate respawn.** Throw all 4 grenades (F), press K, respawn at once. Correct: the arm row shows 0 ready and a refill in progress. Wrong: 4 ready.
+796. **Waiting dead.** Throw all, press K, wait on the map screen about three refill times (30 s), respawn. Correct: about 3 ready.
+797. **Item change.** While short, change the arm item in the loadout screen (N) to mines, respawn. Correct: the count carries over, clamped to the mine capacity.
+798. **Restart.** `/restart`: everyone starts full.
+799. **Rounds (decision O4).** In duel or slice wars, spend grenades and lose a round. Current behaviour: the next round starts with the carried pouch, not full. Say whether rounds should start full.
+
+## ET. HUD ring split (PLAN-hud-ring-split, merged 2026-09-29 `efef403`; ring layout, both vertex alphas, the outer edge along the arc, the arc's reach tested; photographed in `/tmp/unbound_sv/hud-ring-split/` (left, right, behind, front, overcharge only, hurt only, 720p and 1080p); never photographed: the 2D slice view)
+
+800. **Two rings.** `./play`, local, 3D, bots on. Get overcharged (a shock grenade from a bot, or your own at close range), then take a hit. Correct: a steady glow in the overcharge colour just inside a circle around the crosshair, and a red flash just outside it, much stronger and reaching further out on the side the hit came from. Wrong: the two colours mix in one band, or the flash is not red while overcharged. Over-corrected: the red arc covers the crosshair region. Known: a hit from the front puts the red haze under the centre messages (ISSUES "Hud-ring-split leftovers" (a)); say whether the overcharge ring feels too heavy in the aim zone.
+
+## EU. Flag blast push (PLAN-flag-blast-push, merged 2026-09-29 `1f0ac04`; nearest point incl. the tie rule, the push and both fallbacks, the radius boundary, the flag round in applyExplosionForce and a stepWorld smoke tested; no pictures: motion)
+
+All steps: `./play`, local, CTF map, any suit with a disc launcher.
+
+801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
+802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.

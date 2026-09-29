@@ -138,18 +138,16 @@ TEST(WeaponPoseTest, HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsAheadLeftA
     EXPECT_GT(muzzle.z, eye.z);
 }
 
-// A vertical aim direction is the documented degenerate case: cross(aim_dir, world_up) is too
-// short to normalize, so `right` falls back to world +x instead of producing a NaN, and the
-// resulting basis stays orthonormal.
-TEST(WeaponPoseTest, HeldPoseUsesWorldXAsRightWhenAimIsVerticalAndStaysFinite) {
+// A vertical aim frame has no heading of its own: the basis takes headingBasis' fallback heading
+// (+x), whose right is world -y. The barrel (roundDirection from the firing point) is only near
+// vertical, so its right tends to that, not equals it; the pose stays orthonormal and finite.
+TEST(WeaponPoseTest, HeldPoseTakesTheFallbackHeadingsRightWhenAimIsVerticalAndStaysFinite) {
     PlayerState state = makeState(suit::SuitType::k_medium);
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     Vec3<double> const aim_dir{0.0, 0.0, 1.0};
 
     WeaponBoxPose const pose = heldWeaponPose(state, along(state, aim_dir));
-    EXPECT_NEAR(pose.right.x, 1.0, 1e-3);
-    EXPECT_NEAR(pose.right.y, 0.0, 1e-3);
-    EXPECT_NEAR(pose.right.z, 0.0, 1e-3);
+    EXPECT_GT(dot(pose.right, Vec3<double>{0.0, -1.0, 0.0}), 0.99);
     EXPECT_NEAR(magnitude(pose.up), 1.0, 1e-9);
     EXPECT_NEAR(dot(pose.right, pose.up), 0.0, 1e-9);
 
@@ -281,7 +279,8 @@ void expectRightShoulderMirrorsShoulder(suit::SuitType suit, Vec3<double> const&
 
     Vec3<Length> const right_point = firingPoint(state, aim_dir, FiringMount::k_right_shoulder);
     Vec3<Length> const left_point = firingPoint(state, aim_dir, FiringMount::k_left_shoulder);
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
 
     Vec3<Length> const eye = eyePoint(state);
     EXPECT_QUANTITY_NEAR(dot(left_point - eye, basis.forward),
@@ -300,6 +299,116 @@ TEST(WeaponPoseTest, RightShoulderMirrorsTheLeftShoulderForALevelAimOnEverySuit)
 
 TEST(WeaponPoseTest, RightShoulderMirrorsTheLeftShoulderForAVerticalAim) {
     expectRightShoulderMirrorsShoulder(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0});
+}
+
+// --- aimBasis(aim_dir, heading): the near-vertical roll follows the heading ---
+
+void expectBasisOrthonormal(detail::AimBasis const& b) {
+    EXPECT_NEAR(magnitude(b.right), 1.0, 1e-9);
+    EXPECT_NEAR(magnitude(b.up), 1.0, 1e-9);
+    EXPECT_NEAR(dot(b.forward, b.right), 0.0, 1e-9);
+    EXPECT_NEAR(dot(b.forward, b.up), 0.0, 1e-9);
+    EXPECT_NEAR(dot(b.right, b.up), 0.0, 1e-9);
+}
+
+Vec3<double> headingRight(double yaw) {
+    return cross(Vec3<double>{std::cos(yaw), std::sin(yaw), 0.0}, Vec3<double>{0.0, 0.0, 1.0});
+}
+
+TEST(AimBasisWithHeadingTest, UpToTheNearVerticalThresholdItIsThePlainBasis) {
+    double const z_max = k_weapon_pose_near_vertical_dot;
+    for (double const z : {0.0, 0.5, -0.9, z_max, -z_max}) {
+        for (double const az : {0.0, 1.0, -2.5}) {
+            double const s = std::sqrt(1.0 - z * z);
+            Vec3<double> const aim{s * std::cos(az), s * std::sin(az), z};
+            for (double const heading_yaw : {0.0, 2.0, az}) {
+                Vec3<double> const heading{std::cos(heading_yaw), std::sin(heading_yaw), 0.0};
+                detail::AimBasis const got = detail::aimBasis(aim, heading);
+                detail::AimBasis const plain = detail::aimBasis(aim);
+                EXPECT_EQ(got.right.x, plain.right.x);
+                EXPECT_EQ(got.right.y, plain.right.y);
+                EXPECT_EQ(got.right.z, plain.right.z);
+                EXPECT_EQ(got.up.x, plain.up.x);
+                EXPECT_EQ(got.up.y, plain.up.y);
+                EXPECT_EQ(got.up.z, plain.up.z);
+            }
+        }
+    }
+}
+
+TEST(AimBasisWithHeadingTest, IsContinuousAcrossTheNearVerticalThreshold) {
+    double const z0 = k_weapon_pose_near_vertical_dot;
+    double const az = 0.3;
+    for (double const sign : {1.0, -1.0}) {
+        for (double const heading_off : {0.0, 0.7, -1.4}) {
+            Vec3<double> const heading{std::cos(az + heading_off), std::sin(az + heading_off), 0.0};
+            auto const at = [&](double z) {
+                double const s = std::sqrt(1.0 - z * z);
+                return detail::aimBasis(Vec3<double>{s * std::cos(az), s * std::sin(az), sign * z},
+                                        heading);
+            };
+            detail::AimBasis const below = at(z0 - 1e-10);
+            detail::AimBasis const above = at(z0 + 1e-10);
+            SCOPED_TRACE(std::to_string(sign) + " " + std::to_string(heading_off));
+            EXPECT_LT(magnitude(above.right - below.right), 1e-5);
+            EXPECT_LT(magnitude(above.up - below.up), 1e-5);
+        }
+    }
+}
+
+TEST(AimBasisWithHeadingTest, ForAnAimAlongTheHeadingRightIsTheHeadingsRightAtEveryPitch) {
+    for (double const yaw : {0.0, 1.2, 3.0, -2.2}) {
+        Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
+        for (double const pitch_deg : {0.0, 60.0, 87.5, 89.0, 89.99, -88.0, -89.0}) {
+            detail::AimBasis const b = detail::aimBasis(
+                aimDirFromYawPitch(yaw, pitch_deg * std::numbers::pi / 180.0), heading);
+            SCOPED_TRACE(std::to_string(yaw) + " " + std::to_string(pitch_deg));
+            expectBasisOrthonormal(b);
+            Vec3<double> const h = headingRight(yaw);
+            EXPECT_NEAR(b.right.x, h.x, 1e-9);
+            EXPECT_NEAR(b.right.y, h.y, 1e-9);
+            EXPECT_NEAR(b.right.z, h.z, 1e-9);
+        }
+    }
+}
+
+TEST(AimBasisWithHeadingTest, AVerticalAimTakesExactlyTheHeadingsRight) {
+    for (double const yaw : {0.0, 0.9, -2.7}) {
+        for (double const z : {1.0, -1.0}) {
+            detail::AimBasis const b = detail::aimBasis(
+                Vec3<double>{0.0, 0.0, z}, Vec3<double>{std::cos(yaw), std::sin(yaw), 0.0});
+            Vec3<double> const h = headingRight(yaw);
+            EXPECT_NEAR(b.right.x, h.x, 1e-12);
+            EXPECT_NEAR(b.right.y, h.y, 1e-12);
+            EXPECT_NEAR(b.right.z, h.z, 1e-12);
+            expectBasisOrthonormal(b);
+        }
+    }
+}
+
+// The art critic's blocker: at the aim-frame cap (view pitch +-89 deg) the held gun's roll
+// follows the view yaw the same way at every yaw, never a world axis.
+TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryYaw) {
+    for (double const pitch_deg : {89.0, -89.0}) {
+        double first_dot = 0.0;
+        double first_z = 0.0;
+        for (int q = 0; q < 65536; q += 1024) {
+            PlayerState state = makeState(suit::SuitType::k_medium);
+            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.look.view_yaw = static_cast<std::uint16_t>(q);
+            state.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+            WeaponBoxPose const pose = heldWeaponPose(state, weaponAimOf(state));
+            double const d = dot(pose.right, headingRight(yawFromQuantum(state.look.view_yaw)));
+            SCOPED_TRACE(std::to_string(pitch_deg) + " " + std::to_string(q));
+            EXPECT_GT(d, 0.99);
+            if (q == 0) {
+                first_dot = d;
+                first_z = pose.right.z;
+            }
+            EXPECT_NEAR(d, first_dot, 1e-6);
+            EXPECT_NEAR(pose.right.z, first_z, 1e-6);
+        }
+    }
 }
 
 // --- throwOrigin ---

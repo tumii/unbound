@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -12,7 +13,9 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/pose/sub_tick.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -337,6 +340,135 @@ TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
     EXPECT_EQ(scene.ended_rounds[0].id, 77u);
     EXPECT_EQ(scene.ended_rounds[0].end_tick, r.end_tick);
     EXPECT_EQ(scene.round_epoch, 5u);
+}
+
+// PLAN-dev-time-scale: tick_wall_ns is copied straight through; its default is the sim tick.
+TEST(BuildFrameSceneTest, TickWallNsIsCopiedThroughAndDefaultsToTheSimTick) {
+    FrameSceneInput input;
+    input.tick_wall_ns = 2 * k_physics_tick_ns;
+    EXPECT_EQ(buildFrameScene(input).tick_wall_ns, 2 * k_physics_tick_ns);
+    EXPECT_EQ(buildFrameScene(FrameSceneInput{}).tick_wall_ns, k_physics_tick_ns);
+}
+
+// Every agent with a running timer of each kind, so subTickPoseState has something to change.
+PlayerState makeTimedState(std::uint64_t agent_id) {
+    PlayerState state = makeState(agent_id, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                                  Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm});
+    NanosecondI64 const running = 3 * k_physics_tick_ns * ns;
+    state.arm.charge_ns = running;
+    state.arm.cooldown_remaining = running;
+    state.melee.cooldown_remaining = running;
+    state.slots.cooldown_remaining[1] = running;
+    state.slots.magazine_reload_remaining[2] = running;
+    return state;
+}
+
+FrameSceneInput timedInput(double pose_frac) {
+    FrameSceneInput input;
+    input.snapshot_ns = 500 * k_physics_tick_ns;
+    input.agent_frac = 0.5;
+    input.pose_frac = pose_frac;
+    input.ego_has_body = true;
+    input.ego = makeTimedState(1);
+    input.follow_active = true;
+    input.follow_state = makeTimedState(2);
+    input.bots.push_back(makeTimedState(3));
+    return input;
+}
+
+void expectTimersEqual(PlayerState const& expected, PlayerState const& actual) {
+    EXPECT_QUANTITY_EQ(expected.arm.charge_ns, actual.arm.charge_ns);
+    EXPECT_QUANTITY_EQ(expected.arm.cooldown_remaining, actual.arm.cooldown_remaining);
+    EXPECT_QUANTITY_EQ(expected.melee.cooldown_remaining, actual.melee.cooldown_remaining);
+    for (std::size_t i = 0; i < expected.slots.cooldown_remaining.size(); ++i) {
+        EXPECT_QUANTITY_EQ(expected.slots.cooldown_remaining[i],
+                           actual.slots.cooldown_remaining[i]);
+        EXPECT_QUANTITY_EQ(expected.slots.magazine_reload_remaining[i],
+                           actual.slots.magazine_reload_remaining[i]);
+    }
+}
+
+// pose_frac = 0 draws the exact tick: pose_ns is the snapshot time and every agent carries its
+// input timers, only its position blended.
+TEST(BuildFrameSceneTest, ZeroPoseFracDrawsAtTheSnapshotWithTheInputTimers) {
+    FrameSceneInput const input = timedInput(0.0);
+    FrameScene const scene = buildFrameScene(input);
+
+    EXPECT_EQ(scene.pose_ns, input.snapshot_ns);
+    expectTimersEqual(input.ego, scene.ego);
+    expectTimersEqual(input.follow_state, scene.follow_state);
+    ASSERT_EQ(scene.agents.size(), 1u);
+    expectTimersEqual(input.bots[0], scene.agents[0].state);
+    Vec3Point<ExactLength> const blended =
+        lerpPoint(input.ego.body.prev_position, input.ego.body.position, 0.5);
+    EXPECT_QUANTITY_EQ(blended.x, scene.ego.body.position.x);
+}
+
+// pose_frac = 0.5 draws half a sim tick ahead and advances every agent's timers by that much.
+TEST(BuildFrameSceneTest, HalfPoseFracAdvancesPoseNsAndEveryAgentsTimersByHalfATick) {
+    FrameSceneInput const input = timedInput(0.5);
+    FrameScene const scene = buildFrameScene(input);
+
+    EXPECT_EQ(scene.pose_ns, input.snapshot_ns + k_physics_tick_ns / 2);
+    NanosecondI64 const ahead = (scene.pose_ns - input.snapshot_ns) * ns;
+    expectTimersEqual(subTickPoseState(input.ego, ahead), scene.ego);
+    expectTimersEqual(subTickPoseState(input.follow_state, ahead), scene.follow_state);
+    ASSERT_EQ(scene.agents.size(), 1u);
+    expectTimersEqual(subTickPoseState(input.bots[0], ahead), scene.agents[0].state);
+}
+
+// pose_ns counts sim time, not wall time: a slowed tick_wall_ns does not stretch it.
+TEST(BuildFrameSceneTest, PoseNsIsIndependentOfTickWallNs) {
+    FrameSceneInput input = timedInput(0.5);
+    FrameScene const normal = buildFrameScene(input);
+    input.tick_wall_ns = 20 * k_physics_tick_ns;
+    EXPECT_EQ(buildFrameScene(input).pose_ns, normal.pose_ns);
+}
+
+// PLAN-steady-aim-frame: the position blend carries a set aim_target along rigidly, for the ego,
+// the follow target and every bot, at every agent_frac.
+TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
+    Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const now{1001 * mm, -333 * mm, 77 * mm};
+    PlayerState aiming = makeState(0, prev, now);
+    aiming.look.aim_target = Vec3Point<ExactLength>{900 * mm, -2500 * mm, -1200 * mm};
+    Vec3<ExactLength> const offset = *aiming.look.aim_target - aiming.body.position;
+
+    for (double const frac : {0.0, 0.5, 1.0}) {
+        FrameSceneInput input;
+        input.agent_frac = frac;
+        input.ego_has_body = true;
+        input.ego = aiming;
+        input.follow_active = true;
+        input.follow_state = aiming;
+        input.bots.push_back(aiming);
+        FrameScene const scene = buildFrameScene(input);
+        ASSERT_EQ(scene.agents.size(), 1u);
+        for (PlayerState const* s : {&scene.ego, &scene.follow_state, &scene.agents[0].state}) {
+            SCOPED_TRACE(frac);
+            ASSERT_TRUE(s->look.aim_target.has_value());
+            Vec3<ExactLength> const got = *s->look.aim_target - s->body.position;
+            EXPECT_QUANTITY_EQ(offset.x, got.x);
+            EXPECT_QUANTITY_EQ(offset.y, got.y);
+            EXPECT_QUANTITY_EQ(offset.z, got.z);
+        }
+    }
+}
+
+TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+    input.ego_has_body = true;
+    input.ego = makeState(1, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                          Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm});
+    input.follow_active = true;
+    input.follow_state = input.ego;
+    input.bots.push_back(input.ego);
+    FrameScene const scene = buildFrameScene(input);
+    EXPECT_FALSE(scene.ego.look.aim_target.has_value());
+    EXPECT_FALSE(scene.follow_state.look.aim_target.has_value());
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_FALSE(scene.agents[0].state.look.aim_target.has_value());
 }
 
 }  // namespace

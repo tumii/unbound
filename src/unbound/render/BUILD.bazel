@@ -163,7 +163,6 @@ cc_library(
     srcs = ["compass_layout.cpp"],
     hdrs = ["compass_layout.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/core"],
 )
 
 cc_test(
@@ -408,7 +407,6 @@ cc_test(
     deps = [
         "//unbound/common:weapon",
         ":entity_visual_tuning",
-        "//src/unbound/physics:types",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -433,7 +431,6 @@ cc_library(
     ],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
     ],
@@ -446,7 +443,6 @@ cc_test(
         "//unbound/common:weapon",
         ":disc_pose",
         "//src/unbound/core",
-        "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
@@ -652,7 +648,6 @@ cc_test(
     name = "suit_render_test",
     srcs = ["suit_render_test.cc"],
     deps = [
-        ":entity_renderer",
         ":suit_render",
         ":visuals",
         "//unbound/common:suit",
@@ -1070,9 +1065,6 @@ cc_library(
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
         "//src/unbound/world",
-        "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
@@ -1090,7 +1082,6 @@ cc_test(
         ":backend_2d",
         ":map_view",
         ":view_tuning",
-        "//src/unbound/overview:overview_structures",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//third_party/sdl3",
@@ -1156,7 +1147,6 @@ cc_library(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/pose",
-        "//src/unbound/pose:weapon",
         "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
         "//src/unbound/ui:flag_highlight",

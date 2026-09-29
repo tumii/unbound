@@ -14,6 +14,9 @@
 # that was under it lives here as `render:<target>`).
 
 app -> *
+# PLAN-dev-time-scale: app:frame_scene advances the drawn agents' animation timers with
+# pose:sub_tick. pose never reaches app or render.
+app -> pose
 
 audio -> physics
 audio -> sync
@@ -172,8 +175,6 @@ render:common -> render:terrain_mesh
 render:common -> render:view_tuning
 render:common -> render:visuals
 
-render:compass_layout -> core
-
 render:disc_pose -> core
 render:disc_pose -> physics
 
@@ -234,7 +235,6 @@ render:hud_layout -> common
 render:hud_layout -> render:hud_row_geometry
 
 render:minimap_layout -> overview
-render:minimap_layout -> physics
 render:minimap_layout -> render:hud_layout
 
 # PLAN-tutorial-map: one key-cap drawer shared by the ordinary keymap HUD element and the
@@ -244,7 +244,6 @@ render:keycaps -> render:hud_layout
 
 render:hud_common -> render:api
 render:hud_common -> render:hud_overlay_tuning
-render:hud_common -> render:keycaps
 render:hud_common -> render:view_tuning
 render:hud_common -> render:visuals
 render:hud_common -> ui
@@ -332,10 +331,8 @@ render:view_cameras -> core
 render:view_cameras -> physics
 render:view_cameras -> render:camera3d
 render:view_cameras -> render:camera_arm
-render:view_cameras -> render:entity_renderer
 render:view_cameras -> render:heightfield_pick
 render:view_cameras -> render:map_view
-render:view_cameras -> render:suit_render
 render:view_cameras -> render:view_tuning
 render:view_cameras -> world
 
@@ -351,7 +348,6 @@ render:visuals -> render:ended_round
 serve -> config
 serve -> net
 serve -> overview
-serve -> physics
 serve -> platform
 # the config server validates crosshair files with the same parser the game uses; hud_layout is a
 # data leaf (orchestrator, 2026-09-12)
@@ -424,8 +420,6 @@ tools/scene_viewer -> core
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> platform
-# PLAN-trajectory-preview: --predict/--laser and the scene-runner smoke test read the previews.
-tools/scene_viewer -> preview
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common

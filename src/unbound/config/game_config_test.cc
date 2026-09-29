@@ -339,6 +339,49 @@ TEST(GameConfigTest, PreviewBindingsAndTogglesRoundTripThroughSerialize) {
     EXPECT_TRUE(round.marker_laser_toggle);
 }
 
+// PLAN-dev-time-scale: the four time-scale bindings default to the keypad operators, no
+// secondary, are input-domain descriptors and round-trip through the input domain.
+TEST(GameConfigTest, TimeScaleBindingsDefaultToTheKeypadOperators) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.bind_time_faster.primary, "Keypad +");
+    EXPECT_EQ(defaults.bind_time_slower.primary, "Keypad -");
+    EXPECT_EQ(defaults.bind_time_reset.primary, "Keypad *");
+    EXPECT_EQ(defaults.bind_time_pause.primary, "Keypad /");
+    for (GameConfig::Binding const* b : {&defaults.bind_time_faster, &defaults.bind_time_slower,
+                                         &defaults.bind_time_reset, &defaults.bind_time_pause}) {
+        EXPECT_TRUE(b->secondary.empty());
+    }
+}
+
+TEST(GameConfigTest, TimeScaleBindingsAreInputDomainDescriptors) {
+    auto const& descriptors = fieldDescriptors();
+    for (std::string_view key :
+         {"bind_time_faster", "bind_time_slower", "bind_time_reset", "bind_time_pause"}) {
+        auto const it = std::find_if(descriptors.begin(), descriptors.end(),
+                                     [&](FieldDescriptor const& f) { return f.key == key; });
+        ASSERT_NE(it, descriptors.end()) << key << " missing from fieldDescriptors()";
+        EXPECT_EQ(it->section, ConfigSection::k_input) << key;
+    }
+}
+
+TEST(GameConfigTest, TimeScaleBindingsRoundTripThroughTheInputDomain) {
+    GameConfig custom;
+    custom.bind_time_faster = GameConfig::Binding{"Page Up", "Keypad 9"};
+    custom.bind_time_slower = GameConfig::Binding{"Page Down", ""};
+    custom.bind_time_reset = GameConfig::Binding{"Home", ""};
+    custom.bind_time_pause = GameConfig::Binding{"Pause", "End"};
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_input, custom);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_input, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_EQ(result.config.bind_time_faster.primary, "Page Up");
+    EXPECT_EQ(result.config.bind_time_faster.secondary, "Keypad 9");
+    EXPECT_EQ(result.config.bind_time_slower.primary, "Page Down");
+    EXPECT_EQ(result.config.bind_time_reset.primary, "Home");
+    EXPECT_EQ(result.config.bind_time_pause.primary, "Pause");
+    EXPECT_EQ(result.config.bind_time_pause.secondary, "End");
+}
+
 // PLAN-impaler: the manual magazine reload binding, default R, independent of
 // bind_fire/bind_throw/bind_melee.
 TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {

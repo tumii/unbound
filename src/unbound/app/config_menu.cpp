@@ -363,9 +363,35 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     menu->capturing.reset();
 }
 
+namespace {
+
+/// \brief Draws the closed-by-default development section: the time-scale slider, the paused
+///   checkbox and the reset button, disabled when `!allowed`. Edits land in `*time_scale`.
+void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
+    if (!ImGui::CollapsingHeader("development (this session only, not saved)")) return;
+    if (!allowed) ImGui::TextDisabled("local sessions only");
+    ImGui::BeginDisabled(!allowed);
+    int percent = time_scale->percent;
+    if (ImGui::SliderInt("time scale %", &percent, k_time_scale_min_percent,
+                         k_time_scale_max_percent)) {
+        *time_scale = withTimeScalePercent(*time_scale, percent);
+    }
+    bool paused = time_scale->paused;
+    if (ImGui::Checkbox("paused", &paused)) {
+        *time_scale = applyTimeScaleCommand(*time_scale, TimeScaleCommand::k_toggle_pause);
+    }
+    if (ImGui::Button("reset (100 %)")) {
+        *time_scale = applyTimeScaleCommand(*time_scale, TimeScaleCommand::k_reset);
+    }
+    ImGui::EndDisabled();
+}
+
+}  // namespace
+
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
-                    bool* out_open_hud_browser, bool* out_open_loadout_screen) {
+                    bool* out_open_hud_browser, bool* out_open_loadout_screen,
+                    TimeScale* time_scale, bool time_scale_allowed) {
     *out_open_hud_browser = false;
     *out_open_loadout_screen = false;
     if (!menu->open) return false;
@@ -453,6 +479,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
         }
         if (!any_field) ImGui::TextDisabled("(no fields yet)");
     }
+    drawDevelopmentSection(time_scale, time_scale_allowed);
     ImGui::End();
     return input_domain_loaded;
 }

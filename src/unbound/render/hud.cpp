@@ -429,82 +429,82 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
                   center.y + radius_px * static_cast<float>(std::sin(imgui_theta)));
 }
 
-/// \brief Draws the peripheral hurt ring (render/hurt_ring.hpp) centred on `center`, sized off
-///   `viewport_h`; a no-op while both `render::hurtRingAlpha(snap)` (no recent damage, no armor
-///   left, or the flash has expired) and `render::overchargeRingAlpha(snap)` (not overcharged, or
-///   no armor left) are 0. While overcharged it draws on every frame of the overcharge, with or
-///   without recent damage, and stops on the first frame `isOvercharged(snap)` is false.
-/// \detail A single vertex-coloured mesh (`ImDrawList::PrimReserve`/`PrimVtx`, never discrete
-///   concentric rings) spanning the whole annulus between `render::hurtRingRadii(viewport_h)`'s
-///   inner and outer radius (`render::k_hurt_ring_radial_rows` radial rows) and the whole circle
-///   (`render::k_hurt_ring_angular_segments` angular steps), so both the radial edge
-///   (`render::hurtRingRadialFactor`, 0 at the inner radius, peaking at the midpoint, 0 at the
-///   outer radius -- nothing draws at or beyond either boundary) and the bearing/feather edge
-///   (`render::hurtArcWeight`, when `view_yaw_rad` is present) read as continuous gradients:
-///   every vertex's own alpha is `render::hurtRingVertexAlpha(hurtRingAlpha(snap), weight,
-///   overchargeRingAlpha(snap), hurtRingRadialFactor(t))`, `t`
-///   its row's radial fraction and `weight` `hurtArcWeight` against the bearing
-///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and
-///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
-///   undirected ring). Colour is `render::k_overcharge_color` while
-///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`.
-void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
-                  float viewport_h, std::optional<double> view_yaw_rad) {
-    float const ring_alpha = render::hurtRingAlpha(snap, now);
-    float const overcharge_alpha = render::overchargeRingAlpha(snap);
-    if (ring_alpha <= 0.0f && overcharge_alpha <= 0.0f) return;
-    render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
-    std::array<std::uint8_t, 3> const rgb = render::hurtRingUsesOverchargeColor(snap)
-                                                ? render::k_overcharge_color
-                                                : render::k_hurt_ring_color;
-    double const arc_center_rad =
-        view_yaw_rad.has_value()
-            ? render::hurtArcScreenAngle(yawFromQuantum(snap.vitals.last_damage_yaw), *view_yaw_rad)
-            : 0.0;
+/// \brief Draws one vertex-coloured annulus mesh in `rgb` around `center`: at screen angle `a`
+///   it spans radii `inner_px(a)` to `outer_px(a)` over `render::k_hurt_ring_radial_rows` rows,
+///   the whole circle over `render::k_hurt_ring_angular_segments` steps, and each vertex's alpha
+///   in [0, 1] is `alpha_at(t, a)`, `t` its row's fraction from inner (0) to outer (1).
+template <typename InnerFn, typename OuterFn, typename AlphaFn>
+void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t, 3> const& rgb,
+                  InnerFn const& inner_px, OuterFn const& outer_px, AlphaFn const& alpha_at) {
     ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
-
     int const radial_rows = render::k_hurt_ring_radial_rows;
     int const angular_segments = render::k_hurt_ring_angular_segments;
-    auto const radius_at_row = [&](int row) {
-        float const t = static_cast<float>(row) / static_cast<float>(radial_rows);
-        return radii.inner_px + t * (radii.outer_px - radii.inner_px);
-    };
     auto const angle_at_seg = [&](int seg) {
         return -std::numbers::pi +
                2.0 * std::numbers::pi * static_cast<double>(seg) / angular_segments;
     };
-    auto const color_at_vertex = [&](int row, double screen_angle) {
+    auto const vertex = [&](int row, double angle) {
         float const t = static_cast<float>(row) / static_cast<float>(radial_rows);
-        float const weight =
-            view_yaw_rad.has_value() ? render::hurtArcWeight(screen_angle, arc_center_rad) : 1.0f;
-        float const alpha01 = render::hurtRingVertexAlpha(ring_alpha, weight, overcharge_alpha,
-                                                          render::hurtRingRadialFactor(t));
-        return IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f));
+        float const inner = inner_px(angle);
+        float const radius = inner + t * (outer_px(angle) - inner);
+        float const alpha01 = alpha_at(t, angle);
+        draw_list->PrimVtx(hurtRingPointAt(center, radius, angle), white_uv,
+                           IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f)));
     };
-
     draw_list->PrimReserve(radial_rows * angular_segments * 6, radial_rows * angular_segments * 6);
     for (int row = 0; row < radial_rows; ++row) {
-        float const r0 = radius_at_row(row);
-        float const r1 = radius_at_row(row + 1);
         for (int seg = 0; seg < angular_segments; ++seg) {
             double const angle0 = angle_at_seg(seg);
             double const angle1 = angle_at_seg(seg + 1);
-            ImVec2 const p00 = hurtRingPointAt(center, r0, angle0);
-            ImVec2 const p01 = hurtRingPointAt(center, r0, angle1);
-            ImVec2 const p10 = hurtRingPointAt(center, r1, angle0);
-            ImVec2 const p11 = hurtRingPointAt(center, r1, angle1);
-            ImU32 const c00 = color_at_vertex(row, angle0);
-            ImU32 const c01 = color_at_vertex(row, angle1);
-            ImU32 const c10 = color_at_vertex(row + 1, angle0);
-            ImU32 const c11 = color_at_vertex(row + 1, angle1);
-            draw_list->PrimVtx(p00, white_uv, c00);
-            draw_list->PrimVtx(p01, white_uv, c01);
-            draw_list->PrimVtx(p11, white_uv, c11);
-            draw_list->PrimVtx(p00, white_uv, c00);
-            draw_list->PrimVtx(p11, white_uv, c11);
-            draw_list->PrimVtx(p10, white_uv, c10);
+            vertex(row, angle0);
+            vertex(row, angle1);
+            vertex(row + 1, angle1);
+            vertex(row, angle0);
+            vertex(row + 1, angle1);
+            vertex(row + 1, angle0);
         }
     }
+}
+
+/// \brief Draws the overcharge ring and the hurt ring (render/hurt_ring.hpp) centred on
+///   `center`, sized off `render::ringLayout(viewport_h)`, as two separate meshes on either side
+///   of the shared border.
+/// \detail The overcharge ring (colour `render::k_overcharge_color`) spans [border - width,
+///   border] with alpha `render::overchargeRingVertexAlpha(snap, t)`; it draws on every frame of
+///   an overcharge and not at all while `render::overchargeRingAlpha(snap)` is 0. The hurt ring
+///   (always `render::k_hurt_ring_color`, also while overcharged) spans [border,
+///   `render::hurtRingOuterPx`] with alpha `render::hurtRingVertexAlpha(hurtRingAlpha(snap, now),
+///   weight, t)`, `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle`
+///   derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view
+///   yaw (the 2D slice view) the weight is 1 and the outer radius `border + width` uniformly. It
+///   draws nothing while `hurtRingAlpha` is 0.
+void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
+                  float viewport_h, std::optional<double> view_yaw_rad) {
+    render::RingLayout const layout = render::ringLayout(viewport_h);
+    if (render::overchargeRingAlpha(snap) > 0.0f) {
+        drawRingMesh(
+            draw_list, center, render::k_overcharge_color,
+            [&](double) { return layout.border_px - layout.width_px; },
+            [&](double) { return layout.border_px; },
+            [&](float t, double) { return render::overchargeRingVertexAlpha(snap, t); });
+    }
+    float const ring_alpha = render::hurtRingAlpha(snap, now);
+    if (ring_alpha <= 0.0f) return;
+    double const arc_center_rad =
+        view_yaw_rad.has_value()
+            ? render::hurtArcScreenAngle(yawFromQuantum(snap.vitals.last_damage_yaw), *view_yaw_rad)
+            : 0.0;
+    drawRingMesh(
+        draw_list, center, render::k_hurt_ring_color, [&](double) { return layout.border_px; },
+        [&](double angle) {
+            return view_yaw_rad.has_value() ? render::hurtRingOuterPx(layout, angle, arc_center_rad)
+                                            : layout.border_px + layout.width_px;
+        },
+        [&](float t, double angle) {
+            float const weight =
+                view_yaw_rad.has_value() ? render::hurtArcWeight(angle, arc_center_rad) : 1.0f;
+            return render::hurtRingVertexAlpha(ring_alpha, weight, t);
+        });
 }
 
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
@@ -1003,7 +1003,8 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 }
 
 /// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point, plus the
-///   hurt ring (PLAN-hurt-ring) centred on that same point.
+///   overcharge ring and the hurt ring (`drawHurtRing`, PLAN-hud-ring-split) centred on that
+///   same point.
 /// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle

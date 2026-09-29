@@ -186,6 +186,34 @@ static_assert(
     return own_category;
 }
 
+/// \brief Divisor applied to the suit's `slot_switch_duration` for a switch to the slot the
+///   side-arm carrier holds (PLAN-grenade-dps-and-sidearm-swap: "roughly 10 %").
+inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
+
+/// \brief Granularity a shortened switch duration is rounded up to: 10 ms, one physics tick
+///   (physics pins the equality with a static_assert; `k_physics_tick_ns` itself lives in physics).
+inline constexpr NanosecondI64 k_slot_switch_granularity = 10'000'000 * ns;
+
+/// \brief The time a switch TO `slot` takes. When `carrierClass(suit, weapons, slot)` is
+///   `weapon::WeaponCategoryType::k_side_arm`: `suit::describe(suit).slot_switch_duration /
+///   k_sidearm_switch_divisor` rounded up to a whole multiple of `k_slot_switch_granularity`
+///   (150 ms -> 20 ms). Otherwise -- small, medium, large, melee, arm carriers, and an empty slot
+///   (`k_none`) -- `suit::describe(suit).slot_switch_duration` unchanged.
+/// \detail The carrier decides, never the weapon's own category: a pistol that `carrierClass`
+///   puts on a small carrier (the suit's side-arm carrier already taken) switches in the full
+///   suit duration, and only the one slot holding the side-arm carrier is fast. The slot being
+///   switched away from plays no part. Always > 0 (every suit's duration is > 0). Pure,
+///   constexpr.
+/// \pre `suit` is a valid suit::SuitType; `slot` < `k_inventory_slot_count`.
+[[nodiscard]] constexpr NanosecondI64 slotSwitchDuration(suit::SuitType suit,
+                                                         SlotWeapons const& weapons,
+                                                         InventorySlot slot) {
+    NanosecondI64 const full = suit::describe(suit).slot_switch_duration;
+    if (carrierClass(suit, weapons, slot) != weapon::WeaponCategoryType::k_side_arm) return full;
+    std::int64_t const step_ns = toNanos(k_slot_switch_granularity) * k_sidearm_switch_divisor;
+    return (toNanos(full) + step_ns - 1) / step_ns * k_slot_switch_granularity;
+}
+
 /// \brief A player's suit plus what sits in each of its six inventory slots
 ///   (`weapon::WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own
 ///   weapon: one arm weapon per combination (a grenade or mine of one behavior x payload, the

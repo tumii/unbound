@@ -43,7 +43,6 @@ cc_test(
     srcs = ["spawn_marker_test.cc"],
     deps = [
         ":spawn_marker",
-        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -260,7 +259,6 @@ cc_library(
     hdrs = ["event_log.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:game_mode",
@@ -274,7 +272,6 @@ cc_test(
     deps = [
         "//unbound/common:weapon",
         ":event_log",
-        "//src/unbound/physics:types",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",

@@ -1,0 +1,138 @@
+# Run log 2026-09-29: the suit and weapons series (five plans)
+
+Next: D17, O6
+
+Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
+
+## Decisions (D)
+
+- D1. dev-time-scale runs in parallel with suit-pack-and-arms and merges whenever it is ready; its sub-tick pose hook lands before the weapon plans edit pose code, which then build on it.
+- D2. dev-time-scale: no art critic. Its visible parts are the label (drawn only by `main.cpp`) and the settings menu's development section (below the scroll at 720p, `/tmp/unbound_sv/dev-time-scale/menu_1280x720/0.png`; the viewer passes it disabled); the scene viewer cannot show either. Both are unphotographed; the plan's playtest steps cover them.
+- D3. suit-pack-and-arms step 5 (developer 2026-09-29): keep the drafted lengths (utility 200/200/400, heavy large arm 200/200) and re-derive the throw offset, the throw keyframes and the large arm's root/grip so the grenade spawn, head clearance and L-grip contracts hold unrelaxed (they had failed at the plan's values: spawn 55.8 mm inside the heavy capsule, arm through the head, chaingun L out of reach by 275 mm).
+- D4. suit-pack-and-arms (developer 2026-09-29): carrier pair clearance is measured against the drawn, tapered backpack, not its box (the new pair roots lie up to 41 mm inside the box).
+- D5. Seven more ready plans joined the run on the developer's word (2026-09-29), scheduled by their own Scheduling lines into two coder slots. Main line: suit-pack-and-arms → weapon-models → weapon-stow-and-equip → reload-and-flag-reach → wrist-laser. Side slot: steady-aim-frame (first, because it must merge before weapon-models starts) → test-and-deps-hygiene (its "run first" is past; it runs in parallel and merges keep both sides' real deps) → grenade-dps-and-sidearm-swap (merge before stow starts) → grenade-pouch-persists → hud-ring-split → flag-blast-push → add-glow (no Scheduling line; last, after the main line's render edits; planner asked).
+- D6. SUPERSEDED by D7 (the rule turned the gun backwards in third person looking steeply down, where the crosshair target lies behind the body's eye). Was: steady-aim-frame fix round 1: the steep-band heading blends toward the nearer end of the view-yaw line (`a_v` or `a_v + π`), not toward `a_v`. The plan's rule flipped the heading by up to half a turn for a target directly behind the view yaw, which is every up-left aim in side view (slice-aligned `view_yaw`); the remaining switch sits at a target 90° off the view line, which neither view produces.
+- D7. steady-aim-frame fix round 2: the art critic's blocker (at -89° the held gun's roll about its barrel follows the world yaw: upright at 0, flat at 90, hanging at 180; `/tmp/unbound_sv/steady-aim-frame/A_main_medium_first/*.png`) is pre-existing on main but defeats the plan's "no flips when looking straight down" and its playtest step 1, so it goes to the coder in this plan rather than a follow-up. Round 2 also reverts D6 to the plan's blend toward the view yaw and fixes the side-view flip at its source: in side view `view_yaw` points along the slice toward the cursor's side.
+- D8. test-and-deps-hygiene fix round 1 (reviewer F1): deps whose symbols code uses without including their header (scene_viewer -> render:speed_unit, app:connect_progress; server:game_host -> world:game_mode, world:match_event; app:hud_state -> overview:overview_structures; render:backend_3d -> world; and `physics:sim` on every target that calls `stepWorld`, per physics/BUILD.bazel's own contract) are restored and allowlisted with a "used without include" reason; adding the includes is out of this plan's scope. From this merge on the orchestrator's merge gate is `tools/run_tests.sh` plus `python3 scripts/unused_deps.py --check` (the wrapper `dependency-graph.sh --check` stops at the 11 pre-existing render edges before reaching it).
+- D9. grenade-dps-and-sidearm-swap: no art critic (timing only: fire rates and the side-arm draw; a still picture shows nothing); merged while main held only an untracked backlog draft of the developer's (`docs/backlog/add-replay-capabilities.md`), which a merge cannot touch.
+- D10. The reviewer's precision note on `slotSwitchProgress` (reaches 1 at the first tick at or after `switched_at + d`, not "when the gate admits a fire") is not a fix round: it goes into the weapon-stow-and-equip coder's brief and ISSUES.
+- D11. steady-aim-frame fix round 3 (developer 2026-09-29, the third-round stop): round 2's side-view `view_yaw` toward the cursor also changed sim readers (wall ride, melee yaw, placement, fire/throw bases); reverted, and instead the steep-band blend under the side-view slice constraint uses the slice end toward the target. The grapple launcher's near-vertical roll (arm_pose.hpp:252) rides along.
+- D12. steady-aim-frame (developer 2026-09-29): the aim-only side-view fix proved impossible inside the plan (`weaponAim` sees only `PlayerState`; the constraint lives on `WorldState`); round 3 reverted the side-view `view_yaw` and fixed the grapple roll, and the branch merged with the side-view steep flip documented as a regression (ISSUES "Steady-aim-frame leftovers" (a)) for a follow-up plan before ship. A post-merge `bazel test //...` failure was `collision_performance_test`'s timing flake (passed on rerun; that plan moves it to `//:smoke`).
+- D13. flag-blast-push (developer 2026-09-29): merged with the plan's nearest-point rule for planted flags too, although a floor blast beside the pole then only pushes sideways and no longer unearths; judged by playtest, adjusted later if it feels wrong.
+- D14. add-glow (High pair, coder_high) started while suit-pack-and-arms is still in step 5 instead of after it, so the side slot does not idle for hours; the one known overlap (`EntityRenderer::addOrientedWedge` from suit-pack vs add-glow's trailing `glow` parameter on every `add*`) is resolved by whichever branch merges second. The planner session never answered the scheduling question.
+- D15. suit-pack-and-arms step 5 (developer 2026-09-29): with the 200/200/400 utility arm the arm-slot railgun cannot reach its grip at steep down aims (medium 30-158 mm, heavy 71-244 mm short at -15°..-45°; light 39 mm at -45°); the promise is narrowed to the measured ranges with the stretch fallback below them, and PLAN-weapon-models re-derives the railgun mount. Step 5 also moved the heavy's large-arm root off the utility root's mirror (against plan acceptance 3, following D3).
+- D16. The developer's viewmodel shiver (O2) is fixed forward on main by a coder_high with a defect brief (no plan): it is a regression from this run's merges and takes priority, so three coders run at once for a while.
+
+## Open points for the developer (O)
+
+- O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command. (Done by the developer 2026-09-29.)
+- O2. ANSWERED 2026-09-29 (developer: "shivers much worse than before, happens in flight even, must fix"): regression after this run's merges; a coder_high investigates and fixes on a branch from main (D16). Was: steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
+- O3. ANSWERED 2026-09-29 (developer: "remove unused targets, switch to run_tests, go"): CLAUDE.md and ORCHESTRATION.md switched; the agent files under `.claude/agents/` are read-only here (command for the developer in the report); umbrella removal queued for a coder. Was: test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
+- O5. ANSWERED 2026-09-29 (developer: "no, just start from zero then"): grabbing the flag writes an empty pouch (fresh refill) into the record, so dying with the flag respawns from zero aged by the time dead; queued for a coder. Was: grenade-pouch-persists (reviewer): the record is not written while carrying the flag, so dying (or K) with the flag respawns with the pre-grab pouch, while capturing or dropping alive empties it; suicide undoes "on flag pickup, grenades are lost". Accept, or write the empty pouch into the record on grab?
+- O4. grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. The reviewer confirmed: only `resetWorld` clears records, so duel and slice-wars rounds and ladder matches carry the pouch (PLAYTEST 799). Keep, or have rounds start full?
+
+## Plans
+
+### PLAN-dev-time-scale
+Local sessions get a development time scale (Keypad + / - / * / /, 5..400 % and pause, a settings-menu section, an amber label), and poses now advance between ticks (`FrameScene::pose_ns`, `subTickPoseState`) so slow motion is smooth. One fix round (3D mine blink on the pose clock, sub-tick fraction held monotone per snapshot, the missing armMotion test); reviewer mergeable; no art critic (D2).
+
+MERGED `f44a929`, `bazel test //...` 249/249.
+
+- STATUS: touched: What works today, "Development time scale".
+- ISSUES: touched: new "Dev-time-scale leftovers" (grapple steps, 3D projectile head fraction, label order, keys in text fields, nits); closes none.
+- PLAYTEST: touched: §EP, steps 779-786.
+- KEYS: touched: four time-scale rows after Screenshot.
+- MAP: touched: pose `:sub_tick`, app `:time_scale` (the two added headers; the modified ones change no module).
+- Plan file: deleted.
+- Worktree and branch: removed (plain `git worktree remove`, no force needed).
+- Journals: none.
+
+### PLAN-grenade-dps-and-sidearm-swap
+The impulse payload is rated at half the target dps (grenade launchers S/M/L 400 ms and thumper 800 ms cooldowns, twice as slow), and switching to the side-arm slot takes a tenth of the suit's switch time (20 ms) through `slotSwitchDuration`, gate and animation alike. No fix round; reviewer mergeable as is; no art critic (D9).
+
+MERGED `9156158`, `bazel test //...` 249/249.
+
+- STATUS: touched: suit constants bullet (slotSwitchDuration), new weapon rating bullet, kernel identity hash.
+- ISSUES: touched: new "Grenade-dps-and-sidearm-swap leftovers"; closes none.
+- PLAYTEST: touched: §EQ, steps 787-789.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted (six modified headers, same modules).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-steady-aim-frame
+Steep aims blend their heading to the view yaw (75°-85°) with an 89° cap, near-vertical weapon and firing bases roll with the aim heading instead of world +x (the -89° gun no longer rolls with the world yaw), and the drawn aim target moves with the sub-tick body blend. Three fix rounds (the third on the developer's word) and the art critic's blocker fixed; merged with a documented side-view regression (D12).
+
+MERGED `8096fea`, `bazel test //...` 249/249 (one flaky `collision_performance_test` failure on the first run, passed on rerun).
+
+- STATUS: touched: "Rounds leave the drawn barrel", new steep-aims bullet.
+- ISSUES: touched: new "Steady-aim-frame leftovers" (side-view regression, own viewmodel, aimBasis roll-over, pre-existing art, test limits); closes none.
+- PLAYTEST: touched: §ER, steps 790-794.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted (side_view_yaw.hpp was added and deleted within the branch).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-test-and-deps-hygiene
+`collision_performance_test` moved to a manual `//:smoke` stage run by `tools/run_tests.sh`; a new `scripts/unused_deps.py --check` (allowlist with reasons, 26 script tests) joins `dependency-graph.sh --check`; 34 unused first-party deps and 7 stale rules lines removed. Two fix rounds restored 58 first removals the include scan could not see (symbols used without an include, link-only `:sim`); one gap round moved the script tests to the coder (tester guard). Reviewer mergeable; no art critic (tooling).
+
+MERGED `eebef38`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: Build & run (test command, unused-deps check).
+- ISSUES: touched: new "Test-and-deps-hygiene leftovers"; closes the `collision_performance_test` flake entry, "Suit-common-table leftovers" (b), "Arm-aim-aids leftovers" (h).
+- PLAYTEST: unchanged: tooling only.
+- KEYS: unchanged: no binding.
+- MAP: touched: Dependency direction (graph file, unused-deps check, `tools/run_tests.sh`, `//:smoke`); no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-grenade-pouch-persists
+The arm pouch and its running refill carry over death and respawn on the server and in local play, aged by the time dead and clamped to the new item. No fix round; reviewer mergeable with two design calls for the developer (O4 rounds, O5 flag suicide); no art critic (state only).
+
+MERGED `e585cea`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: mines/pouch paragraph.
+- ISSUES: touched: new "Grenade-pouch-persists leftovers"; closes none.
+- PLAYTEST: touched: §ES, steps 795-799.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-hud-ring-split
+The overcharge ring now sits inside a shared border and the hurt ring outside it, always red, with a bearing arc that reaches twice as far. One fix round (dead `hurtRingRadialFactor`, stale comments); reviewer and art critic mergeable (two extra batches: behind, front, right).
+
+MERGED `efef403`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: hurt ring paragraph (two rings).
+- ISSUES: touched: new "Hud-ring-split leftovers"; closes "HUD-overcharge-ring leftovers" (a).
+- PLAYTEST: touched: §ET, step 800.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-flag-blast-push
+Blasts push flags from the nearest point of the flag's hit volume, so a disc at a thrown flag's patch knocks it sideways instead of down; planted flags follow the same rule (a floor blast beside the pole no longer unearths, D13). One fix round (doc block, vacuous boundary test, `flagPoleBaseOf` moved into `flag_hit_volume`); reviewer mergeable; no art critic (motion only).
+
+MERGED `1f0ac04`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: flag paragraph (unearth and blast push rule).
+- ISSUES: touched: new "Flag-blast-push leftovers"; closes none.
+- PLAYTEST: touched: §EU, steps 801-802.
+- KEYS: unchanged: no binding.
+- MAP: touched: physics `flag_hit_volume.hpp` entry (three new functions); no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+## Points of attention
+
+- The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.
+- The tester's path guard allows only `*_test.cc`, `BUILD.bazel` and `.handover/*.md`, so it cannot write Python tests (`scripts/*_test.py`); test-and-deps-hygiene's script tests went to its coder, whose plan scope names the file. Worth allowing `*_test.py` in the tester's guard.
+- The scene viewer cannot aim off the view ray (`aim_at` turns the view to the target), so steep off-ray aims and third-person parallax are unphotographable.

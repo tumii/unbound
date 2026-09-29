@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -270,6 +271,7 @@ TEST(SweptSphereFlagHitTest, AMovingFlagHitsAStationarySphereOnItsPath) {
 
 // --- applyExplosionForce on a flying flag round, every blast weapon ---
 
+// Measured at the nearest point of the flag hit volume (PLAN-flag-blast-push).
 TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormula) {
     Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
     ProjectileState const flag = flagRoundAt(base);
@@ -285,7 +287,8 @@ TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormul
         Vec3<double> const dir = normalized(Vec3<double>{3.0, 0.0, 4.0});
         Length const dist = ex->radius / 2.0;
         blast.position = roundedPoint(centre - dir * dist);
-        Vec3<Length> const from_blast = centre - len(blast.position);
+        Vec3<Length> const from_blast =
+            nearestFlagPoint(len(base), len(blast.position)) - len(blast.position);
         Length const dd = magnitude(from_blast);
         std::vector<PlayerState> agents;
         std::vector<ProjectileState> rounds = {flag};
@@ -525,8 +528,8 @@ TEST(PlantedFlagSmokeTest, DiscFiredAtAPlantedFlagsPatchExplodesOnItsVolumeAndOn
     ASSERT_TRUE(after.phase == FlagPhase::k_dropped || after.phase == FlagPhase::k_flying);
     if (after.phase == FlagPhase::k_flying) {
         weapon::Explosion const& ex = *extension<weapon::Explosion>(disc);
-        Vec3<Length> const com = len(base) + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_com_height_mm};
-        Length const dd = magnitude(com - p);
+        // Measured at the nearest point of the volume (PLAN-flag-blast-push).
+        Length const dd = magnitude(nearestFlagPoint(len(base), p) - p);
         double const falloff =
             std::max(0.0, 1.0 - (dd / ex.radius).numerical_value_in(mp_units::one));
         Speed const bound = k_flag_impulse_scale * ex.peak_impulse *
@@ -760,6 +763,300 @@ TEST(FlagPairSmokeTest, GrenadeInItsWindowSeparatesFromAFlyingFlagInsteadOfDrift
     }
     EXPECT_GE(first_contact, 0) << "setup: the grenade must reach the flag";
     EXPECT_TRUE(separated);
+}
+
+// --- PLAN-flag-blast-push: nearestFlagPoint, flagBlastVelocityDelta, flagPoleBaseOf ---
+
+namespace {
+
+// Geometry read off the documented volume at `base`.
+struct VolumeFrame {
+    FlagHitVolume v;
+    Length half_x;
+    Length half_y;
+    Length patch_mid_z;
+    Length patch_bottom_z;
+};
+
+VolumeFrame frameAt(Vec3<Length> const& base) {
+    FlagHitVolume const v = flagHitVolume(base);
+    return VolumeFrame{v, v.patch.half_x_mm * mm, v.patch.half_y_mm * mm, v.patch.center_z_mm * mm,
+                       (v.patch.center_z_mm - v.patch.half_z_mm) * mm};
+}
+
+void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    Length const tol = 1e-6 * mm;
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, tol);
+}
+
+Vec3<Length> lenOf(double x, double y, double z) { return Vec3<Length>{x * mm, y * mm, z * mm}; }
+
+Explosion discBlastAt(Vec3<Length> const& at) {
+    Explosion e;
+    e.source_weapon = WeaponType::k_disc_launcher_s;
+    e.position = roundedPoint(at);
+    return e;
+}
+
+MomentumF64 discScaledImpulse() {
+    weapon::Explosion const& ex = *extension<weapon::Explosion>(WeaponType::k_disc_launcher_s);
+    return ex.peak_impulse * (ex.push.numerical_value_in(mp_units::percent) / 100.0);
+}
+
+Length discRadius() { return extension<weapon::Explosion>(WeaponType::k_disc_launcher_s)->radius; }
+
+double horizontalOf(Vec3d const& v) { return std::hypot(v.x, v.y); }
+double magnitudeOf(Vec3d const& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+}  // namespace
+
+TEST(NearestFlagPointTest, BesideThePoleBelowThePatchIsOnThePoleSurface) {
+    Vec3<Length> const base = lenOf(100.0, -200.0, 3000.0);
+    VolumeFrame const f = frameAt(base);
+    Length const z = (base.z + f.patch_bottom_z) / 2.0;
+    Vec3<Length> const p{base.x + 800.0 * mm, base.y, z};
+    expectPointNear(Vec3<Length>{base.x + f.v.pole_radius, base.y, z}, nearestFlagPoint(base, p));
+}
+
+TEST(NearestFlagPointTest, BesideThePatchFacesIsTheClampedFacePoint) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    VolumeFrame const f = frameAt(base);
+    // Beyond the +x edge, level with the patch centre.
+    expectPointNear(
+        Vec3<Length>{f.half_x, 0.0 * mm, f.patch_mid_z},
+        nearestFlagPoint(base, Vec3<Length>{f.half_x + 300.0 * mm, 0.0 * mm, f.patch_mid_z}));
+    // In front of the +y face, off the pole.
+    Length const x = f.half_x * 0.75;
+    expectPointNear(Vec3<Length>{x, f.half_y, f.patch_mid_z},
+                    nearestFlagPoint(base, Vec3<Length>{x, 300.0 * mm, f.patch_mid_z}));
+}
+
+TEST(NearestFlagPointTest, AboveThePatchTopIsOnTheTopFace) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    VolumeFrame const f = frameAt(base);
+    Length const x = f.half_x * 0.75;
+    expectPointNear(Vec3<Length>{x, 0.0 * mm, f.v.pole_top.z},
+                    nearestFlagPoint(base, Vec3<Length>{x, 0.0 * mm, f.v.pole_top.z + 400.0 * mm}));
+}
+
+TEST(NearestFlagPointTest, APointInsideThePatchOrThePoleIsItself) {
+    Vec3<Length> const base = lenOf(500.0, 500.0, 1000.0);
+    VolumeFrame const f = frameAt(base);
+    Vec3<Length> const in_patch{base.x + f.half_x / 2.0, base.y, f.patch_mid_z};
+    expectPointNear(in_patch, nearestFlagPoint(base, in_patch));
+    Vec3<Length> const in_pole{base.x + f.v.pole_radius / 2.0, base.y,
+                               (base.z + f.patch_bottom_z) / 2.0};
+    expectPointNear(in_pole, nearestFlagPoint(base, in_pole));
+}
+
+TEST(NearestFlagPointTest, BelowTheBaseIsOnTheBottomCap) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 2000.0);
+    FlagHitVolume const v = flagHitVolume(base);
+    expectPointNear(Vec3<Length>{0.0 * mm, 0.0 * mm, base.z - v.pole_radius},
+                    nearestFlagPoint(base, Vec3<Length>{0.0 * mm, 0.0 * mm, base.z - 500.0 * mm}));
+    // Diagonally below: on the cap along the line from the base toward the point.
+    Vec3<Length> const p{300.0 * mm, 0.0 * mm, base.z - 400.0 * mm};
+    Vec3<double> const dir = normalized(p - base);
+    expectPointNear(base + dir * v.pole_radius, nearestFlagPoint(base, p));
+}
+
+// A point above the patch top, off the axis, equally far from the top face and the pole's top
+// cap: the documented tie rule picks the pole point.
+TEST(NearestFlagPointTest, OnATieThePolePointWins) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    VolumeFrame const f = frameAt(base);
+    Length const r = f.v.pole_radius;
+    // At (2r, 0, top + 1.5r) the cap is 2.5r - r = 1.5r away, the top face 1.5r.
+    ASSERT_LE(2.0 * r, f.half_x) << "setup: the point lies over the patch";
+    Vec3<Length> const p{2.0 * r, 0.0 * mm, f.v.pole_top.z + 1.5 * r};
+    expectPointNear(Vec3<Length>{0.8 * r, 0.0 * mm, f.v.pole_top.z + 0.6 * r},
+                    nearestFlagPoint(base, p));
+}
+
+TEST(NearestFlagPointTest, IsTranslationInvariantInTheBase) {
+    Vec3<Length> const shift = lenOf(1234.0, -567.0, 890.0);
+    Vec3<Length> const p = lenOf(700.0, 40.0, 1500.0);
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    expectPointNear(nearestFlagPoint(base, p) + shift, nearestFlagPoint(base + shift, p + shift));
+}
+
+TEST(FlagBlastVelocityDeltaTest, BesideThePatchPlusXFacePushesMinusXAndBarelyVertically) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    Explosion const e = discBlastAt(Vec3<Length>{f.half_x + 300.0 * mm, 0.0 * mm, f.patch_mid_z});
+    Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    EXPECT_LT(dv.x, 0.0);
+    EXPECT_GT(-dv.x, std::abs(dv.y));
+    EXPECT_LT(std::abs(dv.z), 0.25 * horizontalOf(dv));
+}
+
+TEST(FlagBlastVelocityDeltaTest, BelowTheBasePushesUp) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    Explosion const e = discBlastAt(base - lenOf(0.0, 0.0, 400.0));
+    Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    EXPECT_GT(dv.z, 0.0);
+    EXPECT_LT(horizontalOf(dv), 1e-6 * dv.z);
+}
+
+TEST(FlagBlastVelocityDeltaTest, BesideThePolesMiddlePushesHorizontallyAway) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    Length const z = (base.z + f.patch_bottom_z) / 2.0;
+    Explosion const e = discBlastAt(Vec3<Length>{0.0 * mm, -500.0 * mm, z});
+    Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    EXPECT_GT(dv.y, 0.0);
+    // The blast centre is rounded to mm; its nearest pole point is level with it.
+    EXPECT_LT(std::abs(dv.z), 0.01 * dv.y);
+    EXPECT_LT(std::abs(dv.x), 0.01 * dv.y);
+}
+
+TEST(FlagBlastVelocityDeltaTest, ACentreInsideThePatchPushesHorizontallyAcrossThePole) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    Explosion const e = discBlastAt(Vec3<Length>{f.half_x / 2.0, 0.0 * mm, f.patch_mid_z});
+    Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    EXPECT_LT(dv.x, 0.0) << "from the centre toward the pole axis";
+    EXPECT_DOUBLE_EQ(dv.z, 0.0);
+    EXPECT_NEAR(dv.y, 0.0, 1e-9 * -dv.x);
+}
+
+TEST(FlagBlastVelocityDeltaTest, ACentreOnTheAxisInsideThePolePushesStraightUp) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    Explosion const e = discBlastAt(Vec3<Length>{0.0 * mm, 0.0 * mm, f.patch_mid_z});
+    Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    EXPECT_GT(dv.z, 0.0);
+    EXPECT_DOUBLE_EQ(dv.x, 0.0);
+    EXPECT_DOUBLE_EQ(dv.y, 0.0);
+}
+
+TEST(FlagBlastVelocityDeltaTest, IsZeroAtAndBeyondTheRadiusFromTheNearestPoint) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    // Level with the patch centre, beyond the +x edge by exactly one radius (mm-exact if the
+    // half extent is), and further out.
+    for (Length extra : {0.0 * mm, 1.0 * mm, 1000.0 * mm}) {
+        Length const x = f.half_x + discRadius() + extra;
+        if (std::abs(std::round(mmOf(x)) - mmOf(x)) > 1e-9) GTEST_SKIP() << "edge not mm exact";
+        Explosion const e = discBlastAt(Vec3<Length>{x, 0.0 * mm, f.patch_mid_z});
+        Vec3d const dv = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+        EXPECT_DOUBLE_EQ(magnitudeOf(dv), 0.0) << mmOf(extra);
+    }
+}
+
+TEST(FlagBlastVelocityDeltaTest, BelowTheBaseMagnitudeFollowsTheFalloffAtTheNearestPoint) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    FlagHitVolume const v = flagHitVolume(base);
+    MomentumF64 const impulse = discScaledImpulse();
+    double previous = std::numeric_limits<double>::infinity();
+    for (double below_mm : {200.0, 600.0, 1500.0}) {
+        Vec3<Length> const centre = base - lenOf(0.0, 0.0, below_mm);
+        Explosion const e = discBlastAt(centre);
+        Length const d = magnitude(nearestFlagPoint(base, centre) - centre);
+        EXPECT_QUANTITY_NEAR(d, below_mm * mm - v.pole_radius, 1e-6 * mm) << "setup";
+        if (d >= discRadius()) continue;
+        Speed const expected =
+            impulse * (1.0 - (d / discRadius()).numerical_value_in(mp_units::one)) *
+            k_flag_impulse_scale / weapon::describe(weapon::ProjectileType::k_flag).mass;
+        Vec3d const dv = flagBlastVelocityDelta(e, impulse, base);
+        EXPECT_QUANTITY_NEAR(dv.z * mm / s, expected, 1e-6 * mm / s) << below_mm;
+        EXPECT_LT(dv.z, previous) << "weaker further away";
+        previous = dv.z;
+    }
+}
+
+TEST(FlagBlastVelocityDeltaTest, ScalesLinearlyWithTheImpulse) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    Explosion const e =
+        discBlastAt(Vec3<Length>{f.half_x + 300.0 * mm, 200.0 * mm, f.patch_mid_z + 100.0 * mm});
+    Vec3d const one = flagBlastVelocityDelta(e, discScaledImpulse(), base);
+    Vec3d const two = flagBlastVelocityDelta(e, discScaledImpulse() * 2.0, base);
+    EXPECT_NEAR(two.x, 2.0 * one.x, 1e-9 * magnitudeOf(two));
+    EXPECT_NEAR(two.y, 2.0 * one.y, 1e-9 * magnitudeOf(two));
+    EXPECT_NEAR(two.z, 2.0 * one.z, 1e-9 * magnitudeOf(two));
+}
+
+TEST(FlagPoleBaseOfTest, UndoesTheRaiseLaunchFlagProjectileApplies) {
+    for (Vec3Point<ExactLength> const base :
+         {pointMm(0, 0, 0), pointMm(1234, -5678, 9000), pointMm(-3, 7, -250)}) {
+        ProjectileState const round = flagRoundAt(base);
+        Vec3Point<ExactLength> const got = flagPoleBaseOf(round.position);
+        EXPECT_EQ(toMillimeters(got.x), toMillimeters(base.x));
+        EXPECT_EQ(toMillimeters(got.y), toMillimeters(base.y));
+        EXPECT_EQ(toMillimeters(got.z), toMillimeters(base.z));
+    }
+}
+
+// Through applyExplosionForce: a flying flag round receives exactly flagBlastVelocityDelta at the
+// pole base flagPoleBaseOf(centre).
+TEST(FlagBlastScaleTest, AFlyingFlagRoundReceivesFlagBlastVelocityDeltaAtItsPoleBase) {
+    Vec3Point<ExactLength> const base = pointMm(0, 0, 5000);
+    ProjectileState const flag = flagRoundAt(base);
+    VolumeFrame const f = frameAt(len(base));
+    Explosion const e =
+        discBlastAt(Vec3<Length>{f.half_x + 250.0 * mm, 150.0 * mm, f.patch_mid_z - 100.0 * mm});
+    MomentumF64 const impulse = discScaledImpulse();
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> rounds = {flag};
+    applyExplosionForce(e, impulse, 0.0, 3, 0, &agents, &rounds);
+    Vec3d const expected = flagBlastVelocityDelta(e, impulse, len(flagPoleBaseOf(flag.position)));
+    ASSERT_GT(magnitudeOf(expected), 0.0) << "setup: within the radius";
+    Vec3<Speed> const after{rounds[0].velocity};
+    Speed const tol = 1.0 * mm / s;
+    EXPECT_QUANTITY_NEAR(after.x, expected.x * mm / s, tol);
+    EXPECT_QUANTITY_NEAR(after.y, expected.y * mm / s, tol);
+    EXPECT_QUANTITY_NEAR(after.z, expected.z * mm / s, tol);
+}
+
+// World smoke (PLAN-flag-blast-push): a thrown flag passes a disc that detonates on it at patch
+// height from +x; after that tick the flag moves away (-x) and was not pushed downward.
+TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
+    GameMap const map = flatMap();
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    world.flags = {FlagState{}};
+    Vec3Point<ExactLength> const launch_base = pointMm(0, -2000, 20'000);
+    launchFlagProjectile(&world, 0, launch_base,
+                         Vec3<ExactSpeed>{0 * mm / s, 10'000 * mm / s, 0 * mm / s}, 9);
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    std::uint64_t const flag_id = world.projectiles[0].id;
+
+    auto const h = static_cast<std::int64_t>(std::lround(mmOf(patchCentreHeight())));
+    ProjectileState d;
+    d.weapon = WeaponType::k_disc_launcher_s;
+    d.owner = 3;
+    d.id = 700;
+    d.spawn_timestamp = world.tick;
+    d.position = pointMm(6000, 0, 20'000 + h);
+    d.prev_position = d.position;
+    d.velocity = Vec3<ExactSpeed>{-60'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles.push_back(d);
+
+    std::optional<ExplosionEvent> blast;
+    Vec3<Speed> before{};
+    Vec3<Speed> after{};
+    for (int t = 0; t < 60 && !blast; ++t) {
+        ProjectileState const* f = findRound(world, flag_id);
+        ASSERT_NE(f, nullptr);
+        before = Vec3<Speed>{f->velocity};
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        for (ExplosionEvent const& e : events.explosions) {
+            if (e.projectile_id == 700) blast = e;
+        }
+        if (ProjectileState const* g = findRound(world, flag_id)) after = Vec3<Speed>{g->velocity};
+    }
+    ASSERT_TRUE(blast.has_value()) << "the disc must detonate on the flag";
+    ASSERT_GT(toMillimeters(blast->position.z), 20'000) << "setup: above the pole base";
+    Vec3<Speed> const change = after - before;
+    Speed const gravity_tick = k_gravity * (k_physics_tick_ns * ns);
+    Speed const horizontal = magnitude(Vec3<Speed>{change.x, change.y, 0.0 * mm / s});
+    EXPECT_LT(change.x, 0.0 * mm / s) << "away from a blast on +x";
+    EXPECT_GT(change.z + gravity_tick + 1.0 * mm / s, -0.25 * horizontal)
+        << "not pushed downward beyond one tick of gravity";
 }
 
 }  // namespace unbound
