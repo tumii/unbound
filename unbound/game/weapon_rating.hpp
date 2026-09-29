@@ -57,14 +57,23 @@ inline constexpr double k_rating_tolerance = 0.15;
     }
 }
 
-/// \brief The rating rule's target nominal dps for a row of the given slot category and damage
-///   profile: `k_baseline_dps * sizeFactorPercent(category) / 100 * profileFactorPercent(profile)
-///   / 100`. 0 whenever `category == weapon::WeaponCategoryType::k_melee` (`sizeFactorPercent` is 0
-///   there).
+/// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 50 (an impulse weapon trades
+///   damage for knockback, PLAN-grenade-dps-and-sidearm-swap), every other payload (including
+///   `k_none` and `k_count`) 100.
+[[nodiscard]] constexpr int payloadFactorPercent(weapon::PayloadType payload) {
+    return payload == weapon::PayloadType::k_impulse ? 50 : 100;
+}
+
+/// \brief The rating rule's target nominal dps for a row of the given slot category, damage
+///   profile and payload: `k_baseline_dps * sizeFactorPercent(category) / 100 *
+///   profileFactorPercent(profile) / 100 * payloadFactorPercent(payload) / 100`. 0 whenever
+///   `category == weapon::WeaponCategoryType::k_melee` (`sizeFactorPercent` is 0 there).
 [[nodiscard]] constexpr double targetDps(weapon::WeaponCategoryType category,
-                                         weapon::DamageProfile profile) {
+                                         weapon::DamageProfile profile,
+                                         weapon::PayloadType payload) {
     return k_baseline_dps * static_cast<double>(sizeFactorPercent(category)) / 100.0 *
-           static_cast<double>(profileFactorPercent(profile)) / 100.0;
+           static_cast<double>(profileFactorPercent(profile)) / 100.0 *
+           static_cast<double>(payloadFactorPercent(payload)) / 100.0;
 }
 
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding kind
@@ -115,10 +124,10 @@ inline constexpr double k_rating_tolerance = 0.15;
 
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to
 /// `targetDps(weapon::describe(t).category,
-///   weapon::describe(t).firing.profile)` within `k_rating_tolerance`. False for `k_melee` (no
-///   projectile), `k_shock_lance` (PLAN-night8-shock-lance: the melee slot's second occupant, no
-///   projectile either), `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a
-///   pouch-limited arm weapon, its own one-shot tier), `k_mortar`
+///   weapon::describe(t).firing.profile, weapon::describe(t).payload)` within `k_rating_tolerance`.
+///   False for `k_melee` (no projectile), `k_shock_lance` (PLAN-night8-shock-lance: the melee
+///   slot's second occupant, no projectile either), `k_ball_launcher` (PLAN-tutorial-map's teaching
+///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
 ///   (PLAN-chaingun-mass-mortar-unique: a heavy-only unique weapon, hand-tuned by the developer,
 ///   its own tier -- like the railgun), an arm throwable (`weapon::isArmThrowable`) (the arm's own
 ///   hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a magazine sidearm

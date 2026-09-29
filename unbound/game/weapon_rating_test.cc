@@ -36,19 +36,24 @@ TEST(WeaponRatingTest, ProfileFactorPercentMatchesTheDocumentedFactors) {
 
 TEST(WeaponRatingTest, TargetDpsOfASmallExplosiveRowIsTheBaseline) {
     EXPECT_DOUBLE_EQ(
-        targetDps(weapon::WeaponCategoryType::k_small, weapon::DamageProfile::k_explosive),
+        targetDps(weapon::WeaponCategoryType::k_small, weapon::DamageProfile::k_explosive,
+                  weapon::PayloadType::k_explosive),
         k_baseline_dps);
 }
 
 TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_explosive),
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_explosive,
+                        weapon::PayloadType::k_explosive),
               0.0);
-    EXPECT_EQ(
-        targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_direct_impact),
-        0.0);
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_sustained),
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_direct_impact,
+                        weapon::PayloadType::k_explosive),
               0.0);
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_alpha), 0.0);
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_sustained,
+                        weapon::PayloadType::k_explosive),
+              0.0);
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_alpha,
+                        weapon::PayloadType::k_explosive),
+              0.0);
 }
 
 // An exploding kind's one-shot damage is the blast peak scaled by damage_percent, with the
@@ -182,7 +187,7 @@ TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
         auto const t = static_cast<weapon::WeaponType>(i);
         if (!ratingApplies(t)) continue;
         weapon::WeaponDescription const& spec = weapon::describe(t);
-        double const target = targetDps(spec.category, spec.firing.profile);
+        double const target = targetDps(spec.category, spec.firing.profile, spec.payload);
         double const actual = nominalDps(t);
         EXPECT_NEAR(actual, target, k_rating_tolerance * target)
             << "weapon index " << i << " (" << spec.display_name << ")";
