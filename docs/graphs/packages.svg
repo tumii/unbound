@@ -155,24 +155,6 @@
 <line x1="920" y1="165.0" x2="2110" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="1150" y1="273.0" x2="1420" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="1150" y1="273.0" x2="2110" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="730" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1190" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1420" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="813.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="1083.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="1299.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="960" y2="1407.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1650" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="1650" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="920" y1="219.0" x2="2340" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="920" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="920" y1="219.0" x2="1190" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
@@ -355,25 +337,25 @@
 <line x1="460" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="460" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="460" y1="111.0" x2="2110" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="270" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="2570" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="2340" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="960" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1650" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1650" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1650" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1650" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="270" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="1190" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="111.0" x2="2110" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="2570" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="2340" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="960" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1190" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="2110" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="1380" y1="381.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="1380" y1="381.0" x2="2570" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
 <line x1="1380" y1="381.0" x2="2340" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
@@ -433,8 +415,6 @@
 <text x="1515.0" y="169.0" text-anchor="middle">render:camera3d</text>
 <rect x="960" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
 <text x="1055.0" y="277.0" text-anchor="middle">render:camera_arm</text>
-<rect x="40" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="61.0" text-anchor="middle">render:common</text>
 <rect x="960" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
 <text x="1055.0" y="331.0" text-anchor="middle">render:compass_layout</text>
 <rect x="730" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
@@ -557,8 +537,8 @@
 <text x="1745.0" y="385.0" text-anchor="middle">sync</text>
 <rect x="270" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
 <text x="365.0" y="115.0" text-anchor="middle">testing</text>
-<rect x="40" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="115.0" text-anchor="middle">tools/scene_viewer</text>
+<rect x="40" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="135.0" y="61.0" text-anchor="middle">tools/scene_viewer</text>
 <rect x="1190" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
 <text x="1285.0" y="385.0" text-anchor="middle">ui</text>
 <rect x="2110" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>

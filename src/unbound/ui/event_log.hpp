@@ -68,8 +68,8 @@ struct EventActors {
 inline constexpr std::size_t k_event_log_max_visible = 8;
 
 /// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
-///   not depend on render:common -- see docs/MAP.md) -- the event log fades on the same schedule
-///   as the chat log it sits under.
+///   not depend on render:view_tuning -- see docs/MAP.md) -- the event log fades on the same
+///   schedule as the chat log it sits under.
 inline constexpr double k_event_log_hold_s = 12.0;
 inline constexpr double k_event_log_fade_s = 3.0;
 

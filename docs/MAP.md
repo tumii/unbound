@@ -16,7 +16,7 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                    ^          ^      ^
                                    |          |      +-- client
                                    |          +--------- audio (:types only)
-                                   +-------------------- render:api <- render:common
+                                   +-------------------- render:api <- the render backends
                                                                     <- render:backend_2d
                                                                     <- render:backend_3d
                                                          ui <- render:api (+ render:camera3d, see below)
@@ -72,7 +72,7 @@ modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity
 - **`unbound/common`** (`//unbound/common`, one Bazel package; a leaf, depends on nothing in
   `src/`): pure types and definitions shared by every layer. `fundamental_types.hpp`,
   `units.hpp` (mp-units quantities, incl. `NewtonF64`), `enum.hpp`, `extension.hpp` (per-row optional
-  extensions), `color.hpp`, `namespace.hpp`; `weapon/` (`:weapon`): `weapon_type.hpp`,
+  extensions), `color.hpp`; `weapon/` (`:weapon`): `weapon_type.hpp`,
   `projectile_type.hpp`, `payload_type.hpp`, `impact_behavior.hpp`, the category and
   description headers, the tables `weapons.hpp` (`weapon::describe`, arm predicates
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
@@ -384,7 +384,7 @@ thread), `tutorial_input.hpp` (per-phase action gating), `tutorial_boss.hpp`
 the tutorial popups and depends on `app:tutorial_shell` (which pulls in
 `app:session`, also reaching `tools/scene_viewer`). `maps/tutorial_source/tutorial.json`
 is edited in the map editor; `gen_tutorial.py` is gone (2026-09-22). The presentation
-leaves moved to `ui/` and the tuning leaves to `render:common` on 2026-09-03;
+leaves moved to `ui/` and the tuning leaves to `render` on 2026-09-03 (the `render:common`, `common:common` and `game:game` umbrella targets were removed 2026-09-29, `a7b60c4`);
 `app` exports no tuning leaf any more. Binaries: `//src/unbound/app:main`
 (client; selects the backends by the `render:backend_*` labels) and
 `:server_main` (dedicated server, links no SDL).

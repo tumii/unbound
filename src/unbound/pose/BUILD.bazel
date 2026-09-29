@@ -193,9 +193,11 @@ cc_library(
         ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:extension",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable",
         "//unbound/game:flag",
     ],
 )
@@ -245,9 +247,11 @@ cc_test(
         ":pose",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:deployable",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -383,7 +387,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# discRenderRadiusMm and isDiscLikeProjectile.
+# isDiscLikeProjectile, and the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],
@@ -391,6 +395,7 @@ cc_test(
         ":weapon_parts",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

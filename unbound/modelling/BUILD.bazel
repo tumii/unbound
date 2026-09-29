@@ -20,6 +20,7 @@ cc_library(
 cc_library(
     name = "weapon",
     hdrs = [
+        "weapon/round_size.hpp",
         "weapon/weapon_geometry.hpp",
         "weapon/weapon_part.hpp",
     ],
@@ -50,13 +51,26 @@ cc_library(
 )
 
 cc_test(
+    name = "round_size_test",
+    srcs = ["weapon/round_size_test.cc"],
+    deps = [
+        ":weapon",
+        "//unbound/common:enum",
+                "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_geometry_test",
     srcs = ["weapon/weapon_geometry_test.cc"],
     deps = [
         ":frame_offset",
+        ":suit",
         ":weapon",
         "//unbound/common:enum",
-        "//unbound/common:weapon",
+                "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

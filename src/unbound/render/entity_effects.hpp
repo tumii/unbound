@@ -3,16 +3,22 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdint>
 #include <span>
 
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/protector.hpp"
 
 namespace unbound {
 struct GameMap;
@@ -24,6 +30,46 @@ struct GameMap;
 // into the entity renderer; drawn only while the respective flag is set. Pure
 // presentation, no history buffer.
 namespace unbound::render {
+
+/// \brief The protector turret's drawn dome radius: `weapon::Protector::radius`, the number the
+///   physics solid uses (PLAN-deployables' Render 3D section).
+inline constexpr double k_protector_dome_radius_mm =
+    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
+
+/// \brief Half the protector's drawn tower height (`weapon::Protector::tower_height / 2`); the
+///   dome sits above the tower, centred on the turret's centre.
+inline constexpr double k_turret_tower_half_height_mm =
+    toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
+    0.5;
+
+/// \brief The protector barrel's drawn radius. Thick enough to read at 20-30 m; presentation
+///   only, not tied to the muzzle spawn point `weapon::Protector::muzzle` uses for the round.
+inline constexpr double k_protector_barrel_radius_mm = 90.0;
+
+/// \brief How deep the protector barrel sinks into the dome for a solid mount; it protrudes about
+///   one dome radius past the dome's silhouette (art-critic fix round 1).
+inline constexpr double k_protector_barrel_embed_mm = 200.0;
+
+/// \brief The barrel's start and end along its axis from the turret's centre, and its centre
+///   offset and half length derived from them.
+inline constexpr double k_protector_barrel_start_mm =
+    k_protector_dome_radius_mm - k_protector_barrel_embed_mm;
+inline constexpr double k_protector_barrel_end_mm = 2.0 * k_protector_dome_radius_mm;
+inline constexpr double k_protector_barrel_offset_mm =
+    (k_protector_barrel_start_mm + k_protector_barrel_end_mm) * 0.5;
+inline constexpr double k_protector_barrel_half_length_mm =
+    (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
+
+/// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
+struct HoverMineDiscAxes {
+    unbound::Vec3<double> horizontal;
+    unbound::Vec3<double> vertical;
+};
+
+/// \brief `pose`'s two disc axes: `horizontal` is world +z rotated `pose.horizontal_pitch_rad`
+///   about world +y; `vertical` is world +x rotated `pose.vertical_yaw_rad` about world +z (right-
+///   hand rule, Rodrigues' formula). Both unit. Pure.
+[[nodiscard]] HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose);
 
 /// \brief The ski dish of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
 ///   `now`) in `effect_color` at the resolved alpha, drawn with
@@ -125,13 +171,61 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
             SDL_FColor effect_color);
 
-/// \brief The deployable held into view while it is charged for placing
-///   (`pose/arm_pose.hpp`'s `heldPlaceablePose(state, aim, now)`): one box in
-///   `deployableColor(1.0)`; draws nothing when that is `nullopt`.
+/// \brief One deployable's model placed in `frame` (its centre and axes; `frame.up` is the
+///   model's up, `frame.half_extents` the body box's half extents in the `WeaponBoxPose`
+///   convention) at sim time `now_ns` (mine blink and hover-disc spin), coloured by hit points
+///   (`deployableColor(hitpoints / hitpoints_max)`, 0 for `hitpoints_max <= 0`), team and payload
+///   exactly as the placed-deployable pass always drew them:
+///   - `k_box`: one box `addOrientedBox(frame.center, frame.half_extents, frame.forward,
+///     frame.right, frame.up)`.
+///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_draw_radius_mm` in
+///     `markerTeamColor(team_id)` at `frame.center + frame.up * deployable.half_extents.z` (the top
+///     face of the placed solid, `markerEmitterPoint` for a placed turret); a barrel box of
+///     `k_marker_barrel_length_mm` along `markerAimDirection(deployable)` from the emitter (its
+///     right `cross(aim, frame.up)` normalised, `frame.right` when that is shorter than 1e-9).
+///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
+///     id))` (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) at
+///     `frame.center` in `mineDisplayColor(deployable, now_ns)` and `mineCoreColor(payload)`;
+///     otherwise a disc about `frame.up` (radius `k_mine_radius_mm`, half thickness
+///     `k_mine_half_thickness_mm`) in `mineDisplayColor` and the flat payload core plate on its top
+///     face (`frame.center + frame.up * (k_mine_half_thickness_mm +
+///     k_mine_core_cap_half_thickness_mm)`) in `mineCoreColor(payload)`.
+///   - `k_protector_turret`: a tower cylinder about `frame.up` below `frame.center`
+///     (`k_turret_tower_half_height_mm`), the dome sphere at `frame.center`
+///     (`k_protector_dome_radius_mm`), both in the hit-point colour, and a barrel cylinder along
+///     `aimDirFromYawPitch(aim_yaw, aim_pitch)` in `weaponColor(k_chaingun_s)`.
+///   The placed-deployable pass passes the deployable's own centre, its yaw axes (`forward =
+///   (cos yaw, sin yaw, 0)`, `right = (-sin yaw, cos yaw, 0)`), world up and its `half_extents`
+///   as they are, so it draws exactly the calls it always drew; the shield shell is not part of
+///   the model (the placed pass draws it).
+/// \pre `frame`'s axes unit and mutually orthogonal.
+void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::DeployableState const& deployable,
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns);
+
+/// \brief The deployable held into view while it is charged for placing: `addDeployableModel` of
+///   `pose/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
+///   aim, now)` at `toNanos(now)` (the protector, marker or ground mine as it will stand, hung from
+///   the hand by its top-rear edge); draws nothing when either is `nullopt`.
 /// \pre `aim.frame` is a unit vector.
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now);
+
+/// \brief The round in the throwing hand: at `pose/arm_pose.hpp`'s `heldThrowableCenter(state,
+///   aim, now)`, the figure the 3D projectile pass draws for a live round of `state.arm.weapon`: a
+///   hover-mine chassis (`weapon::behavior(state.arm.weapon) == k_hover`) as the two hover-mine
+///   discs of `hoverMineDiscAxes(hoverMinePose(toNanos(now), 0))` (radius `k_mine_radius_mm`, half
+///   thickness half of `k_mine_half_thickness_mm`) in `mineCoreColor(weapon::payload(
+///   state.arm.weapon))`; every other round as an opaque sphere of
+///   `projectileHeadRenderRadiusMm(weapon::projectile(state.arm.weapon))` in
+///   `color_for_weapon(state.arm.weapon)`. Nothing when `heldThrowableCenter` is `nullopt`. From
+///   state alone, so a joined client draws a remote throw identically.
+/// \pre `aim.frame` is a unit vector.
+void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
+                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now,
+                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
