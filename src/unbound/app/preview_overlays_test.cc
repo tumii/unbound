@@ -16,6 +16,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -126,14 +127,14 @@ TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     EXPECT_FALSE(out.lasered_agent.has_value());
 }
 
-TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheLaserOriginAndItsTube) {
+TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPointAndItsTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
     in.laser_on = true;
     PreviewOverlays const out = buildPreviewOverlays(in);
 
     ASSERT_TRUE(out.beam.has_value());
-    Vec3<Length> const origin = markerLaserOrigin(in.ego, aimDirFromViewAngles(in.ego));
+    Vec3<Length> const origin = wristLaserPoint(in.ego, weaponAimOf(in.ego), scene.world.tick);
     EXPECT_NEAR(origin.x.numerical_value_in(mm), out.beam->start_mm.x, k_tol_mm);
     EXPECT_NEAR(origin.y.numerical_value_in(mm), out.beam->start_mm.y, k_tol_mm);
     EXPECT_NEAR(origin.z.numerical_value_in(mm), out.beam->start_mm.z, k_tol_mm);
