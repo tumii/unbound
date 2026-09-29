@@ -39,6 +39,9 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D31. weapon-stow-and-equip merged with reviewer_high's R1 (a melee swing started mid-switch overrides a left-hand hold of the outgoing gun) in ISSUES rather than a fourth round; the fix is either the right hand keeping the gun when the incoming slot needs neither hand, or `meleeGate` refusing a swing mid-switch (a sim change, needs a plan).
 - D32. reload-and-flag-reach (orchestrator, unattended): the left hand cannot reach the pistol magazine or the shotgun breech on medium and heavy (up to 230 mm short; plan criteria 3 and 5). Kept as a placeholder: the magazine rides in the left hand where the arm actually reaches, and the shotgun hold is the breech target clamped to the arm's reach; criteria 3/5 restated as "on target where reachable". Follow-up if the developer wants the real look: draw the gun in toward the chest during a reload.
 - D33. reload-and-flag-reach fix round 1 (orchestrator, unattended): the plan's pull-in formula picked the side and the in-front waypoint every frame from the current feet and heading, so a carrier running through a flag or grabbing one dead ahead made the pole jump across the body (reviewer F1); the rule now must be continuous and never change side mid-pull-in (mechanism chosen by the coder, documented). Result: neither PlayerState nor FlagState stores the grab heading or position, so a never-changing side is impossible without a sim/wire change; the side blends continuously over a 200 mm band (`k_flag_swing_side_blend_mm`), no teleport, but in that band the pole can cross the body. Follow-up plan: latch a grab side (or the grabber's yaw) in FlagState at the grab. The magazine not drawn until it reaches the hand when the out point is beyond reach is accepted (reviewer F4).
+- D34. reload-and-flag-reach fix round 2 (orchestrator): the placeholder pistol magazine was invisible (smaller than the hand sphere it rode in); it now sticks out of the fist (centre hand radius + half diagonal from the wrist along the forearm) so testers can see the reload, which is the plan's stated goal.
+- D35. reload-and-flag-reach: the tester's contract gap (the progress at which the magazine clears the right wrist is unnamed) went to ISSUES instead of a third round; the out phase is never drawn in practice (D32).
+- D36. reload-and-flag-reach: the round 2 pictures were checked by the orchestrator (`/tmp/unbound_sv/reload3/`: magazine visible out of the left fist, all suits) instead of a second critic run; the change was narrow and positional.
 
 ## Open points for the developer (O)
 
@@ -231,6 +234,20 @@ MERGED `9aa7d6b`, `tools/run_tests.sh` 251/251 + smoke 1/1, `unused_deps.py --ch
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: `.handover/weapon-stow-and-equip.md` and the probes folded into the leftovers; deleted with the worktree.
+
+### PLAN-reload-and-flag-reach
+The pistol now shows a placeholder magazine change in the left hand and the shotgun breaks open over its refire wait with the left hand at the breech; the utility arm starts reaching for a flag 2 m earlier and the pull-in swings round the nearer side of the body. Where the left arm cannot reach the plan's points the hand is clamped to its reach (D32), the pull-in side blends over 200 mm because nothing stores the grab side (D33), and the magazine was moved out of the fist so it is visible (D34). Two fix rounds; reviewer mergeable after round 1, art critic mergeable with the magazine should-fix, fixed in round 2 and checked by the orchestrator (D36).
+
+MERGED `d0a197c`, `tools/run_tests.sh` 252/252 + smoke 1/1, `unused_deps.py --check` clean (478 targets).
+
+- STATUS: touched: new reloads-and-flag-reach bullet under the arms/weapon poses.
+- ISSUES: touched: new "Reload-and-flag-reach leftovers" (placeholder reach, contract gap, latched grab side, unphotographed swing).
+- PLAYTEST: touched: §FA, steps 827-830.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted (nine modified; new test target `pose:reload_motion_test` only).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
 
 ## Points of attention
 
