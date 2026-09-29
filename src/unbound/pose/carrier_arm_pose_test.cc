@@ -510,6 +510,148 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinNin
     }
 }
 
+// The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
+// breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
+// small pair's length) or leaves some held target of its reach set (rest, hip down, hand-over,
+// hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its waypoint.
+TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheRule) {
+    struct Phase {
+        bool equip;
+        double t;
+    };
+    std::array<Phase, 5> const phases = {Phase{true, 1.0}, Phase{true, 0.25}, Phase{true, 0.5},
+                                         Phase{false, 0.5}, Phase{false, 0.75}};
+    int pairs_checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SuitGeometry const& g = suitGeometry(suit);
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
+            if (capacityOf(suit, carrier) == 0) continue;
+            CarrierArmGeometry const& pair = carrierGeometry(suit, carrier);
+            MilliMeterI32 const shorter = pair.segment_length - 10 * mm;
+            SCOPED_TRACE(std::string(suit::name(suit)) + " carrier " +
+                         std::to_string(static_cast<int>(carrier)));
+            if (shorter <= g.body_proportions.backpack_half.forward + 2 * pair.segment_radius) {
+                continue;  // the floor sets it
+            }
+            if (carrier == Category::k_medium && capacityOf(suit, Category::k_small) > 0 &&
+                shorter < g.carriers.small_pair.segment_length) {
+                continue;  // "at least the small pair's" sets it
+            }
+            double const l = static_cast<double>(shorter.numerical_value_in(mm));
+            double const r = static_cast<double>(pair.segment_radius.numerical_value_in(mm));
+            double worst_excess = -1e9;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                bool const carried = own == Category::k_side_arm || own == Category::k_small ||
+                                     own == Category::k_medium;
+                if (!carried || !inReachSet(own, carrier)) continue;
+                auto const [weapons, slot] = placedOn(suit, w, carrier);
+                if (carrierClass(suit, weapons, slot) != carrier) continue;
+                for (Phase const& phase : phases) {
+                    bool const at_rest = phase.t >= 1.0;
+                    PlayerState state = stateWith(
+                        suit, weapons, at_rest || !phase.equip ? InventorySlot::k_melee : slot, 0.0,
+                        0.0);
+                    if (!at_rest) {
+                        state.slots.previous =
+                            static_cast<std::uint8_t>(phase.equip ? InventorySlot::k_melee : slot);
+                        state.slots.switched_at =
+                            k_now - static_cast<std::int64_t>(std::llround(
+                                        static_cast<double>(
+                                            toNanos(suit::describe(suit).slot_switch_duration)) *
+                                        phase.t)) *
+                                        ns;
+                    }
+                    WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                    for (std::size_t a = 0; a < poses.count; ++a) {
+                        CarrierArmPose const& arm = poses.arms[a];
+                        if (arm.carrier != carrier || !pairHolds(state, slot, arm)) continue;
+                        auto const box = carriedBoxOf(state, aim, arm);
+                        ASSERT_TRUE(box.has_value());
+                        double const c = arm.side == BodySide::k_right ? 1.0 : -1.0;
+                        Vec3<Length> const waypoint =
+                            arm.joint[0] + h.right * (c * r * mm) -
+                            h.horizontal * (std::sqrt(l * l - r * r) * mm);
+                        double const d =
+                            lengthMm(magnitude(attachPoint(box->first, arm) - waypoint));
+                        worst_excess = std::max(worst_excess, d - 0.9 * 4.0 * l);
+                    }
+                }
+            }
+            EXPECT_GT(worst_excess, 0.0) << "10 mm shorter still holds every target";
+            ++pairs_checked;
+        }
+    }
+    EXPECT_GT(pairs_checked, 0);
+}
+
+// The hold windows of carrierArmPoses just inside and outside each boundary (default loadouts,
+// level aim): equip -- the front member folded from the first moment on, the aft member holding up
+// to t = 1/2 and folded after; unequip -- both folded before t = 1/2, the front member holding
+// from 1/2 on, the aft member folded to the end. A holding member within reach is on its end.
+TEST(CarrierArmHandOverTest, MembersHoldAndFoldOnEachSideOfTheWindowBoundaries) {
+    double const eps = 0.01;
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+        for (InventorySlot const slot : k_positions) {
+            Category const c = carrierClass(suit, weapons, slot);
+            if (c != Category::k_small && c != Category::k_medium) continue;
+            struct Sample {
+                bool equip;
+                double t;
+                bool front_holds;
+                bool aft_holds;
+            };
+            for (Sample const& sample :
+                 {Sample{true, eps, false, true}, Sample{true, 0.5 - eps, false, true},
+                  Sample{true, 0.5 + eps, false, false}, Sample{false, eps, false, false},
+                  Sample{false, 0.5 - eps, false, false}, Sample{false, 0.5 + eps, true, false},
+                  Sample{false, 1.0 - eps, true, false}}) {
+                PlayerState state = stateWith(
+                    suit, weapons, sample.equip ? slot : InventorySlot::k_melee, 0.0, 0.0);
+                state.slots.previous =
+                    static_cast<std::uint8_t>(sample.equip ? InventorySlot::k_melee : slot);
+                state.slots.switched_at = k_now - static_cast<std::int64_t>(std::llround(
+                                                      static_cast<double>(duration) * sample.t)) *
+                                                      ns;
+                ASSERT_NEAR(slotSwitchProgress(state, k_now), sample.t, 1e-9);
+                WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                auto const boxes = weaponBoxPoses(state, aim, k_now);
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(slot)].has_value());
+                WeaponBoxPose const& box = *boxes[static_cast<std::size_t>(slot)];
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    CarrierArmPose const& arm = poses.arms[i];
+                    if (arm.carrier != c) continue;
+                    ++checked;
+                    bool const holds = isFrontMember(arm) ? sample.front_holds : sample.aft_holds;
+                    SCOPED_TRACE(std::string(suit::name(suit)) +
+                                 (sample.equip ? " equip" : " unequip") + " t " +
+                                 std::to_string(sample.t) + " arm " + std::to_string(i));
+                    Vec3<Length> const effector = arm.joint[arm.segment_count];
+                    if (!holds) {
+                        EXPECT_LE(lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
+                                  1e-6);
+                        continue;
+                    }
+                    Vec3<Length> const target = attachPoint(box, arm);
+                    if (withinReach(state, aim, arm, target)) {
+                        EXPECT_LE(lengthMm(magnitude(effector - target)),
+                                  lengthMm(effectorTolerance(c)));
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- smoke ---
 
 constexpr std::uint64_t k_agent = 5;
