@@ -250,7 +250,7 @@ that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 
 ### pose
 `//src/unbound/pose` (PLAN-extract-5, 2026-09-27): presentation poses that renderers draw and the
-simulation never reads. `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
+simulation never reads. `:sub_tick` (`sub_tick.hpp`, `subTickPoseState`: a `PlayerState` with its animation timers advanced by a sub-tick amount, used by `app:frame_scene` for `FrameScene::pose_ns`; PLAN-dev-time-scale). `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
 `solveTwoBone`; PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
 the utility arm's named keyframes, `armForward`/`blendArmJoints` FK, the hanging weapon arms
 `hangingWeaponPose`/`weaponArmPose`/`firingGripParameter`; deps `:arm_chain`, `:body_frame`),
@@ -367,7 +367,7 @@ player view.
 The shell. `session.hpp` (the three per-role thread mains: local / host /
 joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
-both binaries), `launch.hpp` (child-process spawner for the panel),
+both binaries), `launch.hpp` (child-process spawner for the panel), `time_scale.hpp` (`:time_scale`, header-only pure leaf: `TimeScale`, its commands, wall period and label; PLAN-dev-time-scale),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge), `hold_or_toggle.hpp` (`:hold_or_toggle`, no deps: a shell key that is held or toggled), `view_cycle.hpp` (`:view_cycle`, header-only, no deps: `nextMouselookView`/`launchThirdPort`, the Z cycle over first person and the three third-person ports; PLAN-ego-view-polish), `preview_overlays.hpp` (`:preview_overlays`: `buildPreviewOverlays`, `PreviewOverlayCache`, `previewWorld` — the one place that decides what the trajectory tube and marker laser show; deps preview, physics, render:api),
 `loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `unbound/game/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),

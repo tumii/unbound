@@ -3516,6 +3516,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   never its own local value. The rest of launch-only `graphics`/`server` (window/
   backend/net) are marked "restart to apply" at domain granularity. Works
   under both render backends. (Feel is playtest-pending — see ISSUES.md.)
+- **Development time scale** (PLAN-dev-time-scale, merged 2026-09-29 `f44a929`; design in the
+  plan's git history): local sessions only. Keypad + / - step the tick's wall period by 5 % of
+  normal (5..400 %), Keypad * resets, Keypad / pauses (`app/time_scale.hpp`, published to
+  `runPhysicsThread` through a `SnapshotBuffer<app::TimeScale>`; a change never causes a catch-up
+  burst). The settings menu has a closed "development (this session only, not saved)" section
+  (slider, paused, reset), disabled outside local play. An amber `TIME <p>%` / `TIME PAUSED (<p>%)`
+  label shows while not at 100 %. Poses now advance between ticks: `FrameScene::pose_ns` and
+  `pose/sub_tick.hpp` `subTickPoseState` advance the arm, switch, melee, throw and charge timers by
+  the (monotone per snapshot) sub-tick fraction, so slow motion is smooth; scene_viewer keeps
+  `pose_frac = 0` and its pictures are unchanged. Not a config field, never saved.
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
   every joiner over UDP (up to `max_players`). First step of the client/server split.
 

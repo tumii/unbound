@@ -50,6 +50,10 @@ Two mechanisms exist:
 | Chat (all) | `bind_chat` | Y |
 | Chat (team) | `bind_chat_team` | U |
 | Screenshot | `bind_screenshot` | PrintScreen |
+| Time scale faster by 5 % of normal (max 400 %; local sessions only, development) | `bind_time_faster` | Keypad + |
+| Time scale slower by 5 % of normal (min 5 %; local only) | `bind_time_slower` | Keypad - |
+| Time scale reset to 100 % and running (local only) | `bind_time_reset` | Keypad * |
+| Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Trajectory preview: your own path for the next 2 s as a translucent tube (hold; press-to-toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | C |
 | Marker laser: a beam from the left wrist to the crosshair's point; a lasered player's inferred path draws as a tube; local only (hold; press-to-toggle with `marker_laser_toggle = true`) | `bind_marker_laser` | V |
 
