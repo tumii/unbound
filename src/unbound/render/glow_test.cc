@@ -42,6 +42,10 @@ TEST(GlowPeakTest, IdleThrusterOutletGlowsLessThanAFiringOne) {
     EXPECT_LT(glowPeak(k_glow_thruster_outlet_idle), glowPeak(k_glow_thruster_outlet_firing));
 }
 
+// The shield flash shell and overcharge rim glow with a rim falloff, which EntityRenderer applies
+// only for a positive rim exponent.
+TEST(GlowTuningTest, RimExponentEnablesTheFalloff) { EXPECT_GT(k_glow_rim_exponent, 0.0f); }
+
 // --------------------------------------------------------------------------
 // glowForAlpha
 // --------------------------------------------------------------------------
