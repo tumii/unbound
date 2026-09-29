@@ -13,37 +13,15 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the arm's
-// joint sizes, the melee blade's pivot height and the drawn disc size. Constexpr only, no
-// algorithm. Every weapon's envelope, parts, part-count bound, crossbow limb count and the grapple
-// launcher's box live in //unbound/modelling:weapon; carrier rests in //unbound/modelling:suit.
+// joint sizes, the melee blade's pivot height and which rounds draw as discs. Constexpr only, no
+// algorithm. Every weapon's envelope, parts, part-count bound, crossbow limb count, the grapple
+// launcher's box and the drawn round sizes live in //unbound/modelling:weapon; carrier rests in
+// //unbound/modelling:suit.
 namespace unbound {
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
-
-/// \brief The drawn radius of a `k_disc` or the shuriken (a kinetic disc) launched by `weapon`:
-/// disc s/m/l
-///   100/130/160 mm, shuriken s/m/l (PLAN-shuriken-launcher) 90/115/140 mm, 160 mm for any other
-///   weapon. Never above the kind's own physics radius.
-[[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(weapon::WeaponType weapon) {
-    switch (weapon) {
-        case weapon::WeaponType::k_disc_launcher_s:
-            return 100.0 * mm;
-        case weapon::WeaponType::k_disc_launcher_m:
-            return 130.0 * mm;
-        case weapon::WeaponType::k_disc_launcher_l:
-            return 160.0 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_s:
-            return 90.0 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_m:
-            return 115.0 * mm;
-        case weapon::WeaponType::k_shuriken_launcher_l:
-            return 140.0 * mm;
-        default:
-            return 160.0 * mm;
-    }
-}
 
 /// \brief Whether `kind` is drawn as a flat disc (`render::discPose`): `k_disc` or the shuriken (a
 /// kinetic disc)
@@ -51,9 +29,6 @@ inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 [[nodiscard]] constexpr bool isDiscLikeProjectile(weapon::ProjectileType kind) {
     return kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
 }
-
-/// \brief A drawn disc's half thickness as a fraction of its drawn radius.
-inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
 /// \brief Hand sphere radius as a multiple of the segment radius -- developer's 2026-09-15
 ///   decision: "not much thicker than the segments" (down from 1.4, alongside the joint spheres'

@@ -168,9 +168,9 @@ bool holdsTheWeapon(BodyPartKind kind) {
 
 enum class ArmParts : std::uint8_t { k_included, k_excluded };
 
-/// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin) into
-/// any part of `body` (without the holding arm parts when `arm_parts` is `k_excluded`), with a
-/// description of where; nullopt when clear.
+/// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin, the
+/// trigger box excepted: it sits in the fist) into any part of `body` (without the holding arm
+/// parts when `arm_parts` is `k_excluded`), with a description of where; nullopt when clear.
 std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& pose,
                                                            weapon::WeaponType weapon,
                                                            BodyPartPoses const& body,
@@ -179,7 +179,9 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
         WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin, 0.0);
-        for (std::size_t i = 0; i < parts.count; ++i) {
+        std::size_t const drawn_parts =
+            parts.count - (weaponTriggerBox(weapon).has_value() ? 1 : 0);
+        for (std::size_t i = 0; i < drawn_parts; ++i) {
             WeaponPartPose const& part = parts.parts[i];
             P3 const part_center = mmOf(part.pose.center);
             double const part_bound = length3(mmOf(part.pose.half_extents));
@@ -440,7 +442,8 @@ std::vector<std::pair<std::string, WeaponBoxPose>> restBoxes(suit::SuitType suit
 }
 
 // The hanging boxes of `suit`: the railgun on the utility arm, and on a suit with a large carrier
-// every large weapon on the large arm.
+// every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`, the
+// `ArmGeometry::idle_hang_back` rule).
 std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
@@ -454,9 +457,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType s
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const type = static_cast<weapon::WeaponType>(i);
             if (weapon::category(type) != Category::k_large) continue;
-            boxes.emplace_back(
-                weapon::name(type),
-                hangingWeaponPose(state, frame, -1.0, weaponFrameVec(weaponBoxHalfExtents(type))));
+            boxes.emplace_back(weapon::name(type),
+                               hangingWeaponPose(state, frame, -1.0,
+                                                 weaponFrameVec(weaponFoldedHalfExtents(type))));
         }
     }
     return boxes;

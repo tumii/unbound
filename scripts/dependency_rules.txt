@@ -41,6 +41,17 @@ modelling -> common
 physics -> modelling
 pose -> modelling
 render:entity_effects -> modelling
+# PLAN-weapon-models: the drawn round sizes (round_size.hpp) moved into modelling; the live-round
+# draw (visuals' projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
+render:visuals -> modelling
+render:disc_pose -> modelling
+render:backend_2d -> modelling
+render:backend_3d -> modelling
+# PLAN-weapon-models: the deployable model (addDeployableModel) moved from the 3D backend into
+# entity_effects, with the protector's numbers (weapon::Protector) and the hover mine's disc pose
+# it reads; the held grenade reads the same disc pose.
+render:entity_effects -> common
+render:entity_effects -> render:hover_mine_pose
 
 input -> core
 input -> physics
@@ -471,9 +482,7 @@ render:backend_2d -> pose
 render:backend_3d -> pose
 render:entity_effects -> pose
 # PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/pose:weapon. The melee
-# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp); disc_pose reads
-# discRenderRadiusMm/k_disc_half_thickness_fraction (pose/weapon_parts.hpp).
-render:disc_pose -> pose
+# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp).
 render:melee_trail -> pose
 
 # PLAN-ego-view-polish: the ski dish pose leaf (render -> physics:types, world, common:suit) and

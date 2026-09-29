@@ -39,6 +39,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 namespace unbound {
 
@@ -1681,7 +1682,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                 ? toMillimetersF64(k_mine_radius_mm)
                 : sliceProjectileDrawRadiusMm(
                       isDiscLikeProjectile(projectileBody(p))
-                          ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                          ? MilliMeterF64{discDrawRadius(p.weapon)}.numerical_value_in(mm)
                           : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm),
                       camera.pixels_per_mm);
         float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(now_ns)));
