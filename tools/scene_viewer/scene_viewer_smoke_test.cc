@@ -322,6 +322,38 @@ TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
 }
 
+// PLAN-add-glow: a jetting ego renders headless at glow 0 and at the maximum 200, each writing a
+// non-empty PNG of the requested size (pixel values are not compared).
+TEST(SceneViewerSmokeTest, JettingEgoAtGlowZeroAndMaximumWritesScreenshotsOfTheRequestedSize) {
+    std::string const map_path = testbedMapPath();
+    ASSERT_FALSE(map_path.empty());
+    for (std::string const glow : {"0", "200"}) {
+        std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_glow_" + glow;
+        std::filesystem::remove_all(out_dir);
+        int const status =
+            runSceneViewer({"--out", out_dir, "--map", map_path, "--do", "jet:1000@0", "--at",
+                            "500", "--size", "640x360", "--glow-percent", glow});
+        if (status == 3) {
+            GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                            "no-device path)";
+        }
+        ASSERT_EQ(status, 0) << glow;
+        std::string const shot = out_dir + "/500.png";
+        ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+        ASSERT_GT(std::filesystem::file_size(shot), 24u);
+        // PNG: 8-byte signature, then the IHDR chunk whose data starts with big-endian width and
+        // height at byte offsets 16 and 20.
+        std::array<unsigned char, 24> header{};
+        std::ifstream(shot, std::ios::binary).read(reinterpret_cast<char*>(header.data()), 24);
+        auto be32 = [&](int at) {
+            return (std::uint32_t{header[at]} << 24) | (std::uint32_t{header[at + 1]} << 16) |
+                   (std::uint32_t{header[at + 2]} << 8) | std::uint32_t{header[at + 3]};
+        };
+        EXPECT_EQ(be32(16), 640u) << glow;
+        EXPECT_EQ(be32(20), 360u) << glow;
+    }
+}
+
 // --third-port without --camera third is an argument error, caught before SDL init.
 TEST(SceneViewerSmokeTest, ThirdPortWithoutCameraThirdExitsWithArgumentError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_third_port_bad";
