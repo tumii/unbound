@@ -146,6 +146,20 @@ MERGED `5400b88`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: none.
 
+### PLAN-suit-pack-and-arms
+The pack is a thin trapezoid with built-in nozzle rows and shoulder columns, the utility arm 200/200/400 and the heavy's large arm 200/200 with re-derived throw, hold and large-arm root, pairs thinner, segments joint to joint. Step 5 needed three developer decisions (D3, D4, D15) and one fix round including a merge of main into the branch; tester, reviewer and art critic (one extra batch) mergeable.
+
+MERGED `68b7444`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: body model paragraph (pack, nozzles, arms), kernel identity hash.
+- ISSUES: touched: new "Suit-pack-and-arms leftovers"; "Utility-arm-rig leftovers" (f) and "Suit-body-model leftovers" (e) stay open (cross-referenced).
+- PLAYTEST: touched: §EW, steps 804-809.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: twelve headers modified inside their modules, none added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: `.handover/suit-pack-and-arms.md` and `step5-wip.diff` in the worktree (probe method and values) folded into the leftovers; deleted with the worktree.
+
 ## Points of attention
 
 - The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.

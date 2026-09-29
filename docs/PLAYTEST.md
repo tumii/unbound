@@ -586,3 +586,14 @@ All steps: `./play`, local, CTF map, any suit with a disc launcher.
 
 801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
 802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
+
+## EW. Suit pack and arms (PLAN-suit-pack-and-arms, merged 2026-09-29 `68b7444`; pack taper and landmarks, nozzle rows/columns on every suit, arm roots and lengths, release offset and throw spawn clearance, head clearance of every throw phase, pair clearance against the drawn pack, grip ranges, the wedge mesh tested; photographed in `/tmp/unbound_sv/suit-pack/` (+ `extra/`))
+
+All steps: `./play`, local, 3D, third person port 1 (Z), each suit in turn via the loadout screen (N), default loadout.
+
+804. **Pack shape.** Orbit to the back. Correct: a flat pack clearly thinner than the torso, broader at the shoulders than at the waist, nozzles along its bottom edge (light 2, medium 4, heavy 4) and in both top corners (heavy: 2 stacked). Wrong: a thick crate, shoulder nozzles outside the shoulders, nozzles floating off the pack. Over-corrected: the pack wider than the chest. Known: nozzles still look like balls, the heavy's back is busy (ISSUES "Suit-pack-and-arms leftovers" (a)).
+805. **Jetting.** Jet straight up, then sideways. Correct: every back nozzle flames; the shoulder nozzle toward the thrust goes out, the other flames. Wrong: flames from the old shoulder positions.
+806. **Arms.** At rest: segments run into the joint balls without a notch; the utility arm is visibly shorter (its hanging segment ends around the lower back); carrier arms thinner; the heavy's two arm roots sit on top of the pack, clear of the shoulder nozzles.
+807. **Throw.** Throw a grenade (hold F, release) looking level, then 45° down, on every suit. Correct: the grenade leaves the hand at the end of the swing, closer to the body than before, and the arm never passes through the head. Wrong: the grenade appears away from the hand or inside the head.
+808. **Arm railgun.** Railgun in the arm slot, aim level then 45° down. Known: below 0° (medium/heavy) or -30° (light) the hand leaves the gun (stretch fallback, D15); say whether it looks broken.
+809. **2D.** Side view (X): the pack draws as a thin box behind the torso; arms and nozzles show without gaps at the joints.
