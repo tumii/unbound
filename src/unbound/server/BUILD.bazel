@@ -199,6 +199,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/physics:types",
+        "//src/unbound/replay:format",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/world",
         "//src/unbound/world:chat",

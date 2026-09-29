@@ -232,6 +232,7 @@ SimRulesData GameHost::simRules() const {
 }
 
 void GameHost::deliverChat(ChatLine const& line) {
+    feedRecord(encodeChatLine(line));
     if (m_server.chatVisibleTo(line, k_ego_agent_id)) m_local_chat.push_back(line);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id && m_server.chatVisibleTo(line, *joiner.agent_id)) {
@@ -416,6 +417,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     SessionInfoData const session_info{
         m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
         m_server_info_base.map_name, m_slice_view_allowed || m_server.state().constraint.clamped()};
+    feedRecord(encodeSessionInfo(session_info));
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
     // lossy link cannot lose them for good; the stream delivers in order, after every old-map
     // batch still unacked and before the first new-map one. The client adopts whichever copy
@@ -863,6 +865,46 @@ void GameHost::routeActionVerdicts() {
     }
 }
 
+void GameHost::feedRecord(std::vector<std::byte> const& datagram) {
+    if (m_record_feed_enabled) m_record_feed.push_back(datagram);
+}
+
+void GameHost::broadcastAndFeed(std::vector<std::byte> datagram) {
+    feedRecord(datagram);
+    m_link->broadcast(std::move(datagram));
+}
+
+void GameHost::setRecordFeed(bool enabled) {
+    if (enabled == m_record_feed_enabled) return;
+    m_record_feed_enabled = enabled;
+    m_record_feed.clear();
+    if (!enabled) return;
+    feedRecord(encodeRoster(roster()));
+    feedRecord(encodeSpawnMarkers(spawnMarkers()));
+    feedRecord(encodeStats(scores()));
+    feedRecord(encodeSessionInfo(
+        SessionInfoData{m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
+                        m_server_info_base.map_name,
+                        m_slice_view_allowed || m_server.state().constraint.clamped()}));
+    feedRecord(encodeMatchState(matchState()));
+    feedRecord(encodeSimRules(simRules()));
+}
+
+std::vector<std::vector<std::byte>> GameHost::takeRecordFeed() {
+    return std::exchange(m_record_feed, {});
+}
+
+WorldInput const* GameHost::lastAppliedInput() const {
+    if (m_ticks_since_start == 0) return nullptr;
+    return &m_server.history().newest().input;
+}
+
+void GameHost::setRecordingStatus(std::optional<replay::Fidelity> recording,
+                                  replay::Fidelity configured) {
+    m_recording = recording;
+    m_configured_replay_fidelity = configured;
+}
+
 void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* debug_out) {
     // Client-liveness, per joiner: a healthy client sends input batches every
     // tick, so a long silence means it's gone -- remove its body and free its
@@ -902,6 +944,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             encodeAgentLoadouts(std::vector<AgentLoadoutEntryData>(
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(first),
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
+        feedRecord(message);
         for (Joiner& joiner : m_joiners) joiner.reliable.send(message);
     }
     routeActionVerdicts();
@@ -925,6 +968,19 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // never see a body and the round never goes live.
     for (MatchEventData const& event : m_match_events) {
         if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
+    }
+    std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
+    if (m_record_feed_enabled) {
+        for (MatchEventData const& event : m_match_events) feedRecord(encodeMatchEvent(event));
+        for (std::size_t first = 0; first < tick_events.size();
+             first += k_max_game_events_per_message) {
+            std::size_t const last =
+                std::min(first + k_max_game_events_per_message, tick_events.size());
+            feedRecord(encodeGameEvents(
+                std::vector<NetGameEvent>(tick_events.begin() + static_cast<std::ptrdiff_t>(first),
+                                          tick_events.begin() + static_cast<std::ptrdiff_t>(last)),
+                m_map_generation));
+        }
     }
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) {
@@ -956,8 +1012,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // is the only channel it has for reconstructing OTHER agents'
         // projectiles/explosions client-side. Gating this on agent_id left such
         // a spectator's stream empty forever (playtest 2026-08-10).
-        std::vector<NetGameEvent> const events = toNetEvents(m_server.events());
-        joiner.pending_events.insert(joiner.pending_events.end(), events.begin(), events.end());
+        joiner.pending_events.insert(joiner.pending_events.end(), tick_events.begin(),
+                                     tick_events.end());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
         // Serialized once per tick, then handed to every joiner: the full bytes
@@ -989,35 +1045,35 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // Roster: on change immediately, plus a slow re-broadcast so a lost
     // datagram heals (a broadcast with no peers is a no-op).
     if (m_roster_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        m_link->broadcast(encodeRoster(roster()));
+        broadcastAndFeed(encodeRoster(roster()));
         m_roster_dirty = false;
     }
     // Spawn markers on the same policy as the roster: on change immediately,
     // plus the slow re-broadcast so a lost datagram heals.
     if (m_spawn_markers_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        m_link->broadcast(encodeSpawnMarkers(spawnMarkers()));
+        broadcastAndFeed(encodeSpawnMarkers(spawnMarkers()));
         m_spawn_markers_dirty = false;
     }
     // Stats scoreboard: broadcast on the same slow cadence (they change every
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
     if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        m_link->broadcast(encodeStats(scores()));
+        broadcastAndFeed(encodeStats(scores()));
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
-        m_link->broadcast(encodeSessionInfo(
+        broadcastAndFeed(encodeSessionInfo(
             SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
                             m_reservation_mm / 1000.0, m_server_info_base.map_name,
                             m_slice_view_allowed || m_server.state().constraint.clamped()}));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
-        m_link->broadcast(encodeMatchState(matchState()));
-        m_link->broadcast(encodeSimRules(simRules()));
+        broadcastAndFeed(encodeMatchState(matchState()));
+        broadcastAndFeed(encodeSimRules(simRules()));
         m_last_broadcast_phase = m_server.state().phase;
     } else if (m_server.state().phase != m_last_broadcast_phase) {
         // A phase flip between cadence broadcasts must go out immediately --
         // a late k_sim_rules is a mispredicted tick on every client.
-        m_link->broadcast(encodeSimRules(simRules()));
+        broadcastAndFeed(encodeSimRules(simRules()));
         m_last_broadcast_phase = m_server.state().phase;
     }
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
