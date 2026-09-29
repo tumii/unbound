@@ -109,6 +109,36 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return {world_up, side_right, -horizontal, horizontal};
 }
 
+/// \brief `aim_dir`'s `AimBasis` with its roll taken from the heading `heading` near vertical.
+/// \pre `aim_dir` and `heading` are unit vectors, `heading` horizontal.
+/// \detail When `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` the result is exactly
+///   `aimBasis(aim_dir)` (`right = normalize(cross(aim_dir, world_up))`). Steeper, with `s =
+///   |aim_dir.xy|`, `s0 = sqrt(1 - k_weapon_pose_near_vertical_dot^2)` and `h = cross(heading,
+///   world_up)` (the heading's right): `right` = `cross(aim_dir, world_up) + (s0 - s) * h` made
+///   orthogonal to `aim_dir` and normalized (if that is shorter than 1e-9: `h` made orthogonal to
+///   `aim_dir`, normalized). So `right` is continuous across the threshold, tends to the heading's
+///   right as the aim reaches vertical (for `(0, 0, +-1)` it is exactly `h`), and for an `aim_dir`
+///   whose horizontal part points along `heading` it is the heading's right at every pitch; unlike
+///   `aimBasis`, it never falls back to a world axis. `up = cross(right, aim_dir)`; orthonormal.
+///   The only discontinuity is the short-vector fallback, reachable only when the aim's horizontal
+///   part points against `heading`'s right side (`cross(aim_dir, world_up)` anti-parallel to `h`)
+///   at `s = s0 / 2`.
+inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& heading) {
+    if (std::abs(aim_dir.z) <= k_weapon_pose_near_vertical_dot) return aimBasis(aim_dir);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const s0 =
+        std::sqrt(1.0 - k_weapon_pose_near_vertical_dot * k_weapon_pose_near_vertical_dot);
+    double const s = std::hypot(aim_dir.x, aim_dir.y);
+    Vec3<double> const heading_right = cross(heading, world_up);
+    Vec3<double> const raw = cross(aim_dir, world_up) + heading_right * std::max(s0 - s, 0.0);
+    Vec3<double> const orthogonal = raw - aim_dir * dot(aim_dir, raw);
+    Vec3<double> const right =
+        dot(orthogonal, orthogonal) > 1e-18
+            ? normalized(orthogonal)
+            : normalized(heading_right - aim_dir * dot(aim_dir, heading_right));
+    return {aim_dir, right, cross(right, aim_dir)};
+}
+
 /// \brief The wielder's horizontal left at yaw \p yaw_rad: perpendicular to both the horizontal
 ///   heading `(cos yaw, sin yaw, 0)` and world up, unit length, independent of pitch -- the melee
 ///   swing plane's in-plane "sideways" axis (PLAN-night7-melee-pitch).
@@ -330,8 +360,9 @@ namespace detail {
 /// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
 ///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward` with `pivot =
-///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir)`, `o = firingOffset(state.suit_type,
-///   mount)`, `e = eyeHeightMm(state.suit_type)`, `s =
+///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir,
+///   detail::headingBasis(aim_dir).horizontal)`, `o = firingOffset(state.suit_type, mount)`, `e =
+///   eyeHeightMm(state.suit_type)`, `s =
 ///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
 /// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
 /// \detail For a level aim along world +x every mount gives `eye + (o.forward, -o.right, o.up)`.
@@ -340,11 +371,15 @@ namespace detail {
 ///   the same yaw whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about
 ///   +-87 degrees, where `b.right` is horizontal), the distance from either shoulder joint centre
 ///   to the result is the same. `k_throw` is rigid about the eye (`|result - eye| == |o|`).
-///   Translating `state.body.position` translates the result by the same vector. For the
-///   vertical aims `(0, 0, +-1)` `b.right` is world +x and the result is finite.
+///   Translating `state.body.position` translates the result by the same vector. `b.right` is
+///   horizontal and the heading's right for every aim with a horizontal part (including aims
+///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
+///   aim's yaw alike at every yaw; for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
+///   `headingBasis` fallback heading +x) and the result is finite.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
     if (mount == FiringMount::k_throw) {
         return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
@@ -362,7 +397,7 @@ namespace detail {
 /// \brief Where the marker laser leaves the suit: the left wrist, by the eye-rigid construction
 ///   with the offset `m = mirroredAcrossRight(firingOffset(state.suit_type, FiringMount::k_hand))`:
 ///   `eyePoint(state) + b.right * m.right + b.up * m.up + b.forward * m.forward`, `b =
-///   detail::aimBasis(aim_dir)`.
+///   detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal)`.
 /// \pre `aim_dir` is a unit vector; `state.suit_type` valid.
 /// \detail Rigid in the aim frame about the eye: `|result - eyePoint(state)|` equals
 ///   `|firingOffset(suit, k_hand)|` for every unit aim; translating `state.body.position`
@@ -372,7 +407,8 @@ namespace detail {
 ///   the eye along the aim.
 [[nodiscard]] inline Vec3<Length> markerLaserOrigin(PlayerState const& state,
                                                     Vec3<double> const& aim_dir) {
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
     FrameOffsetMm const offset =
         mirroredAcrossRight(firingOffset(state.suit_type, FiringMount::k_hand));
     return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
@@ -385,7 +421,10 @@ namespace detail {
 /// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
 ///   firingMountForSlot(state.suit_type, slot, state.loadout.weapons))`, `a =
 ///   weaponMuzzleAnchor(w)`:
-///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward)`'s;
+///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward,
+///     detail::headingBasis(aim.frame).horizontal)`'s (identical to `detail::aimBasis(forward)`
+///     unless the barrel is within about 2.6 degrees of vertical; there the box's roll follows the
+///     aim frame's heading, the view yaw for steep aims, the same way at every yaw);
 ///     `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`;
 ///   - `center + forward * half_extents.z + right * a.right + up * a.up + forward * a.forward
 ///     == F` (the anchor sits on the firing position).
@@ -407,7 +446,8 @@ namespace detail {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const firing = firingPoint(
         state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
-    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
+    detail::AimBasis const basis =
+        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
     Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
     Vec3<Length> const center =
@@ -439,7 +479,8 @@ namespace detail {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const firing = firingPoint(
         state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
-    detail::AimBasis const basis = detail::aimBasis(roundDirection(firing, aim));
+    detail::AimBasis const basis =
+        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
     FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
     return firing + basis.right * MilliMeterF64{muzzle.right - anchor.right} +
