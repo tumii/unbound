@@ -119,9 +119,15 @@ BodyPartPose const& partOf(BodyPartPoses const& poses, BodyPartKind kind, BodySi
     return poses.parts[0];
 }
 
-// The hand sphere radius, `arm_radius * 6/5` (wristLaserBox's \detail).
+// The hand sphere's radius as the body table (`suitBody`, the left `k_hand`) has it.
 Length handRadius(suit::SuitType suit) {
-    return MilliMeterF64{suitGeometry(suit).body_proportions.arm_radius} * (6.0 / 5.0);
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_hand && part.side == BodySide::k_left) {
+            return MilliMeterF64{part.radius};
+        }
+    }
+    ADD_FAILURE() << "no left hand in " << suit::name(suit);
+    return 0.0 * mm;
 }
 
 // The forearm capsule's radius as the body table (`suitBody`, the left `k_forearm`) has it.
@@ -1306,6 +1312,8 @@ TEST(WristLaserBoxTest, TurningTheHeadingTurnsTheBoxAboutTheBody) {
     for (HoldCase const& hc : laserCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
         state.look.laser_on = true;
+        std::optional<double> const swing = meleeSwingProgress(state);
+        ASSERT_FALSE(swing.has_value() && *swing < 1.0) << "a swing in flight is excluded";
         Vec3<Length> const feet{state.body.position.x, state.body.position.y,
                                 state.body.position.z};
         auto rotate_point = [&](Vec3<Length> const& p, double a) {
