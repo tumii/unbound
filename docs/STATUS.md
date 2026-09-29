@@ -3332,6 +3332,17 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Custom renderer on **SDL_GPU** (Vulkan on Linux); one render pass per frame
   (color + D32 depth) with scene draws before the ImGui HUD (`GpuContext`).
   Feature parity with the 2D view, playtest-verified.
+- **Glow** (PLAN-add-glow, merged 2026-09-29 `f4dd0a2`; design in the plan's git history with the
+  developer's changes in run log D19, D22): the scene renders into an R16G16B16A16_FLOAT target,
+  a threshold bloom chain (13-tap downsample, tent upsample, `render/bloom_renderer.hpp`, levels
+  from `glow.hpp` `bloomMipChain`) spreads every pixel brighter than 1.0, a composite writes
+  `clamp(scene + bloom)` to the swapchain or screenshot texture, and the ImGui HUD draws after it,
+  un-bloomed. Glowing draws pass a per-draw emissive `glowForAlpha(level, nominal alpha)` (levels
+  in `glow_tuning.hpp`: thrusters, the dash flame at flash, heads and tracers, explosions at
+  bright; the shield-flash shell and overcharge rim at faint with a rim falloff
+  `k_glow_rim_exponent` so the suit keeps its colour). Graphics key `glow_percent` (0..200, default
+  100, live; scene viewer `--glow-percent`): 0 is fully off (no emissive, no bloom; pixel-identical
+  to pre-plan main on a disc-explosion scene), 200 doubles the halo.
 - **Binding conventions live in `render3d/camera3d.hpp`'s header comment**
   (read before touching render3d): double math, world mm, RH z-up,
   column-major `Mat4`, depth 0..1, and **no y-flip anywhere — SDL_GPU NDC is

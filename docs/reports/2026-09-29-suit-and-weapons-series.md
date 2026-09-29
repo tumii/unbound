@@ -195,6 +195,20 @@ MERGED `a803970`, `tools/run_tests.sh` 249/249 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: `.handover/weapon-models.md` (probe method) folded into the leftovers; deleted with the worktree.
 
+### PLAN-add-glow
+The 3D view renders into an HDR target with a threshold bloom chain and composite; glowing draws (thrusters, projectiles, explosions, shield flash, overcharge rim, ski dish) carry a per-draw emissive term, and `glow_percent` (0 fully off, 100 default, 200) applies live. High pair; three fix rounds (the third approved by the developer) for the shield-flash alpha, the developer's level retune and rim falloff, glow 0 as a true off, and a NaN clamp; reviewer_high and art critic mergeable; glow 0 pixel-identical to main on a disc scene.
+
+MERGED `f4dd0a2`, `tools/run_tests.sh` 250/250 + smoke 1/1, `unused_deps.py --check` clean (476 targets), shaders current.
+
+- STATUS: touched: 3D renderer, new Glow bullet.
+- ISSUES: touched: new "Add-glow leftovers"; "Night9 leftovers" (a) addressed pending PLAYTEST 818.
+- PLAYTEST: touched: §EY, steps 816-820.
+- KEYS: unchanged: `glow_percent` is a config key, not a binding.
+- MAP: touched: render (`:glow_tuning`, `:glow`, `:bloom_renderer`, shader targets; the `:common` layer reworded after the umbrella removal).
+- Plan file: deleted (its text lags the developer's changes, which are recorded in D19 and D22 and STATUS).
+- Worktree and branch: removed.
+- Journals: none.
+
 ## Points of attention
 
 - The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.
