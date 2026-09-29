@@ -8,16 +8,6 @@ package(default_visibility = [
 ])
 
 cc_library(
-    name = "common",
-    hdrs = ["namespace.hpp"],
-    deps = [
-        ":color",
-        ":enum",
-        ":fundamental_types",
-    ],
-)
-
-cc_library(
     name = "fundamental_types",
     hdrs = ["fundamental_types.hpp"],
 )

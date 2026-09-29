@@ -327,6 +327,7 @@ cc_library(
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -431,8 +432,8 @@ cc_library(
     ],
     deps = [
         "//src/unbound/core",
-        "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -443,8 +444,8 @@ cc_test(
         "//unbound/common:weapon",
         ":disc_pose",
         "//src/unbound/core",
-        "//src/unbound/pose:weapon_parts",
         "//src/unbound/physics:types",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -938,34 +939,6 @@ cc_test(
     ],
 )
 
-# Umbrella re-export of every backend-agnostic render leaf above, for the two
-# backends' convenience -- depending on :common pulls in :api, :visuals, the
-# tuning leaves, suit_render, hud_common and every mesh builder at once.
-cc_library(
-    name = "common",
-    visibility = ["//visibility:public"],
-    deps = [
-        ":api",
-        ":bounds_grid_mesh",
-        ":bounds_grid_tuning",
-        ":disc_pose",
-        ":entity_visual_tuning",
-        ":hover_mine_pose",
-        ":hud",
-        ":hud_common",
-        ":hud_overlay_tuning",
-        ":melee_trail",
-        ":primitives",
-        ":region_wall_mesh",
-        ":spawn_zone_mesh",
-        ":structure_mesh",
-        ":suit_render",
-        ":terrain_mesh",
-        ":view_tuning",
-        ":visuals",
-    ],
-)
-
 # Shared HUD chrome: drawHudLayout draws every element of HudState.layout
 # (render/hud_layout.hpp) at its resolved rect -- both backends' whole
 # data-driven HUD except chat (main.cpp) and the F3 debug overlays
@@ -1069,6 +1042,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",
+        "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlrenderer3",
@@ -1204,6 +1178,7 @@ cc_library(
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
     ],
@@ -1554,7 +1529,11 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":hover_mine_pose",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:deployable",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:loadout",

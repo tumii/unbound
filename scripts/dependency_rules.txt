@@ -6,7 +6,7 @@
 # in-edges" rule -- nothing may depend on app, so app's own out-edges don't
 # need enumerating one by one).
 #
-# `render` is kept at *target* granularity (`render:api`, `render:common`,
+# `render` is kept at *target* granularity (`render:api`,
 # `render:backend_2d`, `render:backend_3d`, plus every individual :common/
 # :backend_3d member) -- everywhere else is package-level. See docs/MAP.md
 # and PLAN-housekeep-architecture's Design section for the target picture
@@ -41,6 +41,17 @@ modelling -> common
 physics -> modelling
 pose -> modelling
 render:entity_effects -> modelling
+# PLAN-weapon-models: the drawn round sizes (round_size.hpp) moved into modelling; the live-round
+# draw (visuals' projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
+render:visuals -> modelling
+render:disc_pose -> modelling
+render:backend_2d -> modelling
+render:backend_3d -> modelling
+# PLAN-weapon-models: the deployable model (addDeployableModel) moved from the 3D backend into
+# entity_effects, with the protector's numbers (weapon::Protector) and the hover mine's disc pose
+# it reads; the held grenade reads the same disc pose.
+render:entity_effects -> common
+render:entity_effects -> render:hover_mine_pose
 
 input -> core
 input -> physics
@@ -107,7 +118,7 @@ render:backend_2d -> render:visuals
 render:backend_2d -> world
 
 # render:backend_3d -> ui is a known deviation from the plan's target
-# picture (render:common/backends should reach ui only through render:api):
+# picture (the backends should reach ui only through render:api):
 # it needs ui:projectile_tracer. Flagged here rather than silently allowed.
 render:backend_3d -> core
 render:backend_3d -> physics
@@ -157,27 +168,6 @@ render:bounds_grid_renderer -> world
 
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
-
-# :common is the umbrella re-export (Design section); its "edges" are just
-# its own member list, kept here so --check doesn't flag them.
-render:common -> render:api
-render:common -> render:bounds_grid_mesh
-render:common -> render:bounds_grid_tuning
-render:common -> render:disc_pose
-render:common -> render:entity_visual_tuning
-render:common -> render:hover_mine_pose
-render:common -> render:hud
-render:common -> render:hud_common
-render:common -> render:hud_overlay_tuning
-render:common -> render:melee_trail
-render:common -> render:primitives
-render:common -> render:region_wall_mesh
-render:common -> render:spawn_zone_mesh
-render:common -> render:structure_mesh
-render:common -> render:suit_render
-render:common -> render:terrain_mesh
-render:common -> render:view_tuning
-render:common -> render:visuals
 
 render:disc_pose -> core
 render:disc_pose -> physics
@@ -514,9 +504,7 @@ render:backend_2d -> pose
 render:backend_3d -> pose
 render:entity_effects -> pose
 # PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/pose:weapon. The melee
-# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp); disc_pose reads
-# discRenderRadiusMm/k_disc_half_thickness_fraction (pose/weapon_parts.hpp).
-render:disc_pose -> pose
+# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp).
 render:melee_trail -> pose
 
 # PLAN-ego-view-polish: the ski dish pose leaf (render -> physics:types, world, common:suit) and

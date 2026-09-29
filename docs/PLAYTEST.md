@@ -574,7 +574,8 @@ All steps: `./play`, local, medium suit with grenades (4).
 796. **Waiting dead.** Throw all, press K, wait on the map screen about three refill times (30 s), respawn. Correct: about 3 ready.
 797. **Item change.** While short, change the arm item in the loadout screen (N) to mines, respawn. Correct: the count carries over, clamped to the mine capacity.
 798. **Restart.** `/restart`: everyone starts full.
-799. **Rounds.** In duel or slice wars, spend grenades and lose a round. Correct (developer O4, once the follow-up lands): the next round starts with a full pouch.
+799. **Rounds.** In duel or slice wars, spend grenades and lose (or win) a round. Correct: both players start the next round with a full pouch (`a7b60c4`).
+799a. **Flag carrier.** CTF: throw your grenades, grab the enemy flag, press K while carrying, respawn at once. Correct: 0 ready and a refill running, not the pouch from before the grab.
 
 ## ET. HUD ring split (PLAN-hud-ring-split, merged 2026-09-29 `efef403`; ring layout, both vertex alphas, the outer edge along the arc, the arc's reach tested; photographed in `/tmp/unbound_sv/hud-ring-split/` (left, right, behind, front, overcharge only, hurt only, 720p and 1080p); never photographed: the 2D slice view)
 

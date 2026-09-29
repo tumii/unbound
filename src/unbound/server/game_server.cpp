@@ -410,6 +410,7 @@ void GameServer::beginRound() {
     m_sudden_death_spent = false;
     m_overtime_started_ticks = 0;
     m_eliminated.clear();
+    refillPouchesForNewRound();
     if (!roundBased()) return;
     std::vector<std::uint64_t> const front = duelists();
     m_match_events.push_back(MatchEventData{MatchEventKind::k_round_start, m_round_index,
@@ -424,11 +425,30 @@ void GameServer::beginRound() {
     }
 }
 
+std::uint8_t GameServer::freeArmSlots(std::uint64_t agent_id, suit::SuitType suit, ArmItem item,
+                                      weapon::WeaponType weapon) const {
+    std::uint8_t const capacity = armCapacity(suit, item);
+    std::uint8_t const live_placed =
+        livePlacedCountForArm(m_world.deployables, agent_id, item, weapon);
+    return static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
+}
+
+void GameServer::refillPouchesForNewRound() {
+    m_pouches.clear();
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
+        agent.arm.items_ready =
+            freeArmSlots(agent.agent_id, agent.suit_type, agent.arm.item, agent.arm.weapon);
+        agent.arm.refill_remaining_ns = 0 * ns;
+    }
+}
+
 void GameServer::sliceWarsRoundEndReset(std::uint8_t front) {
     for (std::uint64_t id : duelists()) removeBody(id);
     m_world.flags = initialFlags(m_map);
     m_world.deployables.clear();
     m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
+    refillPouchesForNewRound();
 }
 
 void GameServer::sliceWarsHandleCapture(std::uint64_t holder) {
@@ -561,18 +581,14 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
             }
         }
     }
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
-    std::uint8_t pouch_items = capacity;
+    std::uint8_t pouch_items = armCapacity(state.suit_type, state.arm.item);
     if (std::optional<ArmPouch> const carried =
             carriedPouchFor(agent_id, state.suit_type, state.arm.item)) {
         pouch_items = carried->items_ready;
         state.arm.refill_remaining_ns = carried->refill_remaining;
     }
-    std::uint8_t const live_placed =
-        livePlacedCountForArm(m_world.deployables, agent_id, state.arm.item, state.arm.weapon);
-    std::uint8_t const trimmed =
-        static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
-    state.arm.items_ready = std::min(pouch_items, trimmed);
+    state.arm.items_ready = std::min(
+        pouch_items, freeArmSlots(agent_id, state.suit_type, state.arm.item, state.arm.weapon));
     state.agent_id = agent_id;
     state.body.prev_position = state.body.position;
     applyTeam(state);  // the team outlives the body, like the id
@@ -855,9 +871,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
     }
     for (PlayerState const& agent : m_world.agents) {
-        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
-        m_pouches[agent.agent_id] = PouchRecord{
-            ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns}, m_world.tick};
+        if (agent.vitals.armor <= 0) continue;
+        ArmPouch const pouch = agent.arm.item == ArmItem::k_flag
+                                   ? ArmPouch{0, 0 * ns}
+                                   : ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns};
+        m_pouches[agent.agent_id] = PouchRecord{pouch, m_world.tick};
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
@@ -1145,6 +1163,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 m_world.flags = initialFlags(m_map);
                 m_world.deployables.clear();
             }
+            refillPouchesForNewRound();
             break;
     }
 }
@@ -1180,6 +1199,7 @@ void GameServer::endRoundIfDecided() {
     // The round is over, so nobody is out of it any more: the intermission is
     // when the beaten player spawns back in.
     m_eliminated.clear();
+    refillPouchesForNewRound();
     if (m_slice_wars_active) {
         std::size_t const zone_count = m_map.zones.size();
         std::uint8_t const current_front =
