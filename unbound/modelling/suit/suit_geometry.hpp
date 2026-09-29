@@ -456,7 +456,7 @@ inline constexpr std::array
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
-                    .carrier_segment_lengths = {{110 * mm, 0 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{100 * mm, 0 * mm, 0 * mm}},
                     .idle_tilt_back = 20 * deg,
                 },
                 SuitGeometryInputs{
@@ -496,7 +496,7 @@ inline constexpr std::array
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
-                    .carrier_segment_lengths = {{140 * mm, 170 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{130 * mm, 160 * mm, 0 * mm}},
                     .idle_tilt_back = 20 * deg,
                 },
                 SuitGeometryInputs{
@@ -536,7 +536,7 @@ inline constexpr std::array
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
-                    .carrier_segment_lengths = {{180 * mm, 210 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{170 * mm, 200 * mm, 0 * mm}},
                     .idle_tilt_back = 40 * deg,
                 },
             });
@@ -630,12 +630,14 @@ inline constexpr std::array
 ///   `upper_arm_length + forearm_length` from the right shoulder joint, `shoulder_half_width / 2`
 ///   right of the axis, 30 mm above the shoulder, rounded to 5 mm. The carrier roots and the
 ///   hand-over and swing anchors are derived (`derivedCarrierArms`, `derivedHandover`,
-///   `derivedSwing`); the pair segment lengths (light 110; medium 140, 170; heavy 180, 210 mm;
-///   computed by the rule with a throwaway probe, 2026-09-29, PLAN-weapon-stow-and-equip; every
-///   one is set by the ball launcher at the hip-down key) are each the smallest multiple of 10
+///   `derivedSwing`); the pair segment lengths (light 100; medium 130, 160; heavy 170, 200 mm;
+///   computed by the rule with a throwaway probe, 2026-09-29, PLAN-weapon-stow-and-equip fix round
+///   1; every one is set by the thumper at the hip-down key) are each the smallest multiple of 10
 ///   mm greater than `backpack_half.forward + 2 * segment_radius` (the first segment ends behind
-///   the pack) for which, for every weapon `carrierClass` can put on the pair (small pair: side
-///   arm and small; medium pair: side arm, small and medium), every target the pair holds
+///   the pack) for which, for every weapon `carrierClass` can put on the pair except the ball
+///   launcher (a development tool, exempt like its stow, orchestrator decision 2026-09-29; small
+///   pair: side arm and small; medium pair: side arm, small and medium), every target the pair
+///   holds
 ///   (`carrierArmPoses`: the stow's front and aft ends at rest; the equip's aft end at the
 ///   `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
 ///   `k_hip_up` keys; mirrored for the medium pair) lies within 9/10 of four segments from the
