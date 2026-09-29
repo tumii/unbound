@@ -247,7 +247,8 @@ struct AgentStep {
 ///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
 ///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
 ///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
-///   the first tick at or after `T + slot_switch_duration`, and does not block from that tick on. A
+///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
+///   side-arm carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on. A
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.

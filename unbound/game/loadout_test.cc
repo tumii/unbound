@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "unbound/common/extension.hpp"
@@ -1198,6 +1200,84 @@ TEST(ArmItemForWeaponTest, TheMarkerWeaponIsTheMarkerTurretAndBack) {
                                   weapon::PayloadType::k_explosive, weapon::WeaponType::k_none),
               weapon::WeaponType::k_marker);
     EXPECT_TRUE(fitsArmSlot(weapon::WeaponType::k_marker));
+}
+
+// --- slotSwitchDuration (PLAN-grenade-dps-and-sidearm-swap): the carrier decides. ---
+
+// The shortened duration's documented rounding, as relations against the suit's own duration:
+// a whole multiple of the granularity, the smallest one at or above full / divisor.
+void expectIsTheRoundedUpTenth(NanosecondI64 actual, NanosecondI64 full, std::string const& what) {
+    std::int64_t const d = toNanos(actual);
+    std::int64_t const g = toNanos(k_slot_switch_granularity);
+    std::int64_t const f = toNanos(full);
+    EXPECT_GT(d, 0) << what;
+    EXPECT_EQ(d % g, 0) << what;
+    EXPECT_GE(d * k_sidearm_switch_divisor, f) << what;
+    EXPECT_LT((d - g) * k_sidearm_switch_divisor, f) << what;
+    EXPECT_LT(d, f) << what;
+}
+
+TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsTenthRoundedUpToATick) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
+        ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1), Category::k_side_arm);
+        expectIsTheRoundedUpTenth(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1),
+                                  suit::describe(suit).slot_switch_duration,
+                                  std::string(suit::name(suit)));
+    }
+}
+
+// Every slot of every default loadout (with an arm weapon): the side-arm carrier's slot is fast,
+// every other carrier (small, medium, large, melee, arm) and every empty slot takes the suit's
+// duration unchanged.
+TEST(SlotSwitchDurationTest, EveryOtherCarrierAndEmptySlotTakesTheSuitDuration) {
+    std::array<bool, 6> seen{};  // side arm, small, medium, large, melee, arm
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = defaultLoadout(suit).weapons;
+        weapons[k_slot_arm] = weapon::WeaponType::k_railgun;  // an arm-carried weapon
+        NanosecondI64 const full = suit::describe(suit).slot_switch_duration;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            Category const c = carrierClass(suit, weapons, slot);
+            std::string const what = std::string(suit::name(suit)) + " slot " + std::to_string(i);
+            NanosecondI64 const d = slotSwitchDuration(suit, weapons, slot);
+            if (c == Category::k_side_arm) {
+                seen[0] = true;
+                expectIsTheRoundedUpTenth(d, full, what);
+                continue;
+            }
+            EXPECT_EQ(d, full) << what;
+            if (c == Category::k_small) seen[1] = true;
+            if (c == Category::k_medium) seen[2] = true;
+            if (c == Category::k_large) seen[3] = true;
+            if (c == Category::k_melee) seen[4] = true;
+            if (c == Category::k_arm) seen[5] = true;
+        }
+        SlotWeapons const empty = emptyWeapons();
+        EXPECT_EQ(slotSwitchDuration(suit, empty, InventorySlot::k_weapon_1), full)
+            << suit::name(suit) << " empty slot";
+    }
+    // the default loadouts must cover every carrier class, or the test proves less than it says
+    for (std::size_t k = 0; k < seen.size(); ++k) EXPECT_TRUE(seen[k]) << "carrier class " << k;
+}
+
+// A pistol that carrierClass puts on a small (or medium) carrier switches in the full suit
+// duration: only the one slot holding the side-arm carrier is fast.
+TEST(SlotSwitchDurationTest, APistolOnANonSideArmCarrierTakesTheFullSuitDuration) {
+    SlotWeapons weapons = emptyWeapons();
+    for (InventorySlot const slot :
+         {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3}) {
+        weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_pistol;
+    }
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    NanosecondI64 const full = suit::describe(suit).slot_switch_duration;
+    ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1), Category::k_side_arm);
+    ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_2), Category::k_small);
+    ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_3), Category::k_medium);
+    EXPECT_LT(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1), full);
+    EXPECT_EQ(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_2), full);
+    EXPECT_EQ(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_3), full);
 }
 
 }  // namespace
