@@ -168,6 +168,13 @@ cc_test(
     ],
 )
 
+# PLAN-dev-time-scale: the development time scale, a header-only pure leaf with no deps.
+cc_library(
+    name = "time_scale",
+    hdrs = ["time_scale.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
