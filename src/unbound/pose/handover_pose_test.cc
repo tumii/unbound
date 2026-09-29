@@ -12,7 +12,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -350,6 +352,52 @@ TEST(SwingKeyframeTest, KeysTurnWithTheHeadingAboutTheFeetAndIgnoreThePitch) {
             }
         }
     }
+}
+
+// --- returnsBesideOwnFlank ---
+
+// The first numbered slot of `state`'s loadout carried by `carrier`, if any.
+std::optional<InventorySlot> slotOn(PlayerState const& state, Category carrier) {
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (state.loadout.weapons[static_cast<std::size_t>(slot)] == weapon::WeaponType::k_none) {
+            continue;
+        }
+        if (carrierClass(state.suit_type, state.loadout.weapons, slot) == carrier) return slot;
+    }
+    return std::nullopt;
+}
+
+// True exactly for the just-left slot of a direct switch between the small and the medium pair,
+// either way; false for the incoming slot, a switch from or to a non-pair slot, and no switch.
+TEST(ReturnsBesideOwnFlankTest, HoldsExactlyForTheOutgoingGunOfADirectPairToPairSwitch) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base;
+        base.suit_type = suit;
+        base.loadout.weapons = defaultLoadout(suit).weapons;
+        std::optional<InventorySlot> const small = slotOn(base, Category::k_small);
+        std::optional<InventorySlot> const medium = slotOn(base, Category::k_medium);
+        if (!small || !medium) continue;
+        auto const switched = [&](InventorySlot from, InventorySlot to) {
+            PlayerState s = base;
+            s.slots.previous = static_cast<std::uint8_t>(from);
+            s.slots.current = static_cast<std::uint8_t>(to);
+            return s;
+        };
+        for (auto const [from, to] : {std::pair{*small, *medium}, std::pair{*medium, *small}}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
+                         std::to_string(static_cast<int>(from)));
+            PlayerState const s = switched(from, to);
+            EXPECT_TRUE(returnsBesideOwnFlank(s, from));
+            EXPECT_FALSE(returnsBesideOwnFlank(s, to));
+            EXPECT_FALSE(returnsBesideOwnFlank(switched(from, InventorySlot::k_melee), from));
+            EXPECT_FALSE(returnsBesideOwnFlank(switched(InventorySlot::k_melee, to), to));
+            EXPECT_FALSE(returnsBesideOwnFlank(switched(from, from), from));
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace

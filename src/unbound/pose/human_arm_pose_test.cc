@@ -1036,5 +1036,75 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     EXPECT_TRUE(reload_done);
 }
 
+// --- the hand-over key's reach (derivedHandover's \detail, reviewer F8) ---
+
+// `w` placed so that `carrierClass` gives it `carrier`: the carriers of `w`'s own class up to
+// below `carrier` are taken by fillers in lower positions. nullopt when that does not work out.
+std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType suit,
+                                                              weapon::WeaponType w,
+                                                              weapon::WeaponCategoryType carrier) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    auto const capacity = [&](weapon::WeaponCategoryType c) {
+        if (c == weapon::WeaponCategoryType::k_side_arm) return static_cast<int>(cap.sidearm);
+        if (c == weapon::WeaponCategoryType::k_small) return static_cast<int>(cap.small);
+        if (c == weapon::WeaponCategoryType::k_medium) return static_cast<int>(cap.medium);
+        return 0;
+    };
+    auto const first = [](weapon::WeaponCategoryType c) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const t = static_cast<weapon::WeaponType>(i);
+            if (weapon::category(t) == c) return t;
+        }
+        return weapon::WeaponType::k_none;
+    };
+    SlotWeapons weapons = emptyWeapons();
+    std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    for (auto c = static_cast<std::size_t>(weapon::category(w));
+         c < static_cast<std::size_t>(carrier); ++c) {
+        for (int n = 0; n < capacity(static_cast<weapon::WeaponCategoryType>(c)); ++n) {
+            weapons[position++] = first(static_cast<weapon::WeaponCategoryType>(c));
+        }
+    }
+    weapons[position] = w;
+    auto const slot = static_cast<InventorySlot>(position);
+    if (carrierClass(suit, weapons, slot) != carrier) return std::nullopt;
+    return std::pair{weapons, slot};
+}
+
+// Every gun `carrierClass` can put on the small carrier (side arm and small, the ball launcher
+// included when it is one) has its fist grip at the hand-over key within the right arm's reach of
+// the right shoulder joint, on every suit, at level aim and a turned heading.
+TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (suit::describe(suit).capacity.small == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            weapon::WeaponCategoryType const own = weapon::category(w);
+            if (own != weapon::WeaponCategoryType::k_side_arm &&
+                own != weapon::WeaponCategoryType::k_small) {
+                continue;
+            }
+            auto const placed = placedOn(suit, w, weapon::WeaponCategoryType::k_small);
+            if (!placed) continue;
+            for (double const yaw : {0.0, 2.1}) {
+                PlayerState const state = holding(suit, placed->first, placed->second);
+                WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                Vec3<Length> const shoulder =
+                    partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a;
+                Vec3<Length> const fist =
+                    fistGripPoint(swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
+                                  w, detail::handRadius(suit));
+                EXPECT_LE(magnitude(fist - shoulder).numerical_value_in(mm),
+                          reachOf(suit).numerical_value_in(mm))
+                    << suit::name(suit) << " " << weapon::name(w) << " yaw " << yaw;
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound

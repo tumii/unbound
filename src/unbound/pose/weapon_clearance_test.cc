@@ -724,5 +724,58 @@ TEST(TiltBackClearanceTest, FiveDegreesLessTiltBreaksTheRule) {
     }
 }
 
+// --- the large draw's head gap (k_large_draw_bow_mm) ---
+
+// Through the whole draw of every large weapon on the heavy (switch progress 0..1 in 1/20 steps,
+// yaw 0, pitches -45..+45 in 15-degree steps) every posed part keeps at least 20 mm from the head
+// sphere.
+TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ASSERT_GT(carriersOf(suit, Category::k_large), 0);
+    std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (weapon::category(type) != Category::k_large) continue;
+        Held const h = heldBy(suit, type, Category::k_large);
+        ASSERT_EQ(carrierClass(suit, h.weapons, h.slot), Category::k_large);
+        for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+            double const pitch = pitch_deg * std::numbers::pi / 180.0;
+            double nearest = 1e18;
+            for (int step = 0; step <= 20; ++step) {
+                PlayerState state = holding(suit, h, 0.0, pitch);
+                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.slots.switched_at = k_now - duration * step / 20 * ns;
+                Vec3<double> const view = aimDirFromYawPitch(0.0, pitch);
+                WeaponAim const aim =
+                    weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+                std::optional<WeaponBoxPose> const box =
+                    weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(h.slot)];
+                ASSERT_TRUE(box.has_value());
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                P3 head{};
+                double head_radius = 0.0;
+                for (std::size_t b = 0; b < body.count; ++b) {
+                    if (body.parts[b].kind == BodyPartKind::k_head) {
+                        head = mmOf(body.parts[b].a);
+                        head_radius = body.parts[b].radius.numerical_value_in(mm);
+                    }
+                }
+                ASSERT_GT(head_radius, 0.0);
+                WeaponPartPoses const parts =
+                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot));
+                for (std::size_t k = 0; k < parts.count; ++k) {
+                    for (P3 const& p : samples(parts.parts[k])) {
+                        nearest = std::min(nearest, length3(p - head) - head_radius);
+                    }
+                }
+                ++checked;
+            }
+            EXPECT_GE(nearest, 20.0 - 1e-6) << weapon::name(type) << " pitch " << pitch_deg;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound
