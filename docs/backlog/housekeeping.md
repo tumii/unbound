@@ -21,16 +21,8 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * move weapon damage profile (burst etc.) out of "production code" but rather have them as guidelines enforced in tests
 
 * mini features:
-  * grenade slot recovery shall persist over respawns (to circumvent rail-cheese => fireing 5 times, respawn, fire 5 times,... or fast deployable replacements)
-  * 
+
 
 * animations (after remodel)
-  * add reload animation for weapons 
-  * add arms holding non-in-hand weapons (at back and when forward, in addition to real hands)
-
-playtest findings from 09-26ff runs:
-* flag physics improved BUT, when hit mid-air, it pretty much always is catapulted DOWN rather than away from the hit/explosion => is there an artifact due to the multiple hit zones, or in general?
-* looking straight down glitches (directions seem unclear)
-* looking straight up: arms block view
-* impaler needs holding points on the weapon, not its bounding box
-
+  * add reload animations for all weapons
+  * for looking far down and far up, adapt full pose rather than only arms (at certain angles (first guess: 60deg, 45 deg down), start tilting the upper body slightly back (for looking up) or forward (for looking down))
