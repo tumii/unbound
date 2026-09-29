@@ -565,3 +565,13 @@ All steps: `./play`, local, 3D, first person, then third person port 1, then sid
 792. **Third person, steep down.** Third person port 1, jet up high and look straight down. Correct: the gun points down in front of you, not backwards. Wrong: it turns to face behind.
 793. **Side view, steep (known regression).** Side view, cursor steeply above or below you on the side behind the slice direction. Expected until the follow-up: the gun's heading swings out of the slice around 75°-85°. Report how bad it looks; the follow-up threads the side-view slice into the aim frame.
 794. **Crosshair.** Fire at a wall at 10 m, level and 45° down: rounds hit the crosshair as before.
+
+## ES. Grenade pouch persists (PLAN-grenade-pouch-persists, merged 2026-09-29 `e585cea`; carriedArmPouch input classes, the server record through ticks, death, resetAgent, removeAgent and resetWorld, the live-placed trim and a local respawn smoke tested; no pictures: state only)
+
+All steps: `./play`, local, medium suit with grenades (4).
+
+795. **Immediate respawn.** Throw all 4 grenades (F), press K, respawn at once. Correct: the arm row shows 0 ready and a refill in progress. Wrong: 4 ready.
+796. **Waiting dead.** Throw all, press K, wait on the map screen about three refill times (30 s), respawn. Correct: about 3 ready.
+797. **Item change.** While short, change the arm item in the loadout screen (N) to mines, respawn. Correct: the count carries over, clamped to the mine capacity.
+798. **Restart.** `/restart`: everyone starts full.
+799. **Rounds (decision O4).** In duel or slice wars, spend grenades and lose a round. Current behaviour: the next round starts with the carried pouch, not full. Say whether rounds should start full.

@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D13, O5
+Next: D13, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -24,7 +24,8 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command. (Done by the developer 2026-09-29.)
 - O2. steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
 - O3. test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
-- O4. grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. Keep, or have rounds start full?
+- O5. grenade-pouch-persists (reviewer): the record is not written while carrying the flag, so dying (or K) with the flag respawns with the pre-grab pouch, while capturing or dropping alive empties it; suicide undoes "on flag pickup, grenades are lost". Accept, or write the empty pouch into the record on grab?
+- O4. grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. The reviewer confirmed: only `resetWorld` clears records, so duel and slice-wars rounds and ladder matches carry the pouch (PLAYTEST 799). Keep, or have rounds start full?
 
 ## Plans
 
@@ -66,6 +67,34 @@ MERGED `8096fea`, `bazel test //...` 249/249 (one flaky `collision_performance_t
 - PLAYTEST: touched: §ER, steps 790-794.
 - KEYS: unchanged: no binding.
 - MAP: unchanged: no header added, moved or deleted (side_view_yaw.hpp was added and deleted within the branch).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-test-and-deps-hygiene
+`collision_performance_test` moved to a manual `//:smoke` stage run by `tools/run_tests.sh`; a new `scripts/unused_deps.py --check` (allowlist with reasons, 26 script tests) joins `dependency-graph.sh --check`; 34 unused first-party deps and 7 stale rules lines removed. Two fix rounds restored 58 first removals the include scan could not see (symbols used without an include, link-only `:sim`); one gap round moved the script tests to the coder (tester guard). Reviewer mergeable; no art critic (tooling).
+
+MERGED `eebef38`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: Build & run (test command, unused-deps check).
+- ISSUES: touched: new "Test-and-deps-hygiene leftovers"; closes the `collision_performance_test` flake entry, "Suit-common-table leftovers" (b), "Arm-aim-aids leftovers" (h).
+- PLAYTEST: unchanged: tooling only.
+- KEYS: unchanged: no binding.
+- MAP: touched: Dependency direction (graph file, unused-deps check, `tools/run_tests.sh`, `//:smoke`); no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-grenade-pouch-persists
+The arm pouch and its running refill carry over death and respawn on the server and in local play, aged by the time dead and clamped to the new item. No fix round; reviewer mergeable with two design calls for the developer (O4 rounds, O5 flag suicide); no art critic (state only).
+
+MERGED `e585cea`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: mines/pouch paragraph.
+- ISSUES: touched: new "Grenade-pouch-persists leftovers"; closes none.
+- PLAYTEST: touched: §ES, steps 795-799.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

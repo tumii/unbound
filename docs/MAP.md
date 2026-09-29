@@ -54,7 +54,11 @@ modelling (//unbound/modelling) <- physics, pose, render:(entity_effects, entity
   merge; tighten the rules file when a plan removes an edge, never loosen it
   silently. `docs/graphs/before.svg` / `after.svg` (+ `.dot`) show the graph
   before and after the 2026-09-03 re-cut; regenerate with
-  `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed).
+  `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed); the current
+  diagram is `docs/graphs/packages.{dot,svg}`. Since PLAN-test-and-deps-hygiene the wrapper also
+  runs `scripts/unused_deps.py --check` (allowlist `scripts/unused_deps_allow.txt`, tests in
+  `scripts/unused_deps_test.py`, run by hand). `tools/run_tests.sh` is the test command: unit stage,
+  then `//:smoke` (root `BUILD.bazel`; `manual` + `smoke` tagged timing probes).
 - No renderer depends on `app` any more, and `backend_2d` / `backend_3d` never
   depend on each other. **Known leftovers** (ISSUES "Refactor / architecture"):
   `ui:projectile_tracer` needs `render3d::Vec3`/`Vec4`, which still live in
