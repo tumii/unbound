@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -398,6 +399,100 @@ TEST(ReturnsBesideOwnFlankTest, HoldsExactlyForTheOutgoingGunOfADirectPairToPair
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- currentSlotNeedsHand and returnsBesideOwnFlank per switch combination (fix round 3) ---
+
+// `suit`'s default loadout with the railgun in the arm slot when the suit has one.
+PlayerState fullLoadout(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.loadout.weapons = defaultLoadout(suit).weapons;
+    if (suitHasSlot(suit, InventorySlot::k_arm)) {
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+    }
+    return state;
+}
+
+// The hand each current-slot class needs before half its switch, per the Doxygen table.
+bool documentedNeed(Category c, BodySide side) {
+    if (side == BodySide::k_right) return c == Category::k_small || c == Category::k_side_arm;
+    return c == Category::k_medium || c == Category::k_large || c == Category::k_arm;
+}
+
+TEST(CurrentSlotNeedsHandTest, EachCarrierClassNeedsItsDocumentedHand) {
+    std::vector<Category> seen;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = fullLoadout(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            PlayerState state = base;
+            state.slots.current = static_cast<std::uint8_t>(slot);
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            Category const c = carrierClass(suit, state.loadout.weapons, slot);
+            seen.push_back(c);
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                EXPECT_EQ(currentSlotNeedsHand(state, side), documentedNeed(c, side))
+                    << suit::name(suit) << " slot " << i << " class " << static_cast<int>(c)
+                    << " side " << static_cast<int>(side);
+            }
+        }
+    }
+    for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium,
+                             Category::k_large, Category::k_arm, Category::k_melee}) {
+        EXPECT_NE(std::find(seen.begin(), seen.end(), c), seen.end()) << static_cast<int>(c);
+    }
+}
+
+// For every outgoing pair-carried slot and every other slot as the incoming one: true exactly when
+// the incoming slot needs the left hand (small gun) or the right hand (medium gun); never for the
+// incoming slot itself or without a switch. Spot checks of the named cases.
+TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheHandBackFlanksHand) {
+    int direct_small_medium = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const base = fullLoadout(suit);
+        for (std::size_t p = 0; p < k_inventory_slot_count; ++p) {
+            auto const from = static_cast<InventorySlot>(p);
+            Category const out = carrierClass(suit, base.loadout.weapons, from);
+            if (out != Category::k_small && out != Category::k_medium) continue;
+            for (std::size_t c = 0; c < k_inventory_slot_count; ++c) {
+                auto const to = static_cast<InventorySlot>(c);
+                PlayerState state = base;
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.current = static_cast<std::uint8_t>(to);
+                Category const in = carrierClass(suit, base.loadout.weapons, to);
+                SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(p) + " to " +
+                             std::to_string(c) + " class " + std::to_string(static_cast<int>(in)));
+                if (to == from) {
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                    continue;
+                }
+                bool const expected = out == Category::k_small
+                                          ? documentedNeed(in, BodySide::k_left)
+                                          : documentedNeed(in, BodySide::k_right);
+                EXPECT_EQ(returnsBesideOwnFlank(state, from), expected);
+                EXPECT_FALSE(returnsBesideOwnFlank(state, to));
+                if (in == Category::k_melee) EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                if ((out == Category::k_small && in == Category::k_medium) ||
+                    (out == Category::k_medium && in == Category::k_small)) {
+                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
+                    ++direct_small_medium;
+                }
+                if (out == Category::k_medium && in == Category::k_side_arm) {
+                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
+                }
+                if (out == Category::k_small &&
+                    (in == Category::k_large || in == Category::k_arm)) {
+                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
+                }
+                if (out == Category::k_small && in == Category::k_side_arm) {
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                }
+            }
+        }
+    }
+    EXPECT_GT(direct_small_medium, 0);
 }
 
 }  // namespace
