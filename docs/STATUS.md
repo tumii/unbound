@@ -1312,6 +1312,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   colour untouched); 2D: a second border in `drawPlayer`; HUD: the arm row
   greys out for the whole second and a yellow pulse blinks over the energy bar
   and the arm row (`drawOverchargePulse`); the " OC" text suffix is gone.
+  Since PLAN-hud-ring-split (merged 2026-09-29 `efef403`, PLAYTEST §ET) there are two rings around
+  one border at `ringLayout(h)` = 1.1 x the former ring's middle radius, width h/12: the overcharge
+  ring inside it (alpha 0.54, `overchargeRingVertexAlpha` rising to the border) and the hurt ring
+  outside it, always red (`hurtRingVertexAlpha` fading outward, floor 0.2, peak 0.6), whose bearing
+  arc reaches `hurtRingOuterPx` = border + width x (1 + `k_hurt_arc_extra_width`); `hurtRingRadii`,
+  `hurtRingRadialFactor` and `hurtRingUsesOverchargeColor` are gone. The history below describes the
+  single ring they replaced.
   Hurt ring since PLAN-hurt-ring (merged 2026-09-20 `2f7ce04`, PLAYTEST §CQ;
   snapshot format 33): `PlayerState::last_damage_yaw` (16-bit world yaw,
   written only by `recordDamageDirection` after a hit that removed hitpoints:

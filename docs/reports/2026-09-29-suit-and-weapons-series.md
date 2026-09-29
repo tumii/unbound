@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D13, O6
+Next: D14, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -18,6 +18,7 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D10. The reviewer's precision note on `slotSwitchProgress` (reaches 1 at the first tick at or after `switched_at + d`, not "when the gate admits a fire") is not a fix round: it goes into the weapon-stow-and-equip coder's brief and ISSUES.
 - D11. steady-aim-frame fix round 3 (developer 2026-09-29, the third-round stop): round 2's side-view `view_yaw` toward the cursor also changed sim readers (wall ride, melee yaw, placement, fire/throw bases); reverted, and instead the steep-band blend under the side-view slice constraint uses the slice end toward the target. The grapple launcher's near-vertical roll (arm_pose.hpp:252) rides along.
 - D12. steady-aim-frame (developer 2026-09-29): the aim-only side-view fix proved impossible inside the plan (`weaponAim` sees only `PlayerState`; the constraint lives on `WorldState`); round 3 reverted the side-view `view_yaw` and fixed the grapple roll, and the branch merged with the side-view steep flip documented as a regression (ISSUES "Steady-aim-frame leftovers" (a)) for a follow-up plan before ship. A post-merge `bazel test //...` failure was `collision_performance_test`'s timing flake (passed on rerun; that plan moves it to `//:smoke`).
+- D13. flag-blast-push (developer 2026-09-29): merged with the plan's nearest-point rule for planted flags too, although a floor blast beside the pole then only pushes sideways and no longer unearths; judged by playtest, adjusted later if it feels wrong.
 
 ## Open points for the developer (O)
 
@@ -93,6 +94,20 @@ MERGED `e585cea`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - STATUS: touched: mines/pouch paragraph.
 - ISSUES: touched: new "Grenade-pouch-persists leftovers"; closes none.
 - PLAYTEST: touched: §ES, steps 795-799.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-hud-ring-split
+The overcharge ring now sits inside a shared border and the hurt ring outside it, always red, with a bearing arc that reaches twice as far. One fix round (dead `hurtRingRadialFactor`, stale comments); reviewer and art critic mergeable (two extra batches: behind, front, right).
+
+MERGED `efef403`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: hurt ring paragraph (two rings).
+- ISSUES: touched: new "Hud-ring-split leftovers"; closes "HUD-overcharge-ring leftovers" (a).
+- PLAYTEST: touched: §ET, step 800.
 - KEYS: unchanged: no binding.
 - MAP: unchanged: no header added, moved or deleted.
 - Plan file: deleted.
