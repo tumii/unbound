@@ -1808,5 +1808,266 @@ TEST(HeldDeployableStateTest, AHeldMineCarriesItsArmWeaponsPayload) {
     }
 }
 
+// --- flagPullInGrip's path around the body (PLAN-reload-and-flag-reach criterion 8) ---
+
+// The pull-in polyline flagPullInGrip's \detail documents, rebuilt from its named inputs.
+struct PullInPath {
+    std::vector<Vec3<Length>> points;  // G0, (W1), W2, G1
+    std::size_t first_waypoint = 1;    // index of W1 (or W2 when W1 is skipped)
+    double side = 1.0;                 // sigma
+};
+
+PullInPath documentedPullInPath(PlayerState const& state, Vec3<double> const& aim,
+                                Vec3Point<ExactLength> const& grabbed_from) {
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const g0 = detail::standingFlagGrip(grabbed_from);
+    Vec3<Length> const g1 = carryPose(state, aim)[3];
+    Length const r_c = MilliMeterF64{suit::describe(state.suit_type).radius} +
+                       k_flag_pole_radius_mm + k_flag_swing_clearance_mm;
+    PullInPath path;
+    path.side = dot(g0 - feet, h.right) >= 0.0 * mm ? 1.0 : -1.0;
+    Vec3<Length> const lift{0.0 * mm, 0.0 * mm, g1.z - feet.z};
+    auto const beside = [&](double forward_sign) {
+        return feet + h.right * (r_c * path.side) + h.horizontal * (r_c * forward_sign) + lift;
+    };
+    path.points.push_back(g0);
+    if (dot(g0 - feet, h.horizontal) > 0.0 * mm) path.points.push_back(beside(1.0));
+    path.points.push_back(beside(-1.0));
+    path.points.push_back(g1);
+    return path;
+}
+
+Length pathLength(PullInPath const& path) {
+    Length total = 0.0 * mm;
+    for (std::size_t i = 0; i + 1 < path.points.size(); ++i) {
+        total += magnitude(path.points[i + 1] - path.points[i]);
+    }
+    return total;
+}
+
+// The point at arc length `along` of `path`.
+Vec3<Length> pointAlong(PullInPath const& path, Length along) {
+    for (std::size_t i = 0; i + 1 < path.points.size(); ++i) {
+        Length const leg = magnitude(path.points[i + 1] - path.points[i]);
+        if (along <= leg && leg > 0.0 * mm) {
+            return path.points[i] + (path.points[i + 1] - path.points[i]) * (along / leg);
+        }
+        along -= leg;
+    }
+    return path.points.back();
+}
+
+// A flag grabbed at the grab radius, `bearing_deg` clockwise from the heading (90 = on the right).
+Vec3Point<ExactLength> grabbedAtBearing(PlayerState const& state, Vec3<double> const& aim,
+                                        double bearing_deg) {
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    double const b = bearing_deg * std::numbers::pi / 180.0;
+    Vec3<double> const dir = h.horizontal * std::cos(b) + h.right * std::sin(b);
+    double const r = k_flag_grab_radius_mm.numerical_value_in(mm);
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    return pointMm(std::round(feet.x.numerical_value_in(mm) + dir.x * r),
+                   std::round(feet.y.numerical_value_in(mm) + dir.y * r),
+                   feet.z.numerical_value_in(mm));
+}
+
+FlagState pulledFrom(PlayerState const& state, Vec3Point<ExactLength> const& from, int step,
+                     int steps) {
+    FlagState flag = pulledFlag(state, toNanos(k_flag_pull_in_ns) * step / steps);
+    flag.grabbed_from = from;
+    return flag;
+}
+
+std::array<double, 8> const k_bearings_deg = {0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0};
+std::array<Vec3<double>, 2> const k_pull_in_aims = {Vec3<double>{1.0, 0.0, 0.0},
+                                                    Vec3<double>{0.0, 1.0, 0.0}};
+
+// Every suit, every 45 degrees of bearing: the grip is the point at arc fraction s of the
+// documented polyline (so it starts at G0, ends at G1 and moves at constant speed).
+TEST(FlagPullInGripPathTest, IsThePointAtArcFractionSOfTheDocumentedPolyline) {
+    constexpr int k_steps = 40;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        for (Vec3<double> const& aim : k_pull_in_aims) {
+            for (double const bearing : k_bearings_deg) {
+                Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+                PullInPath const path = documentedPullInPath(state, aim, from);
+                Length const total = pathLength(path);
+                for (int i = 0; i < k_steps; ++i) {  // s = 1 is past the pull-in
+                    SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit)
+                                                      << " bearing " << bearing << " i " << i);
+                    std::optional<Vec3<Length>> const grip = flagPullInGrip(
+                        state, along(state, aim), k_now, pulledFrom(state, from, i, k_steps));
+                    ASSERT_TRUE(grip.has_value());
+                    expectNearPoint(pointAlong(path, total * (static_cast<double>(i) / k_steps)),
+                                    *grip);
+                }
+            }
+        }
+    }
+}
+
+TEST(FlagPullInGripPathTest, StartsAtTheStandingGripAndEndsAtTheCarryHand) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        for (Vec3<double> const& aim : k_pull_in_aims) {
+            for (double const bearing : k_bearings_deg) {
+                SCOPED_TRACE(::testing::Message() << "bearing " << bearing);
+                Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+                std::optional<Vec3<Length>> const start =
+                    flagPullInGrip(state, along(state, aim), k_now, pulledFrom(state, from, 0, 1));
+                ASSERT_TRUE(start.has_value());
+                expectNearPoint(detail::standingFlagGrip(from), *start);
+                // s -> 1: the last nanosecond of the pull-in is on the carry hand.
+                FlagState last = pulledFrom(state, from, 1, 1);
+                last.grabbed_at = k_now - (toNanos(k_flag_pull_in_ns) - 1) * ns;
+                std::optional<Vec3<Length>> const end =
+                    flagPullInGrip(state, along(state, aim), k_now, last);
+                ASSERT_TRUE(end.has_value());
+                EXPECT_LT(magnitude(*end - carryPose(state, aim)[3]), 0.1 * mm);
+            }
+        }
+    }
+}
+
+// Equal time steps give equal path steps (constant speed), within 1e-6 relative, away from the
+// corners of the polyline.
+TEST(FlagPullInGripPathTest, MovesAtConstantSpeedAlongEachLeg) {
+    constexpr int k_steps = 200;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Vec3<double> const aim{1.0, 0.0, 0.0};
+        for (double const bearing : k_bearings_deg) {
+            Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+            PullInPath const path = documentedPullInPath(state, aim, from);
+            Length const expected_step = pathLength(path) / static_cast<double>(k_steps);
+            std::vector<Vec3<Length>> grips;
+            for (int i = 0; i < k_steps; ++i) {  // s = 1 is past the pull-in
+                grips.push_back(*flagPullInGrip(state, along(state, aim), k_now,
+                                                pulledFrom(state, from, i, k_steps)));
+            }
+            int corners = 0;
+            for (int i = 1; i < k_steps; ++i) {
+                Length const step = magnitude(grips[i] - grips[i - 1]);
+                if (abs(step - expected_step) > expected_step * 1e-6) ++corners;
+            }
+            // Each interior vertex can shorten at most the one step that straddles it.
+            EXPECT_LE(corners, static_cast<int>(path.points.size()) - 2)
+                << "bearing " << bearing << " suit " << static_cast<int>(suit);
+        }
+    }
+}
+
+// Criterion 8: from W1 (or W2) on, the grip keeps at least radius + pole radius horizontally from
+// the capsule axis, for every suit and every 45 degrees of bearing at the grab radius.
+TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
+    constexpr int k_steps = 400;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Length const clear = MilliMeterF64{suit::describe(suit).radius} + k_flag_pole_radius_mm;
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (Vec3<double> const& aim : k_pull_in_aims) {
+            for (double const bearing : k_bearings_deg) {
+                Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+                PullInPath const path = documentedPullInPath(state, aim, from);
+                Length const total = pathLength(path);
+                Length const to_waypoint = magnitude(path.points[1] - path.points[0]);
+                for (int i = 0; i < k_steps; ++i) {
+                    Length const at = total * (static_cast<double>(i) / k_steps);
+                    if (at < to_waypoint) continue;
+                    std::optional<Vec3<Length>> const grip = flagPullInGrip(
+                        state, along(state, aim), k_now, pulledFrom(state, from, i, k_steps));
+                    ASSERT_TRUE(grip.has_value());
+                    Vec3<Length> const off = *grip - feet;
+                    Length const horizontal = sqrt(off.x * off.x + off.y * off.y);
+                    EXPECT_GE(horizontal, clear - 1e-6 * mm)
+                        << "suit " << static_cast<int>(suit) << " bearing " << bearing << " i "
+                        << i;
+                }
+            }
+        }
+    }
+}
+
+// The grip at the moment the swing passes its last waypoint (W2, beside the body behind it).
+Vec3<Length> gripAtTheTurn(PlayerState const& state, Vec3<double> const& aim,
+                           Vec3Point<ExactLength> const& from) {
+    PullInPath const path = documentedPullInPath(state, aim, from);
+    Length to_w2 = 0.0 * mm;
+    for (std::size_t i = 0; i + 2 < path.points.size(); ++i) {
+        to_w2 += magnitude(path.points[i + 1] - path.points[i]);
+    }
+    double const s = (to_w2 / pathLength(path)).numerical_value_in(mp_units::one);
+    FlagState flag = pulledFrom(state, from, 0, 1);
+    flag.grabbed_at =
+        k_now - static_cast<std::int64_t>(std::round(s * toNanos(k_flag_pull_in_ns))) * ns;
+    std::optional<Vec3<Length>> const grip = flagPullInGrip(state, along(state, aim), k_now, flag);
+    EXPECT_TRUE(grip.has_value());
+    return grip.value_or(path.points.back());
+}
+
+// Criterion 8: the path turns on the flag's side (right for a flag on the right, left for the
+// left).
+TEST(FlagPullInGripPathTest, SwingsAroundTheSideOfTheBodyNearerTheFlag) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const bearing : {45.0, 90.0, 135.0, 225.0, 270.0, 315.0}) {
+            double const flag_side = bearing < 180.0 ? 1.0 : -1.0;
+            Vec3<Length> const turn =
+                gripAtTheTurn(state, aim, grabbedAtBearing(state, aim, bearing));
+            EXPECT_GT(dot(turn - feet, h.right) * flag_side, 0.0 * mm)
+                << "suit " << static_cast<int>(suit) << " bearing " << bearing;
+        }
+    }
+}
+
+// The tie rule: a flag straight ahead (or straight behind) swings around the right.
+TEST(FlagPullInGripPathTest, AFlagStraightAheadOrBehindTurnsRight) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const bearing : {0.0, 180.0}) {
+            Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+            EXPECT_QUANTITY_NEAR(0.0 * mm, dot(detail::standingFlagGrip(from) - feet, h.right),
+                                 1e-6 * mm);
+            EXPECT_GT(dot(gripAtTheTurn(state, aim, from) - feet, h.right), 0.0 * mm)
+                << "bearing " << bearing;
+        }
+    }
+}
+
+// A flag behind skips W1: its path is G0 -> W2 -> G1, so it never passes in front of the body.
+TEST(FlagPullInGripPathTest, AFlagBehindNeverSwingsInFrontOfTheBody) {
+    constexpr int k_steps = 100;
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        Length const front =
+            std::max<Length>(0.0 * mm, dot(carryPose(state, aim)[3] - feet, h.horizontal));
+        for (double const bearing : {135.0, 180.0, 225.0}) {
+            Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+            ASSERT_EQ(documentedPullInPath(state, aim, from).points.size(), 3u);
+            for (int i = 0; i < k_steps; ++i) {
+                std::optional<Vec3<Length>> const grip = flagPullInGrip(
+                    state, along(state, aim), k_now, pulledFrom(state, from, i, k_steps));
+                ASSERT_TRUE(grip.has_value());
+                EXPECT_LE(dot(*grip - feet, h.horizontal), front + 1e-6 * mm)
+                    << "suit " << static_cast<int>(suit) << " bearing " << bearing << " i " << i;
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
