@@ -443,7 +443,9 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
-///   the new team. `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
+///   the new team. Local play does not record replays: an accepted `/record start` or
+///   `/record stop` (a RecordCommand) only adds the line "local play does not record".
+///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
 ///   command, chat or tutorial handling, no input consume, no `SessionView` publish; the jet and
