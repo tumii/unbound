@@ -181,8 +181,7 @@ carries them:
 
 ## When something is stuck
 
-- Orphaned worktree: `git worktree list`, then `git worktree remove <path>`
-  (`--force` if it has uncommitted work you do not want), `git branch -D
+- Orphaned worktree: `git worktree list`, then `git worktree remove <path>`, `git branch -D
   worktree-<name>`. A locked worktree needs `git worktree unlock <path>` first.
 - Red `main` after a merge: the orchestrator's first task is to fix forward or
   revert the merge (`git revert -m 1 <merge-commit>`), before any new plan.
