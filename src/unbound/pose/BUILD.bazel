@@ -267,6 +267,7 @@ cc_test(
     name = "weapon_clearance_test",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
+        ":arm_rig",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":body",

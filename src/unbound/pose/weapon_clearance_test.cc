@@ -24,6 +24,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -538,6 +539,188 @@ TEST(TiltBackClearanceTest, HangingSolidsHaveNoPointInsideTheBody) {
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }
+    }
+}
+
+// The idle utility arm at level aim, yaw 0 (`armPose` with no action).
+ArmPose idleArm(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
+    return armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
+}
+
+// The head sphere of `suit` at level aim, yaw 0: centre (mm) and radius (mm).
+std::pair<P3, double> headOf(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
+    for (std::size_t i = 0; i < body.count; ++i) {
+        if (body.parts[i].kind == BodyPartKind::k_head) {
+            return {mmOf(body.parts[i].a), body.parts[i].radius.numerical_value_in(mm)};
+        }
+    }
+    ADD_FAILURE() << "no head";
+    return {P3{0.0, 0.0, 0.0}, 0.0};
+}
+
+// The smallest distance (mm) from the head centre to segments 1 and 2 of `joints` (101 samples
+// per segment).
+double headDistance(std::array<P3, 4> const& joints, P3 head) {
+    double nearest = 1e18;
+    for (std::size_t segment = 0; segment < 2; ++segment) {
+        for (int k = 0; k <= 100; ++k) {
+            P3 const p = joints[segment] + (joints[segment + 1] - joints[segment]) * (k / 100.0);
+            nearest = std::min(nearest, length3(p - head));
+        }
+    }
+    return nearest;
+}
+
+// Clause (c): segments 1 and 2 of the idle arm keep head_radius + segment_radius + 20 mm from the
+// head centre.
+TEST(TiltBackClearanceTest, TheIdleArmsFirstTwoSegmentsKeepClearOfTheHead) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmPose const arm = idleArm(suit);
+        ASSERT_EQ(arm.segment_count, 3);
+        auto const [head, head_radius] = headOf(suit);
+        std::array<P3, 4> const joints = {mmOf(arm.joint[0]), mmOf(arm.joint[1]),
+                                          mmOf(arm.joint[2]), mmOf(arm.joint[3])};
+        EXPECT_GE(headDistance(joints, head),
+                  head_radius + arm.segment_radius.numerical_value_in(mm) + 20.0 - 1e-9)
+            << suit::name(suit);
+    }
+}
+
+// The idle utility arm's joints at level aim, yaw 0 for a tilt of `tilt_deg` instead of the suit's
+// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0), (0, 0, -1) from
+// the idle arm's root with the suit's segment lengths.
+std::array<P3, 4> idleArmAt(suit::SuitType suit, double tilt_deg) {
+    ArmPose const arm = idleArm(suit);
+    double const a = tilt_deg * std::numbers::pi / 180.0;
+    detail::HeadingBasis const h = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
+    P3 const back = dirOf(h.horizontal) * -1.0;
+    P3 const up{0.0, 0.0, 1.0};
+    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * -1.0};
+    std::array<P3, 4> joints{};
+    joints[0] = mmOf(arm.joint[0]);
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const l =
+            static_cast<double>(suitGeometry(suit).arm.segment_lengths[i].numerical_value_in(mm));
+        joints[i + 1] = joints[i] + dirs[i] * l;
+    }
+    return joints;
+}
+
+// The two-segment weapon arm's effector (`k_weapon_idle`) on `side` for a tilt of `tilt_deg`.
+P3 weaponIdleEffectorAt(suit::SuitType suit, double side, double tilt_deg) {
+    PlayerState state;
+    state.suit_type = suit;
+    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
+    detail::HeadingBasis const h = detail::headingBasis(frame);
+    double const a = tilt_deg * std::numbers::pi / 180.0;
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(suit);
+    P3 const back = dirOf(h.horizontal) * -1.0;
+    P3 const up{0.0, 0.0, 1.0};
+    return mmOf(weaponArmRoot(state, frame, side)) +
+           (back * std::sin(a) + up * std::cos(a)) * l[0].numerical_value_in(mm) +
+           back * l[1].numerical_value_in(mm);
+}
+
+// Which clause of the idle_tilt_back rule fails at `tilt_deg` on `suit` (empty when all hold):
+// the idle arm and the hanging solids are moved to that tilt, the stows stay.
+std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
+    std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
+    ArmPose const arm = idleArm(suit);
+    std::array<P3, 4> const joints = idleArmAt(suit, tilt_deg);
+    double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
+    for (auto const& [name, stow] : stows) {
+        for (std::size_t segment = 0; segment < 3; ++segment) {
+            for (int k = 0; k <= 100; ++k) {
+                P3 const p =
+                    joints[segment] + (joints[segment + 1] - joints[segment]) * (k / 100.0);
+                if (distanceToBox(stow, p) < clearance) return "(a) " + name;
+            }
+        }
+    }
+    PlayerState state;
+    state.suit_type = suit;
+    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
+    BodyPartPoses const body = bodyPartPoses(state, frame);
+    // Every hanging solid moves with its arm's effector (its axes do not depend on the tilt).
+    P3 const shift_plus =
+        weaponIdleEffectorAt(suit, 1.0, tilt_deg) -
+        weaponIdleEffectorAt(
+            suit, 1.0,
+            static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
+    P3 const shift_minus =
+        carriersOf(suit, Category::k_large) > 0
+            ? weaponIdleEffectorAt(suit, -1.0, tilt_deg) -
+                  weaponIdleEffectorAt(
+                      suit, -1.0,
+                      static_cast<double>(
+                          suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)))
+            : P3{0.0, 0.0, 0.0};
+    for (auto const& [name, hanging] : hangingSolids(suit)) {
+        P3 const shift = name.rfind("railgun", 0) == 0 ? shift_plus : shift_minus;
+        WeaponBoxPose moved = hanging;
+        moved.center = moved.center + Vec3<Length>{shift.x * mm, shift.y * mm, shift.z * mm};
+        for (auto const& [stow_name, stow] : stows) {
+            if (boxesOverlap(grown(moved, 10.0), grown(stow, 10.0))) {
+                return "(b) " + name + " vs " + stow_name;
+            }
+        }
+        if (deepestClash(moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
+            return "(b) " + name + " in the body";
+        }
+    }
+    auto const [head, head_radius] = headOf(suit);
+    if (headDistance(joints, head) <
+        head_radius + arm.segment_radius.numerical_value_in(mm) + 20.0) {
+        return "(c) head";
+    }
+    return "";
+}
+
+// The reconstruction above reproduces the suit's own idle arm and hanging effectors at its
+// idle_tilt_back, so the minimality test below moves the documented geometry.
+TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
+    for (suit::SuitType const suit : k_suits) {
+        double const tilt =
+            static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg));
+        ArmPose const arm = idleArm(suit);
+        std::array<P3, 4> const joints = idleArmAt(suit, tilt);
+        for (std::size_t j = 0; j < 4; ++j) {
+            EXPECT_NEAR(length3(joints[j] - mmOf(arm.joint[j])), 0.0, 1e-6)
+                << suit::name(suit) << " joint " << j;
+        }
+        PlayerState state;
+        state.suit_type = suit;
+        Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
+        Vec3<Length> const half{40.0 * mm, 50.0 * mm, 300.0 * mm};
+        WeaponBoxPose const rail = hangingWeaponPose(state, frame, 1.0, half);
+        EXPECT_NEAR(
+            length3(mmOf(armGripPoint(rail, -half.z)) - weaponIdleEffectorAt(suit, 1.0, tilt)), 0.0,
+            1e-6)
+            << suit::name(suit);
+        if (carriersOf(suit, Category::k_large) > 0) {
+            WeaponBoxPose const large = hangingWeaponPose(state, frame, -1.0, half);
+            EXPECT_NEAR(
+                length3(mmOf(armGripPoint(large, half.z)) - weaponIdleEffectorAt(suit, -1.0, tilt)),
+                0.0, 1e-6)
+                << suit::name(suit);
+        }
+        EXPECT_EQ(failedClauseAt(suit, tilt), "") << suit::name(suit);
+    }
+}
+
+// Minimality: 5 degrees less tilt breaks at least one clause, unless the tilt is already 0.
+TEST(TiltBackClearanceTest, FiveDegreesLessTiltBreaksTheRule) {
+    for (suit::SuitType const suit : k_suits) {
+        double const tilt =
+            static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg));
+        if (tilt == 0.0) continue;
+        EXPECT_NE(failedClauseAt(suit, tilt - 5.0), "") << suit::name(suit);
     }
 }
 
