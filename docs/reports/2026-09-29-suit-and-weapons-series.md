@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D18, O6
+Next: D25, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -23,6 +23,13 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D15. suit-pack-and-arms step 5 (developer 2026-09-29): with the 200/200/400 utility arm the arm-slot railgun cannot reach its grip at steep down aims (medium 30-158 mm, heavy 71-244 mm short at -15°..-45°; light 39 mm at -45°); the promise is narrowed to the measured ranges with the stretch fallback below them, and PLAN-weapon-models re-derives the railgun mount. Step 5 also moved the heavy's large-arm root off the utility root's mirror (against plan acceptance 3, following D3).
 - D16. The developer's viewmodel shiver (O2) is fixed forward on main by a coder_high with a defect brief (no plan): it is a regression from this run's merges and takes priority, so three coders run at once for a while.
 - D17. suit-pack-and-arms fix round 1 also merges main into the branch (a merge commit, no rebase): the branch predates seven merges (the new gate, BUILD removals, steady-aim's arm_pose.hpp edit), and the coder who owns the code resolves the conflicts before the tester's and reviewer's last look; three coders run at once again because this plan gates the four remaining main-line plans.
+- D18. weapon-models: the medium default loadout's new rest-box exception (the small pair's left member runs up to ~87 mm through the disc launcher M rest box; no pair length avoids it) is accepted as documented until PLAN-weapon-stow-and-equip re-lays the rests; the arm-slot railgun's grip range stays narrowed (D15), because the shortfall is the utility root's distance from the grip line, which only a firing-table, utility-root or `k_weapon_fire` change can widen; filed in ISSUES for a developer decision rather than blocking.
+- D19. add-glow fix round (developer 2026-09-29, "tune all three now"): the shield flash's nominal alpha fixed to the shell's real 0.3 (it never crossed the bloom threshold); explosions dropped from flash to bright and the overcharge rim one level, so a struck or overcharged suit stays readable and keeps its colour.
+- D20. weapon-models (developer 2026-09-29, verbatim: "All weapons may be smaller than the max-extend box, it is just paramount that they do fit their projectiles and have a valid grip; ball launcher may be exempt from the rule, it is just a development tool"): the class target is a maximum envelope; disc and shuriken launchers become flat around their bore. Held marker and protector stay at full placed size (developer: "Keep full size").
+- D21. weapon-models fix round 1 also takes the art critic's blockers: the fist no longer rises into the gun (its top meets the gun's bottom face on every suit) and the chaingun rear block reaches the barrels.
+- D22. add-glow (developer 2026-09-29, "0 is true off"): glow_percent 0 also drops the per-draw emissive term, so every effect draws exactly as before the plan; fix round 2 also moves the shield-flash and overcharge-rim glow to the shell's rim so the suit keeps its colour.
+- D23. weapon-models round 1: with the flat and slimmer L weapons the heavy's large arm grips disc/shuriken L only at >= 0°, grenade L >= -15°, chaingun L >= -30° (below that the hand hangs short, art critic `r1/heavy_disc_l_p-45/400.png`); accepted as documented like the arm railgun (D15), for PLAN-weapon-stow-and-equip's large-arm work.
+- D24. weapon-models: the right wrist sits at `fistGripPoint` (one hand radius under the grip box, the fist's top on the gun's bottom face), not at `triggerGripPoint` as the plan says: the art critic's blocker (the fist rose into the gun on every suit); the kernel hash was re-pinned twice (class envelopes, then the bore-and-grip sizes); a doc-only round after round 1 (fistGripPoint containment wording) does not count against the budget.
 
 ## Open points for the developer (O)
 
@@ -173,6 +180,20 @@ MERGED `a7b60c4`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - Plan file: none.
 - Worktree and branch: removed.
 - Journals: none.
+
+### PLAN-weapon-models
+Weapons are sized by bore and grip inside class maximums (flat disc/shuriken launchers), chainguns are compact rings joined to their rear block, a trigger box sits under every grip with the fist beneath the gun, drawn round sizes moved to modelling, and throwables and placeables are drawn in hand. High pair; one fix round with the developer's size rule and the art critic's blockers, one doc-only round; reviewer_high and art critic mergeable.
+
+MERGED `a803970`, `tools/run_tests.sh` 249/249 + smoke 1/1, `unused_deps.py --check` clean (468 targets).
+
+- STATUS: touched: weapon models bullet, kernel identity hash.
+- ISSUES: touched: new "Weapon-models leftovers"; "Utility-arm-rig leftovers" (c) stays open.
+- PLAYTEST: touched: §EX, steps 810-815.
+- KEYS: unchanged: no binding.
+- MAP: touched: modelling `:weapon` (new `round_size.hpp`, bore/grip/trigger functions), pose `human_arm_pose` (`triggerGripPoint`, `fistGripPoint` replace `rightGripPoint`), pose dependants (`render:disc_pose` now reads modelling).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: `.handover/weapon-models.md` (probe method) folded into the leftovers; deleted with the worktree.
 
 ## Points of attention
 
