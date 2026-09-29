@@ -135,11 +135,16 @@ namespace detail {
 /// \brief The right wrist on `type`'s trigger for a fist of `hand_radius`: `triggerGripPoint(box,
 ///   type) - box.up * (hand_radius - k_weapon_trigger_half_extents.up)`, the point `hand_radius`
 ///   below the grip box's bottom face straight under the trigger box's centre. So a hand sphere
-///   of `hand_radius` centred there touches the grip box's bottom face from below (its top meets
-///   the gun, it never rises into it) and holds the trigger box: every point of the trigger box
-///   below its top face's edges lies inside the sphere when `hand_radius` exceeds the trigger's
-///   half diagonal (every suit, static_asserted in suit_geometry.hpp). Reads only `box`'s centre
-///   and axes; moves with `box` under translation and rotation.
+///   of `hand_radius` (`h`) centred there touches the grip box's bottom face from below at one
+///   point (its top meets the gun, it never rises into it). With `(x, y, z) =
+///   k_weapon_trigger_half_extents` (right 15, forward 25, up 40 mm) and `c = sqrt(x^2 + y^2)`
+///   (29.2 mm, the trigger's vertical edges' distance from the sphere's vertical axis), the sphere
+///   contains the trigger box's whole bottom face, all four lower corners included, exactly when
+///   `h >= (x^2 + y^2 + (2z)^2) / (4z)` (= 7250 / 160 = 45.3125 mm; every suit's hand radius, 60
+///   mm and up, exceeds it). It does not contain the whole box: along each vertical edge the
+///   points within `h - sqrt(h^2 - c^2)` of the top face lie outside the sphere (about 7.6, 4.8 and
+///   3.4 mm for the light, medium and heavy hand); they sit against the gun's bottom face. Reads
+///   only `box`'s centre and axes; moves with `box` under translation and rotation.
 /// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `hand_radius > 0`.
 [[nodiscard]] inline Vec3<Length> fistGripPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                                 Length hand_radius) {
