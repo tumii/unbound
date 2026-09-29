@@ -1026,7 +1026,7 @@ class Renderer3d final : public Renderer {
         float const bounds_focus_y = static_cast<float>(bounds_focus.y);
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
-        m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward);
+        m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
         if (playing) {
             TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {
@@ -1272,14 +1272,15 @@ class Renderer3d final : public Renderer {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                     toRenderVec3(agent.state.body.position),
                                                     render::k_shield_shell_inflate_scale,
-                                                    *shell_color, shieldFlashGlow());
+                                                    *shell_color, shieldFlashGlow(),
+                                                    render::k_glow_rim_exponent);
                 }
                 if (render::overchargeBlinkOn(agent.state, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                 toRenderVec3(agent.state.body.position),
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
-                                                overchargeRimGlow());
+                                                overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, agent.state, *m_map, frame_tick,
                                    effect);
@@ -1316,13 +1317,14 @@ class Renderer3d final : public Renderer {
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                     render::k_shield_shell_inflate_scale,
-                                                    *shell_color, shieldFlashGlow());
+                                                    *shell_color, shieldFlashGlow(),
+                                                    render::k_glow_rim_exponent);
                 }
                 if (render::overchargeBlinkOn(s.ego, frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
-                                                overchargeRimGlow());
+                                                overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, s.ego, *m_map, frame_tick,
                                    player_effect_color);

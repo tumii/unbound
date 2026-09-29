@@ -53,10 +53,10 @@ struct GameConfig {
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     std::string suit_model = "body";
-    // Bloom strength of the 3D view in percent, 0 (bloom passes skipped) to 200; graphics
-    // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 turns
-    // off only the halo: glowing draws (thrusters, projectiles, ...) are still brighter than
-    // before PLAN-add-glow, since their emissive term does not depend on this setting.
+    // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
+    // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
+    // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
+    // before PLAN-add-glow.
     int glow_percent = 100;
     // The three third-person view ports (PLAN-ego-view-polish): whether bind_toggle_view's cycle
     // visits each, and where its camera sits -- distance back along the heading, height above

@@ -22,8 +22,9 @@ struct EntityVertUniforms {
 static_assert(sizeof(EntityVertUniforms) == 144);
 
 /// \brief Mirrors `shaders/entity.frag`'s fragment uniform block: `color` (rgba, straight alpha)
-///   and `glow` (x: emissive peak before alpha, the value `glowForAlpha` returns; y, z, w unused
-///   and zero). With `glow[0] == 0` the shader's output equals the unlit-plus-key-light colour of
+///   and `glow` (x: emissive peak before alpha, the value `glowForAlpha` returns; yzw: the rim
+///   falloff, the unit camera-to-object direction times the rim exponent, or zero for a uniform
+///   emissive). With `glow[0] == 0` the shader's output equals the unlit-plus-key-light colour of
 ///   before PLAN-add-glow.
 struct EntityFragUniforms {
     float color[4];
