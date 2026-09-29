@@ -1,0 +1,29 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Replay recording (PLAN-replay-recording, R1 of the replay series): the `.ubreplay` file format,
+# its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
+# summary and the per-thread recording session. Reads no clock; the session threads pass
+# wall-clock seconds in.
+
+# The data leaf: enums, constants, Header and Record.
+cc_library(
+    name = "format",
+    srcs = ["replay_format.cpp"],
+    hdrs = ["replay_format.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:units"],
+)
+
+# The header/record codec and the delta-chain decoder.
+cc_library(
+    name = "codec",
+    srcs = ["replay_codec.cpp"],
+    hdrs = ["replay_codec.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":format",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+    ],
+)
