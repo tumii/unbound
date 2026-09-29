@@ -214,6 +214,10 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         frag_uniforms.color[1] = color.g;
         frag_uniforms.color[2] = color.b;
         frag_uniforms.color[3] = color.a;
+        frag_uniforms.glow[0] = 0.0f;
+        frag_uniforms.glow[1] = 0.0f;
+        frag_uniforms.glow[2] = 0.0f;
+        frag_uniforms.glow[3] = 0.0f;
 
         SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));

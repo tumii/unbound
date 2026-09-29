@@ -9,15 +9,22 @@
 // range (the terrain behind them still fogs, which reads as depth all the
 // same).
 //
+// PLAN-add-glow: a per-draw emissive term. glow.x is the emissive peak
+// before alpha; the emissive colour is the draw's hue normalised to its
+// brightest channel, so a dark effect colour glows as strongly as a bright
+// one. With glow.x == 0 the output is exactly the lit colour of before.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- one std140 vec4.
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- two std140 vec4s
+// (render/entity_shader_uniforms.hpp EntityFragUniforms).
 
 layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
     vec4 color;  // rgba, straight (unpremultiplied) alpha
+    vec4 glow;   // x: emissive peak before alpha; yzw unused
 } u;
 
 // Same key light as terrain.frag -- keep the two in sync so entities and
@@ -29,5 +36,7 @@ const float k_diffuse = 0.35;
 void main() {
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
-    out_color = vec4(u.color.rgb * (k_ambient + k_diffuse * lambert), u.color.a);
+    float peak_channel = max(max(u.color.r, u.color.g), u.color.b);
+    vec3 emissive = peak_channel > 0.0 ? u.color.rgb / peak_channel * u.glow.x : vec3(0.0);
+    out_color = vec4(u.color.rgb * (k_ambient + k_diffuse * lambert) + emissive, u.color.a);
 }

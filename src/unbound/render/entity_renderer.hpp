@@ -51,6 +51,12 @@
 // shell's colour to the thin silhouette ring instead of tinting the whole
 // face.
 //
+// Every add* takes a trailing `glow` (default 0): the emissive peak before alpha
+// (render/glow.hpp glowForAlpha). The entity shader adds `color.rgb / max(color.rgb) * glow` to
+// the lit colour, so a glowing draw can exceed 1.0 in the HDR scene target and the bloom pass
+// spreads it into a halo. `glow <= 0` (or NaN) draws exactly as without it. A colour whose rgb is
+// all zero gains no emissive term whatever `glow` is.
+//
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
 // plain numbers (world millimetres). Suit capsule dimensions therefore
@@ -100,7 +106,8 @@ class EntityRenderer {
     ///   base_z; the renderer offsets to the mesh's center itself. `suit_index` selects the
     ///   canonical per-suit mesh (out-of-range indices are ignored). Color alpha is ignored
     ///   (opaque pipeline).
-    void addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color);
+    void addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color,
+                    float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT capsule shell (shield visuals): same feet anchor and per-suit
     ///   mesh as addCapsule, but uniform-scaled by `inflate_scale` (e.g. 1.08 for ~8% larger)
@@ -111,7 +118,7 @@ class EntityRenderer {
     ///   translucent pass (alpha-blended, depth-sorted back-to-front) so it reads as a glow shell
     ///   around the opaque body. `suit_index` out of range is ignored.
     void addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                               SDL_FColor const& color);
+                               SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OUTLINE-only capsule shell (PLAN-overcharge-visuals fix round 1): same
     ///   feet anchor/per-suit mesh/`inflate_scale` convention as `addTranslucentCapsule`, but
@@ -129,15 +136,17 @@ class EntityRenderer {
     ///   same ring) but before the ghost-shell pass (which must stay last, see the header's own
     ///   doc). `suit_index` out of range is ignored.
     void addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
-                           SDL_FColor const& color);
+                           SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles). Color
     ///   alpha is ignored (opaque pipeline). `radius_mm <= 0` is ignored.
-    void addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
+    void addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
+                   float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT sphere (explosions, trail puffs): alpha-blended, drawn after
     ///   all opaques, back-to-front. `radius_mm <= 0` is ignored.
-    void addTranslucentSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
+    void addTranslucentSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
+                              float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT sphere through the cull-NONE ghost-shell pipeline (see the
     ///   header comment): use this instead of addTranslucentSphere for any shell the camera can
@@ -146,7 +155,8 @@ class EntityRenderer {
     ///   reads slightly denser than a single-surface translucent draw (near + far surface both
     ///   composite) -- an acceptable, arguably fitting trade for a hollow "materialization bubble"
     ///   that must never go invisible from inside. `radius_mm <= 0` is ignored.
-    void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
+    void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
+                       float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT dish (the ski dish, render/ski_dish.hpp): the spherical-cap
     ///   mesh (primitives.hpp buildSphericalCapMesh at k_ski_dish_mesh_height) scaled by
@@ -157,7 +167,7 @@ class EntityRenderer {
     /// \detail Any of `long_radius_mm`, `short_radius_mm`, `height_mm` `<= 0` is ignored.
     void addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up, Vec3 const& long_axis,
                             double long_radius_mm, double short_radius_mm, double height_mm,
-                            SDL_FColor const& color);
+                            SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
@@ -178,7 +188,8 @@ class EntityRenderer {
     ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
     ///   extent `<= 0` is ignored.
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
-                        Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
+                        Vec3 const& right, Vec3 const& up, SDL_FColor const& color,
+                        float glow = 0.0f);
 
     /// \brief `addOrientedBox`'s translucent twin (the melee trail's slabs,
     ///   PLAN-weapon-models-2.md): same basis/handedness/normal-matrix handling, submitted to the
@@ -186,7 +197,7 @@ class EntityRenderer {
     ///   draws) instead of the opaque one. Any half extent `<= 0` is ignored.
     void addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
                                    Vec3 const& forward, Vec3 const& right, Vec3 const& up,
-                                   SDL_FColor const& color);
+                                   SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits an OPAQUE cone (thruster body highlights) with its apex at `apex_mm` and a
     ///   circular base of `base_radius_mm` centered at `base_center_mm`.
@@ -202,12 +213,13 @@ class EntityRenderer {
     ///   inverse-transpose matrix `addOrientedBox` builds. Any half extent `<= 0` (via
     ///   `base_radius_mm <= 0` or a degenerate `apex_mm == base_center_mm`) is ignored.
     void addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm, double base_radius_mm,
-                         SDL_FColor const& color);
+                         SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT cone (thruster flames): same placement as `addOrientedCone`,
     ///   drawn in the alpha-blended, depth-sorted translucent pass instead of the opaque one.
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
-                                    double base_radius_mm, SDL_FColor const& color);
+                                    double base_radius_mm, SDL_FColor const& color,
+                                    float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT truncated cone (frustum) from `start_mm` (radius
     ///   `start_radius_mm`) to `end_mm` (radius `end_radius_mm`) -- the chaingun tracer's own cone
@@ -224,7 +236,8 @@ class EntityRenderer {
     ///   segments are short, ~10 per tracer window).
     void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                     double start_radius_mm, double end_radius_mm,
-                                    SDL_FColor const& start_color, SDL_FColor const& end_color);
+                                    SDL_FColor const& start_color, SDL_FColor const& end_color,
+                                    float glow = 0.0f);
 
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
@@ -236,14 +249,15 @@ class EntityRenderer {
     ///   `radius_mm <= 0`, `half_length_mm <= 0` or a non-unit/zero `axis` (`|axis|` outside
     ///   `[0.999, 1.001]`) is ignored.
     void addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                             double half_length_mm, SDL_FColor const& color);
+                             double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief `addOrientedCylinder`'s translucent twin (the protector turret's shield shell's own
     ///   tower-hugging half): same placement/validity rules, submitted to the translucent pass
     ///   (alpha-blended, depth-sorted back-to-front with the other translucent draws) instead of
     ///   the opaque one.
     void addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                                        double half_length_mm, SDL_FColor const& color);
+                                        double half_length_mm, SDL_FColor const& color,
+                                        float glow = 0.0f);
 
     /// \brief `addTranslucentOrientedCylinder` without its two flat end caps: only the side
     ///   wall, so consecutive segments of a translucent tube read as one even skin (the
@@ -251,13 +265,14 @@ class EntityRenderer {
     /// \detail Draws the side-quad index range of the shared unit cylinder mesh (buildCylinder
     ///   emits the sides first), so no extra mesh is uploaded.
     void addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
-                                    double half_length_mm, SDL_FColor const& color);
+                                    double half_length_mm, SDL_FColor const& color,
+                                    float glow = 0.0f);
 
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
     ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    ///   normal_matrix) and fragment (set=3: color) uniforms on `cmd`.
+    ///   normal_matrix) and fragment (set=3: color, glow) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
@@ -277,6 +292,9 @@ class EntityRenderer {
         float mvp[16] = {};
         float normal_matrix[16] = {};
         float color[4] = {};
+        // The add* call's trailing `glow`: the emissive peak before alpha, pushed as
+        // EntityFragUniforms::glow[0].
+        float glow = 0.0f;
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
@@ -295,8 +313,8 @@ class EntityRenderer {
     // `radius_start_mm`/`radius_end_mm` default to 1.0 (a no-op radial scale, see PendingDraw) for
     // every caller except the truncated-cone tracer segments.
     void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Mat4 const& model,
-                 Mat4 const& normal_matrix, SDL_FColor const& color, double radius_start_mm = 1.0,
-                 double radius_end_mm = 1.0);
+                 Mat4 const& normal_matrix, SDL_FColor const& color, float glow,
+                 double radius_start_mm = 1.0, double radius_end_mm = 1.0);
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;

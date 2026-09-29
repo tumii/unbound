@@ -21,11 +21,15 @@ struct EntityVertUniforms {
 };
 static_assert(sizeof(EntityVertUniforms) == 144);
 
-/// \brief Mirrors `shaders/entity.frag`'s fragment uniform block: one vec4 (rgba, straight alpha).
+/// \brief Mirrors `shaders/entity.frag`'s fragment uniform block: `color` (rgba, straight alpha)
+///   and `glow` (x: emissive peak before alpha, the value `glowForAlpha` returns; y, z, w unused
+///   and zero). With `glow[0] == 0` the shader's output equals the unlit-plus-key-light colour of
+///   before PLAN-add-glow.
 struct EntityFragUniforms {
     float color[4];
+    float glow[4];
 };
-static_assert(sizeof(EntityFragUniforms) == 16);
+static_assert(sizeof(EntityFragUniforms) == 32);
 
 /// \brief The no-op `radius_range` every entity-shader draw pushes except the chaingun tracer's
 ///   truncated-cone segments (`EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload,
