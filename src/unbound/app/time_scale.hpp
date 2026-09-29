@@ -33,8 +33,7 @@ enum class TimeScaleCommand : std::uint8_t { k_faster, k_slower, k_reset, k_togg
 ///   `k_reset`: `TimeScale{}` (100 %, not paused), whatever `scale` was. `k_toggle_pause`: `paused`
 ///   flipped, `percent` unchanged. Pure, constexpr.
 /// \pre `scale.percent` is a multiple of `k_time_scale_step_percent` in
-/// [`k_time_scale_min_percent`,
-///   `k_time_scale_max_percent`] (every value this header produces).
+///   [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (every value this header produces).
 [[nodiscard]] constexpr TimeScale applyTimeScaleCommand(TimeScale scale, TimeScaleCommand command) {
     switch (command) {
         case TimeScaleCommand::k_faster:

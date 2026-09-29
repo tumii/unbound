@@ -1061,10 +1061,10 @@ class Renderer3d final : public Renderer {
                             render::HoverMinePose const pose =
                                 render::hoverMinePose(s.pose_ns, deployable.id);
                             HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
-                            m_entity->addOrientedCylinder(
-                                center, toVec3(axes.horizontal), mine_radius_mm,
-                                mine_half_thickness_mm * 0.5,
-                                mineDisplayColor(deployable, s.snapshot_ns));
+                            m_entity->addOrientedCylinder(center, toVec3(axes.horizontal),
+                                                          mine_radius_mm,
+                                                          mine_half_thickness_mm * 0.5,
+                                                          mineDisplayColor(deployable, s.pose_ns));
                             m_entity->addOrientedCylinder(
                                 center, toVec3(axes.vertical), mine_radius_mm,
                                 mine_half_thickness_mm * 0.5, mineCoreColor(deployable.payload));
@@ -1072,7 +1072,7 @@ class Renderer3d final : public Renderer {
                         }
                         m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0}, mine_radius_mm,
                                                       mine_half_thickness_mm,
-                                                      mineDisplayColor(deployable, s.snapshot_ns));
+                                                      mineDisplayColor(deployable, s.pose_ns));
                         // PLAN-night2-color-redesign: the payload core, a flat cap quad at
                         // k_mine_core_radius_scale of the mine's own radius sitting on top of the
                         // body -- a ground mine only (PLAN-night6-hover-mine-model's own two-disc

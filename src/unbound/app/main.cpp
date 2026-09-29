@@ -855,6 +855,10 @@ int main(int argc, char** argv) {
     // tick from these; it owns the trail history itself.
     std::int64_t snapshot_arrival_ns = -1;
     std::int64_t last_snapshot_ns = -1;
+    // The snapshot the last drawn sub-tick fraction belongs to, and that fraction: a lower time
+    // scale mid-tick must not pull the drawn poses back within one snapshot (PLAN-dev-time-scale).
+    std::int64_t sub_tick_frac_snapshot_ns = -1;
+    double last_sub_tick_frac = 0.0;
 
     // The minimap's per-frame agent source (ego, when it has a body, plus every bot) -- reused
     // across frames so only genuine growth reallocates, per buildOverviewFrame's own span input.
@@ -3072,8 +3076,14 @@ int main(int argc, char** argv) {
         // raw snapshot; only the scene's drawn body/plate/effects use this.
         scene_input.tick_wall_ns =
             unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
-        scene_input.agent_frac =
+        double sub_tick_frac =
             unbound::subTickFraction(now_ns, snapshot_arrival_ns, scene_input.tick_wall_ns);
+        if (snapshot_ns == sub_tick_frac_snapshot_ns) {
+            sub_tick_frac = std::max(sub_tick_frac, last_sub_tick_frac);
+        }
+        sub_tick_frac_snapshot_ns = snapshot_ns;
+        last_sub_tick_frac = sub_tick_frac;
+        scene_input.agent_frac = sub_tick_frac;
         scene_input.pose_frac = scene_input.agent_frac;
         scene_input.follow_active = followed != nullptr;
         scene_input.follow_first_person = spectate_view == 0;
