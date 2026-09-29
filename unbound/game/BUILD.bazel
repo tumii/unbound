@@ -11,23 +11,6 @@ package(default_visibility = [
 ])
 
 cc_library(
-    name = "game",
-    hdrs = [],
-    deps = [
-        ":arm",
-        ":arm_item",
-        ":damage",
-        ":deployable",
-        ":flag",
-        ":loadout",
-        ":loadout_stats",
-        ":shield",
-        ":shock",
-        ":weapon_rating",
-    ],
-)
-
-cc_library(
     name = "arm",
     hdrs = ["arm.hpp"],
     deps = [
