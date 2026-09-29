@@ -143,6 +143,18 @@ TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
+// PLAN-add-glow: glow_percent is read off `config` into every frame's scene, so it is live
+// despite the graphics section (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "glow_percent") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "glow_percent missing from the descriptor table";
+}
+
 // The config's suit_model choices and render::suitModelToken spell the same words, in the
 // SuitModel order (render/suit_model.hpp: config and render may not depend on each other, so the
 // app keeps the two spellings in step).
