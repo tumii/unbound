@@ -548,3 +548,15 @@ Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 
 777. `rig_g_place` (heavy protector, light mine; first and side): the arm lifts the item, held by its top-rear edge, into the top of the view; on release it is placed ahead. Known: the protector covers about 2/3 of the heavy's view (O7).
 778. Live match on every suit: throw, place, grab and return flags, switch weapons; watch other players from third person for pops, and a grenade thrown under a low ceiling (ISSUES (g)).
 
+## EP. Development time scale (PLAN-dev-time-scale, merged 2026-09-29 `f44a929`; commands, rounding, wall period, label, sub-tick timers and arm/switch/melee progress, frame scene pose time, bindings and a pause smoke through runPhysicsThread tested; never photographed: the label (drawn only by the game) and the development menu section (below the scroll))
+
+All steps: `./play`, local play (no `--host` or `--connect`), 3D, any map with bots (`bots = 2` in the server config), medium suit, default loadout.
+
+779. **Slow motion.** Press Keypad - 18 times. Correct: the label reads `TIME 10%`; bots, projectiles and your own movement glide slowly and smoothly; a weapon switch (1 then 2) takes about ten times as long and its arms and gun move smoothly the whole way; the same for a grenade throw (hold F, release) and a melee swing (E). Wrong: positions or arm poses jump in 10 steps a second, a pose snaps back at a tick, or the label does not match the speed. Over-corrected: the HUD's own fades (chat, announcements) also slow down. Known: the grapple hook's flight and retract still step per tick (ISSUES "Dev-time-scale leftovers" (a)).
+780. **Pause.** Press Keypad /. Correct: the label reads `TIME PAUSED (10%)`; everything in the world freezes, including thrusters, projectiles and explosions; jet sound stops; the mouse still moves the menu cursor and opens menus. Press Keypad / again: the game resumes at 10 %. Wrong: the world creeps forward, or resuming jumps ahead (catch-up burst).
+781. **Presses during a pause.** Pause, press Fire once, resume. Correct: the shot leaves on resume (latched press). Expected, not a defect.
+782. **Reset and fast.** Press Keypad *: the label disappears and the speed is normal. Press Keypad + 20 times: `TIME 200%`; 60 more: stops at `TIME 400%`. Then Keypad *. Correct: smooth, poses hold rather than step back when the speed drops. Wrong: stutter or catch-up bursts after Keypad * from 400 %.
+783. **Menu.** Esc, open "development (this session only, not saved)". Drag the slider to 37: it snaps to 35 and the label reads `TIME 35%`. Tick "paused", then press "reset (100 %)": normal speed, no label.
+784. **Not in multiplayer.** `./play --host`: the keys do nothing, no label, and the development section is greyed out with `local sessions only`. The same with `--connect`.
+785. **Not saved.** Set 50 %, quit, relaunch: normal speed, no label.
+786. **Resolutions.** Repeat 779 at 1280x720 and 1920x1080, in 3D and in the 2D slice view (X): the label is centred near the top and does not cover the score element.

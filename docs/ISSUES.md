@@ -577,6 +577,8 @@ follow-ups below remain.
   edit is parked in `git stash` ("developer local edit: default.loadouts.cfg
   loadout_1 ...") for the developer to drop or replay.
 
+- **Dev-time-scale leftovers** (PLAN-dev-time-scale, merged 2026-09-29 `f44a929`; one fix round (mine blink clock in 3D, sub-tick fraction held monotone per snapshot, a missing armMotion test); no art critic, nothing it touches is photographable). (a) The grapple hook's flight and retract (`pose/grapple_pose.hpp:57-69`, from `s.grapple.remaining_ns`) is not in `subTickPoseState`, so the cord steps per tick in slow motion (plan scope named five timers; reviewer F3). (b) The 3D projectile head (`renderer3d_impl.cpp` `drawProjectiles`, ~1455) computes its own fraction from `s.tick_wall_ns` and bypasses the per-snapshot hold, so after a mid-tick drop in scale it can step back up to one tick; pass the held fraction through `FrameScene`. (c) The label goes onto the foreground draw list before `drawFrame`, so HUD items paint over it (plan said after; no hook inside `drawFrame`); fine at y = 64. (d) The time keys also fire while an ImGui text field in the settings or loadout menu has focus. (e) Nits: `runPhysicsThread`'s `time_scale_buffer` has a `nullptr` default the plan did not ask for; `app -> pose` in `scripts/dependency_rules.txt` is redundant under `app -> *`; `sub_tick_test` reaches `game:arm`/`game:arm_item` only through `:pose`; plain comments over `time_scale` in main.cpp, `game_config.hpp`, `sub_tick.hpp`, `time_scale.hpp`; `time_scale_test` repeats the tick as `k_tick_ns` instead of `k_physics_tick_ns`; the step-6 commit hook printed an unidentified "1 warning generated".
+
 ## Refactor / architecture
 
 - **Disallowed edge `render:overcharge_visual -> world`** (2026-09-20, found in
