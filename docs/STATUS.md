@@ -1925,7 +1925,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   bit 62), one 20 kg body (throw about half as far, carry load about doubled); `k_landing`: it
   slides down walls and plants on the first floor it touches; `advanceFlags` mirrors, plants
   and erases the round, a flying flag without its round is held (joined client). A planted flag
-  is unearthed by the tick's summed blasts at its centre of mass (lift threshold); direct hits
+  is unearthed by the tick's summed blasts (lift threshold); since PLAN-flag-blast-push (merged
+  2026-09-29 `1f0ac04`) every blast push on a flag, free or planted, is measured from the nearest
+  point of its hit volume (`flag_hit_volume.hpp` `nearestFlagPoint`, `flagBlastVelocityDelta`;
+  horizontal away across the pole when the blast is inside, straight up on the axis), so a disc at a
+  thrown flag's patch knocks it sideways, not down, and a floor blast beside a planted pole only
+  nudges it sideways (no longer unearths it; developer judges by playtest, run log D13); direct hits
   on the pole do nothing. Forced drops run after the blasts (a carrier killed by a conc hit
   conc-drops). Flag rounds pass through players, deal no damage to deployables and are never
   a protector target; the grapple pulls flags through `launchFlagProjectile` (drag every other

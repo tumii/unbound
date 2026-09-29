@@ -579,3 +579,10 @@ All steps: `./play`, local, medium suit with grenades (4).
 ## ET. HUD ring split (PLAN-hud-ring-split, merged 2026-09-29 `efef403`; ring layout, both vertex alphas, the outer edge along the arc, the arc's reach tested; photographed in `/tmp/unbound_sv/hud-ring-split/` (left, right, behind, front, overcharge only, hurt only, 720p and 1080p); never photographed: the 2D slice view)
 
 800. **Two rings.** `./play`, local, 3D, bots on. Get overcharged (a shock grenade from a bot, or your own at close range), then take a hit. Correct: a steady glow in the overcharge colour just inside a circle around the crosshair, and a red flash just outside it, much stronger and reaching further out on the side the hit came from. Wrong: the two colours mix in one band, or the flash is not red while overcharged. Over-corrected: the red arc covers the crosshair region. Known: a hit from the front puts the red haze under the centre messages (ISSUES "Hud-ring-split leftovers" (a)); say whether the overcharge ring feels too heavy in the aim zone.
+
+## EU. Flag blast push (PLAN-flag-blast-push, merged 2026-09-29 `1f0ac04`; nearest point incl. the tie rule, the push and both fallbacks, the radius boundary, the flag round in applyExplosionForce and a stepWorld smoke tested; no pictures: motion)
+
+All steps: `./play`, local, CTF map, any suit with a disc launcher.
+
+801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
+802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
