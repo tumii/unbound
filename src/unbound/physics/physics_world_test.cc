@@ -1294,6 +1294,41 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
     EXPECT_LT(mp_units::abs(uphill.body.position.x), mp_units::abs(downhill.body.position.x));
 }
 
+// PLAN-steady-aim-frame smoke: walking uphill with the view pitched down 30 deg and aiming at the
+// terrain the view ray hits, the aim frame's heading never leaves the view yaw.
+TEST(StepTest, WalkingUphillAimingAtTheTerrainKeepsTheAimHeadingOnTheViewYaw) {
+    GameMap const map = makeXTiltedTestMap();  // height = 0.3*x, +x uphill
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    PlayerState state = freshAgent();
+    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input;
+    input.controls.move_right = true;
+    input.controls.view_yaw = yawToQuantum(0.0);
+    input.controls.view_pitch = pitchToQuantum(-30.0 * std::numbers::pi / 180.0);
+    double const yaw = yawFromQuantum(input.controls.view_yaw);
+    Vec3<double> const view = aimDirFromYawPitch(yaw, pitchFromQuantum(input.controls.view_pitch));
+
+    Length const start_x = toLength(state.body.position).x;
+    for (int i = 0; i < 100; ++i) {
+        // The terrain point on the view ray from the eye: z = 0.3 x.
+        state.look.view_yaw = input.controls.view_yaw;
+        state.look.view_pitch = input.controls.view_pitch;
+        Vec3<Length> const eye = eyePoint(state);
+        Length const t = (eye.z - 0.3 * eye.x) / (0.3 * view.x - view.z);
+        Vec3<Length> const hit = eye + view * t;
+        input.controls.aim_target =
+            Vec3Point<ExactLength>{std::llround(hit.x.numerical_value_in(mm)) * mm,
+                                   std::llround(hit.y.numerical_value_in(mm)) * mm,
+                                   std::llround(hit.z.numerical_value_in(mm)) * mm};
+        state = step(state, input, k_step_now, map, slice).state;
+        Vec3<double> const frame = weaponAimOf(state).frame;
+        EXPECT_NEAR(std::remainder(std::atan2(frame.y, frame.x) - yaw, 2.0 * std::numbers::pi), 0.0,
+                    1e-3)
+            << "tick " << i;
+    }
+    EXPECT_GT(toLength(state.body.position).x, start_x) << "the agent did not walk uphill";
+}
+
 // Regression test: skiing must never stiction-stand. Starting from rest
 // with only the ski key held (no movement key, so this is the
 // omnidirectional case, which always gets near-zero friction -- no
