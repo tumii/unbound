@@ -22,10 +22,14 @@
 #include "src/unbound/pose/flag_grip.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/marker.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -520,6 +524,48 @@ struct FlagReach {
         heading.horizontal * -std::sin(elevation) + world_up * std::cos(elevation);
     return WeaponBoxPose{hand + forward * half_extents.z - up * half_extents.y, forward,
                          heading.right, up, half_extents};
+}
+
+/// \brief The deployable a placing arm holds, as a `DeployableState` to draw in
+///   `heldPlaceablePose(state, aim, now)` (render's `addDeployableModel`): engaged exactly when
+///   `heldPlaceablePose` is. Then `kind = armPlacedKind(state.arm.item)`, `half_extents =
+///   deployableHalfExtents(kind)` (the placed solid's, `z` vertical), `team_id = state.team_id`,
+///   `hitpoints == hitpoints_max` = the kind's own maximum (mine `k_mine_hitpoints`, protector
+///   `weapon::Protector::hitpoints`, marker `weapon::Marker::hitpoints`), `payload =
+///   weapon::payload(state.arm.weapon)` for a mine (the default for the turrets), `mine_hovers ==
+///   false`, `aim_yaw`/`aim_pitch` the quantized yaw and pitch of the held pose's `forward` (so a
+///   turret's barrel points along the held frame), `id` 0; every other field default. Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline std::optional<DeployableState> heldDeployableState(PlayerState const& state,
+                                                                        WeaponAim const& aim,
+                                                                        TickPoint now) {
+    std::optional<WeaponBoxPose> const frame = heldPlaceablePose(state, aim, now);
+    if (!frame.has_value()) return std::nullopt;
+    DeployableState held;
+    held.kind = armPlacedKind(state.arm.item);
+    held.half_extents = deployableHalfExtents(held.kind);
+    held.team_id = state.team_id;
+    switch (held.kind) {
+        case DeployableKind::k_mine:
+            held.hitpoints = k_mine_hitpoints;
+            held.payload = weapon::payload(state.arm.weapon);
+            break;
+        case DeployableKind::k_protector_turret:
+            held.hitpoints =
+                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+            break;
+        case DeployableKind::k_marker_turret:
+            held.hitpoints = extension<weapon::Marker>(weapon::WeaponType::k_marker)->hitpoints;
+            break;
+        case DeployableKind::k_box:
+            break;
+    }
+    held.hitpoints_max = held.hitpoints;
+    held.mine_hovers = false;
+    Vec3<double> const forward = frame->forward;
+    held.aim_yaw = yawToQuantum(std::atan2(forward.y, forward.x));
+    held.aim_pitch = pitchToQuantum(std::atan2(forward.z, std::hypot(forward.x, forward.y)));
+    return held;
 }
 
 }  // namespace unbound

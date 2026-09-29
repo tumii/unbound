@@ -47,6 +47,11 @@ render:visuals -> modelling
 render:disc_pose -> modelling
 render:backend_2d -> modelling
 render:backend_3d -> modelling
+# PLAN-weapon-models: the deployable model (addDeployableModel) moved from the 3D backend into
+# entity_effects, with the protector's numbers (weapon::Protector) and the hover mine's disc pose
+# it reads; the held grenade reads the same disc pose.
+render:entity_effects -> common
+render:entity_effects -> render:hover_mine_pose
 
 input -> core
 input -> physics

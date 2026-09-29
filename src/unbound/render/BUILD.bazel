@@ -1492,7 +1492,11 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":hover_mine_pose",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:deployable",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:loadout",
