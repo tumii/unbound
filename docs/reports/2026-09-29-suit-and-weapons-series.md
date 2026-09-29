@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D17, O6
+Next: D18, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -22,6 +22,7 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D14. add-glow (High pair, coder_high) started while suit-pack-and-arms is still in step 5 instead of after it, so the side slot does not idle for hours; the one known overlap (`EntityRenderer::addOrientedWedge` from suit-pack vs add-glow's trailing `glow` parameter on every `add*`) is resolved by whichever branch merges second. The planner session never answered the scheduling question.
 - D15. suit-pack-and-arms step 5 (developer 2026-09-29): with the 200/200/400 utility arm the arm-slot railgun cannot reach its grip at steep down aims (medium 30-158 mm, heavy 71-244 mm short at -15°..-45°; light 39 mm at -45°); the promise is narrowed to the measured ranges with the stretch fallback below them, and PLAN-weapon-models re-derives the railgun mount. Step 5 also moved the heavy's large-arm root off the utility root's mirror (against plan acceptance 3, following D3).
 - D16. The developer's viewmodel shiver (O2) is fixed forward on main by a coder_high with a defect brief (no plan): it is a regression from this run's merges and takes priority, so three coders run at once for a while.
+- D17. suit-pack-and-arms fix round 1 also merges main into the branch (a merge commit, no rebase): the branch predates seven merges (the new gate, BUILD removals, steady-aim's arm_pose.hpp edit), and the coder who owns the code resolves the conflicts before the tester's and reviewer's last look; three coders run at once again because this plan gates the four remaining main-line plans.
 
 ## Open points for the developer (O)
 
@@ -128,6 +129,20 @@ MERGED `1f0ac04`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - KEYS: unchanged: no binding.
 - MAP: touched: physics `flag_hit_volume.hpp` entry (three new functions); no header added, moved or deleted.
 - Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### Viewmodel shiver fix (no plan; developer's O2)
+The own mouselook viewmodel was aimed at the previous frame's crosshair pick while drawn from this frame's eye; it is now posed with `weaponAimForLook` from a pick on the drawn frame's camera (older than this run; the developer noticed it more now). coder_high, tester, reviewer_high mergeable as is.
+
+MERGED `5400b88`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: steep-aims bullet (own viewmodel).
+- ISSUES: touched: "Viewmodel shiver regression" fixed with leftovers (side-view lag, double march, test gaps); closes "Steady-aim-frame leftovers" (b).
+- PLAYTEST: touched: §EV, step 803.
+- KEYS: unchanged: no binding.
+- MAP: touched: physics `weapon_pose.hpp` entry (`weaponAimForLook`); no header added, moved or deleted.
+- Plan file: none.
 - Worktree and branch: removed.
 - Journals: none.
 

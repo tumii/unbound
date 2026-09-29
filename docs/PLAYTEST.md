@@ -586,3 +586,7 @@ All steps: `./play`, local, CTF map, any suit with a disc launcher.
 
 801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
 802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
+
+## EV. Viewmodel shiver fix (merged 2026-09-29 `5400b88`, a defect fix without a plan; `weaponAimForLook`'s view-ray bound, look-independence and translation tested; the renderer wiring is not unit-testable)
+
+803. **Steady viewmodel.** `./play`, local, 3D, first person, 100 %. (1) Walk and ski uphill looking slightly down. (2) Fly low and fast looking at the ground ahead. (3) Turn the mouse quickly while moving. Correct: gun and arms stay fixed on screen, moving only as the crosshair distance changes; no frame-to-frame shake. Repeat once in third person, once at pitches beyond ±80° (the gun follows the camera heading), and once at 50 % time scale (the sub-tick glide stays smooth). Wrong: any shake against the camera. Known: side view still has the one-frame lag (ISSUES "Viewmodel shiver regression" (a)).
