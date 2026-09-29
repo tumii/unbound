@@ -137,8 +137,11 @@ class GameServer {
     ///   intermission respawn starts full), `beginRound` (warmup or intermission -> live), a slice
     ///   wars round-end reset (elimination or capture), and a finished match's intermission ->
     ///   warmup. So a first spawn, a rejoin after removal, every agent after `resetWorld`, and
-    ///   every respawn at or after a round or match boundary start full; an agent alive across the
-    ///   boundary gets its record rewritten from its live pouch at the end of the next tick.
+    ///   every respawn at or after a round or match boundary start full. At each of those round or
+    ///   match boundaries (not `resetWorld`) every live agent's arm pouch is set full as well:
+    ///   `items_ready = armCapacity(suit, item)` minus its live placed items (the `resetAgent`
+    ///   trim, floored at 0) and `refill_remaining_ns = 0`, so survivors start the new round full
+    ///   too; a live flag carrier keeps its flag pouch.
     ///   `addAgent` and `resetAgent` leave records as they are.
     /// \pre `suit` valid.
     [[nodiscard]] std::optional<ArmPouch> carriedPouchFor(std::uint64_t agent_id,
@@ -646,8 +649,8 @@ class GameServer {
     // Every duelist slot filled by an entrant that actually has a body.
     [[nodiscard]] bool duelistsPresent() const;
     /// \brief Starts a round: phase live, overtime cleared, no one eliminated, every pouch record
-    ///   erased (see carriedPouchFor); in round-based modes also the k_round_start event and the
-    ///   slice wars front protector.
+    ///   erased and every live pouch refilled (refillPouchesForNewRound); in round-based modes also
+    ///   the k_round_start event and the slice wars front protector.
     void beginRound();
     /// \brief Every carried flag as a CarriedFlag (flag team, teamOf(holder)).
     [[nodiscard]] std::vector<CarriedFlag> carriedFlags() const;
@@ -662,8 +665,8 @@ class GameServer {
     void endContinuousMatch();
     // Ends a live round the moment at most one duelist is left in it (the
     // first kill of a 1v1) or the round's time limit elapses, banking the
-    // survivor's round and flagging the match over at score_limit, and erasing
-    // every pouch record so the intermission respawn starts full. In slice
+    // survivor's round and flagging the match over at score_limit, and resetting
+    // pouches (refillPouchesForNewRound) so everyone starts full. In slice
     // wars this also moves the front and resets for the next round (see
     // server/slice_wars.hpp).
     void endRoundIfDecided();
@@ -671,10 +674,16 @@ class GameServer {
     void rotateQueue(std::uint64_t winner);
 
     // Slice wars only (m_slice_wars_active): both duelists' bodies removed,
-    // flags home, deployables cleared, m_zone_owners reset to `front`, every
-    // pouch record erased (see carriedPouchFor) -- run
+    // flags home, deployables cleared, m_zone_owners reset to `front`, pouches
+    // reset (refillPouchesForNewRound) -- run
     // after every round end, win-by-capture or win-by-elimination alike.
     void sliceWarsRoundEndReset(std::uint8_t front);
+    /// \brief Round/match boundary pouch reset: erases every pouch record (see carriedPouchFor)
+    ///   and sets every live agent's (`vitals.armor > 0`) arm pouch full --
+    ///   `items_ready = armCapacity(suit, item)` minus `livePlacedCountForArm` (floored at 0, the
+    ///   trim resetAgent applies) and `refill_remaining_ns = 0`.
+    /// \detail A flag carrier (`arm.item == ArmItem::k_flag`) keeps its borrowed flag pouch.
+    void refillPouchesForNewRound();
     // Slice wars only: `holder` just carried the enemy flag home. Banks the
     // round for its team, emits k_round_end then k_match_end, ends the match,
     // and runs sliceWarsRoundEndReset at the CURRENT front (a capture does
