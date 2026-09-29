@@ -24,6 +24,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -451,6 +452,60 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(out.controls.view_yaw, in.controls.view_yaw);
     EXPECT_EQ(out.controls.view_pitch, in.controls.view_pitch);
+}
+
+// PLAN-wrist-laser: the V laser is one control bit on the input wire; both values survive the
+// single-input pair and the world-input pair.
+TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
+    for (bool const held : {false, true}) {
+        PlayerInputState in;
+        in.controls.tick = tickFromNanos(555'000'000);
+        in.controls.attach_held = !held;  // the neighbouring bit differs, so the two cannot alias
+        in.controls.laser_held = held;
+        PlayerInputState const out = deserializePlayerInput(serializePlayerInput(in));
+        EXPECT_EQ(out.controls.laser_held, held);
+        EXPECT_EQ(out.controls.attach_held, !held);
+
+        WorldInput world;
+        world.agent_inputs.push_back(in);
+        WorldInput const restored = deserializeWorldInput(serializeWorldInput(world));
+        ASSERT_EQ(restored.agent_inputs.size(), 1u);
+        EXPECT_EQ(restored.agent_inputs[0].controls.laser_held, held);
+    }
+}
+
+// PLAN-wrist-laser: AgentLook::laser_on rides the snapshot so every viewer draws the laser; both
+// values survive a full snapshot, per agent.
+TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
+    for (bool const on : {false, true}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().look.laser_on = on;
+        original.agents.back().look.laser_on = !on;
+        WorldState const restored =
+            deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        EXPECT_EQ(restored.agents.front().look.laser_on, on);
+        EXPECT_EQ(restored.agents.back().look.laser_on, !on);
+    }
+}
+
+// The delta snapshot is a byte delta of the encoded world against the acked base: a laser
+// switching on or off between base and target decodes to the target's value.
+TEST(SerializationTest, LaserOnRoundTripsInADeltaSnapshot) {
+    for (bool const on : {false, true}) {
+        WorldState base = makeVariedWorld();
+        base.agents.front().look.laser_on = !on;
+        WorldState target = base;
+        target.agents.front().look.laser_on = on;
+        std::vector<std::byte> const base_bytes = serializeWorldState(base);
+        std::vector<std::byte> const delta =
+            encodeByteDelta(base_bytes, serializeWorldState(target));
+        WorldState const restored = deserializeWorldState(decodeByteDelta(base_bytes, delta));
+        ASSERT_EQ(restored.agents.size(), target.agents.size());
+        EXPECT_EQ(restored.agents.front().look.laser_on, on);
+        EXPECT_EQ(restored.agents.back().look.laser_on, target.agents.back().look.laser_on);
+    }
 }
 
 TEST(SerializationTest, TruncatedBufferThrows) {
