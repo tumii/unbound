@@ -425,15 +425,20 @@ void GameServer::beginRound() {
     }
 }
 
+std::uint8_t GameServer::freeArmSlots(std::uint64_t agent_id, suit::SuitType suit, ArmItem item,
+                                      weapon::WeaponType weapon) const {
+    std::uint8_t const capacity = armCapacity(suit, item);
+    std::uint8_t const live_placed =
+        livePlacedCountForArm(m_world.deployables, agent_id, item, weapon);
+    return static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
+}
+
 void GameServer::refillPouchesForNewRound() {
     m_pouches.clear();
     for (PlayerState& agent : m_world.agents) {
         if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
-        std::uint8_t const capacity = armCapacity(agent.suit_type, agent.arm.item);
-        std::uint8_t const live_placed = livePlacedCountForArm(m_world.deployables, agent.agent_id,
-                                                               agent.arm.item, agent.arm.weapon);
         agent.arm.items_ready =
-            static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
+            freeArmSlots(agent.agent_id, agent.suit_type, agent.arm.item, agent.arm.weapon);
         agent.arm.refill_remaining_ns = 0 * ns;
     }
 }
@@ -576,18 +581,14 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
             }
         }
     }
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
-    std::uint8_t pouch_items = capacity;
+    std::uint8_t pouch_items = armCapacity(state.suit_type, state.arm.item);
     if (std::optional<ArmPouch> const carried =
             carriedPouchFor(agent_id, state.suit_type, state.arm.item)) {
         pouch_items = carried->items_ready;
         state.arm.refill_remaining_ns = carried->refill_remaining;
     }
-    std::uint8_t const live_placed =
-        livePlacedCountForArm(m_world.deployables, agent_id, state.arm.item, state.arm.weapon);
-    std::uint8_t const trimmed =
-        static_cast<std::uint8_t>(capacity > live_placed ? capacity - live_placed : 0);
-    state.arm.items_ready = std::min(pouch_items, trimmed);
+    state.arm.items_ready = std::min(
+        pouch_items, freeArmSlots(agent_id, state.suit_type, state.arm.item, state.arm.weapon));
     state.agent_id = agent_id;
     state.body.prev_position = state.body.position;
     applyTeam(state);  // the team outlives the body, like the id
@@ -1149,7 +1150,6 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             }
             m_world.phase = MatchPhase::k_warmup;
             m_phase_ticks = 0;
-            refillPouchesForNewRound();
             m_team_scores.fill(0);  // fresh scores for the next match
             if (roundBased()) {
                 rotateQueue(m_match_winner);
@@ -1163,6 +1163,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 m_world.flags = initialFlags(m_map);
                 m_world.deployables.clear();
             }
+            refillPouchesForNewRound();
             break;
     }
 }

@@ -107,7 +107,7 @@ render:backend_2d -> render:visuals
 render:backend_2d -> world
 
 # render:backend_3d -> ui is a known deviation from the plan's target
-# picture (render:common/backends should reach ui only through render:api):
+# picture (the backends should reach ui only through render:api):
 # it needs ui:projectile_tracer. Flagged here rather than silently allowed.
 render:backend_3d -> core
 render:backend_3d -> physics
