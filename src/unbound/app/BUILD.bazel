@@ -1023,6 +1023,7 @@ cc_library(
         ":session",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//src/unbound/pose:sub_tick",
         "//src/unbound/render:api",
         "//unbound/game:bot_name",
     ],
