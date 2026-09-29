@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace unbound::render {
 
@@ -31,7 +32,8 @@ float glowForAlpha(GlowLevel level, float nominal_alpha) {
     if (std::isnan(nominal_alpha) || nominal_alpha <= 0.0f) {
         return 0.0f;
     }
-    return glowPeak(level) / std::min(nominal_alpha, 1.0f);
+    return std::min(glowPeak(level) / std::min(nominal_alpha, 1.0f),
+                    std::numeric_limits<float>::max());
 }
 
 float glowStrength(int glow_percent) {

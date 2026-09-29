@@ -22,7 +22,9 @@ namespace unbound::render {
 ///   so `nominal_alpha * glowForAlpha(level, nominal_alpha) == glowPeak(level)`.
 /// \detail Total over its inputs. `k_none` returns 0 for every alpha. `nominal_alpha <= 0` (or
 ///   NaN) returns 0 (such a draw is invisible). `nominal_alpha > 1` is treated as 1, so it returns
-///   `glowPeak(level)`. A positive alpha just above 0 returns a large finite value. For fixed
+///   `glowPeak(level)`. The result is capped at the largest finite float, so every positive alpha
+///   (subnormals included) returns a finite value; the product identity above holds for every
+///   alpha whose quotient does not reach that cap. For fixed
 ///   `level != k_none` the result is non-increasing in `nominal_alpha` over (0, 1].
 [[nodiscard]] float glowForAlpha(GlowLevel level, float nominal_alpha);
 

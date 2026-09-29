@@ -68,7 +68,9 @@ class GpuContext {
     ///   texture of the swapchain format that is then blitted to the swapchain (the frame still
     ///   presents) and downloaded into `screenshot_out` as RGBA pixels (R at byte 0, alpha forced
     ///   to 255, resized to `w*h*4`). A missing swapchain texture (minimized window) is skipped
-    ///   gracefully -- the acquired command buffer is still submitted. If the window carries
+    ///   gracefully -- the acquired command buffer is still submitted. The same skip (nothing
+    ///   drawn, nothing captured, the command buffer submitted) applies when the HDR scene
+    ///   texture cannot be created at the target size. If the window carries
     ///   `SDL_WINDOW_HIDDEN` (it is never shown), there is no swapchain to acquire or present into
     ///   at all -- the output target is the offscreen screenshot texture directly, sized off the
     ///   window's own pixel size, and `screenshot_out` is captured from it with no swapchain blit;

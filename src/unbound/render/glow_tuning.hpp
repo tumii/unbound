@@ -48,12 +48,15 @@ inline constexpr GlowLevel k_glow_projectile_head = GlowLevel::k_bright;
 inline constexpr GlowLevel k_glow_projectile_tracer = GlowLevel::k_bright;
 /// A hitscan beam trail.
 inline constexpr GlowLevel k_glow_beam_trail = GlowLevel::k_bright;
-/// An explosion sphere.
-inline constexpr GlowLevel k_glow_explosion = GlowLevel::k_flash;
-/// The shield flash shell around an agent.
-inline constexpr GlowLevel k_glow_shield_flash = GlowLevel::k_flash;
-/// The overcharge outline rim around an agent.
-inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_bright;
+/// An explosion sphere. Bright, not flash: the sphere engulfs the agent it hits, and a flash
+/// level bleaches that agent's silhouette and colour.
+inline constexpr GlowLevel k_glow_explosion = GlowLevel::k_bright;
+/// The shield flash shell around an agent. Faint: the shell covers the whole body, so a stronger
+/// level bleaches the suit inside it.
+inline constexpr GlowLevel k_glow_shield_flash = GlowLevel::k_faint;
+/// The overcharge outline rim around an agent. Faint: the rim hugs the whole silhouette, so a
+/// stronger level blooms over the suit and hides its colour.
+inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;
 /// The ski dish under a skiing agent ("round glowing 'shild' below feet").
 inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
 
