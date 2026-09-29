@@ -276,6 +276,20 @@ struct CacheScene {
 
 TickPoint nextTick(TickPoint t) { return t + std::int64_t{10'000'000} * ns; }
 
+void expectBeamEqual(MarkerBeam const& expected, MarkerBeam const& actual) {
+    EXPECT_NEAR(expected.start_mm.x, actual.start_mm.x, k_tol_mm);
+    EXPECT_NEAR(expected.start_mm.y, actual.start_mm.y, k_tol_mm);
+    EXPECT_NEAR(expected.start_mm.z, actual.start_mm.z, k_tol_mm);
+    EXPECT_NEAR(expected.end_mm.x, actual.end_mm.x, k_tol_mm);
+    EXPECT_NEAR(expected.end_mm.y, actual.end_mm.y, k_tol_mm);
+    EXPECT_NEAR(expected.end_mm.z, actual.end_mm.z, k_tol_mm);
+    EXPECT_EQ(expected.color.r, actual.color.r);
+    EXPECT_EQ(expected.color.g, actual.color.g);
+    EXPECT_EQ(expected.color.b, actual.color.b);
+    EXPECT_EQ(expected.color.a, actual.color.a);
+    EXPECT_EQ(expected.wrist_agent, actual.wrist_agent);
+}
+
 void expectOverlaysEqual(PreviewOverlays const& expected, PreviewOverlays const& actual) {
     ASSERT_EQ(expected.tubes.size(), actual.tubes.size());
     for (std::size_t t = 0; t < expected.tubes.size(); ++t) {
@@ -291,11 +305,30 @@ void expectOverlaysEqual(PreviewOverlays const& expected, PreviewOverlays const&
         EXPECT_NEAR(expected.tubes[t].radius_mm, actual.tubes[t].radius_mm, k_tol_mm);
     }
     ASSERT_EQ(expected.beam.has_value(), actual.beam.has_value());
-    if (expected.beam) {
-        EXPECT_NEAR(expected.beam->end_mm.x, actual.beam->end_mm.x, k_tol_mm);
-        EXPECT_NEAR(expected.beam->start_mm.x, actual.beam->start_mm.x, k_tol_mm);
-    }
+    if (expected.beam) expectBeamEqual(*expected.beam, *actual.beam);
     EXPECT_EQ(expected.lasered_agent, actual.lasered_agent);
+    ASSERT_EQ(expected.agent_beams.size(), actual.agent_beams.size());
+    for (std::size_t i = 0; i < expected.agent_beams.size(); ++i) {
+        expectBeamEqual(expected.agent_beams[i], actual.agent_beams[i]);
+    }
+}
+
+// The buildPreviewOverlays inputs PreviewOverlayCache::update documents for `f` over `world`.
+PreviewOverlayInputs inputsFor(PreviewFrame const& f, WorldState const& world) {
+    PreviewOverlayInputs in;
+    in.world = &world;
+    in.map = f.map;
+    in.constraint = f.constraint;
+    in.ego_has_body = f.ego_has_body;
+    in.ego = f.ego;
+    in.held = f.held;
+    in.path_subject = f.ego;
+    in.show_path = f.show_path;
+    in.laser_on = f.laser_on;
+    in.effect_color = f.effect_color;
+    in.viewer_id = f.viewer_id;
+    in.viewer_team = f.viewer_team;
+    return in;
 }
 
 TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFrame) {
@@ -907,6 +940,68 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
     EXPECT_EQ(*out.lasered_agent, *hit.agent_id);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_TRUE(out.agent_beams.empty());
+}
+
+// --- PLAN-wrist-laser: the cache's agent beams and wrist agents ---
+
+TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays) {
+    CacheScene scene;
+    PlayerState lasering = agentAt(2, -4000);
+    lasering.team_id = 1;
+    lasering.look.laser_on = true;
+    PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
+    heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+    heavy.body.prev_position = heavy.body.position;
+    heavy.team_id = 2;
+    scene.others.push_back(lasering);
+    scene.others.push_back(heavy);
+    PreviewFrame f = scene.frame();
+    f.laser_on = true;
+    WorldState const world = previewWorld(f);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& cached = cache.update(f);
+    ASSERT_EQ(cached.agent_beams.size(), 2u);
+    ASSERT_TRUE(cached.beam.has_value());
+    EXPECT_EQ(cached.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.agent_id});
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
+}
+
+TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewOverlays) {
+    CacheScene scene;
+    // Tall enough for the level cast.
+    scene.others[0].suit_type = suit::SuitType::k_heavy;
+    PreviewFrame f = scene.frame();
+    f.ego = heavyOnItsLargeWeapon(f.ego);
+    ASSERT_FALSE(f.laser_on);
+    ASSERT_FALSE(f.ego.look.laser_on);
+    WorldState const world = previewWorld(f);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& cached = cache.update(f);
+    ASSERT_TRUE(cached.beam.has_value());
+    EXPECT_EQ(cache.laserBuilds(), 1u);
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
+}
+
+// --- PLAN-wrist-laser: anyLaserShown ---
+
+TEST(AnyLaserShownTest, FalseForAWorldWithoutAgents) { EXPECT_FALSE(anyLaserShown(WorldState{})); }
+
+TEST(AnyLaserShownTest, FalseWhenNoAgentShowsItsLaser) {
+    Scene const scene;
+    EXPECT_FALSE(anyLaserShown(scene.world));
+}
+
+TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsV) {
+    Scene scene;
+    scene.world.agents[1].look.laser_on = true;
+    EXPECT_TRUE(anyLaserShown(scene.world));
+}
+
+TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsItsLargeWeapon) {
+    Scene scene;
+    scene.world.agents[1] = heavyOnItsLargeWeapon(scene.world.agents[1]);
+    ASSERT_FALSE(scene.world.agents[1].look.laser_on);
+    EXPECT_TRUE(anyLaserShown(scene.world));
 }
 
 }  // namespace
