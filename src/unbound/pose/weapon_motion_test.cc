@@ -2071,5 +2071,117 @@ TEST(FistGripPointTest, MovesWithTheBoxUnderTranslation) {
     expectNear(fistGripPoint(box, type, 60.0 * mm) + shift, fistGripPoint(moved, type, 60.0 * mm));
 }
 
+// --- direct switches between the two pairs (returnsBesideOwnFlank) ---
+
+// In a direct small <-> medium switch, both ways, the outgoing gun runs its equip path backwards
+// (firing -> hand-over -> hip down -> stow), and at every sampled moment of the swing the two guns
+// are on opposite sides of the mirror plane, never on the same anchor.
+TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideItsOwnFlank) {
+    int checked = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const base = makeState(suit);
+        std::optional<InventorySlot> small;
+        std::optional<InventorySlot> medium;
+        for (InventorySlot const slot : k_numbered) {
+            if (base.loadout.weapons[static_cast<std::size_t>(slot)] ==
+                weapon::WeaponType::k_none) {
+                continue;
+            }
+            CarrierCategory const c = carrierClass(suit, base.loadout.weapons, slot);
+            if (c == CarrierCategory::k_small && !small) small = slot;
+            if (c == CarrierCategory::k_medium && !medium) medium = slot;
+        }
+        if (!small || !medium) continue;
+        for (auto const [from, to] : {std::pair{*small, *medium}, std::pair{*medium, *small}}) {
+            for (double const t : {0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875}) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " from "
+                                                  << static_cast<int>(from) << " t " << t);
+                PlayerState const state = switching(base, from, to, t);
+                ASSERT_TRUE(returnsBesideOwnFlank(state, from));
+                WeaponAim const aim = along(state, aimDirFromYawPitch(0.7, -0.2));
+                auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
+                WeaponBoxPose const firing = firingWeaponPose(state, aim, from);
+                WeaponBoxPose const h = key(SwingKey::k_hand_over);
+                WeaponBoxPose const d = key(SwingKey::k_hip_down);
+                WeaponBoxPose const stow = key(SwingKey::k_stow);
+                WeaponBoxPose const expected = t <= 0.5 ? blendWeaponPose(firing, h, 2.0 * t)
+                                               : t <= 0.75
+                                                   ? blendWeaponPose(h, d, 4.0 * t - 2.0)
+                                                   : blendWeaponPose(d, stow, 4.0 * t - 3.0);
+                auto const boxes = weaponBoxPoses(state, aim, k_now);
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(from)].has_value());
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(to)].has_value());
+                expectSameBox(expected, *boxes[static_cast<std::size_t>(from)], k_tol);
+                if (t >= 0.25 && t <= 0.75) {
+                    detail::HeadingBasis const hb = detail::headingBasis(aim.frame);
+                    Vec3<Length> const origin = detail::bodyPoint(state, hb, FrameOffsetMm{});
+                    double const out =
+                        dot(boxes[static_cast<std::size_t>(from)]->center - origin, hb.right)
+                            .numerical_value_in(mm);
+                    double const in =
+                        dot(boxes[static_cast<std::size_t>(to)]->center - origin, hb.right)
+                            .numerical_value_in(mm);
+                    EXPECT_LT(out * in, 0.0) << "outgoing " << out << " mm, incoming " << in
+                                             << " mm right of the mirror plane";
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- largeDrawBow ---
+
+// Zero at both ends, symmetric about half-way where it is largest, k_large_draw_bow_mm * sin(pi t)
+// long, pointing up and to the left of the heading at 45 degrees.
+TEST(LargeDrawBowTest, IsASineBowUpAndLeftOfTheHeading) {
+    PlayerState const state = makeState(suit::SuitType::k_heavy);
+    for (Vec3<double> const& dir : k_handover_aims) {
+        WeaponAim const aim = along(state, dir);
+        detail::HeadingBasis const h = detail::headingBasis(dir);
+        Vec3<double> const out = normalized(h.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 0.0)), 0.0 * mm, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0)), 0.0 * mm, 1e-9 * mm);
+        double previous = 0.0;
+        for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
+            Vec3<Length> const bow = largeDrawBow(aim, t);
+            double const len = magnitude(bow).numerical_value_in(mm);
+            EXPECT_NEAR(len, k_large_draw_bow_mm * std::sin(std::numbers::pi * t), 1e-9) << t;
+            EXPECT_NEAR(dot(normalized(bow * (1.0 / mm)), out), 1.0, 1e-12) << t;
+            EXPECT_LE(len, magnitude(largeDrawBow(aim, 0.5)).numerical_value_in(mm) + 1e-12);
+            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0 - t)), magnitude(bow), 1e-9 * mm);
+            if (t <= 0.5) EXPECT_GE(len, previous) << t;
+            previous = len;
+        }
+    }
+}
+
+// Putting the large gun away bows it by largeDrawBow(aim, 1 - t) off the single blend firing ->
+// idle.
+TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
+    PlayerState const base = makeState(suit::SuitType::k_heavy);
+    int checked = 0;
+    for (InventorySlot const slot : k_numbered) {
+        if (carrierClass(base.suit_type, base.loadout.weapons, slot) != CarrierCategory::k_large) {
+            continue;
+        }
+        for (double const t : {0.25, 0.5, 0.75}) {
+            PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
+            WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
+            WeaponBoxPose expected = blendWeaponPose(firingWeaponPose(out, aim, slot),
+                                                     idleWeaponPose(out, aim, k_now, slot), t);
+            expected.center = expected.center + largeDrawBow(aim, 1.0 - t);
+            std::optional<WeaponBoxPose> const got =
+                weaponBoxPoses(out, aim, k_now)[static_cast<std::size_t>(slot)];
+            ASSERT_TRUE(got.has_value());
+            expectSameBox(expected, *got, k_tol);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound

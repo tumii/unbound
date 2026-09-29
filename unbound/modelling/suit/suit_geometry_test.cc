@@ -206,6 +206,20 @@ TEST(SuitAttachmentTest, BackRowSitsOnTheBackpacksBottomFaceWithinItsDepth) {
     }
 }
 
+// PLAN-weapon-stow-and-equip fix round 2: no back or shoulder nozzle sits on the pack's rear face
+// or reaches behind it, where the stowed guns lie.
+TEST(SuitAttachmentTest, NoBackOrShoulderNozzleReachesBehindThePacksRearFace) {
+    for (suit::SuitType const t : k_suits) {
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(t).body_proportions);
+        std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        ThrusterFlames const flames = flamesOf(t);
+        for (std::size_t i = 0; i < flames.back + 2u * flames.shoulder; ++i) {
+            EXPECT_GE(thrusters[i].center.forward - thrusters[i].radius, land.backpack_rear)
+                << suit::name(t) << " nozzle " << i;
+        }
+    }
+}
+
 TEST(SuitAttachmentTest, ShoulderColumnsSitOnTheBackpacksSideFacesInwardOfTheShoulders) {
     for (suit::SuitType const t : k_suits) {
         std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
