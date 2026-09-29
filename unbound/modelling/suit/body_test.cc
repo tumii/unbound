@@ -320,5 +320,130 @@ TEST(BodyTest, VisorSitsOnTheHeadsForwardSide) {
     }
 }
 
+// --- PLAN-suit-pack-and-arms: the tapered backpack ---
+
+TEST(BodyTest, BackpackRearIsTheBackpacksRearFacePlane) {
+    BodyProportions const p = handMadeProportions();
+    BodyLandmarks const land = bodyLandmarks(p);
+    BodyPart const& backpack =
+        buildBody(p, handMadeEyeHeight())[toUnderlying(BodyPartKind::k_backpack)];
+    EXPECT_EQ(land.backpack_rear, backpack.a.forward - backpack.half_extents.forward);
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& q = suitGeometry(t).body_proportions;
+        BodyPart const& pack = suitBody(t)[toUnderlying(BodyPartKind::k_backpack)];
+        EXPECT_EQ(bodyLandmarks(q).backpack_rear, pack.a.forward - pack.half_extents.forward)
+            << suit::name(t);
+    }
+}
+
+TEST(BodyTest, OnlyTheBackpackIsTaperedAndItsTaperIsTheBottomHalfWidth) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        std::span<BodyPart const> const body = suitBody(t);
+        for (BodyPart const& part : body) {
+            if (part.kind == BodyPartKind::k_backpack) {
+                EXPECT_EQ(part.shape, BodyPartShape::k_box) << suit::name(t);
+                EXPECT_EQ(part.half_extents, p.backpack_half) << suit::name(t);
+                EXPECT_EQ(part.taper_bottom_half_right, p.backpack_bottom_half_right)
+                    << suit::name(t);
+                EXPECT_GT(part.taper_bottom_half_right, 0 * mm) << suit::name(t);
+                EXPECT_LE(part.taper_bottom_half_right, part.half_extents.right) << suit::name(t);
+            } else {
+                EXPECT_EQ(part.taper_bottom_half_right, 0 * mm)
+                    << suit::name(t) << " kind " << static_cast<int>(part.kind);
+            }
+        }
+    }
+}
+
+// The Design table of PLAN-suit-pack-and-arms (developer 2026-09-29): the pack rows are the
+// documented contract.
+TEST(SuitBodyTest, PackRowsAreTheDesignTable) {
+    struct Row {
+        suit::SuitType type;
+        FrameOffsetMm half;
+        MilliMeterI32 bottom;
+    };
+    for (Row const& row : {Row{suit::SuitType::k_light,
+                               {.right = 140 * mm, .forward = 35 * mm, .up = 190 * mm},
+                               110 * mm},
+                           Row{suit::SuitType::k_medium,
+                               {.right = 215 * mm, .forward = 50 * mm, .up = 220 * mm},
+                               170 * mm},
+                           Row{suit::SuitType::k_heavy,
+                               {.right = 300 * mm, .forward = 65 * mm, .up = 250 * mm},
+                               240 * mm}}) {
+        BodyProportions const& p = suitGeometry(row.type).body_proportions;
+        EXPECT_EQ(p.backpack_half, row.half) << suit::name(row.type);
+        EXPECT_EQ(p.backpack_bottom_half_right, row.bottom) << suit::name(row.type);
+    }
+}
+
+// A pack whose bottom face is narrower than its top, on otherwise suit proportions.
+BodyProportions taperedProportions() {
+    BodyProportions p = suitGeometry(suit::SuitType::k_medium).body_proportions;
+    p.backpack_half.right = 200 * mm;
+    p.backpack_bottom_half_right = 100 * mm;
+    p.backpack_half.up = 200 * mm;
+    return p;
+}
+
+TEST(BackpackHalfRightAtTest, IsTheBottomWidthAtAndBelowTheBottomFace) {
+    BodyProportions const p = taperedProportions();
+    BodyLandmarks const land = bodyLandmarks(p);
+    EXPECT_EQ(backpackHalfRightAt(p, land.backpack_bottom), p.backpack_bottom_half_right);
+    EXPECT_EQ(backpackHalfRightAt(p, land.backpack_bottom - 1 * mm), p.backpack_bottom_half_right);
+    EXPECT_EQ(backpackHalfRightAt(p, 0 * mm), p.backpack_bottom_half_right);
+}
+
+TEST(BackpackHalfRightAtTest, IsTheTopWidthAtAndAboveTheTopFace) {
+    BodyProportions const p = taperedProportions();
+    BodyLandmarks const land = bodyLandmarks(p);
+    EXPECT_EQ(backpackHalfRightAt(p, land.backpack_top), p.backpack_half.right);
+    EXPECT_EQ(backpackHalfRightAt(p, land.backpack_top + 1 * mm), p.backpack_half.right);
+    EXPECT_EQ(backpackHalfRightAt(p, land.backpack_top + 5000 * mm), p.backpack_half.right);
+}
+
+TEST(BackpackHalfRightAtTest, IsTheMeanAtTheMidHeight) {
+    for (BodyProportions const& p :
+         {taperedProportions(), suitGeometry(suit::SuitType::k_light).body_proportions,
+          suitGeometry(suit::SuitType::k_heavy).body_proportions}) {
+        BodyLandmarks const land = bodyLandmarks(p);
+        MilliMeterI32 const mid = (land.backpack_bottom + land.backpack_top) / 2;
+        MilliMeterI32 const mean = (p.backpack_bottom_half_right + p.backpack_half.right) / 2;
+        MilliMeterI32 const at = backpackHalfRightAt(p, mid);
+        EXPECT_LE(at, mean + 1 * mm);
+        EXPECT_GE(at, mean - 1 * mm);
+    }
+}
+
+TEST(BackpackHalfRightAtTest, IsMonotoneAndStaysBetweenBottomAndTopOverASweep) {
+    for (BodyProportions const& p :
+         {taperedProportions(), suitGeometry(suit::SuitType::k_light).body_proportions,
+          suitGeometry(suit::SuitType::k_medium).body_proportions,
+          suitGeometry(suit::SuitType::k_heavy).body_proportions}) {
+        BodyLandmarks const land = bodyLandmarks(p);
+        MilliMeterI32 previous = backpackHalfRightAt(p, land.backpack_bottom - 50 * mm);
+        for (MilliMeterI32 up = land.backpack_bottom - 50 * mm; up <= land.backpack_top + 50 * mm;
+             up += 1 * mm) {
+            MilliMeterI32 const w = backpackHalfRightAt(p, up);
+            EXPECT_GE(w, previous) << up.numerical_value_in(mm);
+            EXPECT_GE(w, p.backpack_bottom_half_right);
+            EXPECT_LE(w, p.backpack_half.right);
+            previous = w;
+        }
+    }
+}
+
+TEST(BackpackHalfRightAtTest, IsConstantForAnUntaperedPack) {
+    BodyProportions p = taperedProportions();
+    p.backpack_bottom_half_right = p.backpack_half.right;
+    BodyLandmarks const land = bodyLandmarks(p);
+    for (MilliMeterI32 up = land.backpack_bottom - 20 * mm; up <= land.backpack_top + 20 * mm;
+         up += 7 * mm) {
+        EXPECT_EQ(backpackHalfRightAt(p, up), p.backpack_half.right);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
