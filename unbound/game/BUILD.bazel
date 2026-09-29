@@ -141,9 +141,7 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
-        "//unbound/common:enum",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "//unbound/common:weapon",
     ],
 )
