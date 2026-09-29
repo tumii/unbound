@@ -70,6 +70,11 @@ struct PreviewOverlays {
 ///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
+/// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
+///   pose/human_arm_pose.hpp); false for a world without agents. Pure.
+/// \pre every agent's `slots.current < k_inventory_slot_count`.
+[[nodiscard]] bool anyLaserShown(WorldState const& world);
+
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
 /// \detail Tubes, in this order:

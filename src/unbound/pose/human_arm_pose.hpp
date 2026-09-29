@@ -667,8 +667,9 @@ namespace detail {
 ///   forearm capsule's surface along `up`, and its front face is one hand radius behind the wrist
 ///   centre. Heading covariance: rotating `aim.frame` (and with it the heading) about the world
 ///   vertical by an angle, all else equal, rotates the box (centre and axes) about the vertical
-///   line through `state.body.position` by the same angle (outside a melee swing in flight,
-///   whose left hand follows the latched `state.melee.swing_yaw`); translating
+///   line through `state.body.position` by the same angle (except while
+///   `meleeSwingProgress(state)` (pose/weapon_progress.hpp) is a value `< 1`, when the left hand
+///   follows the latched `state.melee.swing_yaw`); translating
 ///   `state.body.position` translates it. Pure.
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
