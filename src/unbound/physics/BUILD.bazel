@@ -477,6 +477,7 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
+        "//unbound/game:flag",
         "//unbound/game:shield",
         "//unbound/game:shock",
         ":sim",

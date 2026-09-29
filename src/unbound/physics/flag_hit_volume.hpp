@@ -2,14 +2,19 @@
 
 #include <optional>
 
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 // The volume projectiles hit on a free or planted flag (PLAN-flag-hit-volume-and-mass): the drawn
-// pole as a capsule plus the drawn patch as a box, and the swept-sphere test against it. Pure
+// pole as a capsule plus the drawn patch as a box, the swept-sphere test against it, the pole base
+// of a flag projectile, and the blast push on a flag measured at the volume's nearest point
+// (PLAN-flag-blast-push, `flagBlastVelocityDelta`, hence the physics/explosion.hpp include). Pure
 // geometry over unbound/game/flag.hpp's constants and physics/flag_standing_pose.hpp's standing
-// pose; the orchestration (which rounds meet which flags) lives in projectile.cpp.
+// pose; the orchestration (which rounds meet which flags) lives in projectile.cpp, explosion.cpp
+// and flag_step.cpp.
 
 namespace unbound {
 
@@ -29,6 +34,36 @@ struct FlagHitVolume {
 ///   is centred on the pole axis `k_flag_patch_mm / 2` below the pole top, so its top face is level
 ///   with `pole_top`. Translation invariant in `base`. Pure.
 [[nodiscard]] FlagHitVolume flagHitVolume(Vec3<Length> const& base);
+
+/// \brief The pole base of a flag projectile centred at `centre`: `centre` lowered by the `k_flag`
+///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
+[[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
+
+/// \brief The point of `flagHitVolume(base)` nearest to `point`.
+/// \detail The pole part's nearest point is `point` itself when `point` lies within
+///   `pole_radius` of the axis segment `pole_bottom -> pole_top` (inside or on the capsule),
+///   otherwise the capsule surface point on the line from `point`'s nearest axis point toward
+///   `point` (below the base that is the bottom hemispherical cap, above the top the top cap). The
+///   patch part's nearest point is `point` clamped to the patch box (`point` itself inside or on
+///   the box). The result is the nearer of the two, the pole part when both are equally near.
+///   Pure.
+[[nodiscard]] Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& point);
+
+/// \brief The velocity change, in mm/s, a blast gives a free or planted flag standing at pole base
+///   `base`, measured at the nearest point of its hit volume (PLAN-flag-blast-push).
+/// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
+/// \detail With `q = nearestFlagPoint(base, centre)`, `centre` the blast position and `d = |q -
+///   centre|`: zero when `explosionRadius(explosion) <= 0` or `d >= explosionRadius(explosion)`.
+///   Otherwise the magnitude is `scaled_peak_impulse * (1 - d / radius) / m * k_flag_impulse_scale`
+///   with `m` the `k_flag` body mass (no cap; `scaled_peak_impulse` already carries the weapon's
+///   push percent), along `normalize(q - centre)` when `d >= 1 mm`. When `d < 1 mm` (the centre
+///   inside or on the volume) the direction is the horizontal from the centre to the pole axis
+///   (away from the blast across the pole), and `+z` when the centre is also within 1 mm of the
+///   axis horizontally. A blast below the base pushes up, one beside the pole pushes horizontally
+///   away, one beside the patch pushes away from the patch. Pure.
+[[nodiscard]] Vec3d flagBlastVelocityDelta(Explosion const& explosion,
+                                           MomentumF64 scaled_peak_impulse,
+                                           Vec3<Length> const& base);
 
 /// \brief The first contact of a sphere sweeping `sphere_start -> sphere_end` with a flag whose
 ///   pole base moves linearly `base_start -> base_end` over the same tick.
