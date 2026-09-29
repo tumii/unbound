@@ -72,3 +72,32 @@ cc_binary(
     srcs = ["replay_info_main.cpp"],
     deps = [":summary"],
 )
+
+# The "last minute" ring: the newest records of a stream, cut only at world keys.
+cc_library(
+    name = "ring",
+    srcs = ["ring.cpp"],
+    hdrs = ["ring.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":format",
+        "//unbound/common:units",
+    ],
+)
+
+# One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
+# flush) and ring save.
+cc_library(
+    name = "recording_session",
+    srcs = ["recording_session.cpp"],
+    hdrs = ["recording_session.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        ":ring",
+        "//src/unbound/physics:types",
+        "//unbound/common:units",
+    ],
+)
