@@ -84,7 +84,105 @@ class CheckTest(unittest.TestCase):
 
     def testParseIncludesIgnoresAngleIncludes(self):
         text = '#include "src/a/x.hpp"\n#include <vector>\n  #  include "y.h"\n'
-        self.assertEqual(unused_deps.parseIncludes(text), {"src/a/x.hpp", "y.h"})
+        self.assertEqual(set(unused_deps.parseIncludes(text)), {"src/a/x.hpp", "y.h"})
+
+    def testAllowIgnoresLinesWithoutArrow(self):
+        text = "//a:b //c:d\n//e:f  # -> //g:h\n"
+        self.assertEqual(unused_deps.parseAllow(text), set())
+
+    def testParsedAllowClearsCheck(self):
+        allow = unused_deps.parseAllow("//src/t:t -> //src/a:unused  # reason\n")
+        self.assertEqual(unused_deps.checkExitCode(run(["//src/a:unused"], {}, allow)), 0)
+
+    def testFormatFindingsOneLinePerFindingInOrder(self):
+        findings = [("//z:z", "//a:a"), ("//b:b", "//c:c")]
+        self.assertEqual(unused_deps.formatFindings(findings), "//z:z -> //a:a\n//b:b -> //c:c")
+
+    def testFormatFindingsEmpty(self):
+        self.assertEqual(unused_deps.formatFindings([]), "")
+
+
+class CoreEdgeTest(unittest.TestCase):
+    def testDepListedTwiceReportedOnce(self):
+        self.assertEqual(
+            run(["//src/a:unused", "//src/a:unused"], {}), [("//src/t:t", "//src/a:unused")]
+        )
+
+    def testIncludeFromFileOutsideTargetDoesNotCount(self):
+        self.assertEqual(
+            run(["//src/a:used"], {"src/other/o.cpp": {"src/a/used.hpp"}}),
+            [("//src/t:t", "//src/a:used")],
+        )
+
+    def testThirdPartyDepIsFirstPartyAndReported(self):
+        targets = {"//src/t:t": TargetInfo(files=[], deps=["//third_party/x:x"])}
+        headers = {"//third_party/x:x": ["third_party/x/x.h"]}
+        self.assertEqual(
+            unused_deps.unused_deps(targets, headers, {}, set()),
+            [("//src/t:t", "//third_party/x:x")],
+        )
+
+    def testIsFirstParty(self):
+        for label in ("//src/a:b", "//unbound/a:b", "//tools/a:b", "//third_party/a:b"):
+            self.assertTrue(unused_deps.isFirstParty(label), label)
+        for label in ("@repo//a:b", "//scripts:x"):
+            self.assertFalse(unused_deps.isFirstParty(label), label)
+
+    def testLabelToPath(self):
+        self.assertEqual(unused_deps.labelToPath("//src/a/b:c/d.hpp"), "src/a/b/c/d.hpp")
+        self.assertEqual(unused_deps.labelToPath("//:x"), "x")
+
+
+QUERY_XML = """<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<query version="2">
+  <rule class="cc_library" name="//src/app:app">
+    <list name="srcs"><label value="//src/app:app.cpp"/></list>
+    <list name="hdrs"><label value="//src/app:app.hpp"/></list>
+    <list name="deps">
+      <label value="//third_party/stb:stb_image"/>
+      <label value="//src/app:gen"/>
+    </list>
+  </rule>
+  <rule class="cc_library" name="//src/app:gen">
+    <list name="hdrs"><label value="//src/app:gen_rule"/></list>
+  </rule>
+  <rule class="cc_library" name="//third_party/stb:stb_image">
+    <list name="srcs"><label value="//third_party/stb:impl.cpp"/></list>
+    <list name="hdrs"><label value="//third_party/stb:stb_image.h"/></list>
+    <list name="includes"><string value="."/></list>
+  </rule>
+</query>
+"""
+
+
+class ParseQueryXmlTest(unittest.TestCase):
+    def setUp(self):
+        self.targets, self.headers_of = unused_deps.parseQueryXml(QUERY_XML)
+
+    def testOnlyNonThirdPartyRulesAreChecked(self):
+        self.assertEqual(set(self.targets), {"//src/app:app", "//src/app:gen"})
+
+    def testReadsSrcsHdrsAndDeps(self):
+        info = self.targets["//src/app:app"]
+        self.assertEqual(info.files, ["src/app/app.cpp", "src/app/app.hpp"])
+        self.assertEqual(info.deps, ["//third_party/stb:stb_image", "//src/app:gen"])
+
+    def testIncludesDotGivesBothSpellings(self):
+        self.assertEqual(
+            set(self.headers_of["//third_party/stb:stb_image"]),
+            {"third_party/stb/stb_image.h", "stb_image.h"},
+        )
+
+    def testSuffixlessHdrsEntryIsNoHeader(self):
+        self.assertEqual(self.headers_of["//src/app:gen"], [])
+
+    def testFindingDisappearsWhenTheFileIncludesTheShortSpelling(self):
+        findings = unused_deps.unused_deps(self.targets, self.headers_of, {}, set())
+        self.assertEqual(findings, [("//src/app:app", "//third_party/stb:stb_image")])
+        includes = {"src/app/app.cpp": {"stb_image.h"}}
+        self.assertEqual(
+            unused_deps.unused_deps(self.targets, self.headers_of, includes, set()), []
+        )
 
 
 if __name__ == "__main__":
