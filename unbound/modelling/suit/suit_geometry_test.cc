@@ -347,8 +347,8 @@ TEST(DerivedCarrierArmsTest, RootsFollowTheDocumentedFormulaAndOrder) {
         FrameOffsetMm const medium{.right = backpackHalfRightAt(p, medium_up),
                                    .forward = land.backpack_forward,
                                    .up = medium_up};
-        FrameOffsetMm const large{.right = -(p.backpack_half.right / 4),
-                                  .forward = land.backpack_rear,
+        FrameOffsetMm const large{.right = -(p.backpack_half.right * 4 / 5),
+                                  .forward = land.backpack_forward + p.backpack_half.forward,
                                   .up = land.backpack_top};
         EXPECT_EQ(arms.small_pair.root, small) << suit::name(t);
         EXPECT_EQ(arms.medium_pair.root, medium) << suit::name(t);
@@ -457,9 +457,9 @@ TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
 TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrowEntry) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
-        FrameOffsetMm const expected{.right = g.arm.root.right + 171 * mm,
-                                     .forward = g.arm.root.forward + 500 * mm,
-                                     .up = g.arm.root.up + 470 * mm - g.eye_height};
+        FrameOffsetMm const expected{.right = g.arm.root.right + k_arm_release_offset.right,
+                                     .forward = g.arm.root.forward + k_arm_release_offset.forward,
+                                     .up = g.arm.root.up + k_arm_release_offset.up - g.eye_height};
         EXPECT_EQ(derivedThrowOffset(g.arm.root, g.eye_height), expected) << suit::name(t);
         EXPECT_EQ(firingOffset(t, FiringMount::k_throw), expected) << suit::name(t);
     }
@@ -480,9 +480,9 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndRests) {
 // --- PLAN-utility-arm-rig: the arm, release offset, hang angle, hand-over and pair lengths ---
 
 TEST(UtilityArmGeometryTest, EverySuitHasTheShortShortLongSegmentsAndTheSharedRadius) {
-    EXPECT_EQ(k_utility_arm_segment_lengths[0], 250 * mm);
-    EXPECT_EQ(k_utility_arm_segment_lengths[1], 250 * mm);
-    EXPECT_EQ(k_utility_arm_segment_lengths[2], 500 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[0], 200 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[1], 200 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[2], 400 * mm);
     EXPECT_EQ(k_utility_arm_segment_radius, 35 * mm);
     for (suit::SuitType const t : k_suits) {
         EXPECT_EQ(suitGeometry(t).arm.segment_lengths, k_utility_arm_segment_lengths)
@@ -493,11 +493,17 @@ TEST(UtilityArmGeometryTest, EverySuitHasTheShortShortLongSegmentsAndTheSharedRa
 }
 
 TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTwentyDegreeFlingEnd) {
-    double const tilt = 20.0 * std::numbers::pi / 180.0;
+    double const tilt = 35.0 * std::numbers::pi / 180.0;
+    double const lean = 10.0 * std::numbers::pi / 180.0;
+    double const upper = (k_utility_arm_segment_lengths[0] + k_utility_arm_segment_lengths[1])
+                             .numerical_value_in(mm);
     EXPECT_EQ(k_arm_release_offset.right.numerical_value_in(mm),
-              std::lround(500.0 * std::sin(tilt)));
-    EXPECT_EQ(k_arm_release_offset.forward, 500 * mm);
-    EXPECT_EQ(k_arm_release_offset.up.numerical_value_in(mm), std::lround(500.0 * std::cos(tilt)));
+              std::lround(upper * std::sin(tilt)));
+    EXPECT_EQ(k_arm_release_offset.forward.numerical_value_in(mm),
+              k_utility_arm_segment_lengths[2].numerical_value_in(mm) +
+                  std::lround(upper * std::cos(tilt) * std::sin(lean)));
+    EXPECT_EQ(k_arm_release_offset.up.numerical_value_in(mm),
+              std::lround(upper * std::cos(tilt) * std::cos(lean)));
 }
 
 TEST(UtilityArmGeometryTest, IdleHangBackIsAMultipleOfFiveDegreesWithinAQuarterTurn) {
