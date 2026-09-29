@@ -53,6 +53,9 @@ struct GameConfig {
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     std::string suit_model = "body";
+    // Bloom strength of the 3D view in percent, 0 (off, bloom passes skipped) to 200; graphics
+    // section; applies live. Out-of-range or non-integer values keep the default and warn.
+    int glow_percent = 100;
     // The three third-person view ports (PLAN-ego-view-polish): whether bind_toggle_view's cycle
     // visits each, and where its camera sits -- distance back along the heading, height above
     // the framed suit's head top (negative = below it) and side offset (+ right of the body, -

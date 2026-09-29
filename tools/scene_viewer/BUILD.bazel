@@ -12,6 +12,7 @@ cc_library(
         "//unbound/game:loadout",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//src/unbound/render:glow_tuning",
         "//src/unbound/render:suit_model",
         "//unbound/common:suit",
     ],
