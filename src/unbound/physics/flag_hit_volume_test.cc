@@ -774,7 +774,7 @@ struct VolumeFrame {
     FlagHitVolume v;
     Length half_x;
     Length half_y;
-    Length patch_mid_z;  // patch centre height, absolute
+    Length patch_mid_z;
     Length patch_bottom_z;
 };
 
@@ -860,6 +860,19 @@ TEST(NearestFlagPointTest, BelowTheBaseIsOnTheBottomCap) {
     Vec3<Length> const p{300.0 * mm, 0.0 * mm, base.z - 400.0 * mm};
     Vec3<double> const dir = normalized(p - base);
     expectPointNear(base + dir * v.pole_radius, nearestFlagPoint(base, p));
+}
+
+// A point above the patch top, off the axis, equally far from the top face and the pole's top
+// cap: the documented tie rule picks the pole point.
+TEST(NearestFlagPointTest, OnATieThePolePointWins) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    VolumeFrame const f = frameAt(base);
+    Length const r = f.v.pole_radius;
+    // At (2r, 0, top + 1.5r) the cap is 2.5r - r = 1.5r away, the top face 1.5r.
+    ASSERT_LE(2.0 * r, f.half_x) << "setup: the point lies over the patch";
+    Vec3<Length> const p{2.0 * r, 0.0 * mm, f.v.pole_top.z + 1.5 * r};
+    expectPointNear(Vec3<Length>{0.8 * r, 0.0 * mm, f.v.pole_top.z + 0.6 * r},
+                    nearestFlagPoint(base, p));
 }
 
 TEST(NearestFlagPointTest, IsTranslationInvariantInTheBase) {
@@ -992,7 +1005,7 @@ TEST(FlagBlastScaleTest, AFlyingFlagRoundReceivesFlagBlastVelocityDeltaAtItsPole
     Vec3d const expected = flagBlastVelocityDelta(e, impulse, len(flagPoleBaseOf(flag.position)));
     ASSERT_GT(magnitudeOf(expected), 0.0) << "setup: within the radius";
     Vec3<Speed> const after{rounds[0].velocity};
-    Speed const tol = 1.0 * mm / s;  // velocities are stored in whole mm/s
+    Speed const tol = 1.0 * mm / s;
     EXPECT_QUANTITY_NEAR(after.x, expected.x * mm / s, tol);
     EXPECT_QUANTITY_NEAR(after.y, expected.y * mm / s, tol);
     EXPECT_QUANTITY_NEAR(after.z, expected.z * mm / s, tol);

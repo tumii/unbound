@@ -2230,21 +2230,30 @@ TEST(UnearthPlantedFlagsTest, ABlastAtTheFlagsPointUnearthsItWithTheDocumentedVe
     EXPECT_EQ(toMillimeters(p->position.x), 1000);
 }
 
-TEST(UnearthPlantedFlagsTest, TheSameBlastAtItsRadiusFromThePoleDoesNothing) {
+// The strictly-within-radius boundary, straight below the pole base (nearest point: the bottom
+// cap). Each case pairs the boundary blast (owner 11, first) with a blast at the pole base that
+// unearths on its own (owner 12); the launched round's owner is the first contributing event's.
+std::uint64_t unearthOwnerWithABoundaryBlastBelow(Length below_cap) {
     Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
     WorldState world = plantedFlagWorld(base, 3);
+    Vec3<Length> const at{Length{base.x}, Length{base.y},
+                          Length{base.z} - k_flag_pole_radius_mm - below_cap};
+    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11), blastAt(base, 12)});
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying);
+    if (world.projectiles.empty()) return 0;
+    return world.projectiles[0].owner;
+}
+
+TEST(UnearthPlantedFlagsTest, ABlastExactlyItsRadiusFromTheBottomCapDoesNotContribute) {
     weapon::Explosion const& ex =
         *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
-    // Level with the centre of mass, exactly one radius from the pole's surface: not strictly
-    // within.
-    Vec3<Length> const at{Length{base.x} - ex.radius - k_flag_pole_radius_mm, Length{base.y},
-                          Length{base.z} + k_flag_com_height_mm};
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius), 12u);
+}
 
-    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11)});
-
-    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
-    EXPECT_EQ(world.flags[0].launches, 3u);
-    EXPECT_TRUE(world.projectiles.empty());
+TEST(UnearthPlantedFlagsTest, ABlastOneMillimetreInsideItsRadiusContributes) {
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(unearthOwnerWithABoundaryBlastBelow(ex.radius - 1.0 * mm), 11u);
 }
 
 TEST(UnearthPlantedFlagsTest, AStrongSidewaysPushWithTooLittleLiftDoesNothing) {

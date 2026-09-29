@@ -1143,9 +1143,8 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         MomentumF64 const peak = peak_kg_mm_s * kg * mm / s;
         applyExplosionForce(blast, peak, 0.0, 3, 0, &agents, &rounds);
         Vec3<Length> const blast_at{0.0 * mm, 0.0 * mm, 0.0 * mm};
-        Vec3<Length> const base{
-            0.0 * mm, 0.0 * mm,
-            Length{flag.position.z} - weapon::describe(weapon::ProjectileType::k_flag).radius};
+        Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.position);
+        Vec3<Length> const base{Length{pole_base.x}, Length{pole_base.y}, Length{pole_base.z}};
         Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
         double const falloff = 1.0 - (d / radius).numerical_value_in(mp_units::one);
         Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
