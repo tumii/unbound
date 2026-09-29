@@ -3,7 +3,8 @@
 // melee weapon in the melee slot), with any occupied position drawn (or the melee slot), at view
 // pitches -45..+45 degrees:
 //   - no two rest boxes (`idleWeaponPose`) of different slots overlap, except a small stow and a
-//     medium stow that are together taller than the pack less `k_medium_stow_drop`, which may
+//     medium stow that are together taller than the pack less `k_medium_stow_drop` and the small
+//     stow's lift, which may
 //     overlap by that excess and no more (`swingKeyframe`), and the ball launcher (a development
 //     tool, exempt from the stow clearances, developer 2026-09-29);
 //   - no small, medium or large rest box enters the static body (`bodyPartPoses`);
@@ -243,13 +244,15 @@ struct Rest {
 
 // How far a small stow and a medium stow may overlap (`swingKeyframe`): the excess of their two
 // folded heights (`2 * right` each, the stowed guns lie with their width vertical) over the pack
-// height less `k_medium_stow_drop`; 0 for any other pair.
+// height less `k_medium_stow_drop` and the small stow's lift (small pair radius + `k_stow_gap`); 0
+// for any other pair.
 double stowOverlapAllowance(suit::SuitType suit, Rest const& a, Rest const& b) {
     bool const small_medium = (a.carrier == Category::k_small && b.carrier == Category::k_medium) ||
                               (a.carrier == Category::k_medium && b.carrier == Category::k_small);
     if (!small_medium) return 0.0;
     double const pack =
-        (2 * suitGeometry(suit).body_proportions.backpack_half.up - k_medium_stow_drop)
+        (2 * suitGeometry(suit).body_proportions.backpack_half.up - k_medium_stow_drop -
+         suitGeometry(suit).carriers.small_pair.segment_radius - k_stow_gap)
             .numerical_value_in(mm);
     double const stacked =
         (2 * weaponFoldedHalfExtents(a.weapon).right + 2 * weaponFoldedHalfExtents(b.weapon).right)

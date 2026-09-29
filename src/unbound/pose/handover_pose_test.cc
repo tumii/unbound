@@ -195,8 +195,10 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
                                  MilliMeterF64{land.backpack_rear - k_stow_gap}, k_tol)
                 << "top face on the gap plane behind the pack";
             EXPECT_QUANTITY_NEAR(dot(s.center + s.right * s.half_extents.x - origin, k_up),
-                                 MilliMeterF64{land.backpack_bottom}, k_tol)
-                << "lower side on the pack's bottom";
+                                 MilliMeterF64{land.backpack_bottom +
+                                               g.carriers.small_pair.segment_radius + k_stow_gap},
+                                 k_tol)
+                << "lower side the small pair's radius plus the gap above the pack's bottom";
 
             WeaponBoxPose const d = key(SwingKey::k_hip_down);
             expectDir(k_up * -1.0, d.forward, "hip down points down");

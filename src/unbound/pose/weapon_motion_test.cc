@@ -1152,8 +1152,12 @@ TEST(IdleWeaponPoseTest, StowsLieOnTheGapPlaneBehindThePackBottomAndTopAligned) 
                                              MilliMeterF64{land.backpack_top - k_medium_stow_drop},
                                              k_tol);
                     } else {
-                        EXPECT_QUANTITY_NEAR(pose.center.z - feet.z - pose.half_extents.x,
-                                             MilliMeterF64{land.backpack_bottom}, k_tol);
+                        EXPECT_QUANTITY_NEAR(
+                            pose.center.z - feet.z - pose.half_extents.x,
+                            MilliMeterF64{land.backpack_bottom +
+                                          suitGeometry(suit).carriers.small_pair.segment_radius +
+                                          k_stow_gap},
+                            k_tol);
                     }
                 }
             }

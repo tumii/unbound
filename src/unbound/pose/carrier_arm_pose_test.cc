@@ -1150,12 +1150,10 @@ TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthP
 
 // --- the other carrier's rest box (PLAN-utility-arm-rig criterion 16(c)) ---
 
-// The deepest sample of `arm`'s reaching segments' axes (from the waypoint `joint[1]` on, 41 per
-// segment) inside `box` (<= 0 outside). The first segment, root to waypoint straight back from the
-// pack's side, is fixed geometry and not part of the contract.
+// The deepest sample of `arm`'s segment axes (41 per segment) inside `box` (<= 0 outside).
 double deepestArmInBox(CarrierArmPose const& arm, WeaponBoxPose const& box) {
     double deepest = 0.0;
-    for (std::size_t j = 1; j < arm.segment_count; ++j) {
+    for (std::size_t j = 0; j < arm.segment_count; ++j) {
         for (int k = 0; k <= 40; ++k) {
             Vec3<Length> const p = arm.joint[j] + (arm.joint[j + 1] - arm.joint[j]) * (k / 40.0);
             BodyPartPose part;
@@ -1175,9 +1173,9 @@ struct RestBoxIntrusion {
     double depth_mm;
 };
 
-// Every intrusion of a reaching pair member's segment axes into the stow (`idleWeaponPose`) of a
-// slot the other pair carries, on `suit`'s default loadout with each slot drawn in turn (settled)
-// at pitches -45..+45 in 15-degree steps; the drawn slot's own pair is folded and not checked.
+// Every intrusion of a pair member's segment axes (folded members included) into the stow
+// (`idleWeaponPose`) of a slot the other pair carries, on `suit`'s default loadout with each slot
+// drawn in turn (settled) at pitches -45..+45 in 15-degree steps.
 std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType suit) {
     SlotWeapons const weapons = defaultLoadout(suit).weapons;
     std::vector<RestBoxIntrusion> found;
@@ -1202,9 +1200,6 @@ std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType sui
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     CarrierArmPose const& arm = poses.arms[i];
                     if (arm.carrier == Category::k_large || arm.carrier == rest_carrier) continue;
-                    // A folded member (its own gun drawn) is fixed geometry, outside the clause.
-                    bool const folded = carrierClass(suit, weapons, current) == arm.carrier;
-                    if (folded) continue;
                     double const d = deepestArmInBox(arm, box);
                     if (d > 1e-6) found.push_back({arm.carrier, arm.side, rest, d});
                 }
