@@ -287,7 +287,7 @@ longer exist):
   shared by `:api` and `:visuals` without either depending on the other). Backend selection
   (`--//src/unbound/render:backend=both|2d|3d`) is the `:backend` flag here,
   with `config_setting`s `:backend_2d_flag` / `:backend_3d_flag` / `:backend_both`.
-- `:common` — what both backends share and `app` used to own: the tuning
+- shared leaves (the `:common` umbrella target was removed 2026-09-29, `a7b60c4`) — what both backends share and `app` used to own: the tuning
   leaves `view_tuning.hpp`, `hud_overlay_tuning.hpp`, `entity_visual_tuning.hpp`,
   `suit_render.hpp`, `hud_common.hpp`, plus the mesh builders `terrain_mesh`,
   `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `bounds_grid_mesh` +
@@ -296,7 +296,7 @@ longer exist):
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
   `TrailEntry`, `beamMuzzleFromFlight`). `entity_shader_uniforms.hpp`
   (`:entity_shader_uniforms`, leaf, no deps: the one C++ mirror of
-  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; `SkiDishHold`/`resolveSkiDish`/`pruneSkiDishHold`, the per-agent hold-and-fade memory each backend owns; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
+  `shaders/entity.vert`/`.frag` uniform blocks, incl. the glow lanes). PLAN-add-glow: `:glow_tuning` (leaf: `GlowLevel`, bloom and per-element level constants), `:glow` (pure: `glowPeak`, `glowForAlpha`, `glowStrength`, `bloomMipChain`), `:bloom_renderer` (GPU: `BloomRenderer`, `k_scene_color_format`; the fullscreen vertex and bloom downsample/upsample/composite shader targets), used by `:gpu_context`. `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; `SkiDishHold`/`resolveSkiDish`/`pruneSkiDishHold`, the per-agent hold-and-fade memory each backend owns; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
