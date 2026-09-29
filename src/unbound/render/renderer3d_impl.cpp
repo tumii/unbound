@@ -256,14 +256,7 @@ class Renderer3d final : public Renderer {
         if (view_mode != ViewMode::k_side) {
             // Mouselook: down the center crosshair ray to the first terrain hit,
             // else a far point along it.
-            Camera3D const& look = view_mode == ViewMode::k_first ? m_first : m_third;
-            render3d::Ray const ray = render3d::screenRay(look, w * 0.5, h * 0.5, w, h);
-            render3d::HeightfieldHit const hit = render3d::intersectRayWithHeightfield(
-                ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
-            Vec3 const aim = hit.hit
-                                 ? hit.point
-                                 : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
-            m_last_aim = Vec3d{aim.x, aim.y, aim.z};
+            m_last_aim = crosshairPick(view_mode == ViewMode::k_first ? m_first : m_third);
         } else {
             // Side view: the picking ray through the active camera crossing the
             // vertical slice plane -- the same world point 2D screenToWorld gives.
@@ -366,6 +359,10 @@ class Renderer3d final : public Renderer {
         render::updateFirstPersonCamera(&m_first, anchor_pos,
                                         render::firstPersonEyeHeightMm(anchor_suit),
                                         s.look_heading_yaw, s.look_view_pitch);
+        m_ego_look_aim =
+            s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
+                ? m_last_aim
+                : crosshairPick(s.view_mode == ViewMode::k_first ? m_first : m_third);
         integrateFly(s);
 
         // FOV: one glide, applied to every perspective camera this frame (the
@@ -502,17 +499,37 @@ class Renderer3d final : public Renderer {
     }
 
    private:
-    /// \brief The ego's aim this frame: `weaponAim` of `s.ego` toward this frame's aim point
-    ///   (`s.ego_aim_point`, else `m_last_aim` -- `aimWorldPosition`'s result, the point
-    ///   `PlayerControls::aim_target` is built from -- rounded to whole mm), with the view
-    ///   direction the view angles in side view (their slice-direction placeholder) and the
-    ///   mouselook heading/pitch in first and third person.
+    /// \brief The ego's aim this frame. Side view: `weaponAim` of `s.ego` toward
+    ///   `s.ego_aim_point`, else `m_last_aim` (`aimWorldPosition`'s cursor point, the point
+    ///   `PlayerControls::aim_target` is built from), rounded to whole mm, with the view angles'
+    ///   direction (their slice-direction placeholder). First and third person:
+    ///   `weaponAimForLook(s.ego, roundedAimPoint(p), s.look_heading_yaw, s.look_view_pitch)` with
+    ///   `p` = `s.ego_aim_point`, else `m_ego_look_aim` -- the crosshair point picked on this
+    ///   frame's camera, which sits at this frame's blended eye, so the drawn gun and arms stay
+    ///   still relative to the camera. `m_last_aim` would lag one frame behind the eye and the
+    ///   look.
+    /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     [[nodiscard]] WeaponAim egoAim(FrameScene const& s) const {
-        unbound::Vec3<double> const view =
-            s.view_mode == ViewMode::k_side
-                ? aimDirFromViewAngles(s.ego)
-                : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-        return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)), view);
+        if (s.view_mode == ViewMode::k_side) {
+            return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)),
+                             aimDirFromViewAngles(s.ego));
+        }
+        return weaponAimForLook(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_ego_look_aim)),
+                                s.look_heading_yaw, s.look_view_pitch);
+    }
+
+    /// \brief The world point (mm) under the centre crosshair of `look`: the first terrain hit of
+    ///   its centre ray within `render::k_third_aim_max_distance_mm`, else the point that far
+    ///   along the ray.
+    [[nodiscard]] Vec3d crosshairPick(Camera3D const& look) const {
+        double const w = static_cast<double>(m_width);
+        double const h = static_cast<double>(m_height);
+        render3d::Ray const ray = render3d::screenRay(look, w * 0.5, h * 0.5, w, h);
+        render3d::HeightfieldHit const hit = render3d::intersectRayWithHeightfield(
+            ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
+        Vec3 const aim =
+            hit.hit ? hit.point : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
+        return Vec3d{aim.x, aim.y, aim.z};
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
@@ -1623,6 +1640,7 @@ class Renderer3d final : public Renderer {
     double m_third_distance = render::k_third_distance_default_mm;
     double m_third_dolly_scale = 1.0;
     Vec3d m_last_aim;
+    Vec3d m_ego_look_aim;
     std::int64_t m_last_fly_ns = -1;
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
