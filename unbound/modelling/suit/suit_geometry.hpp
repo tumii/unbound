@@ -46,9 +46,13 @@ enum class FiringMount : U8 {
 
 /// \brief The utility arm: `root` in the body frame; segments `segment_lengths` (joint 1, between
 ///   the two short ones, is a hinge) drawn with `segment_radius`; `idle_tilt_back` how far segment
-///   1 of the idle utility arm (and of the heavy's large arm) leans back from vertical; segment 2
-///   then points straight back and segment 3 (or the hanging weapon) straight down (the `k_idle`
-///   and `k_weapon_idle` keyframes of pose/arm_rig.hpp).
+///   1 of the idle utility arm (and of the heavy's large arm's `k_weapon_idle` keyframe) leans back
+///   from vertical; segment 2 then points straight back and segment 3 (or the hanging weapon)
+///   straight down (the `k_idle` and `k_weapon_idle` keyframes of pose/arm_rig.hpp). The keyframe
+///   places the large weapon hanging at rest (`hangingWeaponPose`); the resting large arm itself
+///   is solved onto that weapon's rail front with the `k_weapon_fire` elbow hint (pose's
+///   `carrierArmPoses`), so its effector is on the keyframe's effector while its elbow may sit off
+///   the keyframe.
 /// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] (backlog
 ///   fix-arms-part-deux "45 deg should be enough", PLAN-weapon-stow-and-equip) for which, at level
 ///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
@@ -527,7 +531,7 @@ inline constexpr std::array
                     .flames = {.back = 4, .shoulder = 2, .boot = 4},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -345 * mm, .forward = 270 * mm, .up = 215 * mm},
+                        {.right = -344 * mm, .forward = 270 * mm, .up = 215 * mm},
                         {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
@@ -603,12 +607,13 @@ inline constexpr std::array
 ///   effector of `armForward(large root, level yaw-0 aim, armKeyframeDirections(k_weapon_fire,
 ///   suit, -1), lengths, 2)` in the body frame and `(x_L, y_L, z_L) =
 ///   weaponClassTarget(k_large)`, `firing[k_left_shoulder] = E_f + F * (z_L + z_L * 2/3) + U *
-///   (y_L + k_weapon_trigger_half_extents.up) - (0, 0, eye_height)` rounded to 5 mm per component:
-///   the muzzle anchor of a class-target large box whose trigger centre sits on `E_f` at level aim
-///   (light (-211.7, 400.0, 303.9) -> (-210, 400, 305), medium (-271.7, 340.0, 253.9) -> (-270,
-///   340, 255), heavy (-339.7, 270.0, 213.9) -> (-340, 270, 215), then the heavy's `right` moved
-///   5 mm outward to -345, still within 5 mm of the construction, because at -340 the impaler L's
-///   limbs dip 1.7 mm into the head at +20 degrees); the throw position is derived
+///   (y_L + k_weapon_trigger_half_extents.up) - (0, 0, eye_height)`, rounded to 5 mm per
+///   component on the light and medium: the muzzle anchor of a class-target large box whose
+///   trigger centre sits on `E_f` at level aim (light (-211.7, 400.0, 303.9) -> (-210, 400, 305),
+///   medium (-271.7, 340.0, 253.9) -> (-270, 340, 255)); the heavy (-339.7, 270.0, 213.9) is set
+///   to (-344, 270, 215), its `right` 4.3 mm outward of the construction and still within the
+///   5 mm trigger relation, because at -340 the impaler L's limbs dip 1.7 mm into the head at +20
+///   degrees; the throw position is derived
 ///   (`derivedThrowOffset`: the utility arm's fling-end tip, `k_arm_release_offset` from its root,
 ///   PLAN-utility-arm-rig); the body proportions are an engineering choice
 ///   (PLAN-suit-body-model), the backpack's by developer decision (2026-09-29,

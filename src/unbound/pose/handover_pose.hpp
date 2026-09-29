@@ -164,6 +164,26 @@ namespace detail {
 
 }  // namespace detail
 
+/// \brief Whether the just-left slot `slot` returns beside its own flank (fix round 1,
+///   orchestrator decision 2026-09-29): true exactly when `slot` is `state.slots.previous`,
+///   differs from `state.slots.current`, and both are pair-carried by different pairs
+///   (`carrierClass` of one `k_small` and of the other `k_medium`). In such a direct switch the
+///   incoming gun comes up beside the flank where the outgoing one would be handed back, so the
+///   outgoing gun runs its own equip path backwards instead (`weaponBoxPoses`) and the two pass on
+///   opposite sides of the body. Independent of the switch progress. Pure.
+/// \pre `slot`, `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`.
+[[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state, InventorySlot slot) {
+    using Category = weapon::WeaponCategoryType;
+    auto const index = static_cast<std::size_t>(slot);
+    if (state.slots.previous == state.slots.current || index != state.slots.previous) return false;
+    Category const outgoing = carrierClass(state.suit_type, state.loadout.weapons, slot);
+    Category const incoming = carrierClass(state.suit_type, state.loadout.weapons,
+                                           static_cast<InventorySlot>(state.slots.current));
+    bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
+    bool const incoming_pair = incoming == Category::k_small || incoming == Category::k_medium;
+    return outgoing_pair && incoming_pair && outgoing != incoming;
+}
+
 /// \brief The box of `slot`'s gun at `key`, for its carrier `c = carrierClass(state.suit_type,
 ///   state.loadout.weapons, slot)` (`k_small` or `k_medium`). Half extents `(x, y, z) =
 ///   weaponFrameVec(weaponFoldedHalfExtents(weapon))` (also the result's). With `h =

@@ -72,8 +72,11 @@ struct CarrierArmPoses {
 ///     `1/2` and once the switch is done. Unequip (`s` the just-left previous slot, `t < 1`): both
 ///     folded while `t < 1/2`; the front member on `front` from `t >= 1/2` (it takes the gun
 ///     beside the other flank and brings it back around the other hip); the aft member folded
-///     until the switch ends (at `t = 1` the rest rule takes over). An empty carrier, or a member
-///     outside its window: no target, folded.
+///     until the switch ends (at `t = 1` the rest rule takes over). In a direct switch between
+///     the two pairs (`returnsBesideOwnFlank`) the gun comes back along its own equip path
+///     instead, so the roles swap: the aft member on `aft` from `t >= 1/2` (it takes the gun at
+///     the hand-over key beside its own flank), the front member folded until the switch ends.
+///     An empty carrier, or a member outside its window: no target, folded.
 ///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
 ///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
 ///     one. The directions are unit vectors orthogonal to `u = unit(T - joint[1])`: `n_0` is
@@ -117,7 +120,7 @@ struct CarrierArmPoses {
 ///   of its default loadout, also the shuriken launcher M and the ball launcher) reaches down past
 ///   the small pair's root, so the small pair's first segment and, with its own gun drawn, its
 ///   fold zigzag cross it (about 15 mm deep for the disc launcher M).
-
+///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2; draft "heavy slot
 ///   assumes a rail attached to the weapons bottom"): the joints of `weaponArmPoseAt(state,
 ///   aim.frame, -1, T)` with `T = A + (K - A) * τ`, `A = armGripPoint(B, +z)` the front of the
@@ -135,7 +138,7 @@ struct CarrierArmPoses {
 ///   forward of the mount) only at upward pitches. It never hands over. Without a large weapon:
 ///   `armForward(weaponArmRoot(state, aim.frame, -1), aim.frame, armKeyframeDirections(
 ///   k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
-
+///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,

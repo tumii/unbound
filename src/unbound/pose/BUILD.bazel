@@ -164,6 +164,7 @@ cc_library(
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
+        ":handover",
         ":human_arm",
         ":weapon",
         ":weapon_progress",

@@ -15,6 +15,7 @@
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
 #include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
@@ -232,7 +233,11 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                 front_holds = progress <= 0.0;
                 aft_holds = progress <= 0.5;
             } else if (leaving) {
-                front_holds = progress >= 0.5;
+                if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
+                    aft_holds = progress >= 0.5;
+                } else {
+                    front_holds = progress >= 0.5;
+                }
             } else {
                 front_holds = true;
                 aft_holds = true;

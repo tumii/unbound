@@ -259,11 +259,9 @@ namespace detail {
 ///     final target (the steady point `T`, or the ready wrist when that is `nullopt`), holding
 ///     `k_steady` after `3/4` when it steadies, else still `k_grip`; the right arm is exactly the
 ///     ready pose while `t <= 1/2`, then `k_grip` with target `ready_wrist + (fist(C) -
-///     ready_wrist)
-///     * (4t - 2)` while `t <= 3/4` (on the gun with the left hand at `t = 3/4`) and `fist(C)`
-///     after.
-///   A
-///   `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
+///     ready_wrist) * (4t - 2)` while `t <= 3/4` (on the gun with the left hand at `t = 3/4`)
+///     and `fist(C)` after.
+///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
 ///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
 ///   `-heading.right - up` (left arm), `heading = detail::headingBasis(aim.frame)`. Hence
