@@ -233,10 +233,10 @@ struct WeaponPartPoses {
     WeaponBoxPose const held = heldWeaponPose(state, aim);
     HumanArmPose const left = humanArmPoses(state, aim, now).left;
     Vec3<Length> center = left.wrist;
-    if (p < 0.2) {
+    if (p < k_reload_hand_in) {
         BodyProportions const& body = suitGeometry(state.suit_type).body_proportions;
         Length const reach = MilliMeterF64{body.upper_arm_length + body.forearm_length};
-        Vec3<Length> const out = *detail::pistolMagazineCenter(held, 0.2);
+        Vec3<Length> const out = *detail::pistolMagazineCenter(held, k_reload_hand_in);
         if (magnitude(out - left.shoulder) > reach) return std::nullopt;
         center = *detail::pistolMagazineCenter(held, p);
     }

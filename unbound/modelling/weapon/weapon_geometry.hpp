@@ -648,15 +648,14 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 /// \brief The trigger box of `type` as a `k_box` part in the weapon frame: `half_extents =
 ///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * 2 / 3, -(g.up +
 ///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` (integer mm, `/`
-///   truncating toward zero). So its top face touches the grip box's bottom face, centred under
-///   the grip box's rear third. For every type but the impalers the grip box is the envelope and
-///   the trigger box lies outside `weaponBoxHalfExtents(type)`, directly below it; for an impaler
-///   or ex-tip impaler it lies directly under the spine, inside the (taller) limb envelope.
-///   Engaged for every weapon
-///   of category side arm, small, medium, large (`weapon::describe(type).category`) and for
-///   `k_railgun`; `nullopt` for every other type (`k_none`, melee, shock lance, every other arm
-///   item). `spins`, `folds` false and `roll` 0: it never spins or folds. Not part of
-///   `weaponParts`.
+///   truncating toward zero). So its top face touches the grip box's bottom face, centred under the
+///   grip box's rear third. For every type but the impalers the grip box is the envelope and the
+///   trigger box lies outside `weaponBoxHalfExtents(type)`, directly below it; for an impaler or
+///   ex-tip impaler it lies directly under the spine, inside the (taller) limb envelope. Engaged
+///   for every weapon of category side arm, small, medium, large
+///   (`weapon::describe(type).category`) and for `k_railgun`; `nullopt` for every other type
+///   (`k_none`, melee, shock lance, every other arm item). `spins`, `folds` false and `roll` 0: it
+///   never spins or folds. Not part of `weaponParts`.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(weapon::WeaponType type) {
     switch (weapon::describe(type).category) {
         case weapon::WeaponCategoryType::k_side_arm:

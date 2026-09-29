@@ -1826,13 +1826,17 @@ PullInPath documentedPullInPath(PlayerState const& state, Vec3<double> const& ai
     Length const r_c = MilliMeterF64{suit::describe(state.suit_type).radius} +
                        k_flag_pole_radius_mm + k_flag_swing_clearance_mm;
     PullInPath path;
-    path.side = dot(g0 - feet, h.right) >= 0.0 * mm ? 1.0 : -1.0;
+    path.side = std::clamp(1.0 + (2.0 * dot(g0 - feet, h.right).numerical_value_in(mm) /
+                                  k_flag_swing_side_blend_mm.numerical_value_in(mm)),
+                           -1.0, 1.0);
     Vec3<Length> const lift{0.0 * mm, 0.0 * mm, g1.z - feet.z};
     auto const beside = [&](double forward_sign) {
         return feet + h.right * (r_c * path.side) + h.horizontal * (r_c * forward_sign) + lift;
     };
     path.points.push_back(g0);
-    if (dot(g0 - feet, h.horizontal) > 0.0 * mm) path.points.push_back(beside(1.0));
+    path.points.push_back(beside(
+        std::clamp(dot(g0 - feet, h.horizontal).numerical_value_in(mm) / r_c.numerical_value_in(mm),
+                   -1.0, 1.0)));
     path.points.push_back(beside(-1.0));
     path.points.push_back(g1);
     return path;
@@ -2044,7 +2048,8 @@ TEST(FlagPullInGripPathTest, AFlagStraightAheadOrBehindTurnsRight) {
     }
 }
 
-// A flag behind skips W1: its path is G0 -> W2 -> G1, so it never passes in front of the body.
+// A flag behind puts W1 behind the feet (on W2 once it is R_c behind), so it never passes in front
+// of the body.
 TEST(FlagPullInGripPathTest, AFlagBehindNeverSwingsInFrontOfTheBody) {
     constexpr int k_steps = 100;
     Vec3<double> const aim{1.0, 0.0, 0.0};
@@ -2057,7 +2062,8 @@ TEST(FlagPullInGripPathTest, AFlagBehindNeverSwingsInFrontOfTheBody) {
             std::max<Length>(0.0 * mm, dot(carryPose(state, aim)[3] - feet, h.horizontal));
         for (double const bearing : {135.0, 180.0, 225.0}) {
             Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
-            ASSERT_EQ(documentedPullInPath(state, aim, from).points.size(), 3u);
+            ASSERT_LE(dot(documentedPullInPath(state, aim, from).points[1] - feet, h.horizontal),
+                      0.0 * mm);
             for (int i = 0; i < k_steps; ++i) {
                 std::optional<Vec3<Length>> const grip = flagPullInGrip(
                     state, along(state, aim), k_now, pulledFrom(state, from, i, k_steps));
