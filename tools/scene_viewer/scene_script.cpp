@@ -126,6 +126,9 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     } else if (name == "jet") {
         if (auto const error = duration_arg(name)) return *error;
         action.kind = SceneAction::Kind::k_jet;
+    } else if (name == "laser") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_laser;
     } else if (name == "jump") {
         if (tokens.size() != 1) return std::string("jump takes no arguments");
         action.kind = SceneAction::Kind::k_jump;
@@ -682,6 +685,10 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
             case SceneAction::Kind::k_jet:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
                     input.controls.jet_held = true;
+                break;
+            case SceneAction::Kind::k_laser:
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.controls.laser_held = true;
                 break;
             case SceneAction::Kind::k_jump:
                 if (tick == start_tick) input.intents.jump_pressed = true;
