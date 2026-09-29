@@ -548,3 +548,10 @@ Settings: local, `configs/<you>.server.cfg`: `game_mode = ctf`, `time_limit_s = 
 777. `rig_g_place` (heavy protector, light mine; first and side): the arm lifts the item, held by its top-rear edge, into the top of the view; on release it is placed ahead. Known: the protector covers about 2/3 of the heavy's view (O7).
 778. Live match on every suit: throw, place, grab and return flags, switch weapons; watch other players from third person for pops, and a grenade thrown under a low ceiling (ISSUES (g)).
 
+## EQ. Grenade dps and side-arm draw (PLAN-grenade-dps-and-sidearm-swap, merged 2026-09-29 `9156158`; payload factor, target dps, grenade/disc ratio, slotSwitchDuration per carrier, the switch gate through step and slotSwitchProgress tested; no pictures: timing only)
+
+All steps: `./play`, local, 3D.
+
+787. **Side-arm draw.** Medium with a pistol: from the small gun press the pistol's key and fire at once. Correct: the pistol fires almost instantly (about 0.02 s) and the swap animation is just as quick. Back to the small gun: the usual short delay (0.15 s). Wrong: the pistol waits as long as before, or the animation lags the first shot.
+788. **Grenade launcher L.** Heavy with a grenade launcher L, hold fire. Correct: about 2.5 shots per second (was 5); the knockback still moves targets usefully. Wrong: still 5 per second.
+789. **Thumper.** About 1.25 shots per second (was 2.5).
