@@ -400,6 +400,16 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   (bottom row on the bottom face, shoulder columns on the outer sides), the small/medium pair
   roots to the pack's bottom/top side edges; empty pairs fold flat; pair lengths 110; 140, 200;
   180, 240 mm (ball launcher exempt from stow, tilt and pair-length rules).
+- Reloads and flag reach (PLAN-reload-and-flag-reach, merged 2026-09-30 `d0a197c`; design in the
+  plan's git history, run log D32-D36; presentation only): `reloadMotion` (pose) drives two
+  placeholders for the current slot once its switch is complete. The pistol's magazine
+  (`pistolMagazinePose`) slides out below the grip, rides in the left hand sticking out of the fist
+  (`HandHold::k_reload`, the hand clamped to the arm's reach), vanishes, reappears and goes back in
+  over the 1 s magazine reload. The shotgun breaks both barrels down about the rear hinge
+  (`shotgunBreakRad`, `break_rad` in `weaponPartPoses`) over its 900 ms refire wait, with the left
+  hand at the breech. The flag reach lead is 2 m (`k_flag_reach_lead_mm`; grab radius unchanged);
+  the pull-in after a grab swings round the side nearer the flag (`flagPullInGrip`, the side blends
+  continuously over a 200 mm band when the flag is nearly straight behind).
 - Kernel identity hash `0xdcdd90a75539ceaa` (2026-09-29, PLAN-weapon-stow-and-equip).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
