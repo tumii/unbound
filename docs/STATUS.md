@@ -330,10 +330,16 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   from the hand, large from the left shoulder, arm weapons from the right shoulder. Capsule and
   first-person clipping accepted until the body model (ISSUES "Modelling-firing-positions leftovers").
 - `SuitDescription::height`/`radius` are `MilliMeterI32`; `slot_switch_duration` = 150 ms for
-  every suit. Any switch performed on a tick raises the new current slot's cooldown to the
-  remaining switch time (late authored fires stay ungated); melee and arm throws are not gated.
-  The swap animation (`pose` `slotSwitchProgress`) lasts exactly as long.
-- Kernel identity hash `0x6fa6d96ac2de0e8d`.
+  every suit. A switch lasts `game/loadout.hpp` `slotSwitchDuration(suit, weapons, slot)`: the
+  suit's duration, or a tenth of it rounded up to 10 ms (20 ms) when the destination slot is on the
+  side-arm carrier (PLAN-grenade-dps-and-sidearm-swap, merged 2026-09-29 `9156158`). Any switch
+  performed on a tick raises the new current slot's cooldown to the remaining switch time (late
+  authored fires stay ungated); melee and arm throws are not gated. The swap animation (`pose`
+  `slotSwitchProgress`) lasts exactly as long.
+- Weapon rating: `targetDps(category, profile, payload)` scales by `payloadFactorPercent` (impulse
+  payload 50 %, all others 100 %); thumper cooldown 800 ms, grenade launchers S/M/L 400 ms
+  (PLAN-grenade-dps-and-sidearm-swap).
+- Kernel identity hash `0x2394cca4c8a31b33` (2026-09-29, PLAN-grenade-dps-and-sidearm-swap).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed

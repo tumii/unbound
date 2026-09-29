@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D5, O2
+Next: D11, O4
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -10,10 +10,18 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D2. dev-time-scale: no art critic. Its visible parts are the label (drawn only by `main.cpp`) and the settings menu's development section (below the scroll at 720p, `/tmp/unbound_sv/dev-time-scale/menu_1280x720/0.png`; the viewer passes it disabled); the scene viewer cannot show either. Both are unphotographed; the plan's playtest steps cover them.
 - D3. suit-pack-and-arms step 5 (developer 2026-09-29): keep the drafted lengths (utility 200/200/400, heavy large arm 200/200) and re-derive the throw offset, the throw keyframes and the large arm's root/grip so the grenade spawn, head clearance and L-grip contracts hold unrelaxed (they had failed at the plan's values: spawn 55.8 mm inside the heavy capsule, arm through the head, chaingun L out of reach by 275 mm).
 - D4. suit-pack-and-arms (developer 2026-09-29): carrier pair clearance is measured against the drawn, tapered backpack, not its box (the new pair roots lie up to 41 mm inside the box).
+- D5. Seven more ready plans joined the run on the developer's word (2026-09-29), scheduled by their own Scheduling lines into two coder slots. Main line: suit-pack-and-arms → weapon-models → weapon-stow-and-equip → reload-and-flag-reach → wrist-laser. Side slot: steady-aim-frame (first, because it must merge before weapon-models starts) → test-and-deps-hygiene (its "run first" is past; it runs in parallel and merges keep both sides' real deps) → grenade-dps-and-sidearm-swap (merge before stow starts) → grenade-pouch-persists → hud-ring-split → flag-blast-push → add-glow (no Scheduling line; last, after the main line's render edits; planner asked).
+- D6. SUPERSEDED by D7 (the rule turned the gun backwards in third person looking steeply down, where the crosshair target lies behind the body's eye). Was: steady-aim-frame fix round 1: the steep-band heading blends toward the nearer end of the view-yaw line (`a_v` or `a_v + π`), not toward `a_v`. The plan's rule flipped the heading by up to half a turn for a target directly behind the view yaw, which is every up-left aim in side view (slice-aligned `view_yaw`); the remaining switch sits at a target 90° off the view line, which neither view produces.
+- D7. steady-aim-frame fix round 2: the art critic's blocker (at -89° the held gun's roll about its barrel follows the world yaw: upright at 0, flat at 90, hanging at 180; `/tmp/unbound_sv/steady-aim-frame/A_main_medium_first/*.png`) is pre-existing on main but defeats the plan's "no flips when looking straight down" and its playtest step 1, so it goes to the coder in this plan rather than a follow-up. Round 2 also reverts D6 to the plan's blend toward the view yaw and fixes the side-view flip at its source: in side view `view_yaw` points along the slice toward the cursor's side.
+- D8. test-and-deps-hygiene fix round 1 (reviewer F1): deps whose symbols code uses without including their header (scene_viewer -> render:speed_unit, app:connect_progress; server:game_host -> world:game_mode, world:match_event; app:hud_state -> overview:overview_structures; render:backend_3d -> world; and `physics:sim` on every target that calls `stepWorld`, per physics/BUILD.bazel's own contract) are restored and allowlisted with a "used without include" reason; adding the includes is out of this plan's scope. From this merge on the orchestrator's merge gate is `tools/run_tests.sh` plus `python3 scripts/unused_deps.py --check` (the wrapper `dependency-graph.sh --check` stops at the 11 pre-existing render edges before reaching it).
+- D9. grenade-dps-and-sidearm-swap: no art critic (timing only: fire rates and the side-arm draw; a still picture shows nothing); merged while main held only an untracked backlog draft of the developer's (`docs/backlog/add-replay-capabilities.md`), which a merge cannot touch.
+- D10. The reviewer's precision note on `slotSwitchProgress` (reaches 1 at the first tick at or after `switched_at + d`, not "when the gate admits a fire") is not a fix round: it goes into the weapon-stow-and-equip coder's brief and ISSUES.
 
 ## Open points for the developer (O)
 
-- O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command.
+- O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command. (Done by the developer 2026-09-29.)
+- O2. steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
+- O3. test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
 
 ## Plans
 
@@ -31,6 +39,22 @@ MERGED `f44a929`, `bazel test //...` 249/249.
 - Worktree and branch: removed (plain `git worktree remove`, no force needed).
 - Journals: none.
 
+### PLAN-grenade-dps-and-sidearm-swap
+The impulse payload is rated at half the target dps (grenade launchers S/M/L 400 ms and thumper 800 ms cooldowns, twice as slow), and switching to the side-arm slot takes a tenth of the suit's switch time (20 ms) through `slotSwitchDuration`, gate and animation alike. No fix round; reviewer mergeable as is; no art critic (D9).
+
+MERGED `9156158`, `bazel test //...` 249/249.
+
+- STATUS: touched: suit constants bullet (slotSwitchDuration), new weapon rating bullet, kernel identity hash.
+- ISSUES: touched: new "Grenade-dps-and-sidearm-swap leftovers"; closes none.
+- PLAYTEST: touched: §EQ, steps 787-789.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted (six modified headers, same modules).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
 ## Points of attention
 
 - The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.
+- The tester's path guard allows only `*_test.cc`, `BUILD.bazel` and `.handover/*.md`, so it cannot write Python tests (`scripts/*_test.py`); test-and-deps-hygiene's script tests went to its coder, whose plan scope names the file. Worth allowing `*_test.py` in the tester's guard.
+- The scene viewer cannot aim off the view ray (`aim_at` turns the view to the target), so steep off-ray aims and third-person parallax are unphotographable.
