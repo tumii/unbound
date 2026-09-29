@@ -4,13 +4,18 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
+#include "src/unbound/render/bloom_renderer.hpp"
+
 // The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
-// Linux), claims the app window, a window-sized depth texture, and drives the
-// ImGui SDLGPU3 backend. Each frame runs one render pass that clears the
-// color + depth targets, invokes an optional scene-draw callback (terrain and
-// entities), then draws the ImGui HUD on top.
+// Linux), claims the app window, window-sized HDR scene colour and depth
+// textures, the bloom chain (render/bloom_renderer.hpp, PLAN-add-glow), and
+// drives the ImGui SDLGPU3 backend. Each frame renders the scene into the HDR
+// target (k_scene_color_format, re-exported from bloom_renderer.hpp), runs the
+// bloom passes, then composites scene plus bloom into the output target and
+// draws the ImGui HUD on top of that, un-bloomed.
 //
 // Render-layer code is deliberately untyped -- no mp-units types cross into
 // render3d (GUIDELINES.md); this file speaks only SDL/ImGui and plain numbers.
@@ -24,10 +29,11 @@ inline constexpr SDL_GPUTextureFormat k_depth_format = SDL_GPU_TEXTUREFORMAT_D32
 
 class GpuContext {
    public:
-    /// \brief Creates the GPU device (SPIR-V shader format), claims `window`, and initializes the
-    ///   ImGui SDLGPU3 backend.
+    /// \brief Creates the GPU device (SPIR-V shader format), claims `window`, initializes the
+    ///   ImGui SDLGPU3 backend and creates the bloom renderer against the swapchain format.
     /// \pre An ImGui context already exists (`ImGui::CreateContext`).
-    /// \throws std::runtime_error if the device cannot be created or the window cannot be claimed.
+    /// \throws std::runtime_error if the device cannot be created, the window cannot be claimed or
+    ///   a bloom GPU object cannot be created.
     explicit GpuContext(SDL_Window* window);
     ~GpuContext();
 
@@ -41,32 +47,40 @@ class GpuContext {
     ///   `ImGui_ImplSDLRenderer3_NewFrame()` in the 2D path.
     void newFrame();
 
-    /// \brief Callback recording scene geometry inside the render pass, after the color+depth
-    ///   clear and before the HUD. Receives the active command buffer (for pushing uniforms) and
-    ///   render pass (for binding pipelines/buffers and issuing draws). May be empty (HUD-only
-    ///   frame).
+    /// \brief Callback recording scene geometry inside the scene pass (HDR colour target of
+    ///   k_scene_color_format plus k_depth_format depth), after its clear. Receives the active
+    ///   command buffer (for pushing uniforms) and render pass (for binding pipelines/buffers and
+    ///   issuing draws). May be empty (HUD-only frame).
     using SceneDraw = std::function<void(SDL_GPUCommandBuffer*, SDL_GPURenderPass*)>;
 
-    /// \brief Acquires a command buffer + swapchain texture, runs one render pass that clears the
-    ///   color target to `clear_color` and the depth target to 1.0, invokes `scene_draw` (if set),
-    ///   then draws the current ImGui draw data, and submits.
+    /// \brief Acquires a command buffer and the swapchain texture, renders the scene into the HDR
+    ///   scene target, applies bloom, composites to the output target, draws ImGui, submits.
     /// \pre Call after `ImGui::Render()`.
-    /// \detail A missing swapchain texture (minimized window) is skipped gracefully -- the
-    ///   acquired command buffer is still submitted. `clear_color` channels are 0..1. The depth
-    ///   texture is recreated lazily if the swapchain size no longer matches it. If
-    ///   `screenshot_out` is non-null, captures the frame as RGBA pixels (R at byte 0, alpha forced
-    ///   to 255) into that vector (resized to `w*h*4`) via an intermediate render target + GPU
-    ///   download. The frame still presents. If the window carries `SDL_WINDOW_HIDDEN` (it is never
-    ///   shown), there is no swapchain to acquire or present into at all -- the render pass targets
-    ///   the offscreen screenshot texture directly, sized off the window's own pixel size, and
-    ///   `screenshot_out` is captured from it with no swapchain blit; a hidden window with a null
-    ///   `screenshot_out` still renders (into the same offscreen texture) so `scene_draw` still
-    ///   runs, it just captures nothing.
-    void renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw = {},
+    /// \detail Pass 1 clears the HDR scene target (k_scene_color_format) to `clear_color` and depth
+    ///   to 1.0, then runs `scene_draw` (skipped when the depth texture is unavailable). When
+    ///   `glow_strength > 0`, the bloom passes follow (BloomRenderer::renderBloom). Pass 2
+    ///   composites `clamp(scene + bloom * glow_strength * k_bloom_intensity / levels, 0, 1)` into
+    ///   the output target (`levels` = the bloom chain length; no bloom term when bloom was
+    ///   skipped or the chain is empty), then draws the ImGui data (the HUD is never bloomed).
+    ///   `glow_strength <= 0` records no bloom pass. `clear_color` channels are 0..1.
+    ///
+    ///   The output target is the swapchain; or, if `screenshot_out` is non-null, an intermediate
+    ///   texture of the swapchain format that is then blitted to the swapchain (the frame still
+    ///   presents) and downloaded into `screenshot_out` as RGBA pixels (R at byte 0, alpha forced
+    ///   to 255, resized to `w*h*4`). A missing swapchain texture (minimized window) is skipped
+    ///   gracefully -- the acquired command buffer is still submitted. If the window carries
+    ///   `SDL_WINDOW_HIDDEN` (it is never shown), there is no swapchain to acquire or present into
+    ///   at all -- the output target is the offscreen screenshot texture directly, sized off the
+    ///   window's own pixel size, and `screenshot_out` is captured from it with no swapchain blit;
+    ///   a hidden window with a null `screenshot_out` still renders (into the same offscreen
+    ///   texture) so `scene_draw` still runs, it just captures nothing. The HDR, depth and bloom
+    ///   textures are recreated lazily whenever the target size no longer matches them.
+    void renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr);
 
     [[nodiscard]] SDL_GPUDevice* device() const { return m_device; }
-    /// \brief The swapchain color format scene pipelines must target.
+    /// \brief The swapchain color format: the output target's format (composite and ImGui). Scene
+    ///   pipelines target k_scene_color_format instead.
     [[nodiscard]] SDL_GPUTextureFormat colorTargetFormat() const;
 
    private:
@@ -75,6 +89,9 @@ class GpuContext {
     // still report a differing size -- don't crash). Returns false on failure.
     bool ensureDepthTexture(std::uint32_t width, std::uint32_t height);
     bool ensureScreenshotTexture(std::uint32_t width, std::uint32_t height);
+    /// \brief Ensures the HDR scene colour texture (k_scene_color_format, colour target + sampler)
+    ///   exists at width x height, recreating it on a size mismatch. Returns false on failure.
+    bool ensureSceneColorTexture(std::uint32_t width, std::uint32_t height);
 
     SDL_Window* m_window = nullptr;
     SDL_GPUDevice* m_device = nullptr;
@@ -84,6 +101,10 @@ class GpuContext {
     SDL_GPUTexture* m_screenshot_texture = nullptr;
     std::uint32_t m_screenshot_width = 0;
     std::uint32_t m_screenshot_height = 0;
+    SDL_GPUTexture* m_scene_color_texture = nullptr;
+    std::uint32_t m_scene_color_width = 0;
+    std::uint32_t m_scene_color_height = 0;
+    std::optional<BloomRenderer> m_bloom;
 };
 
 }  // namespace unbound::render3d

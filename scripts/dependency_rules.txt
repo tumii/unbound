@@ -120,6 +120,8 @@ render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
+# PLAN-add-glow: glowStrength for renderFrame.
+render:backend_3d -> render:glow
 render:backend_3d -> render:gpu_context
 render:backend_3d -> render:heightfield_pick
 render:backend_3d -> render:hover_mine_pose
@@ -201,8 +203,18 @@ render:entity_renderer -> render:terrain_mesh
 render:entity_visual_tuning -> render:visuals
 render:entity_visual_tuning -> modelling
 
-# PLAN-add-glow: the pure glow helpers read their tuning leaf.
+# PLAN-add-glow: the pure glow helpers read their tuning leaf. The bloom chain reads the chain
+# sizes and the threshold, and embeds its four shaders; GpuContext owns the bloom chain and scales
+# the composite by k_bloom_intensity.
 render:glow -> render:glow_tuning
+render:bloom_renderer -> render:glow
+render:bloom_renderer -> render:glow_tuning
+render:bloom_renderer -> render:bloom_composite_frag
+render:bloom_renderer -> render:bloom_downsample_frag
+render:bloom_renderer -> render:bloom_upsample_frag
+render:bloom_renderer -> render:fullscreen_vert
+render:gpu_context -> render:bloom_renderer
+render:gpu_context -> render:glow_tuning
 
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
