@@ -1100,10 +1100,56 @@ cc_library(
     hdrs = ["gpu_context.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bloom_renderer",
+        ":glow_tuning",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlgpu3",
+    ],
+)
+
+# Bloom shaders (PLAN-add-glow): a vertex-buffer-free fullscreen triangle, the 13-tap
+# bright-pass/downsample, the additive 3x3 tent upsample and the scene-plus-bloom composite.
+glsl_shader(
+    name = "fullscreen_vert",
+    spv = "shaders/fullscreen.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_downsample_frag",
+    spv = "shaders/bloom_downsample.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_upsample_frag",
+    spv = "shaders/bloom_upsample.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_composite_frag",
+    spv = "shaders/bloom_composite.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# The bloom chain (PLAN-add-glow): HDR scene target format, bright-pass/downsample, upsample and
+# composite passes. GpuContext owns one; it does not depend on :gpu_context.
+cc_library(
+    name = "bloom_renderer",
+    srcs = ["bloom_renderer.cpp"],
+    hdrs = ["bloom_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bloom_composite_frag",
+        ":bloom_downsample_frag",
+        ":bloom_upsample_frag",
+        ":fullscreen_vert",
+        ":glow",
+        ":glow_tuning",
+        "//third_party/sdl3",
     ],
 )
 
@@ -1127,6 +1173,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":fov",
+        ":glow",
         ":gpu_context",
         ":heightfield_pick",
         ":hover_mine_pose",

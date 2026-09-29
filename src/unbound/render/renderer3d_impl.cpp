@@ -28,6 +28,7 @@
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/fov.hpp"
+#include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -184,27 +185,27 @@ class Renderer3d final : public Renderer {
           m_map_camera_fit(render::makeMapSelectCamera(map, height, width)),
           m_map_camera(m_map_camera_fit) {
         m_gpu.emplace(window);
-        m_terrain.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
+        m_terrain.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                           map);
-        m_structure.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
-                            map);
-        m_entity.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
+        m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                            render3d::k_depth_format, map);
+        m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
                              render::capsuleDimsForSuit(suit::SuitType::k_light),
                              render::capsuleDimsForSuit(suit::SuitType::k_medium),
                              render::capsuleDimsForSuit(suit::SuitType::k_heavy)});
-        m_star.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format);
+        m_star.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format);
         if (map.skybox.face_size > 0) {
-            m_skybox.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
-                             map.skybox);
+            m_skybox.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                             render3d::k_depth_format, map.skybox);
         }
         // Zones are static map data: tessellated + uploaded once, here.
-        m_spawn_zones.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
-                              map);
+        m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                              render3d::k_depth_format, map);
         // The play-area boundary is static map data too: built + uploaded once, here.
-        m_bounds_grid.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
-                              map);
+        m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
+                              render3d::k_depth_format, map);
 
         // Debug free-fly camera defaults (south of + above center, tilted down).
         m_fly.position = {0.0, -200'000.0, 300'000.0};
@@ -1351,6 +1352,7 @@ class Renderer3d final : public Renderer {
         m_screenshot_requested = false;
         m_gpu->renderFrame(
             SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
+            render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
                 if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
                 m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);

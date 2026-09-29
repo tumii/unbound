@@ -6,6 +6,8 @@
 
 #include <stdexcept>
 
+#include "src/unbound/render/glow_tuning.hpp"
+
 namespace unbound::render3d {
 
 GpuContext::GpuContext(SDL_Window* window) : m_window(window) {
@@ -35,11 +37,24 @@ GpuContext::GpuContext(SDL_Window* window) : m_window(window) {
     init_info.SwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
     init_info.PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
     ImGui_ImplSDLGPU3_Init(&init_info);
+
+    try {
+        m_bloom.emplace(m_device, init_info.ColorTargetFormat);
+    } catch (...) {
+        ImGui_ImplSDLGPU3_Shutdown();
+        ImGui_ImplSDL3_Shutdown();
+        SDL_ReleaseWindowFromGPUDevice(m_device, window);
+        SDL_DestroyGPUDevice(m_device);
+        m_device = nullptr;
+        throw;
+    }
 }
 
 GpuContext::~GpuContext() {
     if (m_device == nullptr) return;
     SDL_WaitForGPUIdle(m_device);
+    m_bloom.reset();
+    if (m_scene_color_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_scene_color_texture);
     if (m_depth_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_depth_texture);
     if (m_screenshot_texture != nullptr) SDL_ReleaseGPUTexture(m_device, m_screenshot_texture);
     ImGui_ImplSDLGPU3_Shutdown();
@@ -105,7 +120,33 @@ bool GpuContext::ensureScreenshotTexture(std::uint32_t width, std::uint32_t heig
     return true;
 }
 
-void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw,
+bool GpuContext::ensureSceneColorTexture(std::uint32_t width, std::uint32_t height) {
+    if (m_scene_color_texture != nullptr && m_scene_color_width == width &&
+        m_scene_color_height == height) {
+        return true;
+    }
+    if (m_scene_color_texture != nullptr) {
+        SDL_ReleaseGPUTexture(m_device, m_scene_color_texture);
+        m_scene_color_texture = nullptr;
+    }
+    SDL_GPUTextureCreateInfo info = {};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = k_scene_color_format;
+    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = width;
+    info.height = height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    m_scene_color_texture = SDL_CreateGPUTexture(m_device, &info);
+    if (m_scene_color_texture == nullptr) return false;
+    m_scene_color_width = width;
+    m_scene_color_height = height;
+    return true;
+}
+
+void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
+                             SceneDraw const& scene_draw,
                              std::vector<std::uint8_t>* screenshot_out) {
     ImDrawData* draw_data = ImGui::GetDrawData();
     bool const is_minimized = draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f;
@@ -140,7 +181,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
         want_offscreen_target && ensureScreenshotTexture(target_w, target_h);
     bool const has_render_target =
         window_hidden ? has_offscreen_target : swapchain_texture != nullptr;
-    if (!has_render_target || is_minimized) {
+    if (!has_render_target || is_minimized || !ensureSceneColorTexture(target_w, target_h)) {
         SDL_SubmitGPUCommandBuffer(command_buffer);
         return;
     }
@@ -150,18 +191,12 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
 
     ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, command_buffer);
 
-    SDL_GPUTexture* color_target =
-        window_hidden ? m_screenshot_texture
-                      : (take_screenshot ? m_screenshot_texture : swapchain_texture);
-
-    SDL_GPUColorTargetInfo target_info = {};
-    target_info.texture = color_target;
-    target_info.clear_color = clear_color;
-    target_info.load_op = SDL_GPU_LOADOP_CLEAR;
-    target_info.store_op = SDL_GPU_STOREOP_STORE;
-    target_info.mip_level = 0;
-    target_info.layer_or_depth_plane = 0;
-    target_info.cycle = false;
+    SDL_GPUColorTargetInfo scene_target_info = {};
+    scene_target_info.texture = m_scene_color_texture;
+    scene_target_info.clear_color = clear_color;
+    scene_target_info.load_op = SDL_GPU_LOADOP_CLEAR;
+    scene_target_info.store_op = SDL_GPU_STOREOP_STORE;
+    scene_target_info.cycle = true;
 
     SDL_GPUDepthStencilTargetInfo depth_info = {};
     depth_info.texture = m_depth_texture;
@@ -172,15 +207,38 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
     depth_info.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     depth_info.cycle = true;
 
-    SDL_GPURenderPass* render_pass =
-        SDL_BeginGPURenderPass(command_buffer, &target_info, 1, has_depth ? &depth_info : nullptr);
-
+    SDL_GPURenderPass* scene_pass = SDL_BeginGPURenderPass(command_buffer, &scene_target_info, 1,
+                                                           has_depth ? &depth_info : nullptr);
     if (scene_draw && has_depth) {
-        scene_draw(command_buffer, render_pass);
+        scene_draw(command_buffer, scene_pass);
     }
-    ImGui_ImplSDLGPU3_RenderDrawData(draw_data, command_buffer, render_pass);
+    SDL_EndGPURenderPass(scene_pass);
 
-    SDL_EndGPURenderPass(render_pass);
+    SDL_GPUTexture* bloom = nullptr;
+    float bloom_gain = 0.0f;
+    if (glow_strength > 0.0f) {
+        bloom = m_bloom->renderBloom(command_buffer, m_scene_color_texture, target_w, target_h);
+        if (bloom != nullptr) {
+            bloom_gain = glow_strength * render::k_bloom_intensity /
+                         static_cast<float>(m_bloom->levelCount());
+        }
+    }
+
+    SDL_GPUTexture* color_target =
+        window_hidden ? m_screenshot_texture
+                      : (take_screenshot ? m_screenshot_texture : swapchain_texture);
+
+    SDL_GPUColorTargetInfo output_target_info = {};
+    output_target_info.texture = color_target;
+    output_target_info.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    output_target_info.store_op = SDL_GPU_STOREOP_STORE;
+    output_target_info.cycle = false;
+
+    SDL_GPURenderPass* output_pass =
+        SDL_BeginGPURenderPass(command_buffer, &output_target_info, 1, nullptr);
+    m_bloom->composite(command_buffer, output_pass, m_scene_color_texture, bloom, bloom_gain);
+    ImGui_ImplSDLGPU3_RenderDrawData(draw_data, command_buffer, output_pass);
+    SDL_EndGPURenderPass(output_pass);
 
     if (take_screenshot) {
         if (!window_hidden) {
