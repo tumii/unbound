@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # Replay recording (PLAN-replay-recording, R1 of the replay series): the `.ubreplay` file format,
 # its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
@@ -49,4 +49,26 @@ cc_library(
         "//src/unbound/sync:serialization",
         "//unbound/common:units",
     ],
+)
+
+# What `replay_info` prints about one file: header, duration, size, per-kind and per-message
+# tallies, and a full chain decode.
+cc_library(
+    name = "summary",
+    srcs = ["summary.cpp"],
+    hdrs = ["summary.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+    ],
+)
+
+# `bazel run //src/unbound/replay:replay_info -- FILE`: the summary of one replay file.
+cc_binary(
+    name = "replay_info",
+    srcs = ["replay_info_main.cpp"],
+    deps = [":summary"],
 )
