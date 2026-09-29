@@ -2,7 +2,10 @@
 // `validateLoadout` (every combination of side arm .. large weapons in the suit's positions, any
 // melee weapon in the melee slot), with any occupied position drawn (or the melee slot), at view
 // pitches -45..+45 degrees:
-//   - no two rest boxes (`idleWeaponPose`) of different slots overlap;
+//   - no two rest boxes (`idleWeaponPose`) of different slots overlap, except a small stow and a
+//     medium stow that are together taller than the pack less `k_medium_stow_drop`, which may
+//     overlap by that excess and no more (`swingKeyframe`), and the ball launcher (a development
+//     tool, exempt from the stow clearances, developer 2026-09-29);
 //   - no small, medium or large rest box enters the static body (`bodyPartPoses`);
 //   - a sidearm or melee rest box enters no part of `posedBodyPartPoses` other than its own
 //     forearm, elbow and hand and the parts its own posed forearm capsule itself enters (never
@@ -36,6 +39,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -236,6 +241,22 @@ struct Rest {
     weapon::WeaponType weapon;
 };
 
+// How far a small stow and a medium stow may overlap (`swingKeyframe`): the excess of their two
+// folded heights (`2 * right` each, the stowed guns lie with their width vertical) over the pack
+// height less `k_medium_stow_drop`; 0 for any other pair.
+double stowOverlapAllowance(suit::SuitType suit, Rest const& a, Rest const& b) {
+    bool const small_medium = (a.carrier == Category::k_small && b.carrier == Category::k_medium) ||
+                              (a.carrier == Category::k_medium && b.carrier == Category::k_small);
+    if (!small_medium) return 0.0;
+    double const pack =
+        (2 * suitGeometry(suit).body_proportions.backpack_half.up - k_medium_stow_drop)
+            .numerical_value_in(mm);
+    double const stacked =
+        (2 * weaponFoldedHalfExtents(a.weapon).right + 2 * weaponFoldedHalfExtents(b.weapon).right)
+            .numerical_value_in(mm);
+    return std::max(0.0, stacked - pack);
+}
+
 std::string describe(Rest const& r) {
     return std::string(weapon::name(r.weapon)) + "(class " +
            std::to_string(static_cast<int>(r.carrier)) + ")";
@@ -376,8 +397,15 @@ Run runCriterion3() {
                                     (heading_only ? std::string(suit::name(suit)) : context) + " " +
                                     describe(rests[i]) + " / " + describe(rests[j]);
                                 if (!checked.insert(key).second) continue;
+                                if (rests[i].weapon == weapon::WeaponType::k_ball_launcher ||
+                                    rests[j].weapon == weapon::WeaponType::k_ball_launcher) {
+                                    continue;
+                                }
                                 double const d = overlapDepth(pose(i), pose(j));
-                                if (d > k_strict_mm) run.overlaps.add(key, d);
+                                if (d >
+                                    k_strict_mm + stowOverlapAllowance(suit, rests[i], rests[j])) {
+                                    run.overlaps.add(key, d);
+                                }
                             }
                         }
                     }

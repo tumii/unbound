@@ -34,8 +34,8 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-rig: the hand-over pose of a pair-carried gun beside the right flank and the
-# box blend every switch path uses. Depends on no other pose target except :body_frame.
+# PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
+# every switch path uses. Depends on no other pose target except :body_frame.
 cc_library(
     name = "handover",
     hdrs = ["handover_pose.hpp"],
@@ -45,6 +45,8 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
     ],
@@ -162,6 +164,7 @@ cc_library(
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
+        ":human_arm",
         ":weapon",
         ":weapon_progress",
         "//src/unbound/core",
@@ -464,6 +467,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -107,19 +107,20 @@ namespace detail {
     return {lengths[0], lengths[1]};
 }
 
-/// \brief `suitGeometry(suit).arm.idle_hang_back` in radians.
+/// \brief `suitGeometry(suit).arm.idle_tilt_back` in radians.
 /// \pre `suit` valid.
-[[nodiscard]] inline double idleHangBackRad(suit::SuitType suit) {
+[[nodiscard]] inline double idleTiltBackRad(suit::SuitType suit) {
     return armRadians(
-        static_cast<double>(suitGeometry(suit).arm.idle_hang_back.numerical_value_in(deg)));
+        static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
 }
 
 }  // namespace detail
 
 /// \brief `keyframe`'s directions for `suit`, for the arm on side `side` (+1 the utility arm, -1
 ///   the heavy's large arm: every direction's right component negated). Heading-frame (right,
-///   forward, up), `θ = suitGeometry(suit).arm.idle_hang_back`:
-///   - `k_idle`: (0, 0, 1), (0, -1, 0), (0, -sin θ, -cos θ).
+///   forward, up), `φ = suitGeometry(suit).arm.idle_tilt_back`:
+///   - `k_idle`: (0, -sin φ, cos φ), (0, -1, 0), (0, 0, -1): segment 1 up, tilted back by φ;
+///     segment 2 straight back; segment 3 straight down.
 ///   - `k_fling_ready`: unit(1, -1, 1), (0, -1, 0), unit(1, -1, 1) (45 degrees back and 45 degrees
 ///     right, projected in the side and front views).
 ///   - `k_release_level`: d1 = d2 = (sin τ, cos τ sin λ, cos τ cos λ) with τ =
@@ -129,15 +130,16 @@ namespace detail {
 ///   - `k_hold_in_view`: segment `i` is (sin p sin a, sin p cos a, cos p) with p =
 ///     `k_arm_hold_in_view_polar_deg[i]` (45°, 30°, 90°) and a =
 ///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°).
-///   - `k_weapon_idle`: (0, 0, 1), (0, -1, 0), and in `segment[2]` the hanging weapon's axis (0,
-///     -sin θ, -cos θ).
+///   - `k_weapon_idle`: (0, -sin φ, cos φ), (0, -1, 0), and in `segment[2]` the hanging weapon's
+///     axis: (0, 0, -1) for side +1 (the arm railgun hangs down), (0, 0, 1) for side -1 (the large
+///     weapon's axis points up, muzzle up).
 ///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2 (20° =
 ///     `k_arm_weapon_fire_tilt_deg`).
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
                                                          double side) {
-    double const theta = detail::idleHangBackRad(suit);
+    double const tilt_back = detail::idleTiltBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
     double const lean = detail::armRadians(k_arm_release_lean_deg);
     double const fire_tilt = detail::armRadians(k_arm_weapon_fire_tilt_deg);
@@ -145,14 +147,17 @@ namespace detail {
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
     Vec3<double> const ahead{0.0, 1.0, 0.0};
-    Vec3<double> const hang{0.0, -std::sin(theta), -std::cos(theta)};
+    Vec3<double> const down{0.0, 0.0, -1.0};
+    Vec3<double> const leaning{0.0, -std::sin(tilt_back), std::cos(tilt_back)};
     Vec3<double> const release{std::sin(tilt), std::cos(tilt) * std::sin(lean),
                                std::cos(tilt) * std::cos(lean)};
     ArmDirections directions{};
     switch (keyframe) {
         case ArmKeyframe::k_idle:
+            directions.segment = {leaning, back, down};
+            break;
         case ArmKeyframe::k_weapon_idle:
-            directions.segment = {up, back, hang};
+            directions.segment = {leaning, back, side > 0.0 ? down : up};
             break;
         case ArmKeyframe::k_fling_ready: {
             Vec3<double> const back_right = normalized(Vec3<double>{1.0, -1.0, 1.0});
@@ -263,12 +268,18 @@ namespace detail {
 /// \brief The weapon hanging idle from the two-segment arm on `side`, half extents
 ///   `half_extents` (`(x, y, z)`, weapon-box convention): effector `E = armForward(weaponArmRoot(
 ///   state, aim_frame, side), aim_frame, armKeyframeDirections(k_weapon_idle, suit, side),
-///   detail::weaponArmSegmentLengths(suit), 2)[2]`; with `θ = suitGeometry(suit).arm.
-///   idle_hang_back` and `world = detail::headingDirection(detail::headingBasis(aim_frame), .)`:
-///   `forward = world(0, -sin θ, -cos θ)` (down and back), `up = world(0, -cos θ, sin θ)` (the top
-///   face away from the pack), `right = cross(forward, up)`, `center = E + forward * z + up * y`.
-///   Hence `armGripPoint(result, -z)` equals `E` up to floating-point rounding (1e-9 mm): the box
-///   hangs from the effector by the rear end of its bottom face. Axes unit and orthogonal. Pure.
+///   detail::weaponArmSegmentLengths(suit), 2)[2]`; with `h = detail::headingBasis(aim_frame)`,
+///   `U` world up and `F = h.horizontal`: `up = -F` (the top face away from the pack, the bottom
+///   face toward it), `center = E - U * z - F * y` on both sides, and
+///   - side +1 (the arm railgun): `forward = -U`, hanging straight down, `right = cross(forward,
+///     up) = -h.right`; gripped at the rear end of its bottom face: `armGripPoint(result, -z)`
+///     equals `E` (1e-9 mm).
+///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
+///     h.right`; gripped at the front of its rail (the bottom face, toward the pack):
+///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
+///     below it.
+///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
+///   heading only. Pure.
 /// \pre as `weaponArmRoot`; `half_extents` all > 0.
 [[nodiscard]] inline WeaponBoxPose hangingWeaponPose(PlayerState const& state,
                                                      Vec3<double> const& aim_frame, double side,
@@ -278,35 +289,33 @@ namespace detail {
     std::array<Vec3<Length>, 4> const joints = armForward(
         weaponArmRoot(state, aim_frame, side), aim_frame,
         armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side), lengths, 2);
-    double const theta = detail::idleHangBackRad(state.suit_type);
-    Vec3<double> const forward =
-        detail::headingDirection(heading, Vec3<double>{0.0, -std::sin(theta), -std::cos(theta)});
-    Vec3<double> const up =
-        detail::headingDirection(heading, Vec3<double>{0.0, -std::cos(theta), std::sin(theta)});
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const forward = side > 0.0 ? world_up * -1.0 : world_up;
+    Vec3<double> const up = heading.horizontal * -1.0;
     Vec3<double> const right = cross(forward, up);
-    Vec3<Length> const center = joints[2] + forward * half_extents.z + up * half_extents.y;
+    Vec3<Length> const center =
+        joints[2] - world_up * half_extents.z - heading.horizontal * half_extents.y;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 
-/// \brief The two-segment arm on `side` gripping `box` at `g`: `joint[0]` the root
+/// \brief The two-segment arm on `side` with its effector on `target`: `joint[0]` the root
 ///   (`weaponArmRoot`), `joint[1]` and `joint[2]` the joint and effector of `solveTwoBone(root,
-///   armGripPoint(box, g), l1, l2, detail::headingDirection(h, armKeyframeDirections(
-///   k_weapon_fire, suit, side).segment[0]))` (`l1`, `l2` = `detail::weaponArmSegmentLengths`),
-///   `segment_count` 2. The effector is on the grip within 1e-6 mm whenever `|grip - root| <= l1 +
-///   l2`, else the arm is straight toward it; both segments exactly their lengths (relative 1e-9).
-///   Pure.
-/// \pre as `weaponArmRoot`; `box` axes unit.
-[[nodiscard]] inline ChainPosture weaponArmPose(PlayerState const& state,
-                                                Vec3<double> const& aim_frame, double side,
-                                                WeaponBoxPose const& box, Length g) {
+///   target, l1, l2, detail::headingDirection(h, armKeyframeDirections(k_weapon_fire, suit,
+///   side).segment[0]))` (`l1`, `l2` = `detail::weaponArmSegmentLengths`, `h =
+///   detail::headingBasis(aim_frame)`), `segment_count` 2. The effector is on `target` within
+///   1e-6 mm whenever `|target - root| <= l1 + l2`, else the arm is straight toward it; both
+///   segments exactly their lengths (relative 1e-9). Pure.
+/// \pre as `weaponArmRoot`.
+[[nodiscard]] inline ChainPosture weaponArmPoseAt(PlayerState const& state,
+                                                  Vec3<double> const& aim_frame, double side,
+                                                  Vec3<Length> const& target) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_frame);
     std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
     Vec3<Length> const root = weaponArmRoot(state, aim_frame, side);
     Vec3<double> const hint = detail::headingDirection(
         heading,
         armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side).segment[0]);
-    TwoBonePosture const solved =
-        solveTwoBone(root, armGripPoint(box, g), lengths[0], lengths[1], hint);
+    TwoBonePosture const solved = solveTwoBone(root, target, lengths[0], lengths[1], hint);
     ChainPosture posture;
     posture.segment_count = 2;
     posture.joint[0] = solved.root;
@@ -315,25 +324,31 @@ namespace detail {
     return posture;
 }
 
+/// \brief The two-segment arm on `side` gripping `box` at `g`: `weaponArmPoseAt(state,
+///   aim_frame, side, armGripPoint(box, g))`. The effector is on the grip within 1e-6 mm whenever
+///   `|grip - root| <= l1 + l2`, else the arm is straight toward it; both segments exactly their
+///   lengths (relative 1e-9). Pure.
+/// \pre as `weaponArmRoot`; `box` axes unit.
+[[nodiscard]] inline ChainPosture weaponArmPose(PlayerState const& state,
+                                                Vec3<double> const& aim_frame, double side,
+                                                WeaponBoxPose const& box, Length g) {
+    return weaponArmPoseAt(state, aim_frame, side, armGripPoint(box, g));
+}
+
 /// \brief The firing grip parameter on `held`: `nearestGripParameter(held, K)`, `K` the effector
 ///   `armForward(weaponArmRoot(state, aim_frame, side), aim_frame, armKeyframeDirections(
 ///   k_weapon_fire, suit, side), detail::weaponArmSegmentLengths(suit), 2)[2]` -- the point of
 ///   the bottom-face centre line nearest the firing keyframe's hand. Pure.
-/// \detail The grip is within the arm's `l1 + l2` of its root, so `weaponArmPose` puts the
-///   effector on it (1e-6 mm), for these held (firing) boxes at yaw 0 and pitches -45..+45 in
-///   15-degree steps, with the aim point on the view ray `k_view_aim_distance_mm` (1 km) from the
-///   eye (measured 2026-09-29 with the 200/200 weapon arm, PLAN-suit-pack-and-arms; re-measured
-///   with the bore-and-grip weapon envelopes and their muzzle insets, PLAN-weapon-models fix round
-///   1): on the heavy's large arm (side -1, root on the pack's top front edge) the impalers L and
-///   the mortar at every pitch, the chaingun L at >= -30 (22 mm short at -45), the grenade launcher
-///   L at >= -15 (21, 66 mm short at -30, -45), the disc and shuriken launchers L at >= 0 (16 to
-///   18, 68 to 71, 115 to 118 mm short at -15, -30, -45); below those the grip parameter is
-///   clamped at the box's rear end and the arm stretches straight toward it. The arm-slot railgun
-///   (side +1; its envelope and muzzle are unchanged by the class envelopes) reaches its grip on
-///   the light at >= -30 degrees (39 mm short at -45) and on the medium and heavy at >= 0 degrees
-///   (short by 30, 93, 158 mm on the medium and 71, 159, 244 mm on the heavy at -15, -30, -45); the
-///   grip parameter stays inside the box's length there, so the shortfall is the arm root's
-///   distance from the grip line, not the box's extent.
+/// \detail Used by the utility arm (side +1) for the arm-slot railgun; the heavy's large arm grips
+///   the trigger instead (`carrierArmPoses`). The grip is within the arm's `l1 + l2` of its root,
+///   so `weaponArmPose` puts the effector on it (1e-6 mm), for the arm-slot railgun's held box at
+///   yaw 0 and pitches -45..+45 in 15-degree steps, with the aim point on the view ray
+///   `k_view_aim_distance_mm` (1 km) from the eye (measured 2026-09-29 with the 200/200 weapon arm,
+///   PLAN-suit-pack-and-arms; re-measured with the bore-and-grip envelopes, PLAN-weapon-models fix
+///   round 1): on the light at >= -30 degrees (39 mm short at -45) and on the medium and heavy at
+///   >= 0 degrees (short by 30, 93, 158 mm on the medium and 71, 159, 244 mm on the heavy at -15,
+///   -30, -45); the grip parameter stays inside the box's length there, so the shortfall is the
+///   arm root's distance from the grip line, not the box's extent.
 /// \pre as `weaponArmRoot`; `held.forward` unit.
 [[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
                                                 Vec3<double> const& aim_frame, double side,

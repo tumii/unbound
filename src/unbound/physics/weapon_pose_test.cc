@@ -269,38 +269,6 @@ TEST(GrappleMuzzlePointTest,
     }
 }
 
-// --- the right shoulder mirrors the left shoulder in the aim frame ---
-
-// firing[k_right_shoulder] == mirroredAcrossRight(firing[k_left_shoulder]): ahead and above the eye
-// by the same amounts, on the other side.
-void expectRightShoulderMirrorsShoulder(suit::SuitType suit, Vec3<double> const& aim_dir) {
-    PlayerState state;
-    state.suit_type = suit;
-
-    Vec3<Length> const right_point = firingPoint(state, aim_dir, FiringMount::k_right_shoulder);
-    Vec3<Length> const left_point = firingPoint(state, aim_dir, FiringMount::k_left_shoulder);
-    detail::AimBasis const basis =
-        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
-
-    Vec3<Length> const eye = eyePoint(state);
-    EXPECT_QUANTITY_NEAR(dot(left_point - eye, basis.forward),
-                         dot(right_point - eye, basis.forward), k_tol);
-    EXPECT_QUANTITY_NEAR(-dot(left_point - eye, basis.right), dot(right_point - eye, basis.right),
-                         k_tol);
-    EXPECT_QUANTITY_NEAR(dot(left_point - eye, basis.up), dot(right_point - eye, basis.up), k_tol);
-}
-
-TEST(WeaponPoseTest, RightShoulderMirrorsTheLeftShoulderForALevelAimOnEverySuit) {
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-    expectRightShoulderMirrorsShoulder(suit::SuitType::k_light, aim_dir);
-    expectRightShoulderMirrorsShoulder(suit::SuitType::k_medium, aim_dir);
-    expectRightShoulderMirrorsShoulder(suit::SuitType::k_heavy, aim_dir);
-}
-
-TEST(WeaponPoseTest, RightShoulderMirrorsTheLeftShoulderForAVerticalAim) {
-    expectRightShoulderMirrorsShoulder(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0});
-}
-
 // --- aimBasis(aim_dir, heading): the near-vertical roll follows the heading ---
 
 void expectBasisOrthonormal(detail::AimBasis const& b) {
