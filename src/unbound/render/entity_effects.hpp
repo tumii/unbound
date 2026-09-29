@@ -220,10 +220,11 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   every `posedBodyPartPoses` part: a sphere as
 ///   `addSphere(a, radius)`; a capsule as `addOrientedCylinder` from `a` to `b` plus an
 ///   `addSphere` at each end; a cylinder as `addOrientedCylinder` only; a box as `addOrientedBox`
-///   on its `box` pose. Tone: `effect_color` for the visor; `body_color * k_arm_darken_scale`
-///   (RGB) for the shoulder, elbow, hip and knee joints, the hands and the backpack; `body_color`
-///   otherwise. A capsule or cylinder part of zero length draws only its end spheres (capsule)
-///   or nothing (cylinder).
+///   on its `box` pose, except a box with `taper_bottom_half_right > 0`, drawn as a central box
+///   of that half width plus a wedge (`addOrientedWedge`) on each side filling the taper. Tone:
+///   `effect_color` for the visor; `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow,
+///   hip and knee joints, the hands and the backpack; `body_color` otherwise. A capsule or cylinder
+///   part of zero length draws only its end spheres (capsule) or nothing (cylinder).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
