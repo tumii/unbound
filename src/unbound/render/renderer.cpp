@@ -1187,12 +1187,14 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 // counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's own
 // weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc comment).
 // Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-// crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot)); every part (cylinders
-// included) draws through the same drawWeaponBoxRect projection, using its own half_extents.y/.z as
-// the rect's bounding box. Colour is `weaponColor` (PLAN-night8-shock-lance), not the plain
-// `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a melee slot can
-// ever hold), where it reads cyan instead of the fallback red `weaponColor` would otherwise give a
-// row whose own `kind` is the neutral placeholder `k_ball`.
+// crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot), shotgunBreakRad(state,
+// slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a pistol reload in the
+// pistol's colour; every part (cylinders included) draws through the same drawWeaponBoxRect
+// projection, using its own half_extents.y/.z as the rect's bounding box. Colour is `weaponColor`
+// (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for every weapon but
+// `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
+// fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
+// `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -1204,11 +1206,17 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const spin_rad =
             chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
         double const fold = 1.0 - weaponOpenFraction(state, now, slot);
-        WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad, fold);
+        WeaponPartPoses const parts =
+            weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now));
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
         }
+    }
+    std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, now);
+    if (magazine.has_value()) {
+        drawWeaponBoxRect(renderer, camera, slice, *magazine,
+                          weaponColor(weapon::WeaponType::k_pistol));
     }
 }
 
@@ -1319,7 +1327,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now);
-    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0);
+    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
         drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, color);

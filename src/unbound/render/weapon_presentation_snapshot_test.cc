@@ -140,9 +140,9 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_DOUBLE_EQ(original_spin, decoded_spin);
 
     WeaponPartPoses const original_parts =
-        weaponPartPoses(original_box, weapon::WeaponType::k_chaingun_l, original_spin, 0.0);
+        weaponPartPoses(original_box, weapon::WeaponType::k_chaingun_l, original_spin, 0.0, 0.0);
     WeaponPartPoses const decoded_parts =
-        weaponPartPoses(decoded_box, weapon::WeaponType::k_chaingun_l, decoded_spin, 0.0);
+        weaponPartPoses(decoded_box, weapon::WeaponType::k_chaingun_l, decoded_spin, 0.0, 0.0);
     ASSERT_EQ(original_parts.count, decoded_parts.count);
     for (std::size_t i = 0; i < original_parts.count; ++i) {
         EXPECT_EQ(original_parts.parts[i].shape, decoded_parts.parts[i].shape);

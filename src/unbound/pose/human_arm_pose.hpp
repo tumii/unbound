@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
@@ -34,8 +35,8 @@ namespace unbound {
 ///   on the held weapon's grip (the right hand; the left hand while it catches a medium-carried
 ///   gun and hands it to the right); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` left hand on the
-///   sword.
-enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee };
+///   sword; `k_reload` left hand working a reload (the pistol's magazine, the shotgun's breech).
+enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee, k_reload };
 
 /// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist (the hand
 ///   sphere's centre), and what it holds.
@@ -130,9 +131,9 @@ namespace detail {
 ///   `firingWeaponPose`, a `swingKeyframe` or a blend of them): `box.center + box.right * o.x +
 ///   box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(weaponTriggerBox(type)->offset)`.
 ///   Reads only `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger
-///   part `weaponPartPoses(box, type, spin, fold)` appends, for every `spin` and `fold`; moves with
-///   `box` under translation and rotation. Not the wrist: the right wrist sits `fistGripPoint`
-///   below it (fix round 1), so the fist does not rise into the gun.
+///   part `weaponPartPoses(box, type, spin, fold, b)` appends, for every `spin`, `fold` and `b`;
+///   moves with `box` under translation and rotation. Not the wrist: the right wrist sits
+///   `fistGripPoint` below it (fix round 1), so the fist does not rise into the gun.
 /// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
@@ -159,6 +160,78 @@ namespace detail {
     return triggerGripPoint(box, type) -
            box.up * (hand_radius - MilliMeterF64{k_weapon_trigger_half_extents.up});
 }
+
+/// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
+///   the magazine's `k_pistol_magazine_half_extents.up` plus 20 mm, so the out magazine is wholly
+///   below the grip. Engineering (PLAN-reload-and-flag-reach).
+inline constexpr MilliMeterF64 k_pistol_magazine_out_mm = 80.0 * mm;
+
+/// \brief How far the left hand drops (world `-z`) with the old magazine and brings the new one up
+///   from. Engineering (PLAN-reload-and-flag-reach).
+inline constexpr MilliMeterF64 k_pistol_magazine_drop_mm = 150.0 * mm;
+
+/// \brief The magazine reload progress from which the magazine is seated again (not drawn
+///   separately) and the left hand returns to its ready pose.
+inline constexpr double k_pistol_magazine_seated_from = 0.8;
+
+namespace detail {
+
+/// \brief The shotgun break's open share at progress `p` (PLAN-reload-and-flag-reach): `p / 0.25`
+///   on `[0, 0.25)`, `1` on `[0.25, 0.75)`, `(1 - p) / 0.25` on `[0.75, 1]`; `p` is clamped to
+///   `[0, 1]` first. In `[0, 1]`.
+[[nodiscard]] inline double shotgunBreakShare(double p) {
+    double const q = std::clamp(p, 0.0, 1.0);
+    if (q < 0.25) return q / 0.25;
+    if (q < 0.75) return 1.0;
+    return (1.0 - q) / 0.25;
+}
+
+/// \brief `k_shotgun_break_deg` in radians.
+[[nodiscard]] inline double shotgunBreakMaxRad() {
+    return static_cast<double>(k_shotgun_break_deg.numerical_value_in(deg)) *
+           std::numbers::pi_v<double> / 180.0;
+}
+
+/// \brief The centre of the loose pistol magazine on the held pistol `box` at magazine reload
+///   progress `p`, or `nullopt` from `k_pistol_magazine_seated_from` (0.8) on (seated, part of the
+///   gun). With `S = triggerGripPoint(box, k_pistol)` (seated), `O = S - box.up *
+///   k_pistol_magazine_out_mm` (out) and `D = O - (0, 0, k_pistol_magazine_drop_mm)` (dropped,
+///   world
+///   `-z`), linear within each fifth: `[0, 0.2)` S to O; `[0.2, 0.4)` O to D (the old magazine,
+///   gone at 0.4); `[0.4, 0.6)` D to O (the new one); `[0.6, 0.8)` O to S. `p` below 0 counts as 0.
+/// \pre `box` a pose of the pistol's envelope with unit orthogonal axes.
+[[nodiscard]] inline std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box,
+                                                                      double p) {
+    double const q = std::max(p, 0.0);
+    if (q >= k_pistol_magazine_seated_from) return std::nullopt;
+    Vec3<Length> const seated = triggerGripPoint(box, weapon::WeaponType::k_pistol);
+    Vec3<Length> const out = seated - box.up * k_pistol_magazine_out_mm;
+    Vec3<Length> const dropped = out - Vec3<Length>{0.0 * mm, 0.0 * mm, k_pistol_magazine_drop_mm};
+    auto const lerp = [](Vec3<Length> const& a, Vec3<Length> const& b, double t) {
+        return a + (b - a) * t;
+    };
+    if (q < 0.2) return lerp(seated, out, q / 0.2);
+    if (q < 0.4) return lerp(out, dropped, (q - 0.2) / 0.2);
+    if (q < 0.6) return lerp(dropped, out, (q - 0.4) / 0.2);
+    return lerp(out, seated, (q - 0.6) / 0.2);
+}
+
+/// \brief The shotgun's breech on the held shotgun `box` broken by `break_rad`: the mean of the
+///   centres of the rear faces (`centre - forward * half_extents.forward`) of the `breaks` parts
+///   of `weaponPartPoses(box, k_shotgun, 0, 0, break_rad)`, computed here from the modelling data
+///   (the envelope half extents `(x, y, z) = box.half_extents`, hinge `(0, -y, -z)`) as `box.center
+///   + box.up * (-y + y cos b) + box.forward * (-z + y sin b)` with `b = break_rad` (the barrels
+///   fill the envelope's height and length, centred on its `up`/`forward` axes).
+/// \pre `box` a pose of the shotgun's envelope (`half_extents` the envelope's) with unit
+///   orthogonal axes.
+[[nodiscard]] inline Vec3<Length> shotgunBreechPoint(WeaponBoxPose const& box, double break_rad) {
+    Length const y = box.half_extents.y;
+    Length const z = box.half_extents.z;
+    return box.center + box.up * (y * std::cos(break_rad) - y) +
+           box.forward * (y * std::sin(break_rad) - z);
+}
+
+}  // namespace detail
 
 /// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held box lowered by one
 ///   hand radius, so the returned point is the wrist centre under the edge): the most forward point
@@ -290,8 +363,18 @@ namespace detail {
 ///     1/2 for the right hand toward an incoming small gun's hand-over key, 3/4 for the right
 ///     hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or `k_grip`
 ///     while that is `k_ready`.
-///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`). A melee swing in flight still
-///   takes the left hand (`k_melee`) and overrides a left-hand hold of the outgoing gun.
+///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
+///   While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete switch),
+///   the left arm holds `k_reload` at the target `N + (X(p) - N) * (p / 0.2)` for `p < 0.2`,
+///   `X(p)` for `0.2 <= p < 0.8` and `X(p) + (N - X(p)) * ((p - 0.8) / 0.2)` for `p >= 0.8`, with
+///   `N` the left target the rules above give (the ready wrist for the side-arm pistol) and, on
+///   `G = firingWeaponPose(state, aim, current)`: for `k_pistol_magazine` `X(p) =
+///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
+///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
+///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The right arm is unchanged
+///   by a reload. A melee swing in flight still takes the left hand (`k_melee`) and overrides a
+///   left-hand hold of the outgoing gun or a reload.
 ///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
 ///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
@@ -433,6 +516,28 @@ namespace detail {
                 left_target = release + (left_target - release) * (2.0 * switch_progress - 1.0);
                 if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
             }
+        }
+    }
+    std::optional<ReloadMotion> const reload = reloadMotion(state, now);
+    if (reload.has_value()) {
+        WeaponBoxPose const held = firingWeaponPose(state, aim, current);
+        double const p = reload->progress;
+        Vec3<Length> const normal = left_target;
+        Vec3<Length> on{};
+        if (reload->kind == ReloadKind::k_pistol_magazine) {
+            on = detail::pistolMagazineCenter(held, p).value_or(
+                triggerGripPoint(held, weapon::WeaponType::k_pistol));
+        } else {
+            on = detail::shotgunBreechPoint(
+                held, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad());
+        }
+        left_hold = HandHold::k_reload;
+        if (p < 0.2) {
+            left_target = normal + (on - normal) * (p / 0.2);
+        } else if (p < 0.8) {
+            left_target = on;
+        } else {
+            left_target = on + (normal - on) * ((p - 0.8) / 0.2);
         }
     }
     std::optional<double> const swing = meleeSwingProgress(state);

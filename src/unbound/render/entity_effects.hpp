@@ -114,11 +114,13 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   aim, now)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot))` (PLAN-impaler:
-///   exactly one of the two spins is ever nonzero; PLAN-folding-weapons: the fold) and
-///   draws
-///   whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
-///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim`
+///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
+///   shotgunBreakRad(state, slot, now))` (PLAN-impaler: exactly one of the two spins is ever
+///   nonzero; PLAN-folding-weapons: the fold; PLAN-reload-and-flag-reach: the shotgun's break)
+///   and draws whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`), plus
+///   `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
+///   `color_for_weapon(k_pistol)`. `aim`
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
 ///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
 ///   `physics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's

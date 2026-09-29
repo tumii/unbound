@@ -318,7 +318,7 @@ namespace detail {
 /// \brief The shotgun's two barrel boxes: at `right = +-envelope.right / 2`, half extents
 ///   `(envelope.right / 2 - k_shotgun_barrel_gap / 2, envelope.forward, envelope.up)` (each
 ///   barrel holds one bore with its walls; the two `k_shotgun_barrel_gap` apart), the `+` barrel
-///   first.
+///   first. Both are `breaks` (the break-action barrels).
 [[nodiscard]] constexpr std::array<WeaponPart, 2> shotgunParts() {
     FrameOffsetMm const envelope = weaponBoxHalfExtents(weapon::WeaponType::k_shotgun);
     WeaponPart const plus{
@@ -326,7 +326,8 @@ namespace detail {
         .offset = {.right = envelope.right / 2, .forward = 0 * mm, .up = 0 * mm},
         .half_extents = {.right = (envelope.right / 2) - (k_shotgun_barrel_gap / 2),
                          .forward = envelope.forward,
-                         .up = envelope.up}};
+                         .up = envelope.up},
+        .breaks = true};
     WeaponPart minus = plus;
     minus.offset = mirroredAcrossRight(plus.offset);
     return {plus, minus};
@@ -628,6 +629,21 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
 ///   49.5 mm, is below every suit's hand radius (static_asserted in suit_geometry.hpp).
 inline constexpr FrameOffsetMm k_weapon_trigger_half_extents{
     .right = 15 * mm, .forward = 25 * mm, .up = 40 * mm};
+
+/// \brief The pistol's placeholder magazine box drawn during its reload
+/// (PLAN-reload-and-flag-reach):
+///   half extents (right 10, forward 20, up 30), inside the trigger box it slides out of (the
+///   pistol's grip; static_asserted).
+inline constexpr FrameOffsetMm k_pistol_magazine_half_extents{
+    .right = 10 * mm, .forward = 20 * mm, .up = 30 * mm};
+static_assert(k_pistol_magazine_half_extents.right <= k_weapon_trigger_half_extents.right &&
+                  k_pistol_magazine_half_extents.forward <= k_weapon_trigger_half_extents.forward &&
+                  k_pistol_magazine_half_extents.up <= k_weapon_trigger_half_extents.up,
+              "the pistol magazine fits inside the trigger box (the grip)");
+
+/// \brief How far the shotgun's barrels tilt down about their hinge at the height of its break
+///   (PLAN-reload-and-flag-reach). Engineering: visibly open, the muzzles below the grip line.
+inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 
 /// \brief The trigger box of `type` as a `k_box` part in the weapon frame: `half_extents =
 ///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * 2 / 3, -(g.up +
