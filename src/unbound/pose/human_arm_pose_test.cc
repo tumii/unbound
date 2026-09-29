@@ -332,10 +332,10 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         case Category::k_medium: {
             WeaponBoxPose const box = handHeldBox(state, aim, slot);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(
-                suit, arms.right,
-                triggerGripPoint(firingWeaponPose(state, aim, slot),
-                                 state.loadout.weapons[static_cast<std::size_t>(slot)]));
+            expectReachingFor(suit, arms.right,
+                              fistGripPoint(firingWeaponPose(state, aim, slot),
+                                            state.loadout.weapons[static_cast<std::size_t>(slot)],
+                                            detail::handRadius(suit)));
             if (c == Category::k_side_arm) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
@@ -492,8 +492,9 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, side).a;
             Vec3<Length> full_target{};
             if (done.hold == HandHold::k_grip) {
-                full_target = triggerGripPoint(firingWeaponPose(state, aim, hc.slot),
-                                               hc.weapons[static_cast<std::size_t>(hc.slot)]);
+                full_target = fistGripPoint(firingWeaponPose(state, aim, hc.slot),
+                                            hc.weapons[static_cast<std::size_t>(hc.slot)],
+                                            detail::handRadius(hc.suit));
             } else if (done.hold == HandHold::k_laser) {
                 full_target =
                     done.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
@@ -511,10 +512,10 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             if (carrier == weapon::WeaponCategoryType::k_small ||
                 carrier == weapon::WeaponCategoryType::k_medium) {
                 if (done.hold == HandHold::k_grip) {
-                    expectReachingFor(
-                        hc.suit, arm,
-                        triggerGripPoint(handoverWeaponPose(state, aim, hc.slot),
-                                         hc.weapons[static_cast<std::size_t>(hc.slot)]));
+                    expectReachingFor(hc.suit, arm,
+                                      fistGripPoint(handoverWeaponPose(state, aim, hc.slot),
+                                                    hc.weapons[static_cast<std::size_t>(hc.slot)],
+                                                    detail::handRadius(hc.suit)));
                 } else {
                     expectReachingFor(hc.suit, arm, ready_wrist);
                 }
@@ -644,10 +645,10 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                             partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
                                    BodySide::k_right)
                                 .a;
-                        EXPECT_LE(
-                            magnitude(triggerGripPoint(firingWeaponPose(state, aim, hc.slot), w) -
-                                      shoulder),
-                            reachOf(suit))
+                        EXPECT_LE(magnitude(fistGripPoint(firingWeaponPose(state, aim, hc.slot), w,
+                                                          detail::handRadius(suit)) -
+                                            shoulder),
+                                  reachOf(suit))
                             << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
                             << " carrier " << static_cast<int>(carrier) << " yaw " << yaw_deg
                             << " pitch " << pitch_deg;
@@ -847,8 +848,9 @@ TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(type));
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(suit, arms.right, trigger);
-            if (reachable(suit, arms.right.shoulder, trigger)) ++checked;
+            Vec3<Length> const wrist = fistGripPoint(spine, type, detail::handRadius(suit));
+            expectReachingFor(suit, arms.right, wrist);
+            if (reachable(suit, arms.right.shoulder, wrist)) ++checked;
         }
     }
     EXPECT_GT(checked, 0);

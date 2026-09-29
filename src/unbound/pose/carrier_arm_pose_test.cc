@@ -721,8 +721,9 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     EXPECT_LT(lengthMm(magnitude(chaingun->center - h.center)), 1e-6);
     EXPECT_NEAR(dot(chaingun->forward, h.forward), 1.0, 1e-9);
     EXPECT_NEAR(dot(chaingun->up, h.up), 1.0, 1e-9);
-    Vec3<Length> const grip = triggerGripPoint(
-        h, agent->loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)]);
+    Vec3<Length> const grip = fistGripPoint(
+        h, agent->loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+        detail::handRadius(agent->suit_type));
     HumanArmPoses const arms = humanArmPoses(*agent, aim, half);
     EXPECT_LT(lengthMm(magnitude(arms.right.wrist - grip)), 1e-6)
         << "the right wrist is on the hand-over grip";
@@ -1030,29 +1031,14 @@ std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType sui
     return found;
 }
 
-TEST(CarrierArmClearanceTest, OnTheLightAndHeavyDefaultLoadoutsNoPairEntersTheOtherPairsRestBox) {
-    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRestBox) {
+    for (suit::SuitType const suit : k_suits) {
         for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
             ADD_FAILURE() << suit::name(suit) << ": carrier " << static_cast<int>(hit.carrier)
                           << " side " << static_cast<int>(hit.side)
                           << " enters the rest box of slot " << static_cast<int>(hit.rest_slot)
                           << " by " << hit.depth_mm << " mm";
         }
-    }
-}
-
-// The documented medium exception (re-checked with PLAN-weapon-models' class envelopes) is the
-// small pair's left member in the medium carrier's (disc launcher M) rest box only: the medium pair
-// never enters the small weapons' rest boxes.
-TEST(CarrierArmClearanceTest,
-     OnTheMediumDefaultLoadoutOnlyTheSmallPairsLeftMemberEntersTheDiscRestBox) {
-    SlotWeapons const weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
-    for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit::SuitType::k_medium)) {
-        EXPECT_EQ(hit.carrier, Category::k_small)
-            << "medium pair enters slot " << static_cast<int>(hit.rest_slot);
-        EXPECT_EQ(hit.side, BodySide::k_left);
-        EXPECT_EQ(weapons[static_cast<std::size_t>(hit.rest_slot)],
-                  weapon::WeaponType::k_disc_launcher_m);
     }
 }
 
@@ -1070,10 +1056,10 @@ TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheFiringGripInTheDocumentedPitch
     for (Range const r : {Range{weapon::WeaponType::k_impaler_l, -45.0},
                           Range{weapon::WeaponType::k_impaler_ex_l, -45.0},
                           Range{weapon::WeaponType::k_mortar, -45.0},
-                          Range{weapon::WeaponType::k_disc_launcher_l, -30.0},
-                          Range{weapon::WeaponType::k_shuriken_launcher_l, -30.0},
-                          Range{weapon::WeaponType::k_grenade_launcher_l, -30.0},
-                          Range{weapon::WeaponType::k_chaingun_l, -45.0}}) {
+                          Range{weapon::WeaponType::k_disc_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_shuriken_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_grenade_launcher_l, -15.0},
+                          Range{weapon::WeaponType::k_chaingun_l, -30.0}}) {
         ASSERT_EQ(weapon::category(r.weapon), Category::k_large) << weapon::name(r.weapon);
         auto const [weapons, slot] = placedOn(suit, r.weapon, Category::k_large);
         ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);

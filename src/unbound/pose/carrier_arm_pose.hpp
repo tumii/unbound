@@ -95,16 +95,13 @@ struct CarrierArmPoses {
 ///   drawn `k_backpack` (its box narrowed at every height to the `backpackHalfRightAt` half width:
 ///   the pair roots sit on that slanted side, inside the box),
 ///   and at rest and folded every pair joint lies within `backpack_half.right + 2 *
-///   segment_radius` of the mirror plane. Other rest boxes (criterion 16(c)): on the light and
-///   heavy default loadouts, with each slot drawn in turn and settled (so every other pair-carried
-///   slot at rest) and at the hand-over pose, at pitches -45..+45 in 15-degree steps, no point of a
-///   pair member's segment axes lies inside the `idleWeaponPose` box of a slot the other pair
-///   carries (the large weapon's box does not count). Not guaranteed on the medium default loadout
-///   (re-checked 2026-09-29 with the class weapon envelopes, PLAN-weapon-models): the disc launcher
-///   M rest box, 190 mm thick across the mirror plane, reaches the small pair's left waypoint
-///   `joint[1]` (2 mm outside it, inside the 5 mm margin), so that member takes candidate 0 and its
-///   segments pass through the box (about 87 mm deep) whenever the small pair holds its chaingun S
-///   at rest; the medium pair no longer enters the chaingun S rest box.
+///   segment_radius` of the mirror plane. Other rest boxes (criterion 16(c)): on the light, medium
+///   and heavy default loadouts (re-checked 2026-09-29 with the bore-and-grip weapon envelopes,
+///   PLAN-weapon-models fix round 1, which also ended the former medium exception), with each slot
+///   drawn in turn and settled (so every other pair-carried slot at rest) and at the hand-over
+///   pose, at pitches -45..+45 in 15-degree steps, no point of a pair member's segment axes lies
+///   inside the `idleWeaponPose` box of a slot the other pair carries (the large weapon's box does
+///   not count).
 ///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2): the joints of
 ///   `weaponArmPose(state, aim.frame, -1, B, g)` with `g* = firingGripParameter(state, aim.frame,
