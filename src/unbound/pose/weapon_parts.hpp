@@ -62,8 +62,9 @@ inline constexpr double k_arm_hand_radius_scale = 1.2;
 
 /// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
 ///   (`ArmGeometry::segment_radius`, //unbound/modelling:suit) -- stands proud of the segment
-///   cylinders (both render backends trim the first cylinder's drawn start to this sphere's own
-///   surface) without reading as much thicker than the arm itself. Developer's 2026-09-15 decision
+///   cylinders (both render backends draw every cylinder from joint centre to joint centre, so the
+///   sphere covers the segment's start) without reading as much thicker than the arm itself.
+///   Developer's 2026-09-15 decision
 ///   ("joints shall not be much thicker than the segments... the spheres are stand-ins, don't
 ///   over-invest") dropped this from 1.75 (originally sized to clear the back-mounted weapon stack)
 ///   into the 1.0-1.2 range.
@@ -72,9 +73,9 @@ inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 /// \brief The elbow joint's drawn sphere radius, as a multiple of the segment radius
 ///   (`ArmGeometry::segment_radius`). Shares `k_arm_root_joint_radius_scale`'s own value (both read
 ///   as "a joint, barely thicker than the segment"); kept as its own named constant because the
-///   two read differently even though they currently agree numerically. Both render backends trim
-///   each of the two segment cylinders' end nearest the elbow to this sphere's own surface, same
-///   as the root's own single trimmed segment.
+///   two read differently even though they currently agree numerically. Both render backends draw
+///   the segment cylinders to the joint centres, so this sphere covers both segment ends meeting
+///   at the elbow.
 inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius_scale;
 
 /// \brief How far a point on an arm segment may sit inside the suit's body (every `suitBody` part

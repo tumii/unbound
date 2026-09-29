@@ -168,8 +168,8 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 /// \brief The 2D utility arm: `armPose(state, aim, now, flags)` projected into the slice -- per
 ///   segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
 ///   k_arm_root_joint_radius_scale` at the root, `segment_radius * k_arm_elbow_joint_radius_scale`
-///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`,
-///   trimmed at the circles (the last untrimmed at the hand), and the hand at
+///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
+///   (joint centre to joint centre), and the hand at
 ///   `joint[segment_count]` as a filled circle of `segment_radius * k_arm_hand_radius_scale`;
 ///   colours as the 3D `addArm` (`effect_color` is unused, kept for the same signature every other
 ///   `draw*` function in this file shares).

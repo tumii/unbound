@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <numbers>
 
 namespace unbound::render3d {
@@ -260,6 +261,52 @@ MeshData buildBoxMesh(float half_width_mm, float half_height_mm, float half_leng
         pushTriangle(mesh.indices, base + 0, base + 1, base + 2, false);
         pushTriangle(mesh.indices, base + 0, base + 2, base + 3, false);
     }
+
+    return mesh;
+}
+
+MeshData buildWedgeMesh(float half_width_mm, float half_height_mm, float half_length_mm) {
+    MeshData mesh;
+    if (half_width_mm <= 0.0f || half_height_mm <= 0.0f || half_length_mm <= 0.0f) {
+        return mesh;
+    }
+
+    double const hx = half_width_mm;
+    double const hy = half_height_mm;
+    double const hz = half_length_mm;
+    double const slant_length = std::sqrt((hx * hx) + (hy * hy));
+
+    struct Point {
+        double x, y, z;
+    };
+    Point const bottom_back{-hx, -hy, -hz};
+    Point const bottom_front{-hx, -hy, hz};
+    Point const inner_top_back{-hx, hy, -hz};
+    Point const inner_top_front{-hx, hy, hz};
+    Point const outer_top_back{hx, hy, -hz};
+    Point const outer_top_front{hx, hy, hz};
+
+    mesh.vertices.reserve(18);
+    mesh.indices.reserve(24);
+
+    auto const push_face = [&mesh](std::initializer_list<Point> corners, Point normal) {
+        std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (Point const& corner : corners) {
+            mesh.vertices.push_back(
+                makeVertex(corner.x, corner.y, corner.z, normal.x, normal.y, normal.z));
+        }
+        std::uint32_t const count = static_cast<std::uint32_t>(corners.size());
+        for (std::uint32_t k = 1; k + 1 < count; ++k) {
+            pushTriangle(mesh.indices, base, base + k, base + k + 1, false);
+        }
+    };
+
+    push_face({bottom_front, outer_top_front, inner_top_front}, {0.0, 0.0, 1.0});
+    push_face({bottom_back, inner_top_back, outer_top_back}, {0.0, 0.0, -1.0});
+    push_face({bottom_back, bottom_front, inner_top_front, inner_top_back}, {-1.0, 0.0, 0.0});
+    push_face({inner_top_back, inner_top_front, outer_top_front, outer_top_back}, {0.0, 1.0, 0.0});
+    push_face({bottom_back, outer_top_back, outer_top_front, bottom_front},
+              {hy / slant_length, -hx / slant_length, 0.0});
 
     return mesh;
 }

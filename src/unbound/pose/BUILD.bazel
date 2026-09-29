@@ -312,6 +312,7 @@ cc_test(
     deps = [
         ":body",
         ":body_frame",
+        ":weapon_parts",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
