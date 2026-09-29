@@ -504,6 +504,19 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
     }
 }
 
+// PLAN-weapon-stow-and-equip: the swing anchor beside the right hip.
+TEST(DerivedSwingTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsSwing) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        BodyProportions const& p = g.body_proportions;
+        FrameOffsetMm const expected{.right = p.hip_half_width + p.hip_joint_radius + k_stow_gap,
+                                     .forward = 0 * mm,
+                                     .up = bodyLandmarks(p).hip_up};
+        EXPECT_EQ(derivedSwing(p), expected) << suit::name(t);
+        EXPECT_EQ(g.swing, expected) << suit::name(t);
+    }
+}
+
 TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponArm) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);

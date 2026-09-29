@@ -17,6 +17,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The keyframe rig of arm_rig.hpp (PLAN-utility-arm-rig): keyframe directions, forward
 // kinematics, the per-segment slerp blend and the two-segment weapon-arm helpers. Relations only;
@@ -368,6 +369,97 @@ TEST(FiringGripParameterTest, IsTheGripNearestTheFiringKeyframesHand) {
                                      firingGripParameter(state, aim, side, box), 1e-9 * mm);
             }
         }
+    }
+}
+
+// --- weaponArmPoseAt (PLAN-weapon-stow-and-equip) ---
+
+// weaponArmPose on a grip is weaponArmPoseAt on that grip's point.
+TEST(WeaponArmPoseAtTest, EqualsWeaponArmPoseForTheGripPointOfABox) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                WeaponBoxPose box = k_box;
+                box.center = weaponArmRoot(state, aim, side) +
+                             Vec3<Length>{120.0 * mm, 180.0 * mm, -90.0 * mm};
+                for (Length const g :
+                     std::array<Length, 3>{-box.half_extents.z, Length{}, box.half_extents.z}) {
+                    ChainPosture const by_box = weaponArmPose(state, aim, side, box, g);
+                    ChainPosture const by_point =
+                        weaponArmPoseAt(state, aim, side, armGripPoint(box, g));
+                    ASSERT_EQ(by_box.segment_count, by_point.segment_count);
+                    for (std::size_t j = 0; j <= 2; ++j) {
+                        expectNearPoint(by_box.joint[j], by_point.joint[j], 1e-9 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A target within the two segments' reach is reached within 1e-6 mm, one beyond it gets a straight
+// arm toward it, and both segments keep their exact lengths either way.
+TEST(WeaponArmPoseAtTest, ReachesAReachableTargetAndStretchesStraightTowardAnUnreachableOne) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        std::array<Length, 2> const l = detail::weaponArmSegmentLengths(suit);
+        Length const reach = l[0] + l[1];
+        for (double const side : {1.0, sideFor(suit)}) {
+            for (Vec3<double> const& aim : k_aims) {
+                Vec3<Length> const root = weaponArmRoot(state, aim, side);
+                for (Vec3<double> const dir : {normalized(Vec3<double>{0.3, 0.8, -0.2}),
+                                               normalized(Vec3<double>{-0.5, 0.1, 0.9})}) {
+                    for (double const fraction : {0.2, 0.6, 0.99, 1.0, 1.01, 1.8}) {
+                        Vec3<Length> const target = root + dir * (reach * fraction);
+                        ChainPosture const arm = weaponArmPoseAt(state, aim, side, target);
+                        ASSERT_EQ(arm.segment_count, 2);
+                        expectNearPoint(root, arm.joint[0], 1e-9 * mm);
+                        EXPECT_QUANTITY_NEAR(l[0], magnitude(arm.joint[1] - arm.joint[0]),
+                                             l[0] * 1e-9);
+                        EXPECT_QUANTITY_NEAR(l[1], magnitude(arm.joint[2] - arm.joint[1]),
+                                             l[1] * 1e-9);
+                        if (fraction <= 1.0) {
+                            expectNearPoint(target, arm.joint[2], 1e-6 * mm);
+                        } else {
+                            expectNearPoint(root + dir * reach, arm.joint[2], 1e-6 * mm);
+                            expectNearPoint(root + dir * l[0], arm.joint[1], 1e-6 * mm);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- the large firing mount (k_suit_geometries' Sources, PLAN-weapon-stow-and-equip) ---
+
+// firing[k_left_shoulder] is the muzzle anchor of a class-target large box whose trigger centre
+// sits on the large arm's fire-keyframe effector E_f at level aim, yaw 0: E_f recovered from the
+// mount by the documented construction lies within 5 mm of E_f, on every suit.
+TEST(LargeFiringMountTest, TheMountPutsTheClassTargetTriggerOnTheFireKeyframesEffector) {
+    FrameOffsetMm const target = weaponClassTarget(weapon::WeaponCategoryType::k_large);
+    double const z_l = static_cast<double>(target.forward.numerical_value_in(mm));
+    double const y_l = static_cast<double>(target.up.numerical_value_in(mm));
+    double const trigger_up =
+        static_cast<double>(k_weapon_trigger_half_extents.up.numerical_value_in(mm));
+    Vec3<double> const aim = aimDirFromYawPitch(0.0, 0.0);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        detail::HeadingBasis const h = detail::headingBasis(aim);
+        Vec3<Length> const effector =
+            armForward(weaponArmRoot(state, aim, -1.0), aim,
+                       armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, -1.0),
+                       detail::weaponArmSegmentLengths(suit), 2)[2];
+        FrameOffsetMm const mount = firingOffset(suit, FiringMount::k_left_shoulder);
+        FrameOffsetMm const muzzle_body{.right = mount.right,
+                                        .forward = mount.forward,
+                                        .up = mount.up + suitGeometry(suit).eye_height};
+        Vec3<Length> const predicted = detail::bodyPoint(state, h, muzzle_body) -
+                                       h.horizontal * ((z_l + z_l * 2.0 / 3.0) * mm) -
+                                       Vec3<double>{0.0, 0.0, 1.0} * ((y_l + trigger_up) * mm);
+        EXPECT_LE(magnitude(predicted - effector).numerical_value_in(mm), 5.0)
+            << static_cast<int>(suit);
     }
 }
 
