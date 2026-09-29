@@ -255,6 +255,17 @@ Vec3<Length> worldToLocal(WeaponBoxPose const& p, Vec3<Length> const& w) {
     return Vec3<Length>{dot(d, p.right), dot(d, p.up), dot(d, p.forward)};
 }
 
+// Distance from `w` to the nearest point of the oriented box `b` (0 when inside).
+Length boxDistance(WeaponBoxPose const& b, Vec3<Length> const& w) {
+    Vec3<Length> const q = worldToLocal(b, w);
+    auto excess = [](Length v, Length half) {
+        Length const a = v < Length{0.0 * mm} ? Length{-v} : v;
+        return a > half ? Length{a - half} : Length{0.0 * mm};
+    };
+    return magnitude(Vec3<Length>{excess(q.x, b.half_extents.x), excess(q.y, b.half_extents.y),
+                                  excess(q.z, b.half_extents.z)});
+}
+
 TEST(WeaponPartPosesBreakTest, TheShotgunsTwoBarrelsAreItsBreakingParts) {
     std::size_t breaking = 0;
     for (WeaponPart const& part : weaponParts(WeaponType::k_shotgun)) {
@@ -396,8 +407,9 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
                 Length const clear = detail::handRadius(suit) +
                                      magnitude(weaponFrameVec(k_pistol_magazine_half_extents));
                 EXPECT_QUANTITY_NEAR(clear, magnitude(magazine->center - left.wrist), k_tol);
-                EXPECT_GT(dot(magazine->center - left.wrist, left.wrist - left.elbow),
-                          0.0 * mm * mm);
+                expectVecNear(left.wrist + normalized(left.wrist - left.elbow) * clear,
+                              magazine->center, k_tol);
+                EXPECT_GE(boxDistance(*magazine, left.wrist), detail::handRadius(suit) - k_tol);
                 Vec3<Length> const named =
                     *detail::pistolMagazineCenter(heldWeaponPose(state, aim), p);
                 expectVecNear(detail::clampedToReach(left.shoulder, named, reachOf(suit)),
@@ -430,6 +442,28 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
             if (p == 0.0) {
                 expectVecNear(triggerGripPoint(held, WeaponType::k_pistol), magazine->center,
                               k_tol);
+            }
+        }
+    }
+}
+
+// The slide is monotonic: the magazine moves further below the grip as p grows toward 0.2, and
+// covers at least the plan's out distance (D >= k_pistol_magazine_out_mm) by the end of it.
+TEST(PistolMagazinePoseTest, SlideDepthGrowsWithProgressAndReachesTheOutDistance) {
+    for (suit::SuitType const suit : k_suits) {
+        Length last = -1.0 * mm;
+        for (double const p : {0.02, 0.06, 0.1, 0.14, 0.18, 0.199}) {
+            PlayerState const state = pistolReloadAt(suit, p);
+            WeaponAim const aim = levelAim(state, 0.0);
+            WeaponBoxPose const held = heldWeaponPose(state, aim);
+            std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, k_now);
+            if (!magazine.has_value()) break;  // out point beyond reach: covered above
+            Length const depth =
+                dot(triggerGripPoint(held, WeaponType::k_pistol) - magazine->center, held.up);
+            EXPECT_GT(depth, last) << p;
+            last = depth;
+            if (p == 0.199) {
+                EXPECT_GE(depth, Length{k_pistol_magazine_out_mm} * (0.199 / 0.2) - k_tol);
             }
         }
     }
