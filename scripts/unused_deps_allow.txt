@@ -20,6 +20,7 @@
 //src/unbound/app:tutorial_input_test -> //src/unbound/ui:tutorial_view  # used without include: TutorialGates at src/unbound/app/tutorial_input_test.cc:22
 //src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/client_actions_test.cc:120
 //src/unbound/client:game_client_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/game_client_test.cc:99
+//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepProjectile at src/unbound/client/remote_projectile_reconstructor_test.cc:83, isProjectileExpired at :520
 //src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/client/remote_projectile_reconstructor_test.cc:60
 //src/unbound/net:messages_test -> //src/unbound/world:chat  # used without include: ChatMessage at src/unbound/net/messages_test.cc:666
 //src/unbound/net:messages_test -> //src/unbound/world:game_mode  # used without include: ModeKind at src/unbound/net/messages_test.cc:473
@@ -114,3 +115,4 @@
 //unbound/game:game -> //unbound/game:shield  # umbrella: game:game re-exports its member list
 //unbound/game:game -> //unbound/game:shock  # umbrella: game:game re-exports its member list
 //unbound/game:game -> //unbound/game:weapon_rating  # umbrella: game:game re-exports its member list
+//unbound/game:loadout -> //unbound/common:enum  # used without include: toUnderlying at unbound/game/loadout.hpp:165

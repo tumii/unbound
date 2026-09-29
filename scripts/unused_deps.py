@@ -13,6 +13,11 @@ allowlist   one `//a:b -> //c:d  # reason` per line; `#` starts a comment; blank
 query       one `bazel query --output=xml` call (QUERY_ARGV) over //src/..., //unbound/...,
             //tools/... and //third_party/..., read for every cc rule's `srcs`, `hdrs`,
             `includes` and `deps`; the third_party rules are read only as deps.
+limits      a type named only through an included header's signatures counts as provided
+            by that header (the type's own dep is not required); neither the include scan
+            nor a name sweep over the sources sees free functions or templates reached
+            transitively, so every removal the check suggests still has to build, link and
+            pass the tests.
 """
 
 from __future__ import annotations
