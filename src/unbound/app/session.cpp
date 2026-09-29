@@ -1337,8 +1337,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // stamped on the ego BEFORE the server reads the world, so the
             // rebuild is never mistaken for a team switch (which destroys the
             // body it just built).
+            std::optional<ArmPouch> const carried_pouch = server.carriedPouchFor(
+                k_ego_agent_id, respawn.initial_state.suit_type, respawn.initial_state.arm.item);
             for (PlayerState& agent : world.agents) {
-                if (agent.agent_id == k_ego_agent_id) agent.team_id = session_team;
+                if (agent.agent_id != k_ego_agent_id) continue;
+                agent.team_id = session_team;
+                if (carried_pouch) {
+                    agent.arm.items_ready = carried_pouch->items_ready;
+                    agent.arm.refill_remaining_ns = carried_pouch->refill_remaining;
+                }
             }
             server = GameServer(*active_map, std::move(world), k_history_capacity);
             session_view.resetRounds();
