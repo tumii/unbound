@@ -122,7 +122,9 @@ namespace unbound {
 ///   overtime kind byte after `mode_changes`. Bumped to 53 (PLAN-utility-arm-rig): a flag carries
 ///   `grabbed_at` (`u8` presence, 0 or 1, any other value rejected; then the tick as `i64` ns when
 ///   present) and `grabbed_from` (the `putPoint` layout, three `i64` mm) after `launches`.
-inline constexpr std::uint8_t k_snapshot_format_version = 53;
+///   Bumped to 54 (PLAN-wrist-laser): `PlayerControls` carries `laser_held` (a bool after
+///   `attach_held`) and `AgentLook` carries `laser_on` (a bool after `aim_target`).
+inline constexpr std::uint8_t k_snapshot_format_version = 54;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -170,7 +172,7 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
 /// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
-///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach levels, thrust_z,
+///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach/laser levels, thrust_z,
 ///   view_yaw, view_pitch, then the aim target: a presence byte (0 = none, 1 = present; any other
 ///   value is rejected with std::runtime_error by every decoder), followed, when present, by the
 ///   point in the `putPoint` layout) in the layout `serializeWorldInput` uses for an agent's

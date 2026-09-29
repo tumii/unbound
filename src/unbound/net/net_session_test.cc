@@ -1431,6 +1431,53 @@ std::uint64_t handshakeJoiner(GameHost& host, LoopbackLink& link, Channel& clien
     return id;
 }
 
+// PLAN-wrist-laser smoke: joiner A holds the laser (its controls' laser_held); the host's world
+// then has A's look.laser_on set, and so does the snapshot the other joiner B decodes.
+TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::uint64_t const id_a = handshakeJoiner(host, link, link.client());
+    std::uint64_t const id_b = handshakeJoiner(host, link, second_link);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+    (void)link.client().receive();
+    (void)second_link.receive();
+
+    auto laser_of = [&](WorldState const& w) -> std::optional<bool> {
+        for (PlayerState const& a : w.agents) {
+            if (a.agent_id == id_a) return a.look.laser_on;
+        }
+        return std::nullopt;
+    };
+    ASSERT_EQ(laser_of(host.state()), std::optional<bool>{false});
+
+    bool host_sees = false;
+    bool b_sees = false;
+    for (int t = 0; t < 60 && !(host_sees && b_sees); ++t) {
+        PlayerControls held;
+        held.laser_held = true;
+        held.tick = host.state().tick + (k_tick_ns * ns);
+        link.client().send(encodeInputs({held}));
+        second_link.send(encodeInputs({PlayerControls{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+        if (laser_of(host.state()) == std::optional<bool>{true}) host_sees = true;
+        for (auto const& [from, dg] : second_link.receive()) {
+            if (messageType(dg) != MessageType::k_snapshot) continue;
+            if (laser_of(decodeSnapshot(dg)) == std::optional<bool>{true}) b_sees = true;
+        }
+    }
+    EXPECT_TRUE(host_sees) << "the host's world never had the joiner's laser on";
+    EXPECT_TRUE(b_sees) << "the other joiner's snapshot never had the laser on";
+}
+
 // PLAN-prenet-identity-and-blast smoke: A (uid U, name "Alice") joins, earns a stat, goes
 // silent; B joins with the SAME uid U more than k_stale_takeover_ticks (but well under the 5s
 // timeout) later and spawns -- A's stale slot is released at once and its row folds into B's,

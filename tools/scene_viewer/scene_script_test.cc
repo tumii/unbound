@@ -738,6 +738,26 @@ TEST(InputForTickTest, JetHeldCoversItsDuration) {
     EXPECT_FALSE(inputForTick(script, 25).controls.jet_held);
 }
 
+// PLAN-wrist-laser: `laser:<ms>` parses like `jet:<ms>` and holds laser_held for its duration.
+TEST(InputForTickTest, LaserParsesAndHoldsLaserHeldForItsDuration) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "laser:200@50"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_laser);
+    EXPECT_EQ(script.actions[0].at_ms, 50);
+    EXPECT_EQ(script.actions[0].duration_ms, 200);
+
+    EXPECT_FALSE(inputForTick(script, 4).controls.laser_held);
+    for (std::int64_t tick = 5; tick <= 24; ++tick) {
+        SCOPED_TRACE(tick);
+        EXPECT_TRUE(inputForTick(script, tick).controls.laser_held);
+        EXPECT_FALSE(inputForTick(script, tick).controls.jet_held);
+    }
+    EXPECT_FALSE(inputForTick(script, 25).controls.laser_held);
+}
+
 // PLAN-jetpack-blast Phase B: k_dash is instantaneous (dash_pressed), same
 // shape as k_fire's fire_pressed.
 TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {

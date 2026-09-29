@@ -423,6 +423,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putI8(b, controls.thrust_z);
     putBool(b, controls.ski_held);
     putBool(b, controls.attach_held);
+    putBool(b, controls.laser_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
     putOptionalPoint(b, controls.aim_target);
@@ -438,6 +439,7 @@ PlayerControls getControls(Reader& r) {
     controls.thrust_z = r.i8();
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
+    controls.laser_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -460,6 +462,7 @@ PlayerControls getCheckedControls(Reader& r) {
     }
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
+    controls.laser_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -720,12 +723,14 @@ void putLook(Bytes& b, AgentLook const& look) {
     putU16(b, look.view_yaw);
     putI16(b, look.view_pitch);
     putOptionalPoint(b, look.aim_target);
+    putBool(b, look.laser_on);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
     look.view_yaw = r.u16();
     look.view_pitch = checkedViewPitch(r, "view_pitch");
     look.aim_target = getOptionalPoint(r, "aim_target");
+    look.laser_on = r.boolean();
     return look;
 }
 

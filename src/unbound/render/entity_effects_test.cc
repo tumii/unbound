@@ -1,0 +1,165 @@
+#include "src/unbound/render/entity_effects.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/loadout.hpp"
+
+namespace unbound::render {
+namespace {
+
+constexpr double k_tol_mm = 1e-6;
+constexpr std::int64_t k_pose_ns = 3'456'789'012;
+
+// A body at (x, y) with its laser on, holding its default first weapon.
+PlayerState laserAgent(std::uint64_t id, std::int64_t x_mm, std::int64_t y_mm) {
+    PlayerState state;
+    state.agent_id = id;
+    state.suit_type = suit::SuitType::k_medium;
+    state.loadout.weapons = defaultLoadout(state.suit_type).weapons;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.previous = state.slots.current;
+    state.look.laser_on = true;
+    state.body.position = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, 0 * mm};
+    state.body.prev_position = state.body.position;
+    return state;
+}
+
+RenderAgent renderAgent(PlayerState const& state) {
+    RenderAgent agent;
+    agent.state = state;
+    return agent;
+}
+
+// The ego (id 1, with a body) and two remote agents (ids 2 and 3).
+FrameScene laserScene() {
+    FrameScene scene;
+    scene.pose_ns = k_pose_ns;
+    scene.ego_has_body = true;
+    scene.ego = laserAgent(1, 0, 0);
+    scene.agents = {renderAgent(laserAgent(2, 4000, 1000)),
+                    renderAgent(laserAgent(3, -3000, 2500))};
+    return scene;
+}
+
+MarkerBeam fallbackBeam(std::optional<std::uint64_t> wrist_agent) {
+    return MarkerBeam{.start_mm = {11.0, 22.0, 33.0},
+                      .end_mm = {9000.0, -8000.0, 700.0},
+                      .color = {0.25f, 0.5f, 0.75f, 1.0f},
+                      .wrist_agent = wrist_agent};
+}
+
+// An ego aim that differs from weaponAimOf(ego), so the test sees which one is used.
+WeaponAim egoAim(PlayerState const& ego) {
+    Vec3<double> const view = aimDirFromYawPitch(1.1, 0.2);
+    return weaponAim(ego, eyePoint(ego) + view * (10'000.0 * mm), view);
+}
+
+void expectStartAt(Vec3<Length> const& want, MarkerBeam const& beam) {
+    EXPECT_NEAR(want.x.numerical_value_in(mm), beam.start_mm.x, k_tol_mm);
+    EXPECT_NEAR(want.y.numerical_value_in(mm), beam.start_mm.y, k_tol_mm);
+    EXPECT_NEAR(want.z.numerical_value_in(mm), beam.start_mm.z, k_tol_mm);
+}
+
+void expectSameStart(MarkerBeam const& want, MarkerBeam const& got) {
+    EXPECT_EQ(want.start_mm.x, got.start_mm.x);
+    EXPECT_EQ(want.start_mm.y, got.start_mm.y);
+    EXPECT_EQ(want.start_mm.z, got.start_mm.z);
+}
+
+void expectEndAndColorKept(MarkerBeam const& want, MarkerBeam const& got) {
+    EXPECT_EQ(want.end_mm.x, got.end_mm.x);
+    EXPECT_EQ(want.end_mm.y, got.end_mm.y);
+    EXPECT_EQ(want.end_mm.z, got.end_mm.z);
+    EXPECT_EQ(want.color.r, got.color.r);
+    EXPECT_EQ(want.color.g, got.color.g);
+    EXPECT_EQ(want.color.b, got.color.b);
+    EXPECT_EQ(want.color.a, got.color.a);
+    EXPECT_EQ(want.wrist_agent, got.wrist_agent);
+}
+
+TEST(WristAnchoredBeamTest, ABeamNamingNoAgentIsUnchanged) {
+    FrameScene const scene = laserScene();
+    MarkerBeam const beam = fallbackBeam(std::nullopt);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    expectSameStart(beam, out);
+    expectEndAndColorKept(beam, out);
+}
+
+TEST(WristAnchoredBeamTest, TheEgosBeamStartsAtItsWristPointWithTheDrawnAimAtThePoseTime) {
+    FrameScene const scene = laserScene();
+    WeaponAim const aim = egoAim(scene.ego);
+    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim);
+    expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
+    expectEndAndColorKept(beam, out);
+}
+
+TEST(WristAnchoredBeamTest, ARemoteAgentsBeamStartsAtItsWristPointWithItsOwnAim) {
+    FrameScene const scene = laserScene();
+    for (RenderAgent const& agent : scene.agents) {
+        MarkerBeam const beam = fallbackBeam(agent.state.agent_id);
+        MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+        SCOPED_TRACE(agent.state.agent_id);
+        expectStartAt(
+            wristLaserPoint(agent.state, weaponAimOf(agent.state), tickFromNanos(k_pose_ns)), out);
+        expectEndAndColorKept(beam, out);
+    }
+}
+
+TEST(WristAnchoredBeamTest, TheFirstAgentEntryWithTheIdWins) {
+    FrameScene scene = laserScene();
+    PlayerState duplicate = laserAgent(2, -6000, -6000);
+    scene.agents.push_back(renderAgent(duplicate));
+    MarkerBeam const out = wristAnchoredBeam(fallbackBeam(2), scene, egoAim(scene.ego));
+    PlayerState const& first = scene.agents[0].state;
+    expectStartAt(wristLaserPoint(first, weaponAimOf(first), tickFromNanos(k_pose_ns)), out);
+}
+
+TEST(WristAnchoredBeamTest, ABodilessEgosIdResolvesThroughTheAgentsOrFallsBack) {
+    FrameScene scene = laserScene();
+    scene.ego_has_body = false;
+    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    expectSameStart(beam, out);
+    expectEndAndColorKept(beam, out);
+
+    PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
+    scene.agents.push_back(renderAgent(listed));
+    MarkerBeam const via_agents = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    expectStartAt(wristLaserPoint(listed, weaponAimOf(listed), tickFromNanos(k_pose_ns)),
+                  via_agents);
+    expectEndAndColorKept(beam, via_agents);
+}
+
+// With a body, the ego's id resolves to the ego even when an agents entry carries it too.
+TEST(WristAnchoredBeamTest, ABodiedEgosIdResolvesToTheEgoEvenWhenAnAgentSharesIt) {
+    FrameScene scene = laserScene();
+    ASSERT_TRUE(scene.ego_has_body);
+    PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
+    scene.agents.insert(scene.agents.begin(), renderAgent(listed));
+    WeaponAim const aim = egoAim(scene.ego);
+    MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim);
+    expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
+    expectEndAndColorKept(beam, out);
+}
+
+TEST(WristAnchoredBeamTest, AnIdMatchingNoDrawnAgentKeepsTheFallbackStart) {
+    FrameScene const scene = laserScene();
+    MarkerBeam const beam = fallbackBeam(99);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    expectSameStart(beam, out);
+    expectEndAndColorKept(beam, out);
+}
+
+}  // namespace
+}  // namespace unbound::render

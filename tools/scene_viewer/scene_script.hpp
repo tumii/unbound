@@ -44,7 +44,8 @@ enum class SceneMenu { k_none, k_config, k_loadout, k_map_select, k_connecting }
 enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
-/// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`move`/`thrust_z` kinds
+/// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`laser`/`move`/`thrust_z`
+///   kinds
 ///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see
 ///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
 ///   `move_dir` is the travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical
@@ -84,6 +85,11 @@ struct SceneAction {
         /// active (see `sceneInputsForTick`, tools/scene_viewer/scene_runner.hpp). Not resolved
         /// by `inputForTick` itself (it has no world state); see `aimAtTargetForTick`.
         k_aim_at,
+        /// The wrist laser (`PlayerControls::laser_held`, PLAN-wrist-laser), token
+        /// `laser:<ms>`, the same form as `jet:<ms>`: held for `duration_ms`. The real game sets
+        /// it from V; the sim copies it into `AgentLook::laser_on`, so the acting agent's left
+        /// arm points and its beam is drawn.
+        k_laser,
     };
     Kind kind = Kind::k_fire;
     std::int64_t at_ms = 0;

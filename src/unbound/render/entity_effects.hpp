@@ -304,6 +304,22 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian);
 
+/// \brief `beam` with its start moved to the front face of the wrist laser box as drawn this
+///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time.
+/// \detail With `tick = tickFromNanos(scene.pose_ns)`: when `beam.wrist_agent` is empty, `beam`
+///   unchanged; when it names the ego (`scene.ego_has_body` and `scene.ego.agent_id`), `start_mm =
+///   wristLaserPoint(scene.ego, ego_aim, tick)` (`ego_aim` the aim the ego's body is drawn with);
+///   else when it names the first `scene.agents` entry with that id, `start_mm =
+///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick)`; otherwise `beam` unchanged
+///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
+///   sub-tick posed states, so the start is the drawn box's front face. `end_mm` and `color` are
+///   never changed (the end stays the cast from the snapshot state, at most a tick of travel away
+///   from the drawn one). Pure.
+/// \pre `ego_aim.frame` unit; every named agent's state as `humanArmPoses`.
+[[nodiscard]] unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam,
+                                                    unbound::FrameScene const& scene,
+                                                    unbound::WeaponAim const& ego_aim);
+
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now)`
 ///   (pose/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms holding
 ///   what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color` (exactly
@@ -315,7 +331,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (`addOrientedWedge`) on each side filling the taper. Tone: `effect_color` for the visor;
 ///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, hip and knee joints, the
 ///   hands and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length
-///   draws only its end spheres (capsule) or nothing (cylinder).
+///   draws only its end spheres (capsule) or nothing (cylinder). `k_body` also draws the wrist
+///   laser box `wristLaserBox(state, aim, now)` (pose/human_arm_pose.hpp) as one `addOrientedBox`
+///   in `effect_color`; `k_capsule` has no posed forearm and draws no box.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
@@ -324,7 +342,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`).
+///   (shape and `bodyPartTone`), plus the wrist laser box on the left forearm (`wristLaserBox`,
+///   one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
