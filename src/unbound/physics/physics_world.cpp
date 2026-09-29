@@ -27,10 +27,14 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {
+
+static_assert(toNanos(k_slot_switch_granularity) == k_physics_tick_ns,
+              "slotSwitchDuration rounds to 10 ms, which must be one physics tick");
 
 namespace {
 
@@ -1792,8 +1796,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
     if (slot_switch_performed) {
         NanosecondI64 const switch_elapsed = now - *new_switched_at;
-        NanosecondI64 const switch_remaining =
-            std::max<NanosecondI64>(0 * ns, suit_row.slot_switch_duration - switch_elapsed);
+        NanosecondI64 const switch_remaining = std::max<NanosecondI64>(
+            0 * ns, slotSwitchDuration(prev.suit_type, prev.loadout.weapons,
+                                       static_cast<InventorySlot>(new_current_slot)) -
+                        switch_elapsed);
         new_cooldowns[new_current_slot] =
             std::max<NanosecondI64>(new_cooldowns[new_current_slot], switch_remaining);
     }
