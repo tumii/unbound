@@ -3934,5 +3934,359 @@ TEST(GameServerPouchTest, LivePlacedMinesStillTrimTheCarriedPouch) {
     EXPECT_LT(expected, static_cast<int>(carried->items_ready)) << "test setup: the trim must bite";
 }
 
+// ---------------------------------------------------------------------------
+// Follow-ups to PLAN-grenade-pouch-persists: a flag carrier's record is the empty pouch, and every
+// round or match boundary erases the records and refills every live agent's pouch.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A duelist whose grenade pouch is empty, so a refill is observable.
+PlayerState emptyPouchDuelist(double x_mm) {
+    PlayerState p = makeDuelist(x_mm);
+    p.arm.item = ArmItem::k_grenade;
+    p.arm.items_ready = 0;
+    return p;
+}
+
+std::uint8_t grenadeCapacity(PlayerState const& p) {
+    return armCapacity(p.suit_type, ArmItem::k_grenade);
+}
+
+// The live agent's pouch is full with no refill running.
+void expectFullPouch(GameServer const& server, std::uint64_t id) {
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, armCapacity(agent->suit_type, agent->arm.item));
+    EXPECT_EQ(agent->arm.refill_remaining_ns, 0 * ns);
+}
+
+// Respawning `id` with an empty grenade pouch starts it full: the boundary left no spent record.
+void expectRespawnStartsFull(GameServer& server, std::uint64_t id, PlayerState respawn) {
+    server.resetAgent(id, respawn);
+    PlayerState const* agent = liveAgent(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, grenadeCapacity(respawn));
+}
+
+// A CTF match on a flat map, one stand per team, a long clock so no boundary interferes.
+struct CtfPouchMatch {
+    std::unique_ptr<GameServer> server;
+    std::uint64_t red = 0;
+    std::uint64_t blue = 0;
+};
+
+CtfPouchMatch startCtfPouchMatch() {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 1, k_stand_1_x_mm, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, k_stand_2_x_mm, 0.0, 0.0});
+    CtfPouchMatch m;
+    m.server = std::make_unique<GameServer>(map, Slice{}, 64);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.time_limit_s = 3600;
+    rules.warmup_s = 0;
+    rules.score_limit = 10;
+    m.server->setModeRules(rules);
+    PlayerState red = makeAgent(8000.0, 0.0, 0, k_carry_suit);
+    red.arm.item = ArmItem::k_grenade;
+    red.arm.items_ready = armCapacity(k_carry_suit, ArmItem::k_grenade);
+    m.red = m.server->addAgent(red);
+    m.blue = m.server->addAgent(makeAgent(12000.0, 0.0, 0, k_carry_suit));
+    EXPECT_TRUE(m.server->assignTeam(m.red, 1));
+    EXPECT_TRUE(m.server->assignTeam(m.blue, 2));
+    EXPECT_TRUE(tickUntilPhase(*m.server, MatchPhase::k_live, 10))
+        << "test setup: the match must go live";
+    return m;
+}
+
+// A duel on a flat map with team 2's flag stand under `a`, so `a` grabs it on spawning.
+GameMap duelMapWithStandUnderA() {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -20000.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 0.0, 0.0, 0.0});
+    return map;
+}
+
+}  // namespace
+
+TEST(GameServerPouchTest, AFlagCarrierIsRecordedWithTheEmptyPouch) {
+    CtfPouchMatch m = startCtfPouchMatch();
+    GameServer& server = *m.server;
+    grabEnemyFlag(server, m.red);
+    PlayerState const* carrier = liveAgent(server, m.red);
+    ASSERT_NE(carrier, nullptr);
+    ASSERT_EQ(carrier->arm.item, ArmItem::k_flag);
+    // The record is written at the end of the tick, so aging by zero reads it back as written.
+    auto const carried = server.carriedPouchFor(m.red, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(carried.has_value());
+    EXPECT_EQ(*carried,
+              carriedArmPouch(ArmPouch{0, 0 * ns}, 0 * ns, k_carry_suit, ArmItem::k_grenade));
+}
+
+TEST(GameServerPouchTest, ACarrierWhoDiesWithTheFlagRespawnsFromZeroAgedByTheTimeDead) {
+    CtfPouchMatch m = startCtfPouchMatch();
+    GameServer& server = *m.server;
+    ASSERT_GT(toNanos(armReloadNs(ArmItem::k_grenade)), 8 * k_tick_ns)
+        << "test setup: the reload must outlast the few ticks around the death";
+    grabEnemyFlag(server, m.red);
+    killCarrier(server, m.red);
+    for (int i = 0; i < 4 && liveAgent(server, m.red) != nullptr; ++i) server.tick();
+    ASSERT_EQ(liveAgent(server, m.red), nullptr) << "test setup: the body must be pruned";
+
+    auto const at_death = server.carriedPouchFor(m.red, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(at_death.has_value());
+    EXPECT_EQ(at_death->items_ready, 0) << "not the full pouch from before the grab";
+    EXPECT_GT(at_death->refill_remaining, 0 * ns) << "the fresh refill runs while dead";
+
+    int const ticks = static_cast<int>(toNanos(armReloadNs(ArmItem::k_grenade)) * 2 / k_tick_ns);
+    for (int i = 0; i < ticks; ++i) server.tick();
+    auto const later = server.carriedPouchFor(m.red, k_carry_suit, ArmItem::k_grenade);
+    ASSERT_TRUE(later.has_value());
+    EXPECT_EQ(*later, carriedArmPouch(*at_death, static_cast<std::int64_t>(ticks) * k_tick_ns * ns,
+                                      k_carry_suit, ArmItem::k_grenade));
+    EXPECT_GT(later->items_ready, 0) << "time dead refills from zero";
+
+    PlayerState respawn = makeAgent(8000.0, 0.0, m.red, k_carry_suit);
+    respawn.arm.item = ArmItem::k_grenade;
+    server.resetAgent(m.red, respawn);
+    PlayerState const* agent = liveAgent(server, m.red);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, later->items_ready);
+    EXPECT_EQ(agent->arm.refill_remaining_ns, later->refill_remaining);
+}
+
+TEST(GameServerPouchTest, ADuelRoundEndRefillsTheSurvivorAndTheLosersRespawnStartsFull) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));  // two rounds, so the first end is not the match
+    std::uint64_t const a = server.addAgent(emptyPouchDuelist(0.0));
+    std::uint64_t const b = server.addAgent(emptyPouchDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, emptyPouchDuelist(0.0));
+    server.resetAgent(b, emptyPouchDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    ASSERT_NE(liveAgent(server, a), nullptr) << "test setup: the duel winner keeps its body";
+
+    expectFullPouch(server, a);
+    EXPECT_FALSE(server.carriedPouchFor(b, k_carry_suit, ArmItem::k_grenade).has_value())
+        << "the round end erases the loser's record";
+    expectRespawnStartsFull(server, b, emptyPouchDuelist(3000.0));
+}
+
+TEST(GameServerPouchTest, ALiveFlagCarrierKeepsItsFlagPouchAcrossARoundEnd) {
+    GameServer server(duelMapWithStandUnderA(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));
+    std::uint64_t const a = server.addAgent(emptyPouchDuelist(0.0));
+    std::uint64_t const b = server.addAgent(emptyPouchDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, emptyPouchDuelist(0.0));
+    server.resetAgent(b, emptyPouchDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    server.tick();
+    PlayerState const* carrier = liveAgent(server, a);
+    ASSERT_NE(carrier, nullptr);
+    ASSERT_EQ(carrier->arm.item, ArmItem::k_flag) << "test setup: a must carry b's flag";
+    ArmPouch const flag_pouch{carrier->arm.items_ready, carrier->arm.refill_remaining_ns};
+
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    carrier = liveAgent(server, a);
+    ASSERT_NE(carrier, nullptr);
+    ASSERT_EQ(carrier->arm.item, ArmItem::k_flag) << "test setup: a still carries at the round end";
+    EXPECT_EQ((ArmPouch{carrier->arm.items_ready, carrier->arm.refill_remaining_ns}), flag_pouch);
+}
+
+TEST(GameServerPouchTest, ASliceWarsRoundEndLeavesBothRespawnsFull) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 2048);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    server.setModeRules(rules);
+    auto duelist = [](double x_mm) {
+        PlayerState p = sliceWarsDuelist(x_mm, 0.0);
+        p.arm.item = ArmItem::k_grenade;
+        p.arm.items_ready = 0;
+        return p;
+    };
+    std::uint64_t const a = server.addAgent(duelist(-5000.0));
+    std::uint64_t const b = server.addAgent(duelist(5000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, duelist(-5000.0));
+    server.resetAgent(b, duelist(5000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(sliceWarsTickUntilKilled(
+        server, a, b, Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1500 * mm}, 400));
+    ASSERT_EQ(liveAgent(server, a), nullptr) << "test setup: the reset takes both bodies";
+
+    expectRespawnStartsFull(server, a, duelist(-5000.0));
+    expectRespawnStartsFull(server, b, duelist(5000.0));
+}
+
+TEST(GameServerPouchTest, ANewLadderMatchStartsBothDuelistsFull) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(1));  // one round decides the match
+    std::uint64_t const a = server.addAgent(emptyPouchDuelist(0.0));
+    std::uint64_t const b = server.addAgent(emptyPouchDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, emptyPouchDuelist(0.0));
+    server.resetAgent(b, emptyPouchDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 8));
+    server.tick();  // warmup promotes the next pairing
+
+    expectRespawnStartsFull(server, a, emptyPouchDuelist(0.0));
+    expectRespawnStartsFull(server, b, emptyPouchDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    expectFullPouch(server, a);
+    expectFullPouch(server, b);
+}
+
+TEST(GameServerPouchTest, ResetWorldLeavesTheGivenPouchesAsGiven) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const a = server.addAgent(spentGrenadier(0.0));
+    server.tick();
+    WorldState fresh;
+    fresh.agents = {spentGrenadier(0.0, a)};
+    server.resetWorld(makeFlatMap(), fresh);
+    PlayerState const* agent = liveAgent(server, a);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->arm.items_ready, 1) << "resetWorld clears records, it refills nobody";
+}
+
+namespace {
+
+// A CTF match with a real warmup, clock and intermission, so each phase change is observable.
+CtfPouchMatch ctfPouchMatchInWarmup(std::uint32_t warmup_s, std::uint32_t time_limit_s,
+                                    std::uint32_t intermission_s) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 1, k_stand_1_x_mm, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, k_stand_2_x_mm, 0.0, 0.0});
+    CtfPouchMatch m;
+    m.server = std::make_unique<GameServer>(map, Slice{}, 64);
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.warmup_s = warmup_s;
+    rules.time_limit_s = time_limit_s;
+    rules.intermission_s = intermission_s;
+    rules.score_limit = 10;
+    rules.overtime_min = 0;
+    m.server->setModeRules(rules);
+    PlayerState red = makeAgent(8000.0, 0.0, 0, k_carry_suit);
+    red.arm.item = ArmItem::k_grenade;
+    red.arm.items_ready = 0;
+    m.red = m.server->addAgent(red);
+    m.blue = m.server->addAgent(makeAgent(12000.0, 0.0, 0, k_carry_suit));
+    m.server->tick();  // records red's empty pouch
+    EXPECT_TRUE(m.server->assignTeam(m.red, 1));
+    EXPECT_TRUE(m.server->assignTeam(m.blue, 2));
+    // A team switch takes the body; the respawn takes red's empty record back.
+    PlayerState respawn = red;
+    respawn.agent_id = m.red;
+    m.server->resetAgent(m.red, respawn);
+    m.server->resetAgent(m.blue, makeAgent(12000.0, 0.0, m.blue, k_carry_suit));
+    return m;
+}
+
+std::int64_t seconds(std::uint32_t s) { return static_cast<std::int64_t>(s) * 1'000'000'000; }
+
+}  // namespace
+
+TEST(GameServerPouchTest, BeginRoundRefillsALiveAgentThatWarmedUpSpent) {
+    ASSERT_GE(armCapacity(k_carry_suit, ArmItem::k_grenade), 2);
+    ASSERT_GT(toNanos(armReloadNs(ArmItem::k_grenade)), seconds(1))
+        << "test setup: warmup alone must not refill the pouch";
+    CtfPouchMatch m = ctfPouchMatchInWarmup(1, 3600, 0);
+    GameServer& server = *m.server;
+    ASSERT_EQ(server.state().phase, MatchPhase::k_warmup);
+    PlayerState const* red = liveAgent(server, m.red);
+    ASSERT_NE(red, nullptr);
+    ASSERT_LT(red->arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_grenade));
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 400));
+    expectFullPouch(server, m.red);
+}
+
+TEST(GameServerPouchTest, ABoundaryRefillIsTrimmedByTheOwnersLivePlacedMines) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));
+    auto mine_duelist = [](double x_mm) {
+        PlayerState p = withMineArm(makeDuelist(x_mm));
+        p.arm.items_ready = 0;
+        return p;
+    };
+    std::uint64_t const a = server.addAgent(mine_duelist(0.0));
+    std::uint64_t const b = server.addAgent(emptyPouchDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, mine_duelist(0.0));
+    server.resetAgent(b, emptyPouchDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    PlayerState const* agent = liveAgent(server, a);
+    ASSERT_NE(agent, nullptr);
+    int const capacity = armCapacity(agent->suit_type, agent->arm.item);
+    ASSERT_GE(capacity, 3) << "test setup: the suit must carry three mines";
+    ASSERT_NE(server.addDeployable(farAwayOwnedMine(a, 80'000.0)), 0u);
+    ASSERT_NE(server.addDeployable(farAwayOwnedMine(a, 90'000.0)), 0u);
+
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+    int live_mines = 0;
+    for (DeployableState const& d : server.state().deployables) {
+        if (d.owner == a) ++live_mines;
+    }
+    ASSERT_GT(live_mines, 0) << "test setup: the mines must outlive the round end";
+    agent = liveAgent(server, a);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(static_cast<int>(agent->arm.items_ready), capacity - live_mines);
+    EXPECT_EQ(agent->arm.refill_remaining_ns, 0 * ns);
+}
+
+TEST(GameServerPouchTest, ACtfMatchEndIsNoBoundaryButItsIntermissionToWarmupIs) {
+    CtfPouchMatch m = ctfPouchMatchInWarmup(0, 1, 1);
+    GameServer& server = *m.server;
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 10));
+    // Spend red's pouch inside the live match: respawn it on a mine arm with two live mines out,
+    // then take the mines away, so its pouch sits two short of full.
+    PlayerState mine_red = withMineArm(makeAgent(8000.0, 0.0, m.red, k_carry_suit));
+    ArmItem const mine = mine_red.arm.item;
+    int const capacity = armCapacity(k_carry_suit, mine);
+    ASSERT_GE(capacity, 2);
+    ASSERT_GT(toNanos(armReloadNs(mine)), seconds(2))
+        << "test setup: the clock and intermission alone must not refill the pouch";
+    std::uint64_t const m1 = server.addDeployable(farAwayOwnedMine(m.red, 80'000.0));
+    std::uint64_t const m2 = server.addDeployable(farAwayOwnedMine(m.red, 90'000.0));
+    ASSERT_NE(m1, 0u);
+    ASSERT_NE(m2, 0u);
+    server.resetAgent(m.red, mine_red);
+    ASSERT_TRUE(server.removeDeployable(m1));
+    ASSERT_TRUE(server.removeDeployable(m2));
+    ASSERT_EQ(server.state().phase, MatchPhase::k_live);
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
+    PlayerState const* red = liveAgent(server, m.red);
+    ASSERT_NE(red, nullptr) << "test setup: red keeps its body into the intermission";
+    EXPECT_LT(static_cast<int>(red->arm.items_ready), capacity)
+        << "a continuous match's end refills nobody";
+    EXPECT_TRUE(server.carriedPouchFor(m.red, k_carry_suit, mine).has_value())
+        << "a continuous match's end erases no record";
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 200));
+    ASSERT_NE(liveAgent(server, m.red), nullptr) << "test setup: red keeps its body into warmup";
+    expectFullPouch(server, m.red);
+}
 }  // namespace
 }  // namespace unbound

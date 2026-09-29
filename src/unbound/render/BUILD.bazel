@@ -938,34 +938,6 @@ cc_test(
     ],
 )
 
-# Umbrella re-export of every backend-agnostic render leaf above, for the two
-# backends' convenience -- depending on :common pulls in :api, :visuals, the
-# tuning leaves, suit_render, hud_common and every mesh builder at once.
-cc_library(
-    name = "common",
-    visibility = ["//visibility:public"],
-    deps = [
-        ":api",
-        ":bounds_grid_mesh",
-        ":bounds_grid_tuning",
-        ":disc_pose",
-        ":entity_visual_tuning",
-        ":hover_mine_pose",
-        ":hud",
-        ":hud_common",
-        ":hud_overlay_tuning",
-        ":melee_trail",
-        ":primitives",
-        ":region_wall_mesh",
-        ":spawn_zone_mesh",
-        ":structure_mesh",
-        ":suit_render",
-        ":terrain_mesh",
-        ":view_tuning",
-        ":visuals",
-    ],
-)
-
 # Shared HUD chrome: drawHudLayout draws every element of HudState.layout
 # (render/hud_layout.hpp) at its resolved rect -- both backends' whole
 # data-driven HUD except chat (main.cpp) and the F3 debug overlays

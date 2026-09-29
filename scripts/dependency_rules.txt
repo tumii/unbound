@@ -6,7 +6,7 @@
 # in-edges" rule -- nothing may depend on app, so app's own out-edges don't
 # need enumerating one by one).
 #
-# `render` is kept at *target* granularity (`render:api`, `render:common`,
+# `render` is kept at *target* granularity (`render:api`,
 # `render:backend_2d`, `render:backend_3d`, plus every individual :common/
 # :backend_3d member) -- everywhere else is package-level. See docs/MAP.md
 # and PLAN-housekeep-architecture's Design section for the target picture
@@ -107,7 +107,7 @@ render:backend_2d -> render:visuals
 render:backend_2d -> world
 
 # render:backend_3d -> ui is a known deviation from the plan's target
-# picture (render:common/backends should reach ui only through render:api):
+# picture (the backends should reach ui only through render:api):
 # it needs ui:projectile_tracer. Flagged here rather than silently allowed.
 render:backend_3d -> core
 render:backend_3d -> physics
@@ -153,27 +153,6 @@ render:bounds_grid_renderer -> world
 
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
-
-# :common is the umbrella re-export (Design section); its "edges" are just
-# its own member list, kept here so --check doesn't flag them.
-render:common -> render:api
-render:common -> render:bounds_grid_mesh
-render:common -> render:bounds_grid_tuning
-render:common -> render:disc_pose
-render:common -> render:entity_visual_tuning
-render:common -> render:hover_mine_pose
-render:common -> render:hud
-render:common -> render:hud_common
-render:common -> render:hud_overlay_tuning
-render:common -> render:melee_trail
-render:common -> render:primitives
-render:common -> render:region_wall_mesh
-render:common -> render:spawn_zone_mesh
-render:common -> render:structure_mesh
-render:common -> render:suit_render
-render:common -> render:terrain_mesh
-render:common -> render:view_tuning
-render:common -> render:visuals
 
 render:disc_pose -> core
 render:disc_pose -> physics
