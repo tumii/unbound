@@ -90,7 +90,9 @@ struct CarrierArmPoses {
 ///     on the right flank, typically).
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded, at the hand-over pose and fired, no point of a pair member's segment
-///   axes lies strictly inside the `k_chest`, `k_abdomen` or `k_backpack` part of `bodyPartPoses`,
+///   axes lies strictly inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the
+///   drawn `k_backpack` (its box narrowed at every height to the `backpackHalfRightAt` half width:
+///   the pair roots sit on that slanted side, inside the box),
 ///   and at rest and folded every pair joint lies within `backpack_half.right + 2 *
 ///   segment_radius` of the mirror plane. Other rest boxes (criterion 16(c)): on the light and
 ///   heavy default loadouts, with each slot drawn in turn and settled (so every other pair-carried
