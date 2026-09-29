@@ -1277,6 +1277,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         watching_by_choice = false;
                         force_local_move("you were moved to team " + std::to_string(command.team));
                     }
+                } else if constexpr (std::is_same_v<Command, RecordCommand>) {
+                    local_server_line("local play does not record");
                 }
             },
             server_command);

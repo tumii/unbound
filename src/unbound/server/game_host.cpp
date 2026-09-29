@@ -250,8 +250,13 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
             latched_bots += static_cast<std::size_t>(spawn->count);
         }
     }
-    CommandContext const context{m_map_names, players, m_server.modeRules(),
-                                 m_command_bot_count + latched_bots, m_map_hosts_slice_wars};
+    CommandContext const context{m_map_names,
+                                 players,
+                                 m_server.modeRules(),
+                                 m_command_bot_count + latched_bots,
+                                 m_map_hosts_slice_wars,
+                                 m_recording,
+                                 m_configured_replay_fidelity};
     std::variant<std::monostate, ChatLine, CommandReply> result =
         handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
