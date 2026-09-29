@@ -574,7 +574,7 @@ All steps: `./play`, local, medium suit with grenades (4).
 796. **Waiting dead.** Throw all, press K, wait on the map screen about three refill times (30 s), respawn. Correct: about 3 ready.
 797. **Item change.** While short, change the arm item in the loadout screen (N) to mines, respawn. Correct: the count carries over, clamped to the mine capacity.
 798. **Restart.** `/restart`: everyone starts full.
-799. **Rounds (decision O4).** In duel or slice wars, spend grenades and lose a round. Current behaviour: the next round starts with the carried pouch, not full. Say whether rounds should start full.
+799. **Rounds.** In duel or slice wars, spend grenades and lose a round. Correct (developer O4, once the follow-up lands): the next round starts with a full pouch.
 
 ## ET. HUD ring split (PLAN-hud-ring-split, merged 2026-09-29 `efef403`; ring layout, both vertex alphas, the outer edge along the arc, the arc's reach tested; photographed in `/tmp/unbound_sv/hud-ring-split/` (left, right, behind, front, overcharge only, hurt only, 720p and 1080p); never photographed: the 2D slice view)
 
@@ -586,7 +586,3 @@ All steps: `./play`, local, CTF map, any suit with a disc launcher.
 
 801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
 802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
-
-## EV. Viewmodel shiver fix (merged 2026-09-29 `5400b88`, a defect fix without a plan; `weaponAimForLook`'s view-ray bound, look-independence and translation tested; the renderer wiring is not unit-testable)
-
-803. **Steady viewmodel.** `./play`, local, 3D, first person, 100 %. (1) Walk and ski uphill looking slightly down. (2) Fly low and fast looking at the ground ahead. (3) Turn the mouse quickly while moving. Correct: gun and arms stay fixed on screen, moving only as the crosshair distance changes; no frame-to-frame shake. Repeat once in third person, once at pitches beyond ±80° (the gun follows the camera heading), and once at 50 % time scale (the sub-tick glide stays smooth). Wrong: any shake against the camera. Known: side view still has the one-frame lag (ISSUES "Viewmodel shiver regression" (a)).
