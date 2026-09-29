@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 
 // How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
@@ -48,6 +50,52 @@ namespace unbound {
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
     return std::clamp(progress, 0.0, 1.0);
+}
+
+/// \brief Which placeholder reload animation plays (PLAN-reload-and-flag-reach): the pistol's
+///   magazine change or the shotgun's break after every shot.
+enum class ReloadKind : std::uint8_t { k_pistol_magazine, k_shotgun_break };
+
+/// \brief A reload animation and how far it has run, `progress` in [0, 1].
+struct ReloadMotion {
+    ReloadKind kind = ReloadKind::k_pistol_magazine;
+    double progress = 0.0;
+};
+
+/// \brief The current slot's reload animation at `now`, when its switch is complete
+///   (`slotSwitchProgress(state, now) >= 1`). With `s = state.slots.current` and `w` the weapon in
+///   it: `w == k_pistol` with `R = magazineReload(k_pistol) > 0` and
+///   `slots.magazine_reload_remaining[s] > 0` -> `{k_pistol_magazine, clamp(1 - remaining / R, 0,
+///   1)}`; `w == k_shotgun` with `C = weapon::describe(k_shotgun).cooldown > 0` and
+///   `slots.cooldown_remaining[s] > 0` -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}`
+///   (clamped because a switch may leave the cooldown above `C`, giving 0); `nullopt` otherwise
+///   (any other weapon, no timer running, a switch in progress, an empty slot). Keyed on the
+///   weapon type, not the carrier; only the current slot ever animates. Pure.
+/// \pre `state.slots.current < k_inventory_slot_count`; `now >= *state.slots.switched_at` when
+///   set.
+[[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
+                                                              TickPoint now) {
+    if (slotSwitchProgress(state, now) < 1.0) return std::nullopt;
+    std::size_t const slot = state.slots.current;
+    weapon::WeaponType const held = state.loadout.weapons[slot];
+    auto const fraction = [](NanosecondI64 remaining, NanosecondI64 total) {
+        return std::clamp(
+            1.0 - (static_cast<double>(toNanos(remaining)) / static_cast<double>(toNanos(total))),
+            0.0, 1.0);
+    };
+    if (held == weapon::WeaponType::k_pistol) {
+        NanosecondI64 const reload = magazineReload(held);
+        NanosecondI64 const remaining = state.slots.magazine_reload_remaining[slot];
+        if (reload <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
+        return ReloadMotion{ReloadKind::k_pistol_magazine, fraction(remaining, reload)};
+    }
+    if (held == weapon::WeaponType::k_shotgun) {
+        NanosecondI64 const cooldown = weapon::describe(held).cooldown;
+        NanosecondI64 const remaining = state.slots.cooldown_remaining[slot];
+        if (cooldown <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
+        return ReloadMotion{ReloadKind::k_shotgun_break, fraction(remaining, cooldown)};
+    }
+    return std::nullopt;
 }
 
 }  // namespace unbound
