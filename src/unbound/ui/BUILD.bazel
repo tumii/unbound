@@ -65,6 +65,7 @@ cc_test(
     srcs = ["attach_support_test.cc"],
     deps = [
         ":attach_support",
+        "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -157,6 +158,7 @@ cc_test(
     srcs = ["join_prompt_test.cc"],
     deps = [
         ":join_prompt",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -224,6 +226,7 @@ cc_test(
     name = "join_flow_test",
     srcs = ["join_flow_test.cc"],
     deps = [
+        ":bodiless_kind",
         ":join_flow",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",

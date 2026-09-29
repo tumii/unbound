@@ -215,6 +215,8 @@ cc_test(
     name = "keycaps_test",
     srcs = ["keycaps_test.cc"],
     deps = [
+        ":api",
+        ":hud_layout",
         ":keycaps",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -232,6 +234,7 @@ cc_test(
         ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -404,6 +407,7 @@ cc_test(
     deps = [
         "//unbound/common:weapon",
         ":entity_visual_tuning",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -838,6 +842,7 @@ cc_test(
     srcs = ["bounds_grid_mesh_test.cc"],
     deps = [
         ":bounds_grid_mesh",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1075,8 +1080,10 @@ cc_test(
     srcs = ["renderer_test.cc"],
     deps = [
         ":backend_2d",
+        ":map_view",
         ":view_tuning",
         "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "@googletest//:gtest",
@@ -1144,6 +1151,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
+        "//src/unbound/world",
         "//src/unbound/world:game_mode",
         "//third_party/sdl3",
         "//unbound/common:suit",
@@ -1388,6 +1396,7 @@ cc_test(
     name = "camera_arm_test",
     srcs = ["camera_arm_test.cc"],
     deps = [
+        ":camera3d",
         ":camera_arm",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
@@ -1484,6 +1493,7 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/game:loadout",
+        ":camera3d",
         ":entity_renderer",
         ":entity_visual_tuning",
         ":melee_trail",

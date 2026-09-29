@@ -1,8 +1,30 @@
 # Allowlist for scripts/unused_deps.py --check: one `//target -> //dep  # reason` per line.
 # Every line says why the dep stays although no file of the target includes its headers.
+//src/unbound/app:config_menu_test -> //src/unbound/config:config  # used without include: FieldSpec at src/unbound/app/config_menu_test.cc:17
+//src/unbound/app:hud_state -> //src/unbound/overview:overview_structures  # used without include: OverviewStructures at src/unbound/app/hud_state.hpp:83
+//src/unbound/app:launch_test -> //src/unbound/serve:serve  # used without include: StartAction at src/unbound/app/launch_test.cc:5
+//src/unbound/app:main -> //src/unbound/app:tutorial_channels  # used without include: TutorialChannels at src/unbound/app/main.cpp:766
 //src/unbound/app:main -> //src/unbound/render:backend_2d  # select()-chosen backend: links Renderer2D and sets UNBOUND_HAVE_2D; main.cpp reaches it through render:api
+//src/unbound/app:main -> //src/unbound/ui:tutorial_view  # used without include: TutorialView at src/unbound/app/main.cpp:1616
+//src/unbound/app:mouse_mode_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/app/mouse_mode_test.cc:11
+//src/unbound/app:mouselook_pitch_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/app/mouselook_pitch_test.cc:11
+//src/unbound/app:preview_overlays_test -> //src/unbound/render:api  # used without include: TrajectoryTube at src/unbound/app/preview_overlays_test.cc:73
+//src/unbound/app:preview_overlays_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/preview_overlays_test.cc:54
 //src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/app:server_main -> //src/unbound/physics:types  # used without include: MovementConstraint at src/unbound/app/server_main.cpp:82
+//src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/app/session_test.cc:510
+//src/unbound/app:sim_input_gate_test -> //src/unbound/render:api  # used without include: AppMode at src/unbound/app/sim_input_gate_test.cc:9
 //src/unbound/app:tutorial_boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/app:tutorial_director_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/app/tutorial_director_test.cc:32
+//src/unbound/app:tutorial_input_test -> //src/unbound/input:keymap  # used without include: ActionLevels at src/unbound/app/tutorial_input_test.cc:11
+//src/unbound/app:tutorial_input_test -> //src/unbound/ui:tutorial_view  # used without include: TutorialGates at src/unbound/app/tutorial_input_test.cc:22
+//src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/client_actions_test.cc:120
+//src/unbound/client:game_client_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/game_client_test.cc:99
+//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/client/remote_projectile_reconstructor_test.cc:60
+//src/unbound/net:messages_test -> //src/unbound/world:chat  # used without include: ChatMessage at src/unbound/net/messages_test.cc:666
+//src/unbound/net:messages_test -> //src/unbound/world:game_mode  # used without include: ModeKind at src/unbound/net/messages_test.cc:473
+//src/unbound/net:messages_test -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/net/messages_test.cc:572
+//src/unbound/physics:authored_actions_test -> //unbound/common:extension  # used without include: toUnderlying at src/unbound/physics/authored_actions_test.cc:89
 //src/unbound/physics:cave_sim_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:collision_performance_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:collision_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
@@ -10,8 +32,10 @@
 //src/unbound/physics:heading_movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:impact_damage_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:jet_ground_effect_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:laser_ray_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/physics/laser_ray_test.cc:30
 //src/unbound/physics:movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:muzzle_alignment_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:muzzle_alignment_smoke_test -> //unbound/game:loadout  # used without include: InventorySlot at src/unbound/physics/muzzle_alignment_smoke_test.cc:69
 //src/unbound/physics:projectile_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:projectile_identity_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:projectile_map_edge_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
@@ -24,8 +48,18 @@
 //src/unbound/physics:weapon_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:weapon_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/pose:body_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:body_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/pose/body_pose_test.cc:230
+//src/unbound/pose:body_pose_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/pose/body_pose_test.cc:28
 //src/unbound/pose:carrier_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:carrier_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/pose/carrier_arm_pose_test.cc:521
+//src/unbound/pose:human_arm -> //unbound/common:suit  # used without include: SuitType at src/unbound/pose/human_arm_pose.hpp:68
 //src/unbound/pose:human_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:human_arm_pose_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/pose/human_arm_pose_test.cc:727
+//src/unbound/pose:sub_tick_test -> //unbound/game:loadout  # used without include: InventorySlot at src/unbound/pose/sub_tick_test.cc:155
+//src/unbound/preview:marker_laser_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/preview/marker_laser_test.cc:33
+//src/unbound/render:backend_3d -> //src/unbound/world:world  # used without include: GameMap at src/unbound/render/renderer3d_impl.cpp:180
+//src/unbound/render:bounds_grid_mesh_test -> //src/unbound/world:world  # used without include: PlayBoundsMm at src/unbound/render/bounds_grid_mesh_test.cc:20
+//src/unbound/render:camera_arm_test -> //src/unbound/render:camera3d  # used without include: Vec3 at src/unbound/render/camera_arm_test.cc:99
 //src/unbound/render:common -> //src/unbound/render:api  # umbrella: render:common re-exports its member list
 //src/unbound/render:common -> //src/unbound/render:bounds_grid_mesh  # umbrella: render:common re-exports its member list
 //src/unbound/render:common -> //src/unbound/render:bounds_grid_tuning  # umbrella: render:common re-exports its member list
@@ -44,7 +78,29 @@
 //src/unbound/render:common -> //src/unbound/render:terrain_mesh  # umbrella: render:common re-exports its member list
 //src/unbound/render:common -> //src/unbound/render:view_tuning  # umbrella: render:common re-exports its member list
 //src/unbound/render:common -> //src/unbound/render:visuals  # umbrella: render:common re-exports its member list
+//src/unbound/render:entity_effects -> //src/unbound/render:camera3d  # used without include: Vec3 at src/unbound/render/entity_effects.cpp:36
+//src/unbound/render:entity_visual_tuning_test -> //unbound/modelling:suit  # used without include: BodyPartKind at src/unbound/render/entity_visual_tuning_test.cc:78
+//src/unbound/render:hud_bar_values_test -> //unbound/common:color  # used without include: Color at src/unbound/render/hud_bar_values_test.cc:549
+//src/unbound/render:keycaps_test -> //src/unbound/render:api  # used without include: HudKeyLabels at src/unbound/render/keycaps_test.cc:14
+//src/unbound/render:keycaps_test -> //src/unbound/render:hud_layout  # used without include: HudKeySet at src/unbound/render/keycaps_test.cc:41
+//src/unbound/render:renderer_test -> //src/unbound/render:map_view  # used without include: MapViewState at src/unbound/render/renderer_test.cc:369
+//src/unbound/render:renderer_test -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/render/renderer_test.cc:164
+//src/unbound/server:authored_agent_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/server/authored_agent_test.cc:63
+//src/unbound/server:chat_commands -> //unbound/common:suit  # used without include: SuitType at src/unbound/server/chat_commands.cpp:86
+//src/unbound/server:chat_commands_test -> //src/unbound/server:server_command  # used without include: ChangeMapCommand at src/unbound/server/chat_commands_test.cc:66
+//src/unbound/server:game_host -> //src/unbound/world:game_mode  # used without include: ModeRules at src/unbound/server/game_host.hpp:108
+//src/unbound/server:game_host -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/server/game_host.hpp:264
+//src/unbound/server:game_server_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/server/game_server_test.cc:128
+//src/unbound/server:game_server_test -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/server/game_server_test.cc:335
 //src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/ui:attach_support_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/ui/attach_support_test.cc:9
+//src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/ui/join_flow_test.cc:278
+//src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
+//tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # used without include: TrajectoryTube at tools/scene_viewer/preview_smoke_test.cc:84
+//tools/scene_viewer:scene_runner -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at tools/scene_viewer/scene_runner.cpp:327
+//tools/scene_viewer:scene_viewer -> //src/unbound/app:connect_progress  # used without include: ConnectProgress at tools/scene_viewer/scene_viewer.cpp:775
+//tools/scene_viewer:scene_viewer -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at tools/scene_viewer/scene_viewer.cpp:849
+//tools/scene_viewer:scene_viewer -> //src/unbound/render:speed_unit  # used without include: SpeedUnit at tools/scene_viewer/scene_viewer.cpp:745
 //unbound/common:common -> //unbound/common:color  # umbrella: common:common re-exports its member list
 //unbound/common:common -> //unbound/common:enum  # umbrella: common:common re-exports its member list
 //unbound/common:common -> //unbound/common:fundamental_types  # umbrella: common:common re-exports its member list
