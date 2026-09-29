@@ -311,7 +311,10 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   their roll from the frame's heading via `detail::aimBasis(aim_dir, heading)` instead of world +x,
   so the gun's roll no longer depends on the world yaw; these are sim spawn origins too.
   `buildFrameScene` moves `look.aim_target` by the same whole-mm offset as the sub-tick position
-  blend (bots, remotes, follow target; the own viewmodel is drawn from the crosshair pick).
+  blend (bots, remotes, follow target). The own body in first and third person is posed with
+  `weaponAimForLook(state, pick, look_heading_yaw, look_view_pitch)` toward the crosshair point
+  picked on the drawn frame's own camera (`crosshairPick`, since `5400b88`), so the viewmodel stays
+  fixed to the camera between ticks; side view and 2D keep their own picks.
 - `PlayerControls::aim_target` (optional, on the wire every tick) replaces the intents field;
   `step()` copies it to `AgentLook::aim_target`. Wire/snapshot version 49 (presence byte + point).
   Unset → 1 km along the view (`effectiveAimTarget`).
