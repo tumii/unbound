@@ -30,6 +30,16 @@ struct FlagHitVolume {
 ///   with `pole_top`. Translation invariant in `base`. Pure.
 [[nodiscard]] FlagHitVolume flagHitVolume(Vec3<Length> const& base);
 
+/// \brief The point of `flagHitVolume(base)` nearest to `point`.
+/// \detail The pole part's nearest point is `point` itself when `point` lies within
+///   `pole_radius` of the axis segment `pole_bottom -> pole_top` (inside or on the capsule),
+///   otherwise the capsule surface point on the line from `point`'s nearest axis point toward
+///   `point` (below the base that is the bottom hemispherical cap, above the top the top cap). The
+///   patch part's nearest point is `point` clamped to the patch box (`point` itself inside or on
+///   the box). The result is the nearer of the two, the pole part when both are equally near.
+///   Pure.
+[[nodiscard]] Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& point);
+
 /// \brief The first contact of a sphere sweeping `sphere_start -> sphere_end` with a flag whose
 ///   pole base moves linearly `base_start -> base_end` over the same tick.
 struct FlagContact {
