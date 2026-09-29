@@ -182,6 +182,7 @@ render:disc_pose -> physics
 # MarkerBeam (render:api is below every 3D member; it depends on none of them).
 render:entity_effects -> render:api
 render:entity_effects -> physics
+render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 render:entity_effects -> render:melee_trail
@@ -425,6 +426,7 @@ tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
 # pre-existing direct deps in tools/scene_viewer/BUILD.bazel that the old
 # pattern-only graph query hid (it dropped real edges):
+tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning

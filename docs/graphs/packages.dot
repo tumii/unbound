@@ -274,6 +274,7 @@ digraph deps {
   "render:entity_effects" -> "physics";
   "render:entity_effects" -> "pose";
   "render:entity_effects" -> "render:api";
+  "render:entity_effects" -> "render:camera3d";
   "render:entity_effects" -> "render:entity_renderer";
   "render:entity_effects" -> "render:entity_visual_tuning";
   "render:entity_effects" -> "render:melee_trail";
@@ -457,6 +458,7 @@ digraph deps {
   "tools/scene_viewer" -> "render:backend_3d";
   "tools/scene_viewer" -> "render:hud_common";
   "tools/scene_viewer" -> "render:hud_layout";
+  "tools/scene_viewer" -> "render:speed_unit";
   "tools/scene_viewer" -> "render:suit_model";
   "tools/scene_viewer" -> "render:view_tuning";
   "tools/scene_viewer" -> "render:visuals";

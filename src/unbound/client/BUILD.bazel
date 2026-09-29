@@ -20,6 +20,7 @@ cc_test(
     srcs = ["game_client_test.cc"],
     deps = [
         ":game_client",
+        "//src/unbound/physics:sim",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
@@ -37,6 +38,7 @@ cc_test(
     deps = [
         "//unbound/game:loadout",
         ":game_client",
+        "//src/unbound/physics:sim",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
@@ -78,6 +80,7 @@ cc_test(
         "//src/unbound/render:visuals",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
         "@googletest//:gtest_main",
     ],
 )
@@ -114,6 +117,7 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/net:game_events",
+        "//src/unbound/physics:types",
     ],
 )
 

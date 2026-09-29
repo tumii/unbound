@@ -144,6 +144,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
         "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
     ],
 )
 
@@ -153,6 +154,7 @@ cc_test(
     deps = [
         ":chat_commands",
         ":game_server",
+        ":server_command",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",
@@ -200,6 +202,8 @@ cc_library(
         "//src/unbound/sync:byte_delta",
         "//src/unbound/world",
         "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "//src/unbound/world:score_rules",
     ],
 )
@@ -234,12 +238,14 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:arm",
         ":game_server",
+        "//src/unbound/physics:sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
         "//unbound/game:match_phase",
@@ -255,6 +261,7 @@ cc_test(
     deps = [
         "//unbound/game:loadout",
         ":game_server",
+        "//src/unbound/physics:sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
