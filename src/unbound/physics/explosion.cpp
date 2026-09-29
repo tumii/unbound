@@ -7,10 +7,10 @@
 #include <cstdlib>
 
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "unbound/common/suit/suits.hpp"
-#include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
 
 namespace unbound {
@@ -145,11 +145,12 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     for (ProjectileState& p : *projectiles) {
         if (p.motion != ProjectileMotion::k_free || p.armed_remaining_ns > 0 * ns) continue;
         weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
-        Vec3d delta = explosionVelocityDelta(explosion, scaled_peak_impulse, toVec3d(p.position),
-                                             properties.mass);
+        Vec3d const delta = projectileBody(p) == weapon::ProjectileType::k_flag
+                                ? flagBlastVelocityDelta(explosion, scaled_peak_impulse,
+                                                         toLengthVec(flagPoleBaseOf(p.position)))
+                                : explosionVelocityDelta(explosion, scaled_peak_impulse,
+                                                         toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;
-        if (projectileBody(p) == weapon::ProjectileType::k_flag)
-            delta = delta * k_flag_impulse_scale;
         Vec3d const new_v = toVec3d(p.velocity) + delta;
         p.velocity = toExactSpeedVec(new_v);
     }

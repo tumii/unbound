@@ -1,7 +1,11 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {
@@ -39,6 +43,13 @@ std::optional<FlagContact> patchSweep(Vec3<Length> const& sphere_start,
 
 }  // namespace
 
+Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
+    double const radius_mm =
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
+    centre.z = centre.z - exactLengthFromMm(std::llround(radius_mm));
+    return centre;
+}
+
 FlagHitVolume flagHitVolume(Vec3<Length> const& base) {
     FlagPose const pose = flagPoseAt(toMmVec(base));
     FlagHitVolume volume;
@@ -54,6 +65,55 @@ FlagHitVolume flagHitVolume(Vec3<Length> const& base) {
     volume.patch.half_y_mm = toMillimetersF64(k_flag_patch_half_thickness_mm);
     volume.patch.half_z_mm = toMillimetersF64(k_flag_patch_mm) / 2.0;
     return volume;
+}
+
+Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& point) {
+    FlagHitVolume const volume = flagHitVolume(base);
+    Vec3<double> const p = toMmVec(point);
+    Vec3<double> const bottom = toMmVec(volume.pole_bottom);
+    double const top_z = toMillimetersF64(volume.pole_top.z);
+    double const radius = toMillimetersF64(volume.pole_radius);
+    Vec3<double> const axis_point{bottom.x, bottom.y, std::clamp(p.z, bottom.z, top_z)};
+    Vec3<double> const from_axis = p - axis_point;
+    double const axis_distance = magnitude(from_axis);
+    Vec3<double> const pole_point =
+        axis_distance <= radius ? p : axis_point + from_axis * (radius / axis_distance);
+
+    StructurePrimitive const& patch = volume.patch;
+    Vec3<double> const patch_point{
+        std::clamp(p.x, patch.center_x_mm - patch.half_x_mm, patch.center_x_mm + patch.half_x_mm),
+        std::clamp(p.y, patch.center_y_mm - patch.half_y_mm, patch.center_y_mm + patch.half_y_mm),
+        std::clamp(p.z, patch.center_z_mm - patch.half_z_mm, patch.center_z_mm + patch.half_z_mm)};
+
+    Vec3<double> const nearest =
+        magnitude(pole_point - p) <= magnitude(patch_point - p) ? pole_point : patch_point;
+    return Vec3<Length>{nearest.x * mm, nearest.y * mm, nearest.z * mm};
+}
+
+Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak_impulse,
+                             Vec3<Length> const& base) {
+    double const radius_mm = toMillimetersF64(explosionRadius(explosion));
+    if (radius_mm <= 0.0) return Vec3d{};
+    Vec3<Length> const centre{explosion.position.x, explosion.position.y, explosion.position.z};
+    Vec3<double> const c = toMmVec(centre);
+    Vec3<double> const offset = toMmVec(nearestFlagPoint(base, centre)) - c;
+    double const distance = magnitude(offset);
+    if (distance >= radius_mm) return Vec3d{};
+
+    Vec3<double> direction{0.0, 0.0, 1.0};
+    if (distance >= 1.0) {
+        direction = offset * (1.0 / distance);
+    } else {
+        Vec3<double> const b = toMmVec(base);
+        Vec3<double> const across{b.x - c.x, b.y - c.y, 0.0};
+        double const across_length = magnitude(across);
+        if (across_length >= 1.0) direction = across * (1.0 / across_length);
+    }
+    double const speed_mm_s = (scaled_peak_impulse * (1.0 - distance / radius_mm) /
+                               weapon::describe(weapon::ProjectileType::k_flag).mass)
+                                  .numerical_value_in(mm / s) *
+                              k_flag_impulse_scale;
+    return Vec3d{direction.x * speed_mm_s, direction.y * speed_mm_s, direction.z * speed_mm_s};
 }
 
 std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
