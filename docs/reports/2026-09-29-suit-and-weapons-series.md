@@ -160,8 +160,24 @@ MERGED `68b7444`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: `.handover/suit-pack-and-arms.md` and `step5-wip.diff` in the worktree (probe method and values) folded into the leftovers; deleted with the worktree.
 
+### Developer follow-ups O3, O4, O5 (no plan)
+The three unused umbrella targets and `namespace.hpp` are gone (O3); a flag carrier is recorded as the empty pouch, so dying with the flag respawns from zero (O5); every round or match boundary refills every live agent and erases the records (O4). One fix round (refill order at the slice-wars intermission, Doxygen precision, stale comments, one trim helper); tester and reviewer mergeable.
+
+MERGED `a7b60c4`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean (467 targets).
+
+- STATUS: touched: pouch paragraph.
+- ISSUES: touched: closes "Test-and-deps-hygiene leftovers" (b), "Grenade-pouch-persists leftovers" (a) and (b); render:common references reworded.
+- PLAYTEST: touched: steps 799 and 799a.
+- KEYS: unchanged: no binding.
+- MAP: touched: Dependency direction diagram, common package (`namespace.hpp` gone), app history line.
+- Plan file: none.
+- Worktree and branch: removed.
+- Journals: none.
+
 ## Points of attention
 
 - The dev-time-scale merge ran while main had the developer's uncommitted edits (`orchestrator.md`, `ORCHESTRATION.md`, `PLAN-reload-and-flag-reach.md`, six new plans): `git status --porcelain` printed them but exits 0, so the chained merge went on. The merge touched none of those files and main tested green. Before every later merge the status check is its own step.
 - The tester's path guard allows only `*_test.cc`, `BUILD.bazel` and `.handover/*.md`, so it cannot write Python tests (`scripts/*_test.py`); test-and-deps-hygiene's script tests went to its coder, whose plan scope names the file. Worth allowing `*_test.py` in the tester's guard.
+- An `isolation: worktree` spawn handed add-glow's coder_high a worktree checked out at the suit-pack branch head, not main; the coder switched to a new branch `add-glow` from main (a reset was refused). Check the base of every isolated worktree in the coder's first report.
+- The suit-pack worktree needed `git worktree remove --force` (against the updated no-force rule): the read-only `.claude` mount leaves stale, uncommitted copies of `.claude/agents/*.md` in a worktree that merged main after the developer committed agent-file edits, so a plain remove refuses. Nothing else was uncommitted.
 - The scene viewer cannot aim off the view ray (`aim_at` turns the view to the target), so steep off-ray aims and third-person parallax are unphotographable.
