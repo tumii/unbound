@@ -201,6 +201,9 @@ render:entity_renderer -> render:terrain_mesh
 render:entity_visual_tuning -> render:visuals
 render:entity_visual_tuning -> modelling
 
+# PLAN-add-glow: the pure glow helpers read their tuning leaf.
+render:glow -> render:glow_tuning
+
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
 

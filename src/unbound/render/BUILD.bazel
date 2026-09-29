@@ -1313,6 +1313,23 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Glow tuning (PLAN-add-glow): the bloom chain's constants and each glowing element's level.
+# Header-only, no deps.
+cc_library(
+    name = "glow_tuning",
+    hdrs = ["glow_tuning.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Pure glow math (PLAN-add-glow): glowPeak, glowForAlpha, glowStrength, bloomMipChain.
+cc_library(
+    name = "glow",
+    srcs = ["glow.cpp"],
+    hdrs = ["glow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":glow_tuning"],
+)
+
 # Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
 # transform, flat RGBA color lit by the same directional key light as the
 # terrain (alpha feeds the translucent pass).
