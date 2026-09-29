@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D37, O6
+Next: D39, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -42,6 +42,8 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D34. reload-and-flag-reach fix round 2 (orchestrator): the placeholder pistol magazine was invisible (smaller than the hand sphere it rode in); it now sticks out of the fist (centre hand radius + half diagonal from the wrist along the forearm) so testers can see the reload, which is the plan's stated goal.
 - D35. reload-and-flag-reach: the tester's contract gap (the progress at which the magazine clears the right wrist is unnamed) went to ISSUES instead of a third round; the out phase is never drawn in practice (D32).
 - D36. reload-and-flag-reach: the round 2 pictures were checked by the orchestrator (`/tmp/unbound_sv/reload3/`: magazine visible out of the left fist, all suits) instead of a second critic run; the change was narrow and positional.
+- D37. wrist-laser fix round 1 (orchestrator): the reviewer's plan-level F1 (beam origin from the raw snapshot while the body and box are drawn interpolated, so a moving player's beam leads its wrist box by up to a tick of travel) is fixed on the branch rather than deferred to a follow-up plan: the beam is the feature testers see, and remote players are usually moving. Round 1 also fixes the scene viewer's overlay gate (the laser action never drew a beam, art critic), closes the confirmed contract gaps (small-switch k_laser rule, heading covariance) and the cheap nits (forearm radius from the body table, \pre).
+- D38. wrist-laser fix round 2 (orchestrator): round 1's scene-viewer gate added a disallowed `tools/scene_viewer -> pose` edge (plan criterion 9: no new edge); removed by routing the gate through `app:preview_overlays` (app -> pose is allowed) rather than adding an allow rule. The reviewer's cache test gap (R2) and a missing direct test dep (R9) go to the tester in the same round.
 
 ## Open points for the developer (O)
 
@@ -245,6 +247,20 @@ MERGED `d0a197c`, `tools/run_tests.sh` 252/252 + smoke 1/1, `unused_deps.py --ch
 - PLAYTEST: touched: §FA, steps 827-830.
 - KEYS: unchanged: no binding.
 - MAP: unchanged: no header added, moved or deleted (nine modified; new test target `pose:reload_motion_test` only).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-wrist-laser
+V (and the heavy's large weapon) now shows a networked wrist laser: the left arm points along the aim, a box sits on every agent's left forearm, and every player sees other players' beams leaving the drawn wrist. Two fix rounds: round 1 anchored the beam to the interpolated drawn wrist (D37) and made the scene viewer draw it; round 2 removed a new dependency edge (D38). Reviewer and art critic mergeable; another player's beam photographed from above by the orchestrator.
+
+MERGED `097803d`, `tools/run_tests.sh` 253/253 + smoke 1/1, `unused_deps.py --check` clean (479 targets), dependency graph at main's 11 pre-existing render edges.
+
+- STATUS: touched: marker laser bullet (networked, wrist origin), steep-aim bases (`markerLaserOrigin` removed), new wrist-laser bullet, kernel hash `0x0c17d122843a3f3a`.
+- ISSUES: touched: new "Wrist-laser leftovers".
+- PLAYTEST: touched: §FB, steps 831-834.
+- KEYS: touched: V row (other players see it).
+- MAP: touched: `app:preview_overlays` (agent_beams, anyLaserShown, dep pose:human_arm); no header added, moved or deleted (new test target `render:entity_effects_test`).
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.
