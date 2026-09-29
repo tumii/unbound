@@ -48,6 +48,7 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/app/side_view_yaw.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
@@ -946,6 +947,7 @@ int main(int argc, char** argv) {
     // Drives key_mapper.reset() on a has_body transition (spawn or death), so
     // a key held across the transition fires no stale edge.
     bool prev_ego_has_body = false;
+    unbound::app::SideViewYaw side_view_yaw{};
     // The server-assigned id of this client's OWN agent, refreshed from every embodied snapshot
     // -- what accept_spawn_pick excludes from SessionView::spawn_markers before checking
     // reservationBlocks, so a re-pick (M) is never refused by the player's own existing
@@ -2251,13 +2253,21 @@ int main(int argc, char** argv) {
             renderer->aimWorldPosition(view_mode, fly_active, active_slice, mouse_x, mouse_y);
 
         // In a mouselook view (third/first), view_yaw/view_pitch come from the
-        // shared mouselook heading and camera pitch. In side/2D, no override:
-        // the slice-direction placeholder fill stays byte-identical.
+        // shared mouselook heading and camera pitch. In side/2D, the view yaw is
+        // the slice direction turned toward the cursor's side of the ego
+        // (app/side_view_yaw.hpp), so the aim point is never behind it.
+        unbound::PlayerState const& ego_for_yaw = view->local.state;
+        if (view_mode == unbound::ViewMode::k_side) {
+            side_view_yaw = unbound::app::sideViewYaw(
+                active_slice.direction.x, active_slice.direction.y,
+                aim_world_position.x - ego_for_yaw.body.position.x.numerical_value_in(unbound::mm),
+                aim_world_position.y - ego_for_yaw.body.position.y.numerical_value_in(unbound::mm),
+                side_view_yaw.sign);
+        }
         unbound::MouseLookAngles const view_angles =
             view_mode != unbound::ViewMode::k_side
                 ? unbound::MouseLookAngles{look_heading_yaw, look_view_pitch}
-                : unbound::MouseLookAngles{
-                      std::atan2(active_slice.direction.y, active_slice.direction.x), 0.0};
+                : unbound::MouseLookAngles{side_view_yaw.yaw_radians, 0.0};
 
         if (tutorial_active) tutorial_app_buffer.publish(tutorial_shell.appState());
 

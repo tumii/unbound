@@ -141,6 +141,13 @@ cc_library(
     ],
 )
 
+# The side view's view yaw facing the cursor's side of the ego (pure, no deps).
+cc_library(
+    name = "side_view_yaw",
+    hdrs = ["side_view_yaw.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_test(
     name = "mouselook_pitch_test",
     srcs = ["mouselook_pitch_test.cc"],
@@ -1102,6 +1109,7 @@ cc_binary(
         ":cli_args",
         ":launch",
         ":mouselook_pitch",
+        ":side_view_yaw",
         ":player_config",
         ":screenshot_writer",
         ":session",

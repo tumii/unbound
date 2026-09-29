@@ -217,11 +217,9 @@ namespace detail {
 ///   its elevation `elevation` and the view yaw `view_yaw_rad`.
 /// \pre `d` is non-zero and `|elevation| > k_aim_frame_blend_start` (the domain `weaponAim` calls
 ///   it on).
-/// \detail With `a_t` the azimuth of `d.xy` (`view_yaw_rad` when `|d.xy| < 1e-9 mm`), the goal
-///   heading is the end of the view-yaw line nearer to `a_t`: `a_g = view_yaw_rad` when
-///   `|wrap(view_yaw_rad - a_t)| <= pi/2`, else `view_yaw_rad + pi`. The azimuth is `a_t + w *
-///   wrap(a_g - a_t)` with `w = smoothstep(clamp((|elevation| - 75 deg) / 10 deg, 0, 1))`; the
-///   elevation is clamped to `+/-k_aim_frame_max_elevation`.
+/// \detail With `a_t` the azimuth of `d.xy` (`view_yaw_rad` when `|d.xy| < 1e-9 mm`), the
+///   azimuth is `a_t + w * wrap(view_yaw_rad - a_t)` with `w = smoothstep(clamp((|elevation| - 75
+///   deg) / 10 deg, 0, 1))`; the elevation is clamped to `+/-k_aim_frame_max_elevation`.
 [[nodiscard]] inline Vec3<double> steepAimFrame(Vec3<double> const& d, double elevation,
                                                 double view_yaw_rad) {
     double const horizontal = std::hypot(d.x, d.y);
@@ -230,11 +228,7 @@ namespace detail {
                                     (k_aim_frame_blend_end - k_aim_frame_blend_start),
                                 0.0, 1.0);
     double const weight = x * x * (3.0 - 2.0 * x);
-    double const toward_view = wrapAngle(view_yaw_rad - target_azimuth);
-    double const goal = std::abs(toward_view) > std::numbers::pi / 2.0
-                            ? view_yaw_rad + std::numbers::pi
-                            : view_yaw_rad;
-    double const azimuth = target_azimuth + weight * wrapAngle(goal - target_azimuth);
+    double const azimuth = target_azimuth + weight * wrapAngle(view_yaw_rad - target_azimuth);
     return aimDirFromYawPitch(
         azimuth, std::clamp(elevation, -k_aim_frame_max_elevation, k_aim_frame_max_elevation));
 }
@@ -250,25 +244,22 @@ namespace detail {
 ///     previous rule; it does not depend on `view_dir` or the view yaw (third person: the mount
 ///     follows the target direction, not the camera).
 ///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
-///     yawFromQuantum(state.look.view_yaw)`, the goal `a_g` = the end of the view-yaw line nearer
-///     to `a_t` (`a_v` when `|wrap(a_v - a_t)| <= pi/2`, else `a_v + pi`; `wrap` into (-pi, pi])
-///     and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg - 75 deg), 0, 1))` (`smoothstep(x) =
-///     3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_g - a_t)` and `frame =
-///     aimDirFromYawPitch(azimuth, clamp(e, -k_aim_frame_max_elevation,
-///     +k_aim_frame_max_elevation))`. So from 85 deg on the heading lies on the view-yaw line
-///     (`a_v` or `a_v + pi`, up to floating-point rounding): a target straight below or above
+///     yawFromQuantum(state.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg -
+///     75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
+///     a_t)` (the shorter arc, `wrap` into (-pi, pi]) and `frame = aimDirFromYawPitch(azimuth,
+///     clamp(e, -k_aim_frame_max_elevation, +k_aim_frame_max_elevation))`. So from 85 deg on the
+///     heading is the view yaw up to floating-point rounding: a target straight below or above
 ///     gives heading = `a_v`, elevation -/+89 deg, and `detail::headingBasis(frame)` never takes
-///     its fallback. A target behind the view (azimuth `a_v + pi`, e.g. side view's up-left aim
-///     along the slice) keeps its own azimuth, so the frame stays in the vertical plane of the
-///     view-yaw line.
+///     its fallback.
 ///   `view_dir` is read only in the degenerate case (the view yaw comes from `state`). `frame` is
 ///   always unit and unchanged when the body and the target are translated by the same vector.
 ///   It is continuous in `target` everywhere (including across 75 and 85 deg of elevation) except
-///   for steep targets (`|e| > 75 deg`) whose azimuth is exactly 90 deg off the view-yaw line,
-///   where the goal switches between `a_v` and `a_v + pi` (a heading jump of up to `2 * w * 90
-///   deg`); neither a target on the view ray (first person) nor one on the view-yaw line (side
-///   view) is there. For a target on the view ray the target azimuth is the view yaw, so the band
-///   changes nothing but the elevation cap. Rounds still fly at `target` (`roundDirection`).
+///   for steep targets (`|e| > 75 deg`) whose azimuth is exactly `a_v + pi` (directly behind the
+///   view yaw), where `wrap` switches arcs (a heading jump of up to `2 * w * 180 deg`). Neither
+///   first person (target on the view ray), third person looking down in front of the body, nor
+///   side view (whose view yaw faces the cursor's side, app/side_view_yaw.hpp) produces such a
+///   target. For a target on the view ray the target azimuth is the view yaw, so the band changes
+///   nothing but the elevation cap. Rounds still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
                                          Vec3<double> const& view_dir) {
     Vec3<Length> const eye_to_target = target - eyePoint(state);
