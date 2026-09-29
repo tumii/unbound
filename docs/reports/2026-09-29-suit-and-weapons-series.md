@@ -28,7 +28,7 @@ MERGED `f44a929`, `bazel test //...` 249/249.
 - KEYS: touched: four time-scale rows after Screenshot.
 - MAP: touched: pose `:sub_tick`, app `:time_scale` (the two added headers; the modified ones change no module).
 - Plan file: deleted.
-- Worktree and branch: see below.
+- Worktree and branch: removed (plain `git worktree remove`, no force needed).
 - Journals: none.
 
 ## Points of attention
