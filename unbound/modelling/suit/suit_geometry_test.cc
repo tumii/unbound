@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <numbers>
 #include <span>
+#include <string_view>
 
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -24,13 +25,24 @@ int sumFlames(std::span<ThrusterGeometry const> thrusters) {
     return total;
 }
 
-TEST(SuitThrustersTest, CountsMatchTheDocumentedTable) {
-    EXPECT_EQ(suitThrusters(suit::SuitType::k_light).size(), 3u);
-    EXPECT_EQ(suitThrusters(suit::SuitType::k_medium).size(), 5u);
-    EXPECT_EQ(suitThrusters(suit::SuitType::k_heavy).size(), 5u);
+ThrusterFlames flamesOf(suit::SuitType t) { return k_suit_geometry_inputs[toUnderlying(t)].flames; }
+
+std::size_t entryCount(ThrusterFlames flames) {
+    return std::size_t{flames.back} + (2 * std::size_t{flames.shoulder}) +
+           (flames.boot > 0 ? 2u : 0u);
 }
 
-static_assert(suitThrusters(suit::SuitType::k_heavy).size() == 5, "TablesAreConstexpr");
+TEST(SuitThrustersTest, CountsAreTheBackRowPlusBothShoulderColumnsPlusTheBoots) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(suitThrusters(t).size(), entryCount(flamesOf(t))) << suit::name(t);
+        EXPECT_LE(suitThrusters(t).size(), k_max_thrusters) << suit::name(t);
+    }
+}
+
+static_assert(suitThrusters(suit::SuitType::k_heavy).size() ==
+                  suitGeometry(suit::SuitType::k_heavy).thruster_entries,
+              "TablesAreConstexpr");
 
 TEST(SuitThrustersTest, FlameSumIsTwiceEachSuitsOwnThrusterCount) {
     for (suit::SuitType const suit :
@@ -66,19 +78,30 @@ TEST(SuitGeometryTest, EyeHeightLiesInTheUpperHalfOfTheCapsule) {
     }
 }
 
-TEST(SuitThrustersTest, BackThrusterSitsBehindAndSidePairsAreMirrored) {
+TEST(SuitThrustersTest, BackRowSitsBehindAndSideColumnsAndBootsAreMirrored) {
     for (suit::SuitType const t : k_suits) {
         std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
-        ASSERT_GE(thrusters.size(), 3u);
-        EXPECT_LT(thrusters[0].center.forward, 0 * mm) << suit::name(t);
-        EXPECT_EQ(thrusters[1].side, ThrusterSide::k_left) << suit::name(t);
-        EXPECT_EQ(thrusters[2].side, ThrusterSide::k_right) << suit::name(t);
-        EXPECT_EQ(thrusters[2].center, mirroredAcrossRight(thrusters[1].center)) << suit::name(t);
-        if (thrusters.size() == 5) {
-            EXPECT_EQ(thrusters[3].side, ThrusterSide::k_down) << suit::name(t);
-            EXPECT_EQ(thrusters[4].side, ThrusterSide::k_down) << suit::name(t);
-            EXPECT_EQ(thrusters[4].center, mirroredAcrossRight(thrusters[3].center))
-                << suit::name(t);
+        ThrusterFlames const flames = flamesOf(t);
+        std::size_t const back = flames.back;
+        std::size_t const shoulder = flames.shoulder;
+        ASSERT_EQ(thrusters.size(), entryCount(flames)) << suit::name(t);
+        for (std::size_t i = 0; i < back; ++i) {
+            EXPECT_EQ(thrusters[i].side, ThrusterSide::k_none) << suit::name(t);
+            EXPECT_LT(thrusters[i].center.forward, 0 * mm) << suit::name(t);
+        }
+        for (std::size_t j = 0; j < shoulder; ++j) {
+            ThrusterGeometry const& left = thrusters[back + j];
+            ThrusterGeometry const& right = thrusters[back + shoulder + j];
+            EXPECT_EQ(left.side, ThrusterSide::k_left) << suit::name(t);
+            EXPECT_EQ(right.side, ThrusterSide::k_right) << suit::name(t);
+            EXPECT_EQ(right.center, mirroredAcrossRight(left.center)) << suit::name(t);
+        }
+        if (flames.boot > 0) {
+            ThrusterGeometry const& left = thrusters[back + (2 * shoulder)];
+            ThrusterGeometry const& right = thrusters[back + (2 * shoulder) + 1];
+            EXPECT_EQ(left.side, ThrusterSide::k_down) << suit::name(t);
+            EXPECT_EQ(right.side, ThrusterSide::k_down) << suit::name(t);
+            EXPECT_EQ(right.center, mirroredAcrossRight(left.center)) << suit::name(t);
         }
         for (ThrusterGeometry const& thruster : thrusters) {
             EXPECT_GT(thruster.radius, 0 * mm) << suit::name(t);
@@ -167,50 +190,63 @@ BodyPart const& bodyRightPart(suit::SuitType t, BodyPartKind kind) {
                                                 toUnderlying(BodyPartKind::k_shoulder_joint))];
 }
 
-TEST(SuitAttachmentTest, BackThrusterSitsOnTheBackpacksBottomFaceCentre) {
+TEST(SuitAttachmentTest, BackRowSitsOnTheBackpacksBottomRearEdgeInsideTheBottomFace) {
     for (suit::SuitType const t : k_suits) {
         BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
-        FrameOffsetMm const center = suitThrusters(t)[0].center;
-        EXPECT_EQ(center.right, backpack.a.right) << suit::name(t);
-        EXPECT_EQ(center.forward, backpack.a.forward) << suit::name(t);
-        EXPECT_EQ(center.up, backpack.a.up - backpack.half_extents.up) << suit::name(t);
+        std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        for (std::size_t i = 0; i < flamesOf(t).back; ++i) {
+            ThrusterGeometry const& nozzle = thrusters[i];
+            EXPECT_EQ(nozzle.center.forward, backpack.a.forward - backpack.half_extents.forward)
+                << suit::name(t);
+            EXPECT_EQ(nozzle.center.up, backpack.a.up - backpack.half_extents.up) << suit::name(t);
+            EXPECT_LE(absMm(nozzle.center.right) + nozzle.radius, backpack.taper_bottom_half_right)
+                << suit::name(t);
+        }
     }
 }
 
-TEST(SuitAttachmentTest, ShoulderThrustersAreMirroredAtShoulderHeightBehindTheChestFront) {
+TEST(SuitAttachmentTest, ShoulderColumnsSitInTheBackpacksTopCornersInwardOfTheShoulders) {
     for (suit::SuitType const t : k_suits) {
         std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
         BodyPart const& shoulder = bodyRightPart(t, BodyPartKind::k_shoulder_joint);
-        BodyPart const& chest = bodyCenterPart(t, BodyPartKind::k_chest);
-        EXPECT_EQ(thrusters[1].center, mirroredAcrossRight(thrusters[2].center)) << suit::name(t);
-        EXPECT_EQ(thrusters[2].center.up, shoulder.a.up) << suit::name(t);
-        EXPECT_EQ(thrusters[2].center.right, shoulder.a.right) << suit::name(t);
-        EXPECT_LT(thrusters[2].center.forward, chest.a.forward + chest.half_extents.forward)
-            << suit::name(t);
-        EXPECT_LT(thrusters[2].center.forward, shoulder.a.forward) << suit::name(t);
+        ThrusterFlames const flames = flamesOf(t);
+        for (std::size_t j = 0; j < flames.shoulder; ++j) {
+            ThrusterGeometry const& right = thrusters[flames.back + flames.shoulder + j];
+            EXPECT_LE(absMm(right.center.right) + right.radius, backpack.half_extents.right)
+                << suit::name(t);
+            EXPECT_LE(right.center.up + right.radius, backpack.a.up + backpack.half_extents.up)
+                << suit::name(t);
+            EXPECT_LT(right.center.right, shoulder.a.right) << suit::name(t);
+        }
     }
 }
 
 TEST(SuitAttachmentTest, BootThrustersLieBetweenAnkleAndKnee) {
     for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
-        ASSERT_EQ(thrusters.size(), 5u) << suit::name(t);
+        ThrusterFlames const flames = flamesOf(t);
+        ASSERT_GT(flames.boot, 0) << suit::name(t);
+        std::size_t const left = flames.back + (2 * std::size_t{flames.shoulder});
+        ASSERT_EQ(thrusters.size(), left + 2) << suit::name(t);
         BodyPart const& shin = bodyRightPart(t, BodyPartKind::k_shin);
-        EXPECT_EQ(thrusters[3].center, mirroredAcrossRight(thrusters[4].center)) << suit::name(t);
-        EXPECT_GE(thrusters[4].center.up, shin.b.up) << suit::name(t);
-        EXPECT_LE(thrusters[4].center.up, shin.a.up) << suit::name(t);
+        EXPECT_EQ(thrusters[left].center, mirroredAcrossRight(thrusters[left + 1].center))
+            << suit::name(t);
+        EXPECT_GE(thrusters[left + 1].center.up, shin.b.up) << suit::name(t);
+        EXPECT_LE(thrusters[left + 1].center.up, shin.a.up) << suit::name(t);
     }
 }
 
-TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopFaceRightOfCentreOnlyWithALargeCarrier) {
+TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWithALargeCarrier) {
     for (suit::SuitType const t : k_suits) {
         BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
         FrameOffsetMm const root = suitGeometry(t).arm.root;
         MilliMeterI32 const expected_right = suit::describe(t).capacity.large > 0
-                                                 ? backpack.half_extents.right / 2
+                                                 ? backpack.half_extents.right / 4
                                                  : backpack.a.right;
         EXPECT_EQ(root.right, expected_right) << suit::name(t);
-        EXPECT_EQ(root.forward, backpack.a.forward) << suit::name(t);
+        EXPECT_EQ(root.forward, backpack.a.forward - backpack.half_extents.forward)
+            << suit::name(t);
         EXPECT_EQ(root.up, backpack.a.up + backpack.half_extents.up) << suit::name(t);
     }
 }
@@ -235,12 +271,13 @@ TEST(MakeSuitGeometryTest, UsesBootThrustersOnlyWhenTheyHaveFlames) {
                           .body_proportions = light.body_proportions,
                           .flames = {.back = 2, .shoulder = 1, .boot = 0},
                           .firing = light.firing};
-    EXPECT_EQ(makeSuitGeometry(in).thruster_entries, 3);
+    EXPECT_EQ(makeSuitGeometry(in).thruster_entries, entryCount(in.flames));
     in.flames.boot = 1;
     SuitGeometry const with_boots = makeSuitGeometry(in);
-    EXPECT_EQ(with_boots.thruster_entries, 5);
-    EXPECT_EQ(with_boots.thrusters[3].side, ThrusterSide::k_down);
-    EXPECT_EQ(with_boots.thrusters[4].side, ThrusterSide::k_down);
+    std::size_t const boots = entryCount(in.flames) - 2;
+    EXPECT_EQ(with_boots.thruster_entries, entryCount(in.flames));
+    EXPECT_EQ(with_boots.thrusters[boots].side, ThrusterSide::k_down);
+    EXPECT_EQ(with_boots.thrusters[boots + 1].side, ThrusterSide::k_down);
     EXPECT_EQ(with_boots.body, buildBody(in.body_proportions, in.eye_height));
     EXPECT_EQ(with_boots.arm.root,
               derivedArmRoot(in.body_proportions, suit::describe(in.type).capacity));
@@ -303,14 +340,16 @@ TEST(DerivedCarrierArmsTest, RootsFollowTheDocumentedFormulaAndOrder) {
         BodyLandmarks const land = bodyLandmarks(p);
         CarrierArms const arms = derivedCarrierArms(
             p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths);
-        FrameOffsetMm const small{.right = p.backpack_half.right,
+        MilliMeterI32 const small_up = land.backpack_bottom + p.backpack_half.up * 2 / 3;
+        MilliMeterI32 const medium_up = land.backpack_bottom + p.backpack_half.up * 4 / 3;
+        FrameOffsetMm const small{.right = backpackHalfRightAt(p, small_up),
                                   .forward = land.backpack_forward,
-                                  .up = land.backpack_bottom + p.backpack_half.up * 2 / 3};
-        FrameOffsetMm const medium{.right = p.backpack_half.right,
+                                  .up = small_up};
+        FrameOffsetMm const medium{.right = backpackHalfRightAt(p, medium_up),
                                    .forward = land.backpack_forward,
-                                   .up = land.backpack_bottom + p.backpack_half.up * 4 / 3};
-        FrameOffsetMm const large{.right = -(p.backpack_half.right / 2),
-                                  .forward = land.backpack_forward,
+                                   .up = medium_up};
+        FrameOffsetMm const large{.right = -(p.backpack_half.right * 4 / 5),
+                                  .forward = land.backpack_forward + p.backpack_half.forward,
                                   .up = land.backpack_top};
         EXPECT_EQ(arms.small_pair.root, small) << suit::name(t);
         EXPECT_EQ(arms.medium_pair.root, medium) << suit::name(t);
@@ -328,8 +367,8 @@ TEST(DerivedCarrierArmsTest, RadiiAreTheDocumentedFractionsOfTheArmRadius) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         CarrierArms const arms = derivedCarrierArms(
             p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths);
-        EXPECT_EQ(arms.small_pair.segment_radius, p.arm_radius / 3) << suit::name(t);
-        EXPECT_EQ(arms.medium_pair.segment_radius, p.arm_radius * 2 / 5) << suit::name(t);
+        EXPECT_EQ(arms.small_pair.segment_radius, p.arm_radius / 4) << suit::name(t);
+        EXPECT_EQ(arms.medium_pair.segment_radius, p.arm_radius * 3 / 10) << suit::name(t);
         EXPECT_EQ(arms.large_arm.segment_radius, k_utility_arm_segment_radius) << suit::name(t);
         EXPECT_LT(arms.small_pair.segment_radius, arms.medium_pair.segment_radius);
     }
@@ -396,8 +435,8 @@ TEST(DerivedArmRootTest, RecomputesFromTheDocumentedFormulaWithAndWithoutALargeC
         for (U8 large = 0; large <= 1; ++large) {
             FrameOffsetMm const root =
                 derivedArmRoot(p, {.sidearm = 1, .small = 1, .medium = 1, .large = large});
-            EXPECT_EQ(root.right, large > 0 ? p.backpack_half.right / 2 : 0 * mm) << suit::name(t);
-            EXPECT_EQ(root.forward, land.backpack_forward) << suit::name(t);
+            EXPECT_EQ(root.right, large > 0 ? p.backpack_half.right / 4 : 0 * mm) << suit::name(t);
+            EXPECT_EQ(root.forward, land.backpack_rear) << suit::name(t);
             EXPECT_EQ(root.up, land.backpack_top) << suit::name(t);
         }
     }
@@ -413,15 +452,15 @@ TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
     EXPECT_EQ(suitGeometry(suit::SuitType::k_light).arm.root.right, 0 * mm);
     EXPECT_EQ(suitGeometry(suit::SuitType::k_medium).arm.root.right, 0 * mm);
     EXPECT_EQ(suitGeometry(suit::SuitType::k_heavy).arm.root.right,
-              suitGeometry(suit::SuitType::k_heavy).body_proportions.backpack_half.right / 2);
+              suitGeometry(suit::SuitType::k_heavy).body_proportions.backpack_half.right / 4);
 }
 
 TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrowEntry) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
-        FrameOffsetMm const expected{.right = g.arm.root.right + 171 * mm,
-                                     .forward = g.arm.root.forward + 500 * mm,
-                                     .up = g.arm.root.up + 470 * mm - g.eye_height};
+        FrameOffsetMm const expected{.right = g.arm.root.right + k_arm_release_offset.right,
+                                     .forward = g.arm.root.forward + k_arm_release_offset.forward,
+                                     .up = g.arm.root.up + k_arm_release_offset.up - g.eye_height};
         EXPECT_EQ(derivedThrowOffset(g.arm.root, g.eye_height), expected) << suit::name(t);
         EXPECT_EQ(firingOffset(t, FiringMount::k_throw), expected) << suit::name(t);
     }
@@ -442,9 +481,9 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndRests) {
 // --- PLAN-utility-arm-rig: the arm, release offset, hang angle, hand-over and pair lengths ---
 
 TEST(UtilityArmGeometryTest, EverySuitHasTheShortShortLongSegmentsAndTheSharedRadius) {
-    EXPECT_EQ(k_utility_arm_segment_lengths[0], 250 * mm);
-    EXPECT_EQ(k_utility_arm_segment_lengths[1], 250 * mm);
-    EXPECT_EQ(k_utility_arm_segment_lengths[2], 500 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[0], 200 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[1], 200 * mm);
+    EXPECT_EQ(k_utility_arm_segment_lengths[2], 400 * mm);
     EXPECT_EQ(k_utility_arm_segment_radius, 35 * mm);
     for (suit::SuitType const t : k_suits) {
         EXPECT_EQ(suitGeometry(t).arm.segment_lengths, k_utility_arm_segment_lengths)
@@ -454,12 +493,18 @@ TEST(UtilityArmGeometryTest, EverySuitHasTheShortShortLongSegmentsAndTheSharedRa
     }
 }
 
-TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTwentyDegreeFlingEnd) {
-    double const tilt = 20.0 * std::numbers::pi / 180.0;
+TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTiltedAndLeanedFlingEnd) {
+    double const tilt = 35.0 * std::numbers::pi / 180.0;
+    double const lean = 10.0 * std::numbers::pi / 180.0;
+    double const upper = (k_utility_arm_segment_lengths[0] + k_utility_arm_segment_lengths[1])
+                             .numerical_value_in(mm);
     EXPECT_EQ(k_arm_release_offset.right.numerical_value_in(mm),
-              std::lround(500.0 * std::sin(tilt)));
-    EXPECT_EQ(k_arm_release_offset.forward, 500 * mm);
-    EXPECT_EQ(k_arm_release_offset.up.numerical_value_in(mm), std::lround(500.0 * std::cos(tilt)));
+              std::lround(upper * std::sin(tilt)));
+    EXPECT_EQ(k_arm_release_offset.forward.numerical_value_in(mm),
+              k_utility_arm_segment_lengths[2].numerical_value_in(mm) +
+                  std::lround(upper * std::cos(tilt) * std::sin(lean)));
+    EXPECT_EQ(k_arm_release_offset.up.numerical_value_in(mm),
+              std::lround(upper * std::cos(tilt) * std::cos(lean)));
 }
 
 TEST(UtilityArmGeometryTest, IdleHangBackIsAMultipleOfFiveDegreesWithinAQuarterTurn) {
@@ -504,6 +549,111 @@ TEST(SuitCarriersTest, PairLengthsFollowTheNumbersRuleAndTheLargeArmIsTheWeaponA
         if (c.large_arm.segment_count > 0) {
             EXPECT_EQ(c.large_arm.segment_length, k_utility_arm_segment_lengths[0]);
             EXPECT_EQ(c.large_arm.segment_radius, k_utility_arm_segment_radius);
+        }
+    }
+}
+
+// --- PLAN-suit-pack-and-arms: derivedThrusters' documented relations on any proportions ---
+
+void expectThrusterRelations(BodyProportions const& p, ThrusterFlames flames,
+                             std::string_view what) {
+    std::array<ThrusterGeometry, k_max_thrusters> const t = derivedThrusters(p, flames);
+    BodyLandmarks const land = bodyLandmarks(p);
+    std::size_t const back = flames.back;
+    std::size_t const shoulder = flames.shoulder;
+    std::size_t const entries = entryCount(flames);
+    ASSERT_LE(entries, k_max_thrusters) << what;
+    for (std::size_t i = 0; i < back; ++i) {
+        ThrusterGeometry const& n = t[i];
+        EXPECT_EQ(n.side, ThrusterSide::k_none) << what << " back " << i;
+        EXPECT_EQ(n.flames, 1) << what << " back " << i;
+        EXPECT_EQ(n.center.forward, land.backpack_rear) << what << " back " << i;
+        EXPECT_EQ(n.center.up, land.backpack_bottom) << what << " back " << i;
+        EXPECT_LE(absMm(n.center.right) + n.radius, p.backpack_bottom_half_right)
+            << what << " back " << i;
+        if (i > 0) {
+            EXPECT_GT(n.center.right, t[i - 1].center.right) << what << " left to right " << i;
+            EXPECT_GE(n.center.right - t[i - 1].center.right, n.radius) << what << " back " << i;
+        }
+        bool mirrored = false;
+        for (std::size_t k = 0; k < back; ++k) {
+            mirrored |= t[k].center == mirroredAcrossRight(n.center) && t[k].radius == n.radius;
+        }
+        EXPECT_TRUE(mirrored) << what << " back " << i << " has no mirror in the row";
+    }
+    for (std::size_t j = 0; j < shoulder; ++j) {
+        ThrusterGeometry const& left = t[back + j];
+        ThrusterGeometry const& right = t[back + shoulder + j];
+        EXPECT_EQ(left.side, ThrusterSide::k_left) << what << " column " << j;
+        EXPECT_EQ(right.side, ThrusterSide::k_right) << what << " column " << j;
+        EXPECT_EQ(left.flames, 1) << what << " column " << j;
+        EXPECT_EQ(right.flames, 1) << what << " column " << j;
+        EXPECT_EQ(left.center, mirroredAcrossRight(right.center)) << what << " column " << j;
+        EXPECT_EQ(left.radius, right.radius) << what << " column " << j;
+        EXPECT_GT(right.center.right, 0 * mm) << what << " column " << j;
+        EXPECT_LE(absMm(right.center.right) + right.radius, p.backpack_half.right)
+            << what << " column " << j;
+        EXPECT_LE(right.center.up + right.radius, land.backpack_top) << what << " column " << j;
+        if (j > 0) {
+            ThrusterGeometry const& above = t[back + shoulder + j - 1];
+            EXPECT_EQ(right.center.right, above.center.right) << what << " column " << j;
+            EXPECT_EQ(right.center.forward, above.center.forward) << what << " column " << j;
+            EXPECT_EQ(above.center.up - right.center.up, right.radius) << what << " column " << j;
+        }
+    }
+    if (flames.boot > 0) {
+        ThrusterGeometry const& left = t[back + (2 * shoulder)];
+        ThrusterGeometry const& right = t[back + (2 * shoulder) + 1];
+        EXPECT_EQ(left.side, ThrusterSide::k_down) << what;
+        EXPECT_EQ(right.side, ThrusterSide::k_down) << what;
+        EXPECT_EQ(left.flames, flames.boot) << what;
+        EXPECT_EQ(right.flames, flames.boot) << what;
+        EXPECT_EQ(right.center, mirroredAcrossRight(left.center)) << what;
+        // Boots as before PLAN-suit-pack-and-arms (the \detail's boot rule).
+        EXPECT_EQ(right.center.right, p.hip_half_width) << what;
+        EXPECT_EQ(right.center.forward, -p.leg_radius) << what;
+        EXPECT_EQ(right.center.up, (p.knee_up + p.ankle_up) / 2) << what;
+        EXPECT_EQ(right.radius, p.leg_radius * 4 / 5) << what;
+    }
+    for (std::size_t i = entries; i < k_max_thrusters; ++i) {
+        EXPECT_EQ(t[i].center, FrameOffsetMm{}) << what << " entry " << i;
+        EXPECT_EQ(t[i].radius, 0 * mm) << what << " entry " << i;
+        EXPECT_EQ(t[i].flames, 0) << what << " entry " << i;
+    }
+}
+
+TEST(DerivedThrustersTest, EverySuitsRowFollowsTheDocumentedRelations) {
+    for (suit::SuitType const t : k_suits) {
+        expectThrusterRelations(suitGeometry(t).body_proportions, flamesOf(t), suit::name(t));
+    }
+}
+
+TEST(DerivedThrustersTest, AnOddRowAndTwoNozzleColumnsFollowTheDocumentedRelations) {
+    for (suit::SuitType const t : k_suits) {
+        expectThrusterRelations(suitGeometry(t).body_proportions,
+                                ThrusterFlames{.back = 3, .shoulder = 2, .boot = 0}, suit::name(t));
+    }
+}
+
+TEST(DerivedThrustersTest, AnOddRowHasItsMiddleNozzleOnTheMirrorPlane) {
+    std::array<ThrusterGeometry, k_max_thrusters> const t =
+        derivedThrusters(suitGeometry(suit::SuitType::k_medium).body_proportions,
+                         ThrusterFlames{.back = 3, .shoulder = 2, .boot = 0});
+    EXPECT_EQ(t[1].center.right, 0 * mm);
+}
+
+TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        std::array<ThrusterGeometry, k_max_thrusters> const derived =
+            derivedThrusters(g.body_proportions, flamesOf(t));
+        std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        ASSERT_EQ(thrusters.size(), g.thruster_entries) << suit::name(t);
+        for (std::size_t i = 0; i < thrusters.size(); ++i) {
+            EXPECT_EQ(thrusters[i].center, derived[i].center) << suit::name(t) << " " << i;
+            EXPECT_EQ(thrusters[i].radius, derived[i].radius) << suit::name(t) << " " << i;
+            EXPECT_EQ(thrusters[i].flames, derived[i].flames) << suit::name(t) << " " << i;
+            EXPECT_EQ(thrusters[i].side, derived[i].side) << suit::name(t) << " " << i;
         }
     }
 }

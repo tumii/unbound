@@ -828,5 +828,124 @@ TEST(ThrowAndCastLaunchBasisTest, OriginIsTheThrowOrGrappleOriginAtTheAimFrame) 
     }
 }
 
+// --- weaponAimForLook: the own viewmodel's aim from the frame's look and crosshair point ---
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::atan2(magnitude(cross(a, b)), dot(a, b));
+}
+
+// The crosshair point D mm along the view ray from the eye, rounded as roundedAimPoint does.
+Vec3<Length> viewRayTarget(PlayerState const& state, Vec3<double> const& view, double d_mm) {
+    Vec3<Length> const eye = eyePoint(state);
+    return roundedAimPoint(Vec3d{eye.x.numerical_value_in(mm) + view.x * d_mm,
+                                 eye.y.numerical_value_in(mm) + view.y * d_mm,
+                                 eye.z.numerical_value_in(mm) + view.z * d_mm});
+}
+
+// A look unrelated to the frame's: another yaw, another pitch, an aim point elsewhere.
+void scrambleLook(PlayerState& state, double yaw, double pitch) {
+    state.look.view_yaw = yawToQuantum(yaw);
+    state.look.view_pitch = pitchToQuantum(pitch);
+    state.look.aim_target = Vec3Point<ExactLength>{-40'000 * mm, 91'000 * mm, -3'000 * mm};
+}
+
+std::vector<double> lookPitches() {
+    double const deg = std::numbers::pi / 180.0;
+    std::vector<double> pitches = {0.0,        30.0 * deg,  -45.0 * deg, 74.0 * deg, -76.0 * deg,
+                                   80.0 * deg, -84.0 * deg, 86.0 * deg,  -88.0 * deg};
+    pitches.push_back(k_aim_frame_max_elevation);
+    pitches.push_back(-k_aim_frame_max_elevation);
+    return pitches;
+}
+
+TEST(WeaponAimForLook, FrameFollowsViewRayAtEveryPitchWhateverTheTickLook) {
+    double const deg = std::numbers::pi / 180.0;
+    std::array<double, 5> const headings = {0.0, 90.0 * deg, 179.0 * deg, -135.0 * deg, 17.0 * deg};
+    std::array<double, 4> const distances_mm = {1'000.0, 3'700.0, 25'000.0, 1'000'000.0};
+    std::array<std::array<double, 2>, 3> const tick_looks = {
+        {{0.0, 0.0}, {180.0 * deg, -80.0 * deg}, {-90.0 * deg, 88.0 * deg}}};
+    for (suit::SuitType const suit : k_suits) {
+        for (double const heading : headings) {
+            for (double const pitch : lookPitches()) {
+                Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
+                for (double const d_mm : distances_mm) {
+                    for (auto const& tick : tick_looks) {
+                        PlayerState state = agent(suit, 0.0, 0.0);
+                        scrambleLook(state, heading + tick[0], tick[1]);
+                        WeaponAim const aim = weaponAimForLook(
+                            state, viewRayTarget(state, view, d_mm), heading, pitch);
+                        EXPECT_LE(angleBetween(aim.frame, view), 2e-3)
+                            << "heading " << heading << " pitch " << pitch << " D " << d_mm
+                            << " tick yaw offset " << tick[0];
+                        EXPECT_NEAR(magnitude(aim.frame), 1.0, 1e-9);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponAimForLook, FrameFollowsViewRayWhereverTheBodyIs) {
+    double const deg = std::numbers::pi / 180.0;
+    std::array<Vec3Point<ExactLength>, 3> const bodies = {
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+        Vec3Point<ExactLength>{123'457 * mm, -98'765 * mm, 43'211 * mm},
+        Vec3Point<ExactLength>{-7 * mm, 3 * mm, -25'003 * mm}};
+    for (auto const& body : bodies) {
+        for (double const pitch : lookPitches()) {
+            double const heading = 63.0 * deg;
+            Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
+            PlayerState state = agent(suit::SuitType::k_medium, -100.0 * deg, 10.0 * deg);
+            state.body.position = body;
+            WeaponAim const aim =
+                weaponAimForLook(state, viewRayTarget(state, view, 1'000.0), heading, pitch);
+            EXPECT_LE(angleBetween(aim.frame, view), 2e-3) << "pitch " << pitch;
+        }
+    }
+}
+
+TEST(WeaponAimForLook, IgnoresTheTickLook) {
+    double const deg = std::numbers::pi / 180.0;
+    Vec3<Length> const target{5'000.0 * mm, 2'000.0 * mm, 9'000.0 * mm};
+    for (double const pitch : {0.0, 60.0 * deg, 87.0 * deg, -89.0 * deg}) {
+        PlayerState a = agent(suit::SuitType::k_light, 0.3, 0.1);
+        PlayerState b = a;
+        scrambleLook(b, 2.9, -1.2);
+        a.look.aim_target.reset();
+        WeaponAim const aim_a = weaponAimForLook(a, target, 40.0 * deg, pitch);
+        WeaponAim const aim_b = weaponAimForLook(b, target, 40.0 * deg, pitch);
+        EXPECT_EQ(aim_a.frame.x, aim_b.frame.x);
+        EXPECT_EQ(aim_a.frame.y, aim_b.frame.y);
+        EXPECT_EQ(aim_a.frame.z, aim_b.frame.z);
+        EXPECT_QUANTITY_EQ(aim_a.target.x, aim_b.target.x);
+        EXPECT_QUANTITY_EQ(aim_a.target.y, aim_b.target.y);
+        EXPECT_QUANTITY_EQ(aim_a.target.z, aim_b.target.z);
+    }
+}
+
+TEST(WeaponAimForLook, TranslatingBodyAndTargetTogetherKeepsTheFrame) {
+    double const deg = std::numbers::pi / 180.0;
+    Vec3<Length> const shift{31'415.0 * mm, -27'182.0 * mm, 1'618.0 * mm};
+    for (double const heading : {0.0, 120.0 * deg, -170.0 * deg}) {
+        for (double const pitch : lookPitches()) {
+            Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
+            PlayerState state = agent(suit::SuitType::k_heavy, heading + 1.0, 0.0);
+            // A target off the view ray, so the frame is not trivially the view direction.
+            Vec3<Length> const target = viewRayTarget(state, view, 6'000.0) +
+                                        Vec3<Length>{400.0 * mm, -250.0 * mm, 0.0 * mm};
+            PlayerState moved = state;
+            moved.body.position = Vec3Point<ExactLength>{state.body.position.x + 31'415 * mm,
+                                                         state.body.position.y - 27'182 * mm,
+                                                         state.body.position.z + 1'618 * mm};
+            WeaponAim const before = weaponAimForLook(state, target, heading, pitch);
+            WeaponAim const after = weaponAimForLook(moved, target + shift, heading, pitch);
+            EXPECT_LE(angleBetween(before.frame, after.frame), 1e-9) << "pitch " << pitch;
+            EXPECT_QUANTITY_NEAR(after.target.x, before.target.x + shift.x, k_tol);
+            EXPECT_QUANTITY_NEAR(after.target.y, before.target.y + shift.y, k_tol);
+            EXPECT_QUANTITY_NEAR(after.target.z, before.target.z + shift.z, k_tol);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -1,5 +1,6 @@
 #include "src/unbound/render/primitives.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -281,6 +282,98 @@ TEST(BuildBoxMeshTest, InvalidExtentsReturnEmptyMesh) {
     EXPECT_TRUE(buildBoxMesh(60.0f, 0.0f, 200.0f).vertices.empty());
     EXPECT_TRUE(buildBoxMesh(60.0f, 70.0f, 0.0f).vertices.empty());
     EXPECT_TRUE(buildBoxMesh(-1.0f, 70.0f, 200.0f).vertices.empty());
+}
+
+// --- Wedge (PLAN-suit-pack-and-arms: the backpack's tapered sides) ---------
+
+constexpr float k_wedge_hx = 40.0f;
+constexpr float k_wedge_hy = 120.0f;
+constexpr float k_wedge_hz = 60.0f;
+
+TEST(BuildWedgeMeshTest, VertexAndIndexCountsMatchClosedForm) {
+    MeshData const mesh = buildWedgeMesh(k_wedge_hx, k_wedge_hy, k_wedge_hz);
+    EXPECT_EQ(mesh.vertices.size(), 18u);
+    EXPECT_EQ(mesh.indices.size(), 24u);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildWedgeMeshTest, EveryVertexLiesInTheBoxAndOnTheCrossSectionTriangle) {
+    MeshData const mesh = buildWedgeMesh(k_wedge_hx, k_wedge_hy, k_wedge_hz);
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        EXPECT_LE(std::abs(p.x), k_wedge_hx + 1e-3);
+        EXPECT_LE(std::abs(p.y), k_wedge_hy + 1e-3);
+        EXPECT_NEAR(std::abs(p.z), k_wedge_hz, 1e-3);
+        // A corner of the triangle (-hx, -hy), (-hx, +hy), (+hx, +hy).
+        bool const bottom_edge =
+            std::abs(p.x + k_wedge_hx) < 1e-3 && std::abs(p.y + k_wedge_hy) < 1e-3;
+        bool const top_left =
+            std::abs(p.x + k_wedge_hx) < 1e-3 && std::abs(p.y - k_wedge_hy) < 1e-3;
+        bool const top_right =
+            std::abs(p.x - k_wedge_hx) < 1e-3 && std::abs(p.y - k_wedge_hy) < 1e-3;
+        EXPECT_TRUE(bottom_edge || top_left || top_right) << p.x << ", " << p.y;
+    }
+}
+
+TEST(BuildWedgeMeshTest, TheTopFaceSpansTheFullWidthAndTheBottomIsTheSingleVerticalFaceEdge) {
+    MeshData const mesh = buildWedgeMesh(k_wedge_hx, k_wedge_hy, k_wedge_hz);
+    double min_top_x = 1e9;
+    double max_top_x = -1e9;
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        if (std::abs(p.y - k_wedge_hy) < 1e-3) {
+            min_top_x = std::min(min_top_x, p.x);
+            max_top_x = std::max(max_top_x, p.x);
+        }
+        if (std::abs(p.y + k_wedge_hy) < 1e-3) EXPECT_NEAR(p.x, -k_wedge_hx, 1e-3);
+    }
+    EXPECT_NEAR(min_top_x, -k_wedge_hx, 1e-3);
+    EXPECT_NEAR(max_top_x, k_wedge_hx, 1e-3);
+}
+
+// Hard edges: every triangle's three stored normals are the same unit vector, pointing away from
+// the prism's centroid (the triangle's centroid minus the prism centroid).
+TEST(BuildWedgeMeshTest, EveryFaceNormalIsOutwardAndWindingIsCounterClockwiseFromOutside) {
+    MeshData const mesh = buildWedgeMesh(k_wedge_hx, k_wedge_hy, k_wedge_hz);
+    expectNormalsUnitAndWindingOutward(mesh);
+    Vec3d const prism_centroid{-k_wedge_hx / 3.0, k_wedge_hy / 3.0, 0.0};
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        Vec3d const n = toVec3d(mesh.vertices[mesh.indices[t]].normal);
+        Vec3d centroid{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            TerrainVertex const& v = mesh.vertices[mesh.indices[t + k]];
+            Vec3d const nk = toVec3d(v.normal);
+            EXPECT_NEAR(nk.x, n.x, 1e-5);
+            EXPECT_NEAR(nk.y, n.y, 1e-5);
+            EXPECT_NEAR(nk.z, n.z, 1e-5);
+            Vec3d const p = toVec3d(v.position);
+            centroid = {centroid.x + p.x / 3.0, centroid.y + p.y / 3.0, centroid.z + p.z / 3.0};
+        }
+        EXPECT_GT(dot(n, sub(centroid, prism_centroid)), 0.0) << "triangle=" << (t / 3);
+    }
+}
+
+TEST(BuildWedgeMeshTest, HasTheFiveFacesOfTheDocumentedPrism) {
+    MeshData const mesh = buildWedgeMesh(k_wedge_hx, k_wedge_hy, k_wedge_hz);
+    double const slant = std::hypot(2.0 * k_wedge_hx, 2.0 * k_wedge_hy);
+    std::array<Vec3d, 5> const faces{
+        Vec3d{0.0, 0.0, 1.0}, Vec3d{0.0, 0.0, -1.0}, Vec3d{0.0, 1.0, 0.0}, Vec3d{-1.0, 0.0, 0.0},
+        Vec3d{2.0 * k_wedge_hy / slant, -2.0 * k_wedge_hx / slant, 0.0}};
+    for (Vec3d const& face : faces) {
+        int found = 0;
+        for (TerrainVertex const& v : mesh.vertices) {
+            if (dot(toVec3d(v.normal), face) > 1.0 - 1e-5) ++found;
+        }
+        EXPECT_GE(found, 3) << face.x << ", " << face.y << ", " << face.z;
+    }
+}
+
+TEST(BuildWedgeMeshTest, InvalidExtentsReturnEmptyMesh) {
+    EXPECT_TRUE(buildWedgeMesh(0.0f, k_wedge_hy, k_wedge_hz).vertices.empty());
+    EXPECT_TRUE(buildWedgeMesh(k_wedge_hx, 0.0f, k_wedge_hz).vertices.empty());
+    EXPECT_TRUE(buildWedgeMesh(k_wedge_hx, k_wedge_hy, 0.0f).vertices.empty());
+    EXPECT_TRUE(buildWedgeMesh(-1.0f, k_wedge_hy, k_wedge_hz).vertices.empty());
+    EXPECT_TRUE(buildWedgeMesh(k_wedge_hx, k_wedge_hy, -1.0f).indices.empty());
 }
 
 // --- Cone (PLAN-jetpack-blast.md Phase B: thruster flames / addOrientedCone) ---

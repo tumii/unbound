@@ -311,7 +311,10 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   their roll from the frame's heading via `detail::aimBasis(aim_dir, heading)` instead of world +x,
   so the gun's roll no longer depends on the world yaw; these are sim spawn origins too.
   `buildFrameScene` moves `look.aim_target` by the same whole-mm offset as the sub-tick position
-  blend (bots, remotes, follow target; the own viewmodel is drawn from the crosshair pick).
+  blend (bots, remotes, follow target). The own body in first and third person is posed with
+  `weaponAimForLook(state, pick, look_heading_yaw, look_view_pitch)` toward the crosshair point
+  picked on the drawn frame's own camera (`crosshairPick`, since `5400b88`), so the viewmodel stays
+  fixed to the camera between ticks; side view and 2D keep their own picks.
 - `PlayerControls::aim_target` (optional, on the wire every tick) replaces the intents field;
   `step()` copies it to `AgentLook::aim_target`. Wire/snapshot version 49 (presence byte + point).
   Unset → 1 km along the view (`effectiveAimTarget`).
@@ -329,6 +332,19 @@ git history of that plan; PLAYTEST §EE)
   boxes, backpack ridge, two-segment arms in a static ready pose, two-segment legs, block feet)
   built from `BodyProportions`; thrusters, utility-arm root (top of the backpack) and idle
   positions are derived from it. Firing positions and eye height unchanged. No animation.
+- Since PLAN-suit-pack-and-arms (merged 2026-09-29 `68b7444`; design in the plan's git history,
+  run log D3, D4, D15): the backpack is half as thick and a trapezoid broadest at the shoulders
+  (`BodyPart::taper_bottom_half_right`, `backpackHalfRightAt`, `BodyLandmarks::backpack_rear`; 3D
+  `addOrientedWedge` pairs, 2D a thin box), the thrusters are built into it as a back nozzle row
+  (light 2, medium/heavy 4) and shoulder columns (`derivedThrusters`, `k_max_thrusters` 10); the
+  utility arm is 200/200/400 and the heavy's large arm 200/200 (its root on the pack's top front
+  edge, no longer the utility root's mirror); throw release offset, throw/hold keyframes
+  (`k_arm_throw_tilt_deg` 35, `k_arm_release_lean_deg` 10, `k_arm_hold_in_view_*`) and
+  `idle_hang_back` 35/70/60 re-derived; carrier pairs thinner (radii /4, 3/10), pair clearance
+  judged against the drawn tapered pack; arm segments run joint centre to joint centre in both
+  backends. The arm-slot railgun's grip reaches only light >= -30°, medium/heavy >= 0° (stretch
+  fallback below; PLAN-weapon-models re-derives the mount). Kernel identity hash
+  `0x28503c90606133ce`.
 - `pose:body` `bodyPartPoses` places it by heading (ignores pitch); 3D `render::addSuitBody`,
   2D `drawPlayer` (far side darker, drawn first). Tone: visor in `effect_color`, joints/hands/
   backpack darkened (`render::bodyPartTone`, one definition).
@@ -359,7 +375,7 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
 - Weapon rating: `targetDps(category, profile, payload)` scales by `payloadFactorPercent` (impulse
   payload 50 %, all others 100 %); thumper cooldown 800 ms, grenade launchers S/M/L 400 ms
   (PLAN-grenade-dps-and-sidearm-swap).
-- Kernel identity hash `0x2394cca4c8a31b33` (2026-09-29, PLAN-grenade-dps-and-sidearm-swap).
+- Kernel identity hash `0x28503c90606133ce` (2026-09-29, PLAN-suit-pack-and-arms on top of PLAN-grenade-dps-and-sidearm-swap).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed

@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D14, O6
+Next: D18, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -19,14 +19,18 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D11. steady-aim-frame fix round 3 (developer 2026-09-29, the third-round stop): round 2's side-view `view_yaw` toward the cursor also changed sim readers (wall ride, melee yaw, placement, fire/throw bases); reverted, and instead the steep-band blend under the side-view slice constraint uses the slice end toward the target. The grapple launcher's near-vertical roll (arm_pose.hpp:252) rides along.
 - D12. steady-aim-frame (developer 2026-09-29): the aim-only side-view fix proved impossible inside the plan (`weaponAim` sees only `PlayerState`; the constraint lives on `WorldState`); round 3 reverted the side-view `view_yaw` and fixed the grapple roll, and the branch merged with the side-view steep flip documented as a regression (ISSUES "Steady-aim-frame leftovers" (a)) for a follow-up plan before ship. A post-merge `bazel test //...` failure was `collision_performance_test`'s timing flake (passed on rerun; that plan moves it to `//:smoke`).
 - D13. flag-blast-push (developer 2026-09-29): merged with the plan's nearest-point rule for planted flags too, although a floor blast beside the pole then only pushes sideways and no longer unearths; judged by playtest, adjusted later if it feels wrong.
+- D14. add-glow (High pair, coder_high) started while suit-pack-and-arms is still in step 5 instead of after it, so the side slot does not idle for hours; the one known overlap (`EntityRenderer::addOrientedWedge` from suit-pack vs add-glow's trailing `glow` parameter on every `add*`) is resolved by whichever branch merges second. The planner session never answered the scheduling question.
+- D15. suit-pack-and-arms step 5 (developer 2026-09-29): with the 200/200/400 utility arm the arm-slot railgun cannot reach its grip at steep down aims (medium 30-158 mm, heavy 71-244 mm short at -15°..-45°; light 39 mm at -45°); the promise is narrowed to the measured ranges with the stretch fallback below them, and PLAN-weapon-models re-derives the railgun mount. Step 5 also moved the heavy's large-arm root off the utility root's mirror (against plan acceptance 3, following D3).
+- D16. The developer's viewmodel shiver (O2) is fixed forward on main by a coder_high with a defect brief (no plan): it is a regression from this run's merges and takes priority, so three coders run at once for a while.
+- D17. suit-pack-and-arms fix round 1 also merges main into the branch (a merge commit, no rebase): the branch predates seven merges (the new gate, BUILD removals, steady-aim's arm_pose.hpp edit), and the coder who owns the code resolves the conflicts before the tester's and reviewer's last look; three coders run at once again because this plan gates the four remaining main-line plans.
 
 ## Open points for the developer (O)
 
 - O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command. (Done by the developer 2026-09-29.)
-- O2. steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
-- O3. test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
-- O5. grenade-pouch-persists (reviewer): the record is not written while carrying the flag, so dying (or K) with the flag respawns with the pre-grab pouch, while capturing or dropping alive empties it; suicide undoes "on flag pickup, grenades are lost". Accept, or write the empty pouch into the record on grab?
-- O4. grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. The reviewer confirmed: only `resetWorld` clears records, so duel and slice-wars rounds and ladder matches carry the pouch (PLAYTEST 799). Keep, or have rounds start full?
+- O2. ANSWERED 2026-09-29 (developer: "shivers much worse than before, happens in flight even, must fix"): regression after this run's merges; a coder_high investigates and fixes on a branch from main (D16). Was: steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
+- O3. ANSWERED 2026-09-29 (developer: "remove unused targets, switch to run_tests, go"): CLAUDE.md and ORCHESTRATION.md switched; the agent files under `.claude/agents/` are read-only here (command for the developer in the report); umbrella removal queued for a coder. Was: test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
+- O5. ANSWERED 2026-09-29 (developer: "no, just start from zero then"): grabbing the flag writes an empty pouch (fresh refill) into the record, so dying with the flag respawns from zero aged by the time dead; queued for a coder. Was: grenade-pouch-persists (reviewer): the record is not written while carrying the flag, so dying (or K) with the flag respawns with the pre-grab pouch, while capturing or dropping alive empties it; suicide undoes "on flag pickup, grenades are lost". Accept, or write the empty pouch into the record on grab?
+- O4. ANSWERED 2026-09-29 (developer: "yes start full"): records cleared at round boundaries, in the follow-ups coder. Was: grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. The reviewer confirmed: only `resetWorld` clears records, so duel and slice-wars rounds and ladder matches carry the pouch (PLAYTEST 799). Keep, or have rounds start full?
 
 ## Plans
 
@@ -127,6 +131,34 @@ MERGED `1f0ac04`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --ch
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.
+
+### Viewmodel shiver fix (no plan; developer's O2)
+The own mouselook viewmodel was aimed at the previous frame's crosshair pick while drawn from this frame's eye; it is now posed with `weaponAimForLook` from a pick on the drawn frame's camera (older than this run; the developer noticed it more now). coder_high, tester, reviewer_high mergeable as is.
+
+MERGED `5400b88`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: steep-aims bullet (own viewmodel).
+- ISSUES: touched: "Viewmodel shiver regression" fixed with leftovers (side-view lag, double march, test gaps); closes "Steady-aim-frame leftovers" (b).
+- PLAYTEST: touched: §EV, step 803 (confirmed by the developer the same day and struck).
+- KEYS: unchanged: no binding.
+- MAP: touched: physics `weapon_pose.hpp` entry (`weaponAimForLook`); no header added, moved or deleted.
+- Plan file: none.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-suit-pack-and-arms
+The pack is a thin trapezoid with built-in nozzle rows and shoulder columns, the utility arm 200/200/400 and the heavy's large arm 200/200 with re-derived throw, hold and large-arm root, pairs thinner, segments joint to joint. Step 5 needed three developer decisions (D3, D4, D15) and one fix round including a merge of main into the branch; tester, reviewer and art critic (one extra batch) mergeable.
+
+MERGED `68b7444`, `tools/run_tests.sh` 248/248 + smoke 1/1, `unused_deps.py --check` clean.
+
+- STATUS: touched: body model paragraph (pack, nozzles, arms), kernel identity hash.
+- ISSUES: touched: new "Suit-pack-and-arms leftovers"; "Utility-arm-rig leftovers" (f) and "Suit-body-model leftovers" (e) stay open (cross-referenced).
+- PLAYTEST: touched: §EW, steps 804-809.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: twelve headers modified inside their modules, none added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: `.handover/suit-pack-and-arms.md` and `step5-wip.diff` in the worktree (probe method and values) folded into the leftovers; deleted with the worktree.
 
 ## Points of attention
 

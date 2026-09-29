@@ -103,7 +103,7 @@ TEST(ArmKeyframeDirectionsTest, SideMinusOneIsTheRightNegatedMirror) {
 }
 
 // Release and follow-through share their first two segments (one straight upper arm), the
-// release's third segment is at right angles to them, and the follow-through's third segment has
+// release's third segment points straight ahead (level), and the follow-through's third segment has
 // the release's horizontal direction and an elevation k_arm_follow_through_deg lower.
 TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsTheForearm) {
     for (suit::SuitType const suit : k_suits) {
@@ -115,7 +115,9 @@ TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsThe
             EXPECT_NEAR(dot(release.segment[0], release.segment[1]), 1.0, 1e-12);
             EXPECT_NEAR(dot(release.segment[i], follow.segment[i]), 1.0, 1e-12);
         }
-        EXPECT_NEAR(dot(release.segment[0], release.segment[2]), 0.0, 1e-12);
+        EXPECT_NEAR(release.segment[2].x, 0.0, 1e-12);
+        EXPECT_NEAR(release.segment[2].y, 1.0, 1e-12);
+        EXPECT_NEAR(release.segment[2].z, 0.0, 1e-12);
         EXPECT_NEAR(elevation(release.segment[2]) - elevation(follow.segment[2]),
                     radians(k_arm_follow_through_deg), 1e-9);
         EXPECT_NEAR(std::atan2(release.segment[2].x, release.segment[2].y),

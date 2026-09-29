@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <span>
@@ -43,19 +44,40 @@ struct ArmDirections {
 };
 
 /// \brief The throw keyframes' side tilt: segments 1 and 2 of `k_release_level` lean this far
-///   right of vertical, and `k_weapon_fire` tilts its first two segments by it (developer
-///   2026-09-28).
-inline constexpr double k_arm_throw_tilt_deg = 20.0;
+///   right of vertical. Re-derived 2026-09-29 for the 200/200/400 arm (PLAN-suit-pack-and-arms;
+///   developer 2026-09-28 had 20 degrees with 250/250/500): with `k_arm_release_lean_deg` the
+///   smallest 5-degree tilt, over 20..40, for which the throw swing and return keep every arm
+///   segment (grown by its radius) off the body on every suit and the release point
+///   (`k_arm_release_offset`) lies outside the thrower's capsule for level and steep upward aims.
+inline constexpr double k_arm_throw_tilt_deg = 35.0;
+
+/// \brief How far segments 1 and 2 of `k_release_level` lean forward (toward the aim) out of
+///   the vertical plane through `right`. Re-derived with `k_arm_throw_tilt_deg` (2026-09-29): the
+///   smallest 5-degree lean that, at tilt 35 degrees, keeps the heavy's steep-upward throw point
+///   outside its capsule.
+inline constexpr double k_arm_release_lean_deg = 10.0;
+
+/// \brief `k_weapon_fire`'s side tilt of its first two segments (developer 2026-09-28; the value
+///   the throw tilt had before PLAN-suit-pack-and-arms).
+inline constexpr double k_arm_weapon_fire_tilt_deg = 20.0;
 
 /// \brief How far below the release direction segment 3 ends the throw swing (developer
 ///   2026-09-28, "animation goes until" the 30-degree-down pose).
 inline constexpr double k_arm_follow_through_deg = 30.0;
 
-/// \brief `k_hold_in_view`'s segment 2 angle from straight up toward forward. Engineering: puts the
-///   hand inside the first-person view at level aim on every suit (planner estimates 26, 26, 27
-///   degrees above the eye line against the 29.4-degree vertical half field of view of 90 x 16:9)
-///   and keeps segment 2 at least 20 mm off the head (estimates light 31, medium 21 mm).
-inline constexpr double k_arm_hold_in_view_deg = 55.0;
+/// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
+///   from forward toward right) in degrees, root to hand. Engineering (re-derived 2026-09-29 for
+///   the 200/200/400 arm, PLAN-suit-pack-and-arms, by a throwaway grid search): the arm climbs
+///   right of the head and segment 3 comes forward level past its right side, so on every suit the
+///   placing windup, hold and return keep every segment (grown by its radius) off the body, at
+///   level aim the hand is inside the 90 x 16:9 first-person frame (horizontal/depth about 0.22,
+///   0.29, 0.86 and vertical/depth about 0.50, 0.48, 0.52 for light, medium, heavy, against 1 and
+///   0.5625), and the held deployable (`heldPlaceablePose`) stays out of the posed body at every
+///   windup progress.
+inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 30.0, 90.0};
+
+/// \brief See `k_arm_hold_in_view_polar_deg`.
+inline constexpr std::array<double, 3> k_arm_hold_in_view_azimuth_deg{70.0, 10.0, -10.0};
 
 namespace detail {
 
@@ -100,26 +122,32 @@ namespace detail {
 ///   - `k_idle`: (0, 0, 1), (0, -1, 0), (0, -sin θ, -cos θ).
 ///   - `k_fling_ready`: unit(1, -1, 1), (0, -1, 0), unit(1, -1, 1) (45 degrees back and 45 degrees
 ///     right, projected in the side and front views).
-///   - `k_release_level`: d1 = d2 = (sin 20°, 0, cos 20°), d3 = (0, 1, 0).
+///   - `k_release_level`: d1 = d2 = (sin τ, cos τ sin λ, cos τ cos λ) with τ =
+///     `k_arm_throw_tilt_deg` (35°), λ = `k_arm_release_lean_deg` (10°); d3 = (0, 1, 0).
 ///   - `k_follow_through_level`: d1 = d2 = the release's, d3 = (0, cos 30°, -sin 30°).
 ///   - `k_flag_carry`: (0, 0, 1), (0, 0, 1), (0, -1, 0).
-///   - `k_hold_in_view`: (0, 0, 1), (0, sin 55°, cos 55°), (0, 1, 0).
+///   - `k_hold_in_view`: segment `i` is (sin p sin a, sin p cos a, cos p) with p =
+///     `k_arm_hold_in_view_polar_deg[i]` (45°, 30°, 90°) and a =
+///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°).
 ///   - `k_weapon_idle`: (0, 0, 1), (0, -1, 0), and in `segment[2]` the hanging weapon's axis (0,
 ///     -sin θ, -cos θ).
-///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2.
+///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2 (20° =
+///     `k_arm_weapon_fire_tilt_deg`).
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
                                                          double side) {
     double const theta = detail::idleHangBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
+    double const lean = detail::armRadians(k_arm_release_lean_deg);
+    double const fire_tilt = detail::armRadians(k_arm_weapon_fire_tilt_deg);
     double const follow = detail::armRadians(k_arm_follow_through_deg);
-    double const hold = detail::armRadians(k_arm_hold_in_view_deg);
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
     Vec3<double> const ahead{0.0, 1.0, 0.0};
     Vec3<double> const hang{0.0, -std::sin(theta), -std::cos(theta)};
-    Vec3<double> const release{std::sin(tilt), 0.0, std::cos(tilt)};
+    Vec3<double> const release{std::sin(tilt), std::cos(tilt) * std::sin(lean),
+                               std::cos(tilt) * std::cos(lean)};
     ArmDirections directions{};
     switch (keyframe) {
         case ArmKeyframe::k_idle:
@@ -142,11 +170,17 @@ namespace detail {
             directions.segment = {up, up, back};
             break;
         case ArmKeyframe::k_hold_in_view:
-            directions.segment = {up, Vec3<double>{0.0, std::sin(hold), std::cos(hold)}, ahead};
+            for (std::size_t i = 0; i < directions.segment.size(); ++i) {
+                double const polar = detail::armRadians(k_arm_hold_in_view_polar_deg[i]);
+                double const azimuth = detail::armRadians(k_arm_hold_in_view_azimuth_deg[i]);
+                directions.segment[i] =
+                    Vec3<double>{std::sin(polar) * std::sin(azimuth),
+                                 std::sin(polar) * std::cos(azimuth), std::cos(polar)};
+            }
             break;
         case ArmKeyframe::k_weapon_fire: {
-            Vec3<double> const first = normalized(Vec3<double>{std::tan(tilt), -1.0, 1.0});
-            Vec3<double> const second = normalized(Vec3<double>{std::tan(tilt), 1.0, 1.0});
+            Vec3<double> const first = normalized(Vec3<double>{std::tan(fire_tilt), -1.0, 1.0});
+            Vec3<double> const second = normalized(Vec3<double>{std::tan(fire_tilt), 1.0, 1.0});
             directions.segment = {first, second, second};
             break;
         }
@@ -288,13 +322,13 @@ namespace detail {
 /// \detail The grip is within the arm's `l1 + l2` of its root, so `weaponArmPose` puts the
 ///   effector on it (1e-6 mm), for these held (firing) boxes at yaw 0 and pitches -45..+45 in
 ///   15-degree steps, with the aim point on the view ray `k_view_aim_distance_mm` (1 km) from the
-///   eye (measured 2026-09-29; a nearer aim point turns the held box, e.g. the mortar at -30 misses
-///   by about 22 mm with a 10 m aim point): the arm-slot railgun on the light at every pitch, on
-///   the medium and heavy at pitches >= -15 degrees; on the heavy's large arm (side -1) the
-///   impalers L at every pitch, the mortar at >= -30, the disc, shuriken and grenade launchers L
-///   at >= 0 and the chaingun L at >= +30 degrees. Lower aims leave the grip out of reach (the
-///   railgun by up to 143 mm on the heavy at -45, the large weapons by up to 158 mm) and the arm
-///   stretches straight toward it.
+///   eye (measured 2026-09-29 with the 200/200 weapon arm, PLAN-suit-pack-and-arms): on the heavy's
+///   large arm (side -1, root on the pack's top front edge) the impalers L at every pitch, the
+///   mortar at >= -30, the disc, shuriken and grenade launchers L at >= 0 and the chaingun L at >=
+///   -15 degrees; lower aims leave the grip out of reach (by up to 113 mm) and the arm stretches
+///   straight toward it. The arm-slot railgun (side +1) reaches its grip on the light at >= -30
+///   degrees (39 mm short at -45) and on the medium and heavy at >= 0 degrees (short by 30, 93, 158
+///   mm on the medium and 71, 159, 244 mm on the heavy at -15, -30, -45).
 /// \pre as `weaponArmRoot`; `held.forward` unit.
 [[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
                                                 Vec3<double> const& aim_frame, double side,
