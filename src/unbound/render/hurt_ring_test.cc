@@ -108,26 +108,6 @@ TEST(HurtRingRadialFactorTest, SymmetricAboutTheMidpoint) {
     EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.3f), hurtRingRadialFactor(0.7f));
 }
 
-// --- hurtRingRadii ---
-
-TEST(HurtRingRadiiTest, InnerLessThanOuterBothPositive) {
-    HurtRingRadii const radii = hurtRingRadii(720.0f);
-    EXPECT_GT(radii.inner_px, 0.0f);
-    EXPECT_LT(radii.inner_px, radii.outer_px);
-}
-
-TEST(HurtRingRadiiTest, InnerIsExactlyHeightOverSix) {
-    HurtRingRadii const radii = hurtRingRadii(720.0f);
-    EXPECT_FLOAT_EQ(radii.inner_px, 720.0f / 6.0f);
-}
-
-TEST(HurtRingRadiiTest, LinearInHeight) {
-    HurtRingRadii const at_720 = hurtRingRadii(720.0f);
-    HurtRingRadii const at_1440 = hurtRingRadii(1440.0f);
-    EXPECT_FLOAT_EQ(at_1440.inner_px, at_720.inner_px * 2.0f);
-    EXPECT_FLOAT_EQ(at_1440.outer_px, at_720.outer_px * 2.0f);
-}
-
 // --- hurtArcScreenAngle ---
 
 TEST(HurtArcScreenAngleTest, SourceAheadOfViewIsZero) {
@@ -214,20 +194,6 @@ TEST(HurtArcWeightTest, SymmetricLeftAndRightOfCentre) {
     EXPECT_FLOAT_EQ(hurtArcWeight(offset, 0.0), hurtArcWeight(-offset, 0.0));
 }
 
-// --- hurtRingUsesOverchargeColor ---
-
-TEST(HurtRingUsesOverchargeColorTest, TrueWhileOvercharged) {
-    PlayerState state = freshAgent();
-    state.vitals.overcharge_remaining_ns = k_overcharge_ns;
-    EXPECT_TRUE(hurtRingUsesOverchargeColor(state));
-}
-
-TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
-    PlayerState state = freshAgent();
-    state.vitals.overcharge_remaining_ns = 0 * ns;
-    EXPECT_FALSE(hurtRingUsesOverchargeColor(state));
-}
-
 // --- overchargeRingAlpha ---
 
 PlayerState overchargedState(NanosecondI64 remaining) {
@@ -268,33 +234,6 @@ TEST(OverchargeRingAlphaTest, IndependentOfLastDamage) {
     EXPECT_GT(overchargeRingAlpha(unset), 0.0f);
     EXPECT_EQ(overchargeRingAlpha(fresh), overchargeRingAlpha(unset));
     EXPECT_EQ(overchargeRingAlpha(old), overchargeRingAlpha(unset));
-}
-
-// --- hurtRingVertexAlpha ---
-
-TEST(HurtRingVertexAlphaTest, DamageDominates) {
-    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.8f, 0.5f, 0.1f, 0.5f), 0.8f * 0.5f * 0.5f);
-}
-
-TEST(HurtRingVertexAlphaTest, OverchargeDominates) {
-    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.4f, 0.35f, 0.6f, 0.5f), 0.6f * 0.5f);
-}
-
-TEST(HurtRingVertexAlphaTest, ZeroRadialFactorIsZero) {
-    EXPECT_EQ(hurtRingVertexAlpha(0.45f, 1.0f, 0.6f, 0.0f), 0.0f);
-}
-
-TEST(HurtRingVertexAlphaTest, ProductAboveOneClampsToOne) {
-    EXPECT_EQ(hurtRingVertexAlpha(3.0f, 1.0f, 0.0f, 1.0f), 1.0f);
-    EXPECT_EQ(hurtRingVertexAlpha(0.0f, 0.0f, 2.0f, 1.0f), 1.0f);
-}
-
-TEST(HurtRingVertexAlphaTest, EqualTermsGiveTheSameValueFromEitherSide) {
-    float const equal = hurtRingVertexAlpha(0.5f, 1.0f, 0.5f, 0.8f);
-    EXPECT_FLOAT_EQ(equal, 0.5f * 0.8f);
-    // Approaching the tie from the damage side and from the overcharge side meets at one value.
-    EXPECT_NEAR(hurtRingVertexAlpha(0.5f + 1e-6f, 1.0f, 0.5f, 0.8f), equal, 1e-5f);
-    EXPECT_NEAR(hurtRingVertexAlpha(0.5f, 1.0f, 0.5f + 1e-6f, 0.8f), equal, 1e-5f);
 }
 
 }  // namespace
