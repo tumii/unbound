@@ -455,5 +455,28 @@ TEST(LoadoutChangesTest, TwoGrantsBeforeOneTickListOneRowWithTheLatest) {
     EXPECT_TRUE(server.loadoutChanges().empty());
 }
 
+// PLAN-wrist-laser: an authored agent's look.laser_on follows its applied controls' laser_held,
+// and a tick with no controls queued coasts on the last applied ones, laser included.
+TEST(AuthoredControlsTest, LaserOnFollowsTheControlsAndCoastsAcrossAMissingTick) {
+    Rig rig;
+    PlayerControls on;
+    on.laser_held = true;
+    on.tick = nextTick(rig.server.state().tick);
+    rig.server.queueControls(rig.shooter, on);
+    rig.server.tick();
+    ASSERT_NE(findAgent(rig.server.state(), rig.shooter), nullptr);
+    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
+    EXPECT_FALSE(findAgent(rig.server.state(), rig.other)->look.laser_on);
+
+    rig.server.tick();  // nothing queued for this tick: the last applied controls coast
+    EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
+
+    PlayerControls off;
+    off.tick = nextTick(rig.server.state().tick);
+    rig.server.queueControls(rig.shooter, off);
+    rig.server.tick();
+    EXPECT_FALSE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
+}
+
 }  // namespace
 }  // namespace unbound
