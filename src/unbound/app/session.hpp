@@ -419,6 +419,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   hold (main.cpp stamped it), so `respawn_delay_s` here is only what bots need. A
 ///   `RespawnRequest::reserve_only` request is swallowed exactly like a spectator's (local play
 ///   has nobody else to reserve against, and no separate reservation state to update).
+///   A respawn rebuilds the world and the GameServer; the ego's arm pouch is carried across it:
+///   the rebuilt ego's `arm.items_ready`/`arm.refill_remaining_ns` are the old server's
+///   `carriedPouchFor(k_ego_agent_id, initial_state.suit_type, initial_state.arm.item)` when that
+///   is engaged (full otherwise), so dying does not refill the pouch.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
