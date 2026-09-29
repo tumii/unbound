@@ -28,15 +28,16 @@ constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
 
 // The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, derived
 // from k_hitmarker_color's own RGB (never restated as a separate literal) as an RGB triple
-// (matching render::k_overcharge_color's own shape, the ring's OTHER colour) so the draw code
-// (hud.cpp) picks between the two uniformly -- alpha is supplied per vertex there instead.
+// (matching render::k_overcharge_color's own shape, the overcharge ring's colour) so the draw
+// code (hud.cpp) hands either ring's colour to one mesh routine -- alpha is supplied per vertex.
 constexpr std::array<std::uint8_t, 3> k_hurt_ring_color{
     static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_R_SHIFT) & 0xFF),
     static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
     static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF)};
-// The hurt ring's mesh resolution (hud.cpp's drawHurtRing): radial rows sample
-// render::hurtRingRadialFactor's continuous sine shape between the inner and outer radius, angular
-// segments sample render::hurtArcWeight's own bearing/feather shape all the way round the circle
+// The hurt ring's mesh resolution (hud.cpp's drawHurtRing): per ring, radial rows
+// sample render::overchargeRingVertexAlpha over [border - width, border] and
+// render::hurtRingVertexAlpha over [border, render::hurtRingOuterPx], angular segments sample
+// render::hurtArcWeight's own bearing/feather shape (and the arc's reach) all the way round
 // -- both are pure rendering-quality knobs, no pure function depends on either, chosen generous
 // enough that the mesh's own linear interpolation between samples reads as a smooth gradient
 // rather than countable steps.
