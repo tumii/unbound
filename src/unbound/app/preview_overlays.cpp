@@ -207,6 +207,11 @@ bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team
     return viewer_id == turret.owner;
 }
 
+bool anyLaserShown(WorldState const& world) {
+    return std::ranges::any_of(world.agents,
+                               [](PlayerState const& agent) { return laserShown(agent); });
+}
+
 RenderColor markerBeamColor(DeployableState const& turret) {
     SDL_FColor const color = markerTeamColor(turret.team_id);
     return RenderColor{color.r, color.g, color.b, 1.0f};

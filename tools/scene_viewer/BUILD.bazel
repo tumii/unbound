@@ -119,7 +119,6 @@ cc_binary(
         "//src/unbound/app:config_menu",
         "//src/unbound/app:connect_progress",
         "//src/unbound/app:frame_scene",
-        "//src/unbound/pose:human_arm",
         "//src/unbound/app:hud_state",
         "//src/unbound/app:hud_weapon_keys",
         "//src/unbound/app:loadout_config",

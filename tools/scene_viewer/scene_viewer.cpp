@@ -36,7 +36,6 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -671,8 +670,7 @@ int main(int argc, char** argv) {
             std::ranges::any_of(world.deployables, [](unbound::DeployableState const& d) {
                 return d.kind == unbound::DeployableKind::k_marker_turret && d.hitpoints > 0;
             });
-        bool const any_laser_shown = std::ranges::any_of(
-            world.agents, [](unbound::PlayerState const& a) { return unbound::laserShown(a); });
+        bool const any_laser_shown = unbound::app::anyLaserShown(world);
         if (script.predict_agent.has_value() || script.laser || ego_charges_grapple ||
             any_marker_turret || any_laser_shown) {
             unbound::app::PreviewOverlayInputs preview_inputs;
