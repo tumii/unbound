@@ -34,8 +34,8 @@ cc_library(
     ],
 )
 
-# PLAN-utility-arm-rig: the hand-over pose of a pair-carried gun beside the right flank and the
-# box blend every switch path uses. Depends on no other pose target except :body_frame.
+# PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
+# every switch path uses. Depends on no other pose target except :body_frame.
 cc_library(
     name = "handover",
     hdrs = ["handover_pose.hpp"],
@@ -45,6 +45,8 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
     ],
@@ -162,6 +164,8 @@ cc_library(
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
+        ":handover",
+        ":human_arm",
         ":weapon",
         ":weapon_progress",
         "//src/unbound/core",
@@ -229,6 +233,7 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -263,6 +268,7 @@ cc_test(
     name = "weapon_clearance_test",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
+        ":arm_rig",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":body",
@@ -386,6 +392,27 @@ cc_test(
     ],
 )
 
+# PLAN-weapon-stow-and-equip: swingKeyframe (the stows and swing keys of a pair-carried gun).
+cc_test(
+    name = "handover_pose_test",
+    srcs = ["handover_pose_test.cc"],
+    deps = [
+        ":body_frame",
+        ":handover",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
 # isDiscLikeProjectile, and the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
@@ -464,6 +491,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

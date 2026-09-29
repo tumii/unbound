@@ -30,8 +30,9 @@
 // caller-supplied aim and time) alone.
 namespace unbound {
 
-/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody`; `k_grip` right
-///   hand on the held weapon's grip; `k_steady` left hand under the held weapon's left edge;
+/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody`; `k_grip` a hand
+///   on the held weapon's grip (the right hand; the left hand while it catches a medium-carried
+///   gun and hands it to the right); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` left hand on the
 ///   sword.
 enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee };
@@ -50,6 +51,13 @@ struct HumanArmPoses {
     HumanArmPose left;
     HumanArmPose right;
 };
+
+/// \brief The switch progress at which the right hand passes an outgoing pair-carried gun to the
+///   left hand (`humanArmPoses`). Engineering (fix round 3, 2026-09-29, measured with a throwaway
+///   probe): the right hand reaches the outgoing gun's `fistGripPoint` for every progress up to
+///   0.08 and the left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left
+///   hand cannot reach a gun still in the firing pose).
+inline constexpr double k_outgoing_hand_pass = 1.0 / 12.0;
 
 /// \brief Fraction of the arm's reach inside which the left hand may steady a weapon.
 inline constexpr double k_steady_reach_fraction = 19.0 / 20.0;
@@ -119,7 +127,7 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The centre of `type`'s trigger box on `box` (a pose of `type`'s envelope, e.g.
-///   `firingWeaponPose`, `handoverWeaponPose` or a blend of them): `box.center + box.right * o.x +
+///   `firingWeaponPose`, a `swingKeyframe` or a blend of them): `box.center + box.right * o.x +
 ///   box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(weaponTriggerBox(type)->offset)`.
 ///   Reads only `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger
 ///   part `weaponPartPoses(box, type, spin, fold)` appends, for every `spin` and `fold`; moves with
@@ -243,14 +251,48 @@ namespace detail {
 ///   `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee` at
 ///   `meleeHandPoint(state, q)` instead. With `t = slotSwitchProgress(state, now) < 1`, a
 ///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t` --
-///   except for a pair-carried current slot (`c` is `k_small` or `k_medium`), which the right hand
-///   catches at the hand-over pose `H = handoverWeaponPose(state, aim, current)`: the right target
-///   is `ready_wrist + (fistGripPoint(H, weapon, h) - ready_wrist) * 2t` while `t <= 1/2` (so the
-///   wrist is on `fistGripPoint(H, weapon, h)` at `t = 1/2` when within reach) and
-///   `fistGripPoint(blendWeaponPose(H, B_grip, 2t - 1), weapon, h)` after (`B_grip` the grip box
-///   above); a `k_steady` left target is the
-///   ready wrist while `t <= 1/2` and `ready_wrist + (T - ready_wrist) * (2t - 1)` after. A
-///   `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
+///   except for a pair-carried current slot (`c` is `k_small` or `k_medium`), whose carrier pair
+///   swings the gun to a hand at the hand-over key `H = swingKeyframe(state, aim, current,
+///   k_hand_over)`; with `B_grip` the grip box above, `C = blendWeaponPose(H, B_grip, 2t - 1)` the
+///   gun carried from `H` to the firing pose and `fist(X) = fistGripPoint(X, weapon, h)`:
+///   - `k_small` (H beside the right flank): the right target (`k_grip`) is `ready_wrist + (fist(H)
+///     - ready_wrist) * 2t` while `t <= 1/2` (on `fist(H)` at `t = 1/2`, within reach on every
+///     suit, `derivedHandover`) and `fist(C)` after; a `k_steady` left target is the ready wrist
+///     while `t <= 1/2` and `ready_wrist + (T - ready_wrist) * (2t - 1)` after.
+///   - `k_medium` (H beside the left flank; the left hand catches it and hands it to the right on
+///     the way to the firing pose, developer 2026-09-29): the left arm is `k_grip` with target
+///     `ready_left_wrist + (fist(H) - ready_left_wrist) * 2t` while `t <= 1/2`, `fist(C)` while
+///     `t <= 3/4`, and `fist(C) + (T_left - fist(C)) * (4t - 3)` after, where `T_left` is its own
+///     final target (the steady point `T`, or the ready wrist when that is `nullopt`), holding
+///     `k_steady` after `3/4` when it steadies, else still `k_grip`; the right arm is exactly the
+///     ready pose while `t <= 1/2`, then `k_grip` with target `ready_wrist + (fist(C) -
+///     ready_wrist) * (4t - 2)` while `t <= 3/4` (on the gun with the left hand at `t = 3/4`)
+///     and `fist(C)` after.
+///   The outgoing gun (fix round 3, orchestrator decision 2026-09-29: no frame leaves a
+///   pair-carried gun without a holder): when `slots.previous` differs from `slots.current`, `t <
+///   1` and the previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(u) =
+///   unequipSwingPose(state, aim, previous, u)`, `g(u) = fistGripPoint(O(u), previous weapon, h)`
+///   and the targets `T_right`, `T_left` and holds of the rules above (the incoming slot's):
+///   - The gun is handed back beside one flank at `t = 1/2` (`returnsBesideOwnFlank`: its own
+///     flank when the incoming slot needs the hand on the other side, else the other flank: a
+///     small gun normally the left, a medium gun the right). The hand on that flank holds it
+///     until `t = 1/2`; the incoming slot never needs that hand before `1/2`.
+///   - Right hand holding (a small gun beside its own flank, a medium gun beside the right flank):
+///     `k_grip` on `g(t)` for `t < 1/2`.
+///   - Left hand holding (a small gun beside the left flank, a medium gun beside its own flank):
+///     the left hand cannot reach a gun still in the firing pose on every suit, so the right hand
+///     holds it first: right `k_grip` on `g(t)` for `t < k_outgoing_hand_pass` (1/12); left
+///     `k_grip` on `T_left + (g(t) - T_left) * (t / k_outgoing_hand_pass)` for `t <
+///     k_outgoing_hand_pass` and on `g(t)` for `k_outgoing_hand_pass <= t < 1/2`.
+///   - After its release time `r` (1/2, or `k_outgoing_hand_pass` for a right hand that passes
+///     the gun on), a holding hand moves from `g(r)` to its incoming target: `g(r) + (T - g(r)) *
+///     clamp((t - r) / (a - r), 0, 1)` with `T` its incoming target at `t` and the arrival `a`
+///     1/2 for the right hand toward an incoming small gun's hand-over key, 3/4 for the right
+///     hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or `k_grip`
+///     while that is `k_ready`.
+///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`). A melee swing in flight still
+///   takes the left hand (`k_melee`) and overrides a left-hand hold of the outgoing gun.
+///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
 ///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
 ///   `-heading.right - up` (left arm), `heading = detail::headingBasis(aim.frame)`. Hence
@@ -305,22 +347,42 @@ namespace detail {
     double const switch_progress = slotSwitchProgress(state, now);
     bool const pair_carried = carrier == Category::k_small || carrier == Category::k_medium;
     if (switch_progress < 1.0 && pair_carried) {
-        WeaponBoxPose const handover = handoverWeaponPose(state, aim, current);
-        if (switch_progress <= 0.5) {
-            Vec3<Length> const catch_point =
-                fistGripPoint(handover, held_weapon, detail::handRadius(state.suit_type));
-            right_target =
-                ready_right.wrist + (catch_point - ready_right.wrist) * (2.0 * switch_progress);
-            if (left_hold != HandHold::k_ready) left_target = ready_left.wrist;
+        Length const hand_radius = detail::handRadius(state.suit_type);
+        WeaponBoxPose const hand_over = swingKeyframe(state, aim, current, SwingKey::k_hand_over);
+        Vec3<Length> const catch_point = fistGripPoint(hand_over, held_weapon, hand_radius);
+        WeaponBoxPose grip = firingWeaponPose(state, aim, current);
+        grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
+        WeaponBoxPose const carried = blendWeaponPose(hand_over, grip, 2.0 * switch_progress - 1.0);
+        Vec3<Length> const carried_point = fistGripPoint(carried, held_weapon, hand_radius);
+        if (carrier == Category::k_small) {
+            if (switch_progress <= 0.5) {
+                right_target =
+                    ready_right.wrist + (catch_point - ready_right.wrist) * (2.0 * switch_progress);
+                if (left_hold != HandHold::k_ready) left_target = ready_left.wrist;
+            } else {
+                right_target = carried_point;
+                if (left_hold != HandHold::k_ready) {
+                    left_target = ready_left.wrist +
+                                  (left_target - ready_left.wrist) * (2.0 * switch_progress - 1.0);
+                }
+            }
         } else {
-            WeaponBoxPose grip = firingWeaponPose(state, aim, current);
-            grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
-            WeaponBoxPose const carried =
-                blendWeaponPose(handover, grip, 2.0 * switch_progress - 1.0);
-            right_target = fistGripPoint(carried, held_weapon, detail::handRadius(state.suit_type));
-            if (left_hold != HandHold::k_ready) {
-                left_target = ready_left.wrist +
-                              (left_target - ready_left.wrist) * (2.0 * switch_progress - 1.0);
+            Vec3<Length> const final_left = left_target;
+            bool const steadies = left_hold == HandHold::k_steady;
+            left_hold = HandHold::k_grip;
+            if (switch_progress <= 0.5) {
+                left_target =
+                    ready_left.wrist + (catch_point - ready_left.wrist) * (2.0 * switch_progress);
+                right_hold = HandHold::k_ready;
+            } else if (switch_progress <= 0.75) {
+                left_target = carried_point;
+                right_target = ready_right.wrist +
+                               (carried_point - ready_right.wrist) * (4.0 * switch_progress - 2.0);
+            } else {
+                left_target =
+                    carried_point + (final_left - carried_point) * (4.0 * switch_progress - 3.0);
+                if (steadies) left_hold = HandHold::k_steady;
+                right_target = carried_point;
             }
         }
     } else if (switch_progress < 1.0) {
@@ -329,6 +391,48 @@ namespace detail {
         }
         if (right_hold != HandHold::k_ready) {
             right_target = ready_right.wrist + (right_target - ready_right.wrist) * switch_progress;
+        }
+    }
+    auto const previous = static_cast<InventorySlot>(state.slots.previous);
+    Category const outgoing = carrierClass(state.suit_type, state.loadout.weapons, previous);
+    bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
+    if (state.slots.previous != state.slots.current && switch_progress < 1.0 && outgoing_pair) {
+        Length const hand_radius = detail::handRadius(state.suit_type);
+        weapon::WeaponType const outgoing_weapon =
+            state.loadout.weapons[static_cast<std::size_t>(previous)];
+        auto const grip_at = [&](double t) {
+            return fistGripPoint(unequipSwingPose(state, aim, previous, t), outgoing_weapon,
+                                 hand_radius);
+        };
+        bool const reverse = returnsBesideOwnFlank(state, previous);
+        bool const left_holds = (outgoing == Category::k_small) != reverse;
+        double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
+        if (switch_progress < right_release) {
+            right_hold = HandHold::k_grip;
+            right_target = grip_at(switch_progress);
+        } else {
+            double const arrival = carrier == Category::k_small    ? 0.5
+                                   : carrier == Category::k_medium ? 0.75
+                                                                   : 1.0;
+            double const s =
+                std::clamp((switch_progress - right_release) / (arrival - right_release), 0.0, 1.0);
+            Vec3<Length> const release = grip_at(right_release);
+            right_target = release + (right_target - release) * s;
+            if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
+        }
+        if (left_holds) {
+            if (switch_progress < k_outgoing_hand_pass) {
+                left_target = left_target + (grip_at(switch_progress) - left_target) *
+                                                (switch_progress / k_outgoing_hand_pass);
+                left_hold = HandHold::k_grip;
+            } else if (switch_progress < 0.5) {
+                left_target = grip_at(switch_progress);
+                left_hold = HandHold::k_grip;
+            } else {
+                Vec3<Length> const release = grip_at(0.5);
+                left_target = release + (left_target - release) * (2.0 * switch_progress - 1.0);
+                if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
+            }
         }
     }
     std::optional<double> const swing = meleeSwingProgress(state);
