@@ -176,6 +176,32 @@ TEST(ParseSceneArgsTest, FlagAheadThatIsNotAPositiveNumberIsAnError) {
     }
 }
 
+// PLAN-add-glow: --glow-percent is an integer in [0, 200], default 100.
+TEST(ParseSceneArgsTest, GlowPercentDefaultsTo100) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).glow_percent, 100);
+}
+
+TEST(ParseSceneArgsTest, GlowPercentAcceptsItsBounds) {
+    for (int const value : {0, 200}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--glow-percent", std::to_string(value)});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+        EXPECT_EQ(std::get<SceneScript>(result).glow_percent, value);
+    }
+}
+
+TEST(ParseSceneArgsTest, GlowPercentOutOfRangeOrNonIntegerIsAnError) {
+    for (std::string_view const bad : {"201", "-1", "1.5", "x"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--glow-percent", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "invalid --glow-percent '" + std::string(bad) + "'");
+    }
+}
+
 TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--camera", "sideways"});

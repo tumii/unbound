@@ -131,6 +131,10 @@ render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
+# PLAN-add-glow: glowStrength for renderFrame, glowForAlpha and the level constants at the
+# glowing draw sites.
+render:backend_3d -> render:glow
+render:backend_3d -> render:glow_tuning
 render:backend_3d -> render:gpu_context
 render:backend_3d -> render:heightfield_pick
 render:backend_3d -> render:hover_mine_pose
@@ -175,6 +179,9 @@ render:entity_effects -> physics
 render:entity_effects -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
+# PLAN-add-glow: glowForAlpha and the level constants at the thruster and ski dish draws.
+render:entity_effects -> render:glow
+render:entity_effects -> render:glow_tuning
 render:entity_effects -> render:melee_trail
 render:entity_effects -> render:suit_model
 render:entity_effects -> render:suit_render
@@ -190,6 +197,19 @@ render:entity_renderer -> render:terrain_mesh
 
 render:entity_visual_tuning -> render:visuals
 render:entity_visual_tuning -> modelling
+
+# PLAN-add-glow: the pure glow helpers read their tuning leaf. The bloom chain reads the chain
+# sizes and the threshold, and embeds its four shaders; GpuContext owns the bloom chain and scales
+# the composite by k_bloom_intensity.
+render:glow -> render:glow_tuning
+render:bloom_renderer -> render:glow
+render:bloom_renderer -> render:glow_tuning
+render:bloom_renderer -> render:bloom_composite_frag
+render:bloom_renderer -> render:bloom_downsample_frag
+render:bloom_renderer -> render:bloom_upsample_frag
+render:bloom_renderer -> render:fullscreen_vert
+render:gpu_context -> render:bloom_renderer
+render:gpu_context -> render:glow_tuning
 
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
@@ -418,6 +438,8 @@ tools/scene_viewer -> render:hud_layout
 # pattern-only graph query hid (it dropped real edges):
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
+# PLAN-add-glow: --glow-percent's upper bound is k_glow_percent_max.
+tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> testing

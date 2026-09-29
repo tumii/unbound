@@ -1074,10 +1074,56 @@ cc_library(
     hdrs = ["gpu_context.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bloom_renderer",
+        ":glow_tuning",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlgpu3",
+    ],
+)
+
+# Bloom shaders (PLAN-add-glow): a vertex-buffer-free fullscreen triangle, the 13-tap
+# bright-pass/downsample, the additive 3x3 tent upsample and the scene-plus-bloom composite.
+glsl_shader(
+    name = "fullscreen_vert",
+    spv = "shaders/fullscreen.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_downsample_frag",
+    spv = "shaders/bloom_downsample.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_upsample_frag",
+    spv = "shaders/bloom_upsample.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "bloom_composite_frag",
+    spv = "shaders/bloom_composite.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# The bloom chain (PLAN-add-glow): HDR scene target format, bright-pass/downsample, upsample and
+# composite passes. GpuContext owns one; it does not depend on :gpu_context.
+cc_library(
+    name = "bloom_renderer",
+    srcs = ["bloom_renderer.cpp"],
+    hdrs = ["bloom_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bloom_composite_frag",
+        ":bloom_downsample_frag",
+        ":bloom_upsample_frag",
+        ":fullscreen_vert",
+        ":glow",
+        ":glow_tuning",
+        "//third_party/sdl3",
     ],
 )
 
@@ -1101,6 +1147,8 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":fov",
+        ":glow",
+        ":glow_tuning",
         ":gpu_context",
         ":heightfield_pick",
         ":hover_mine_pose",
@@ -1286,6 +1334,23 @@ cc_library(
     name = "entity_shader_uniforms",
     hdrs = ["entity_shader_uniforms.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# Glow tuning (PLAN-add-glow): the bloom chain's constants and each glowing element's level.
+# Header-only, no deps.
+cc_library(
+    name = "glow_tuning",
+    hdrs = ["glow_tuning.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Pure glow math (PLAN-add-glow): glowPeak, glowForAlpha, glowStrength, bloomMipChain.
+cc_library(
+    name = "glow",
+    srcs = ["glow.cpp"],
+    hdrs = ["glow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":glow_tuning"],
 )
 
 # Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
@@ -1475,6 +1540,8 @@ cc_library(
         ":camera3d",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":glow",
+        ":glow_tuning",
         ":melee_trail",
         ":ski_dish",
         ":suit_model",
@@ -1639,6 +1706,17 @@ cc_test(
     srcs = ["score_clock_test.cc"],
     deps = [
         ":score_clock",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "glow_test",
+    srcs = ["glow_test.cc"],
+    deps = [
+        ":glow",
+        ":glow_tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

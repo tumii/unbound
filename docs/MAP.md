@@ -144,7 +144,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
   the geometric facts of suits and weapons as integer mm data plus constexpr lookups; depends only
   on `//unbound/common` (`check_structural_deps.sh` assertion 8). `:frame_offset`
   (`frame_offset.hpp`: `FrameOffsetMm` (right, up, forward), `mirroredAcrossRight`); `:weapon`
-  (`weapon/weapon_part.hpp`, `weapon/weapon_geometry.hpp`: `weaponBoxHalfExtents`, `weaponParts`,
+  (`weapon/weapon_part.hpp`, `weapon/round_size.hpp` (drawn round sizes: `k_bullet_draw_radius`, `discDrawRadius`, `drawnRoundRadius`; moved from pose/render in PLAN-weapon-models), `weapon/weapon_geometry.hpp`: `weaponBoxHalfExtents` (bore-and-grip size inside the class maximum `weaponClassTarget`), `weaponBoreHalfExtents`, `weaponTriggerBox`, `chaingunRingRadius`, `weaponParts`,
   `k_weapon_part_max`, `chaingunBarrelCount` (per cluster), `crossbowLimbCount`,
   `weaponMuzzles`/`weaponMuzzleAnchor` (1–2 barrels per weapon, `forward` inset), grapple launcher extents, `k_chaingun_barrel_draw_radius`; PLAN-folding-weapons: impaler limbs are hinged half-limbs (`WeaponPart::folds`), `weaponFoldedHalfExtents` (the rest envelope: impaler limbs folded, melee `k_melee_folded_length` 200 mm), `weaponGripHalfExtents` (the impaler spine)); `:suit`
   (`suit/thruster.hpp`, `suit/suit_geometry.hpp`: `k_suit_geometries` — eye height, thrusters,
@@ -267,10 +267,10 @@ the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeap
 (reads `slot_switch_duration`), `detail::bodyPoint`; `weapon_parts.hpp`, drawn-only sizes — disc
 render radius; idle mounts, limb counts and arm segment sizes moved to `//unbound/modelling`),
 `thruster_firing.hpp` (`thrusterFires`, moved from physics in PLAN-modelling-firing-positions). `:body_frame` (`body_frame.hpp`: `detail::bodyPoint`, the heading-frame placement every
-pose uses) and `:body` (`body_pose.hpp`: `bodyPartPoses`, the drawn body in world space), PLAN-suit-body-model. `:carrier_arm` (`carrier_arm_pose.hpp`: `carrierArmPoses`, the robotic carrier pairs and large arm reaching each weapon's drawn box, hand-over and flat fold; PLAN-weapon-carrier-arms; deps `:arm_chain`, `:body_frame`, `:weapon`; `render:entity_effects → pose:carrier_arm`). PLAN-held-weapon-poses (2026-09-28): `:arm_chain` also has `solveTwoBone` (`TwoBonePosture`, two-segment IK); `:weapon_progress` (`weapon_progress.hpp`: `slotSwitchProgress`, `meleeSwingProgress`, moved out of `weapon_motion.hpp`, which includes it); `:weapon_parts` (`weapon_parts.hpp` is its own target now); `:human_arm` (`human_arm_pose.hpp`: `rightGripPoint`, `leftSteadyPoint`, `meleeHandPoint`, `humanArmPoses` — the posed human arms per carrier class; must not include `body_pose.hpp` or `weapon_motion.hpp`); `:body` also has `posedBodyPartPoses`. Edges `:body`/`:weapon` → `:human_arm`, `:weapon`/`:pose` → `:weapon_parts`.
+pose uses) and `:body` (`body_pose.hpp`: `bodyPartPoses`, the drawn body in world space), PLAN-suit-body-model. `:carrier_arm` (`carrier_arm_pose.hpp`: `carrierArmPoses`, the robotic carrier pairs and large arm reaching each weapon's drawn box, hand-over and flat fold; PLAN-weapon-carrier-arms; deps `:arm_chain`, `:body_frame`, `:weapon`; `render:entity_effects → pose:carrier_arm`). PLAN-held-weapon-poses (2026-09-28): `:arm_chain` also has `solveTwoBone` (`TwoBonePosture`, two-segment IK); `:weapon_progress` (`weapon_progress.hpp`: `slotSwitchProgress`, `meleeSwingProgress`, moved out of `weapon_motion.hpp`, which includes it); `:weapon_parts` (`weapon_parts.hpp` is its own target now); `:human_arm` (`human_arm_pose.hpp`: `triggerGripPoint`, `fistGripPoint` (the right wrist, one hand radius under the grip box; PLAN-weapon-models), `leftSteadyPoint`, `meleeHandPoint`, `humanArmPoses` — the posed human arms per carrier class; must not include `body_pose.hpp` or `weapon_motion.hpp`); `:body` also has `posedBodyPartPoses`. Edges `:body`/`:weapon` → `:human_arm`, `:weapon`/`:pose` → `:weapon_parts`.
 Depends on `physics:types`, `core`,
 `//unbound/common`, `//unbound/game`, `//unbound/modelling`; `render:backend_2d`, `render:backend_3d` and
-`render:entity_effects`, `render:melee_trail` and `render:disc_pose` depend on it (tools and `app:main` only through render). Physics must
+`render:entity_effects` and `render:melee_trail` depend on it (`render:disc_pose` reads the disc radius from `modelling:weapon` since PLAN-weapon-models) (tools and `app:main` only through render). Physics must
 never depend on pose.
 
 ### preview
@@ -287,7 +287,7 @@ longer exist):
   shared by `:api` and `:visuals` without either depending on the other). Backend selection
   (`--//src/unbound/render:backend=both|2d|3d`) is the `:backend` flag here,
   with `config_setting`s `:backend_2d_flag` / `:backend_3d_flag` / `:backend_both`.
-- `:common` — what both backends share and `app` used to own: the tuning
+- shared leaves (the `:common` umbrella target was removed 2026-09-29, `a7b60c4`) — what both backends share and `app` used to own: the tuning
   leaves `view_tuning.hpp`, `hud_overlay_tuning.hpp`, `entity_visual_tuning.hpp`,
   `suit_render.hpp`, `hud_common.hpp`, plus the mesh builders `terrain_mesh`,
   `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `bounds_grid_mesh` +
@@ -296,7 +296,7 @@ longer exist):
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
   `TrailEntry`, `beamMuzzleFromFlight`). `entity_shader_uniforms.hpp`
   (`:entity_shader_uniforms`, leaf, no deps: the one C++ mirror of
-  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; `SkiDishHold`/`resolveSkiDish`/`pruneSkiDishHold`, the per-agent hold-and-fade memory each backend owns; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
+  `shaders/entity.vert`/`.frag` uniform blocks, incl. the glow lanes). PLAN-add-glow: `:glow_tuning` (leaf: `GlowLevel`, bloom and per-element level constants), `:glow` (pure: `glowPeak`, `glowForAlpha`, `glowStrength`, `bloomMipChain`), `:bloom_renderer` (GPU: `BloomRenderer`, `k_scene_color_format`; the fullscreen vertex and bloom downsample/upsample/composite shader targets), used by `:gpu_context`. `primitives` has `buildBoxMesh` and `buildSphericalCapMesh`; `ski_dish.hpp` (`:ski_dish`, pure: `skiDishPose`/`skiDishSliceProfile`, the ski dish under a skiing agent for both backends, lifted out of the terrain; `SkiDishHold`/`resolveSkiDish`/`pruneSkiDishHold`, the per-agent hold-and-fade memory each backend owns; deps common, core, physics, world, `:ski_dish_tuning`) and `ski_dish_tuning.hpp` (`:ski_dish_tuning`, leaf: the `k_ski_dish_*` constants, read by `entity_renderer` without a physics edge), PLAN-ego-view-polish; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
