@@ -2186,5 +2186,65 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
     EXPECT_GT(checked, 0);
 }
 
+// --- unequipSwingPose ---
+
+// For every outgoing pair-carried slot and every incoming slot of each suit's default loadout,
+// unequipSwingPose follows the documented schedule (the equip path backwards when
+// returnsBesideOwnFlank, else the unequip path), and weaponBoxPoses draws exactly it.
+TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) {
+    int reversed = 0;
+    int forward = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const base = makeState(suit);
+        for (InventorySlot const from : k_numbered) {
+            if (!pairCarried(base, from)) continue;
+            for (std::size_t c = 0; c < k_inventory_slot_count; ++c) {
+                auto const to = static_cast<InventorySlot>(c);
+                if (to == from || to == InventorySlot::k_arm) continue;
+                for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
+                    PlayerState const state = switching(base, from, to, t);
+                    WeaponAim const aim = along(state, aimDirFromYawPitch(-0.9, 0.3));
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " from " << static_cast<int>(from) << " to "
+                                 << c << " t " << t);
+                    auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
+                    WeaponBoxPose const g = firingWeaponPose(state, aim, from);
+                    WeaponBoxPose expected{};
+                    if (returnsBesideOwnFlank(state, from)) {
+                        ++reversed;
+                        expected = t <= 0.5 ? blendWeaponPose(g, key(SwingKey::k_hand_over), 2 * t)
+                                   : t <= 0.75
+                                       ? blendWeaponPose(key(SwingKey::k_hand_over),
+                                                         key(SwingKey::k_hip_down), 4 * t - 2)
+                                       : blendWeaponPose(key(SwingKey::k_hip_down),
+                                                         key(SwingKey::k_stow), 4 * t - 3);
+                    } else {
+                        ++forward;
+                        expected =
+                            t <= 0.25   ? blendWeaponPose(g, key(SwingKey::k_front_turned), 4 * t)
+                            : t <= 0.5  ? blendWeaponPose(key(SwingKey::k_front_turned),
+                                                          key(SwingKey::k_hand_back), 4 * t - 1)
+                            : t <= 0.75 ? blendWeaponPose(key(SwingKey::k_hand_back),
+                                                          key(SwingKey::k_hip_up), 4 * t - 2)
+                                        : blendWeaponPose(key(SwingKey::k_hip_up),
+                                                          key(SwingKey::k_stow), 4 * t - 3);
+                    }
+                    WeaponBoxPose const got = unequipSwingPose(state, aim, from, t);
+                    expectSameBox(expected, got, k_tol);
+                    std::optional<WeaponBoxPose> const drawn =
+                        weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                    ASSERT_TRUE(drawn.has_value());
+                    expectSameBox(
+                        unequipSwingPose(state, aim, from, slotSwitchProgress(state, k_now)),
+                        *drawn, k_tol);
+                }
+            }
+        }
+    }
+    EXPECT_GT(reversed, 0);
+    EXPECT_GT(forward, 0);
+}
+
 }  // namespace
 }  // namespace unbound
