@@ -455,7 +455,7 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
 TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheReadyWrist) {
     for (HoldCase const& hc : holdCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-        NanosecondI64 const duration = suit::describe(hc.suit).slot_switch_duration;
+        NanosecondI64 const duration = slotSwitchDuration(hc.suit, hc.weapons, hc.slot);
         state.slots.switched_at = k_now - (duration / 2);
         ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
         WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 15.0 * k_deg));
