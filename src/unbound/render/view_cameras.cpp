@@ -5,11 +5,16 @@
 #include <limits>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+
+static_assert(unbound::render::k_first_pitch_limit < unbound::k_aim_frame_max_elevation + 1e-4 &&
+                  unbound::render::k_first_pitch_limit > unbound::k_aim_frame_max_elevation - 1e-4,
+              "the first-person pitch limit is the aim frame's elevation cap (89 deg)");
 
 namespace unbound::render {
 
