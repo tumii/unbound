@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <utility>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -54,6 +55,57 @@ TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
     EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_alpha,
                         weapon::PayloadType::k_explosive),
               0.0);
+}
+
+// PLAN-grenade-dps-and-sidearm-swap: the payload factor IS the rating rule -- impulse 50, every
+// other payload (k_none and the k_count sentinel included) 100.
+TEST(WeaponRatingTest, PayloadFactorPercentIsHalfForImpulseAndFullForEveryOtherPayload) {
+    for (std::size_t i = 0; i <= toUnderlying(weapon::PayloadType::k_count); ++i) {
+        auto const payload = static_cast<weapon::PayloadType>(i);
+        int const expected = payload == weapon::PayloadType::k_impulse ? 50 : 100;
+        EXPECT_EQ(payloadFactorPercent(payload), expected) << "payload index " << i;
+    }
+}
+
+// targetDps is the documented product of the three factors, for a spread of triples.
+TEST(WeaponRatingTest, TargetDpsIsTheProductOfSizeProfileAndPayloadFactors) {
+    struct Triple {
+        weapon::WeaponCategoryType category;
+        weapon::DamageProfile profile;
+        weapon::PayloadType payload;
+    };
+    std::array<Triple, 5> const triples = {{
+        {weapon::WeaponCategoryType::k_small, weapon::DamageProfile::k_explosive,
+         weapon::PayloadType::k_impulse},
+        {weapon::WeaponCategoryType::k_large, weapon::DamageProfile::k_explosive,
+         weapon::PayloadType::k_impulse},
+        {weapon::WeaponCategoryType::k_medium, weapon::DamageProfile::k_direct_impact,
+         weapon::PayloadType::k_kinetic},
+        {weapon::WeaponCategoryType::k_side_arm, weapon::DamageProfile::k_sustained,
+         weapon::PayloadType::k_shock},
+        {weapon::WeaponCategoryType::k_medium, weapon::DamageProfile::k_alpha,
+         weapon::PayloadType::k_none},
+    }};
+    for (Triple const& t : triples) {
+        double const expected = k_baseline_dps * sizeFactorPercent(t.category) / 100.0 *
+                                profileFactorPercent(t.profile) / 100.0 *
+                                payloadFactorPercent(t.payload) / 100.0;
+        EXPECT_DOUBLE_EQ(targetDps(t.category, t.profile, t.payload), expected)
+            << static_cast<int>(t.category) << "/" << static_cast<int>(t.profile) << "/"
+            << static_cast<int>(t.payload);
+    }
+}
+
+TEST(WeaponRatingTest, AnImpulsePayloadHalvesTheTargetOfTheSameSizeAndProfile) {
+    for (weapon::WeaponCategoryType const c :
+         {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+          weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
+        EXPECT_DOUBLE_EQ(
+            targetDps(c, weapon::DamageProfile::k_explosive, weapon::PayloadType::k_impulse),
+            0.5 *
+                targetDps(c, weapon::DamageProfile::k_explosive, weapon::PayloadType::k_explosive))
+            << static_cast<int>(c);
+    }
 }
 
 // An exploding kind's one-shot damage is the blast peak scaled by damage_percent, with the
@@ -191,6 +243,22 @@ TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
         double const actual = nominalDps(t);
         EXPECT_NEAR(actual, target, k_rating_tolerance * target)
             << "weapon index " << i << " (" << spec.display_name << ")";
+    }
+}
+
+// Acceptance criterion 1 as a relation: per size, the grenade launcher rates at about half the
+// disc launcher's nominalDps (0.5 within k_rating_tolerance), never a cooldown literal.
+TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsAboutHalfTheDiscLauncherOfTheSameSize) {
+    std::array<std::pair<weapon::WeaponType, weapon::WeaponType>, 3> const pairs = {{
+        {weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_disc_launcher_s},
+        {weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_disc_launcher_m},
+        {weapon::WeaponType::k_grenade_launcher_l, weapon::WeaponType::k_disc_launcher_l},
+    }};
+    for (auto const& [grenade, disc] : pairs) {
+        ASSERT_TRUE(ratingApplies(grenade));
+        ASSERT_TRUE(ratingApplies(disc));
+        double const ratio = nominalDps(grenade) / nominalDps(disc);
+        EXPECT_NEAR(ratio, 0.5, 0.5 * k_rating_tolerance) << static_cast<int>(grenade);
     }
 }
 
