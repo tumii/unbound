@@ -1890,7 +1890,8 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
     EXPECT_GT(pair_slots, 0);
 }
 
-// The non-pair classes keep the single blend idle -> held (the heavy's large slot here).
+// The non-pair classes keep the single blend idle -> held; the heavy's large slot's centre bows
+// out by `largeDrawBow`.
 TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
     int checked = 0;
@@ -1902,8 +1903,9 @@ TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
         for (double const t : {0.25, 0.5, 0.75}) {
             PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
-            WeaponBoxPose const expected =
+            WeaponBoxPose expected =
                 blendWeaponPose(idleWeaponPose(in, aim, k_now, slot), heldWeaponPose(in, aim), t);
+            expected.center = expected.center + largeDrawBow(aim, t);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());

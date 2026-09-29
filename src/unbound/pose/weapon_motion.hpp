@@ -450,6 +450,25 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     return pose;
 }
 
+/// \brief How far (mm) the large weapon's centre bows out, up and to the left, away from the head,
+///   at the middle of its draw and put-away (`largeDrawBow`). Engineering (fix round 1,
+///   2026-09-29): the smallest 20 mm step for which every large weapon's posed parts keep at
+///   least 20 mm from the heavy's head sphere through the whole draw at pitches -45..+45 (a
+///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw).
+inline constexpr double k_large_draw_bow_mm = 80.0;
+
+/// \brief The large weapon's draw bow at draw progress `t` in [0, 1]: `unit(-h.right + U) *
+///   k_large_draw_bow_mm * sin(pi * t)` (`h = detail::headingBasis(aim.frame)`, `U` world up):
+///   zero at both ends, largest half-way, up and to the left (the large arm's side), away from the
+///   head. Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline Vec3<Length> largeDrawBow(WeaponAim const& aim, double t) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
+    Vec3<double> const out_and_up = normalized(heading.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
+    double const bow = k_large_draw_bow_mm * std::sin(std::numbers::pi_v<double> * t);
+    return out_and_up * (bow * mm);
+}
+
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
@@ -459,7 +478,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `meleeSwingProgress` is below 1, else its idle pose; the current slot ->
 ///   `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from
 ///   `slots.current`, is occupied and `t < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim,
-///   previous), idle, t)`; every other slot -> its idle pose. A pair-carried slot
+///   previous), idle, t)`; every other slot -> its idle pose. A slot of the large carrier
+///   (`carrierClass` `k_large`) has its centre moved by `largeDrawBow(aim, t)` as current and by
+///   `largeDrawBow(aim, 1 - t)` as the just-left previous slot (axes and half extents unchanged).
+///   A pair-carried slot
 ///   (`carrierClass` `k_small` or `k_medium`) swings around the hips instead, with `K(key) =
 ///   swingKeyframe(state, aim, slot, key)` (`S` = `k_stow`, its idle pose; `D` = `k_hip_down`, `H`
 ///   = `k_hand_over`, `M` = `k_front_turned`, `B` = `k_hand_back`, `V` = `k_hip_up`) and `blend =
@@ -470,7 +492,11 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `blend(V, S, 4t - 3)` after. So the equip box is `D` (pointing straight down) at `t = 1/4`
 ///   and `H` at `1/2`, the unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at
 ///   `3/4`, each up to floating-point rounding of the blend (1e-9); at `t = 0` the equip box is
-///   `S` and the unequip box `G'`. Colour is the caller's
+///   `S` and the unequip box `G'`. In a direct switch between the two pairs
+///   (`returnsBesideOwnFlank(state, slot)`) the unequip runs the equip path backwards instead:
+///   `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D, 4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S,
+///   4t - 3)` after, beside its own flank and hip while the incoming gun comes up beside the other
+///   flank. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
@@ -502,6 +528,9 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
             WeaponBoxPose const held = heldWeaponPose(state, aim);
             if (!pair_carried) {
                 result[i] = blendWeaponPose(idle, held, progress);
+                if (carrier == weapon::WeaponCategoryType::k_large) {
+                    result[i]->center = result[i]->center + largeDrawBow(aim, progress);
+                }
             } else {
                 WeaponBoxPose const hip_down =
                     swingKeyframe(state, aim, slot, SwingKey::k_hip_down);
@@ -524,6 +553,21 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
             if (!pair_carried) {
                 result[i] = blendWeaponPose(held_as_if_current, idle, progress);
+                if (carrier == weapon::WeaponCategoryType::k_large) {
+                    result[i]->center = result[i]->center + largeDrawBow(aim, 1.0 - progress);
+                }
+            } else if (returnsBesideOwnFlank(state, slot)) {
+                WeaponBoxPose const hand_over =
+                    swingKeyframe(state, aim, slot, SwingKey::k_hand_over);
+                WeaponBoxPose const hip_down =
+                    swingKeyframe(state, aim, slot, SwingKey::k_hip_down);
+                if (progress <= 0.5) {
+                    result[i] = blendWeaponPose(held_as_if_current, hand_over, 2.0 * progress);
+                } else if (progress <= 0.75) {
+                    result[i] = blendWeaponPose(hand_over, hip_down, 4.0 * progress - 2.0);
+                } else {
+                    result[i] = blendWeaponPose(hip_down, idle, 4.0 * progress - 3.0);
+                }
             } else {
                 WeaponBoxPose const turned =
                     swingKeyframe(state, aim, slot, SwingKey::k_front_turned);
