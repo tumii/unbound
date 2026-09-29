@@ -4,12 +4,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -201,21 +203,68 @@ struct WeaponAim {
     Vec3<Length> target;
 };
 
+namespace detail {
+
+/// \brief `angle_rad` wrapped into (-pi, pi].
+[[nodiscard]] inline double wrapAngle(double angle_rad) {
+    double const two_pi = 2.0 * std::numbers::pi;
+    double wrapped = std::remainder(angle_rad, two_pi);
+    if (wrapped <= -std::numbers::pi) wrapped += two_pi;
+    return wrapped;
+}
+
+/// \brief The steep-band aim frame for eye-to-target offset `d` (mm) with elevation `elevation`
+///   and view yaw `view_yaw_rad`; see `weaponAim`.
+[[nodiscard]] inline Vec3<double> steepAimFrame(Vec3<double> const& d, double elevation,
+                                                double view_yaw_rad) {
+    double const horizontal = std::hypot(d.x, d.y);
+    double const target_azimuth = horizontal < 1e-9 ? view_yaw_rad : std::atan2(d.y, d.x);
+    double const x = std::clamp((std::abs(elevation) - k_aim_frame_blend_start) /
+                                    (k_aim_frame_blend_end - k_aim_frame_blend_start),
+                                0.0, 1.0);
+    double const weight = x * x * (3.0 - 2.0 * x);
+    double const azimuth = target_azimuth + weight * wrapAngle(view_yaw_rad - target_azimuth);
+    return aimDirFromYawPitch(
+        azimuth, std::clamp(elevation, -k_aim_frame_max_elevation, k_aim_frame_max_elevation));
+}
+
+}  // namespace detail
+
 /// \brief The aim of `state` toward `target` with view direction `view_dir`.
 /// \pre `view_dir` is a unit vector.
-/// \detail `target` is stored as given. `frame = normalize(target - eyePoint(state))` when that
-///   distance exceeds `k_degenerate_aim_from_spawn_mm`, else `view_dir` exactly. So `frame` is
-///   always unit; it does not depend on `view_dir` for any target farther than that threshold
-///   (including targets behind the view); for a target on the eye ray ahead of the eye it equals
-///   `view_dir` up to rounding. Translating the body and the target by the same vector leaves
-///   `frame` unchanged.
+/// \detail `target` is stored as given. With `d = target - eyePoint(state)` and its elevation
+///   `e = atan2(d.z, |d.xy|)`:
+///   - `|d| <= k_degenerate_aim_from_spawn_mm`: `frame = view_dir` exactly.
+///   - `|e| <= k_aim_frame_blend_start` (75 deg): `frame = normalize(d)`, bit-identical to the
+///     previous rule; it does not depend on `view_dir` or the view yaw (third person: the mount
+///     follows the target direction, not the camera).
+///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
+///     yawFromQuantum(state.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg -
+///     75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
+///     a_t)` (the shorter arc, `wrap` into (-pi, pi]) and `frame = aimDirFromYawPitch(azimuth,
+///     clamp(e, -k_aim_frame_max_elevation, +k_aim_frame_max_elevation))`. So from 85 deg on
+///     the heading is exactly the view yaw (a target straight below or above gives heading = view
+///     yaw, elevation -/+89 deg) and `detail::headingBasis(frame)` never takes its fallback.
+///   `view_dir` is read only in the degenerate case (the view yaw comes from `state`). `frame` is
+///   always unit, continuous in `target` across 75 and 85 deg, and unchanged when the body and the
+///   target are translated by the same vector. For a target on the view ray (first person) the
+///   target azimuth is the view yaw, so the band changes nothing but the elevation cap. Rounds
+///   still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
                                          Vec3<double> const& view_dir) {
     Vec3<Length> const eye_to_target = target - eyePoint(state);
-    if (magnitude(eye_to_target) > k_degenerate_aim_from_spawn_mm) {
+    if (magnitude(eye_to_target) <= k_degenerate_aim_from_spawn_mm) {
+        return WeaponAim{view_dir, target};
+    }
+    Vec3<double> const d{eye_to_target.x.numerical_value_in(mm),
+                         eye_to_target.y.numerical_value_in(mm),
+                         eye_to_target.z.numerical_value_in(mm)};
+    double const elevation = std::atan2(d.z, std::hypot(d.x, d.y));
+    if (std::abs(elevation) <= k_aim_frame_blend_start) {
         return WeaponAim{normalized(eye_to_target), target};
     }
-    return WeaponAim{view_dir, target};
+    return WeaponAim{detail::steepAimFrame(d, elevation, yawFromQuantum(state.look.view_yaw)),
+                     target};
 }
 
 /// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.look.aim_target)),

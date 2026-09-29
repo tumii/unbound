@@ -159,9 +159,9 @@ TEST(WeaponAimTest, JustBeyondTheThresholdTheFrameIsTheEyeToTargetDirection) {
     Vec3<double> const view{1.0, 0.0, 0.0};
     Vec3<Length> const target =
         eyePoint(state) +
-        Vec3<Length>{0.0 * mm, 0.0 * mm, k_degenerate_aim_from_spawn_mm + 0.5 * mm};
+        Vec3<Length>{0.0 * mm, k_degenerate_aim_from_spawn_mm + 0.5 * mm, 0.0 * mm};
     WeaponAim const aim = weaponAim(state, target, view);
-    expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, aim.frame);
+    expectDirNear(Vec3<double>{0.0, 1.0, 0.0}, aim.frame);
 }
 
 TEST(WeaponAimTest, ATargetOnTheEyeRayAimsAlongTheView) {
