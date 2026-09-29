@@ -377,8 +377,9 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now).has_value());
 }
 
-// Criterion 3 (with D32): from 0.2 to 0.8 the magazine rides in the left hand, which is on the
-// named point where that is within the arm's reach, else at full reach toward it.
+// Criterion 3 (with D32, D34): from 0.2 to 0.8 the magazine sticks out of the left fist (outside
+// the hand sphere, along the forearm), and the hand is on the named point where that is within the
+// arm's reach, else at full reach toward it.
 TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : {0.0, 125.0}) {
@@ -392,7 +393,11 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
                 ASSERT_TRUE(magazine.has_value());
                 HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
                 EXPECT_EQ(left.hold, HandHold::k_reload);
-                expectVecNear(left.wrist, magazine->center, k_tol);
+                Length const clear = detail::handRadius(suit) +
+                                     magnitude(weaponFrameVec(k_pistol_magazine_half_extents));
+                EXPECT_QUANTITY_NEAR(clear, magnitude(magazine->center - left.wrist), k_tol);
+                EXPECT_GT(dot(magazine->center - left.wrist, left.wrist - left.elbow),
+                          0.0 * mm * mm);
                 Vec3<Length> const named =
                     *detail::pistolMagazineCenter(heldWeaponPose(state, aim), p);
                 expectVecNear(detail::clampedToReach(left.shoulder, named, reachOf(suit)),
@@ -403,8 +408,8 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
     }
 }
 
-// Before 0.2 the magazine slides out of the grip (when the out point is within reach), and it sits
-// in the grip at p = 0.
+// Before 0.2 the magazine slides straight down out of the grip (when the out point is within
+// reach), and it sits in the grip at p = 0.
 TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
     for (suit::SuitType const suit : k_suits) {
         for (double const p : {0.0, 0.1, 0.19}) {
@@ -419,7 +424,9 @@ TEST(PistolMagazinePoseTest, SlidesOutOfTheGripBeforeTheHandTakesIt) {
                 continue;
             }
             ASSERT_TRUE(magazine.has_value()) << p;
-            expectVecNear(*detail::pistolMagazineCenter(held, p), magazine->center, k_tol);
+            Vec3<Length> const seated = triggerGripPoint(held, WeaponType::k_pistol);
+            EXPECT_LT(magnitude(cross(magazine->center - seated, held.up)), k_tol);
+            EXPECT_LE(dot(magazine->center - seated, held.up), 0.0 * mm);
             if (p == 0.0) {
                 expectVecNear(triggerGripPoint(held, WeaponType::k_pistol), magazine->center,
                               k_tol);
