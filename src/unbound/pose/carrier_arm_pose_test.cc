@@ -1066,11 +1066,11 @@ TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheFiringGripInTheDocumentedPitch
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);
     for (Range const r : {Range{weapon::WeaponType::k_impaler_l, -45.0},
                           Range{weapon::WeaponType::k_impaler_ex_l, -45.0},
-                          Range{weapon::WeaponType::k_mortar, -15.0},
+                          Range{weapon::WeaponType::k_mortar, -30.0},
                           Range{weapon::WeaponType::k_disc_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_shuriken_launcher_l, 15.0},
+                          Range{weapon::WeaponType::k_shuriken_launcher_l, 0.0},
                           Range{weapon::WeaponType::k_grenade_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_chaingun_l, 30.0}}) {
+                          Range{weapon::WeaponType::k_chaingun_l, -15.0}}) {
         ASSERT_EQ(weapon::category(r.weapon), Category::k_large) << weapon::name(r.weapon);
         auto const [weapons, slot] = placedOn(suit, r.weapon, Category::k_large);
         ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);

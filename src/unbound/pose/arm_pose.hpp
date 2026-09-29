@@ -274,7 +274,7 @@ struct FlagReach {
 /// \pre `aim.frame` unit; `state.suit_type` valid; for `k_weapon` the arm slot occupied.
 /// \detail With `h = detail::headingBasis(aim.frame)`, the root `R = detail::bodyPoint(state, h,
 ///   suitGeometry(suit).arm.root)`, `segment_radius = suitGeometry(suit).arm.segment_radius`,
-///   lengths `(l1, l2, l3) = suitGeometry(suit).arm.segment_lengths` (250, 250, 500 mm),
+///   lengths `(l1, l2, l3) = suitGeometry(suit).arm.segment_lengths` (200, 200, 400 mm),
 ///   `world(d) = detail::headingDirection(h, d)` and `FK(k) = armForward(R, aim.frame,
 ///   armKeyframeDirections(k, suit, +1), lengths, 3)`. Every segment is exactly its length
 ///   (relative 1e-9) in every case.
@@ -311,8 +311,8 @@ struct FlagReach {
 ///     reaches the release point as `p` reaches 1.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm (`|throwOrigin - R|` is at most `|eye - R| +
-///     |firingOffset(suit, k_throw)|`, under 850 mm on every suit, so within `l1 + l2 + l3` for
-///     every aim); at level aim it equals
+///     |firingOffset(suit, k_throw)|`, under 700 mm on every suit, so within `l1 + l2 + l3` (800
+///     mm) for every aim); at level aim it equals
 ///     `FK(k_release_level)` within 0.5 mm per joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
 ///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30
