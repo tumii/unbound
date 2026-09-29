@@ -20,6 +20,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.
@@ -133,23 +134,13 @@ inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
 inline constexpr float k_trail_start_alpha = 0.5f;
 
-/// \brief The drawn radius of a live `k_bullet_light`'s own head sphere AND its own trail/streak
-///   -- PLAN-weapon-presentation, draft "bullet may be smaller but still visible trace": thinner
-///   than the round's own physics/hit radius (`weapon::describe`, unchanged, still
-///   what the sim hits with). Fix round 2: the trail briefly kept the (much fatter) physics
-///   radius while only the head sphere shrank, so the trace read as a chain of fat beads leading
-///   an invisible bullet -- both now read this same, smaller radius (`projectileHeadRenderRadiusMm`
-///   below).
-///   PLAN-tracer-visibility: 8 -> 12 mm (developer "bullet trails shall be thicker").
-inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 12.0 * mm;
-
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
-///   samples): `k_chaingun_round_draw_radius_mm` for `k_bullet_light`, else
-///   `weapon::describe(kind).radius` (every other kind, unchanged -- head and
-///   trail already agreed before this plan).
+///   samples): `k_bullet_draw_radius` (//unbound/modelling:weapon, 12 mm) for `k_bullet_light`,
+///   else `weapon::describe(kind).radius` (every other kind, unchanged -- head and trail already
+///   agreed before this plan).
 [[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
-    if (kind == weapon::ProjectileType::k_bullet_light) return k_chaingun_round_draw_radius_mm;
+    if (kind == weapon::ProjectileType::k_bullet_light) return MilliMeterF64{k_bullet_draw_radius};
     return weapon::describe(kind).radius;
 }
 
