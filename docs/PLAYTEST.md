@@ -598,3 +598,24 @@ All steps: `./play`, local, 3D, third person port 1 (Z), each suit in turn via t
 807. **Throw.** Throw a grenade (hold F, release) looking level, then 45° down, on every suit. Correct: the grenade leaves the hand at the end of the swing, closer to the body than before, and the arm never passes through the head. Wrong: the grenade appears away from the hand or inside the head.
 808. **Arm railgun.** Railgun in the arm slot, aim level then 45° down. Known: below 0° (medium/heavy) or -30° (light) the hand leaves the gun (stretch fallback, D15); say whether it looks broken.
 809. **2D.** Side view (X): the pack draws as a thin box behind the torso; arms and nozzles show without gaps at the joints.
+
+## EX. Weapon models (PLAN-weapon-models, merged 2026-09-29 `a803970`; round sizes, bore/grip/class rule, family contract, trigger box, fist grip point, rear block, held throwables and placeables, grip ranges tested; photographed in `/tmp/unbound_sv/weapon-models/` (+ `r1/`))
+
+All steps: `./play`, local, 3D. Loadout screen (N) to switch loadouts.
+
+810. **Class look.** Heavy with chaingun S, disc M, mortar, third person from the side. Correct: one class, one length; each gun clearly holds its round (watch a disc leave the flat disc launcher); the mortar is a fat tube. Wrong: a gun thinner than its round.
+811. **Chainguns.** Medium chaingun M, then heavy chaingun L in first person. Correct: a tight barrel cluster joined to its rear block; chaingun L covers less of the view than before. Over-corrected: barrels thinner than the tracers.
+812. **Grip.** Any suit with a pistol, then a small weapon, third person front and side at level aim. Correct: the fist sits right under the rear of the gun, nothing pink shows on or through the gun (also the shotgun in first person). Wrong: the fist floats below or rises into the gun.
+813. **Held deployables.** Heavy with the protector, hold F; then the marker and ground mines. Correct: the placed model hangs from the hand at full size (developer's choice; it covers much of the view). Wrong: a grey cube or a floating model.
+814. **Grenade in hand.** Hold F and release. Correct: the grenade is in the hand through windup and swing and flies from exactly there, no jump, no second grenade.
+815. **Aim.** Fire every weapon at a wall at 10 m: rounds leave the drawn muzzle as before. Known: the heavy's large arm lets go of flat L launchers when aiming below level (ISSUES "Weapon-models leftovers" (a)).
+
+## EY. Glow (PLAN-add-glow, merged 2026-09-29 `f4dd0a2`; glow levels, glowForAlpha, glowStrength, bloomMipChain, config key, --glow-percent and a glow smoke run tested; photographed in `/tmp/unbound_sv/add-glow/` (+ r1, r2) and `add-glow2/`; never photographed: the dash flash, far tracer trails)
+
+All steps: `./play`, local, `render_mode = 3d`, bots on; 1280x720 and again 1920x1080; toggle `glow_percent` 0/100/200 in the config menu (live).
+
+816. **Thrusters.** Third person, stand, jet up and sideways, then dash, for each suit. Correct: firing flames and outlets glow in your effect colour; the dash flame flashes brighter. Wrong: no halo at 100; halo offset or mirrored; HUD text glowing. Over-corrected: the jetting heavy's flames wash out the screen centre at 100.
+817. **Projectiles.** Fire every weapon of a loadout at a wall ~30 m away, first and third person. Correct: heads and tracers glow along their path and fade with the trail; the railgun beam glows; explosions are a coloured burst with a small hot centre, the struck suit still readable. Wrong: the glow outlives the trail. Over-corrected: your own first-person beam or tracer covers the quadrant near the camera.
+818. **Shield and overcharge.** Take a shield-blocked hit, then get overcharged and look at a bot in the same state. Correct: a light ring around the body; the suit keeps its colour inside (also on a blue suit). Wrong: a dark flash or a white suit.
+819. **Glow off.** `glow_percent = 0`: every effect looks exactly as before the glow plan (no halo, no brightening). 200: bigger halos; say whether anything becomes unreadable.
+820. **Performance.** Windows, 1920x1080: compare FPS at glow 0 and 100 in a busy fight; report both numbers.

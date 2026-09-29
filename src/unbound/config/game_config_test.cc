@@ -508,6 +508,36 @@ TEST(GameConfigTest, FovDegParsesAtTheHardBoundsAndWarnsJustOutsideThem) {
     EXPECT_EQ(warnings.size(), 1u);
 }
 
+// PLAN-add-glow: glow_percent is an integer in [0, 200], default 100; out-of-range or
+// non-integer values keep the default and warn.
+TEST(GameConfigTest, GlowPercentDefaultsTo100AndParsesItsBounds) {
+    EXPECT_EQ(GameConfig{}.glow_percent, 100);
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("glow_percent = 0\n", &warnings).glow_percent, 0);
+    EXPECT_EQ(parseGameConfig("glow_percent = 200\n", &warnings).glow_percent, 200);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, GlowPercentOutOfRangeOrNonIntegerWarnsAndKeepsTheDefault) {
+    for (std::string const bad : {"201", "-1", "abc"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("glow_percent = " + bad + "\n", &warnings).glow_percent, 100)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
+TEST(GameConfigTest, GlowPercentRoundTripsThroughSerializeGameConfig) {
+    for (int const value : {0, 37, 200}) {
+        GameConfig custom;
+        custom.glow_percent = value;
+        std::vector<std::string> warnings;
+        GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+        EXPECT_EQ(round.glow_percent, value);
+    }
+}
+
 TEST(GameConfigTest, FovTransitionMsZeroParsesAsInstant) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("fov_transition_ms = 0\n", &warnings).fov_transition_ms, 0);

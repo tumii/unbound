@@ -375,7 +375,20 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
 - Weapon rating: `targetDps(category, profile, payload)` scales by `payloadFactorPercent` (impulse
   payload 50 %, all others 100 %); thumper cooldown 800 ms, grenade launchers S/M/L 400 ms
   (PLAN-grenade-dps-and-sidearm-swap).
-- Kernel identity hash `0x28503c90606133ce` (2026-09-29, PLAN-suit-pack-and-arms on top of PLAN-grenade-dps-and-sidearm-swap).
+- Weapon models (PLAN-weapon-models, merged 2026-09-29 `a803970`; design in the plan's git history, run
+  log D20, D23, D24): every gun keeps its class length and is sized by its bore (round plus
+  `k_weapon_bore_wall`) and a 40x40 mm grip minimum inside the class maximum `weaponClassTarget`
+  (developer: weapons may be smaller than the box as long as they fit their projectiles and have a
+  valid grip; ball launcher exempt), so disc/shuriken launchers are flat slots; chainguns are
+  compact barrel rings (`chaingunRingRadius`) with the rear block meeting the barrels; a trigger box
+  (`weaponTriggerBox`) sits under every grip and the right wrist sits at `fistGripPoint`, the fist's
+  top on the gun's bottom face; drawn round sizes live in `modelling/weapon/round_size.hpp`; held
+  throwables (`heldThrowableCenter`, `addHeldThrowable`) and placeables (`heldDeployableState`,
+  `addDeployableModel`, full placed size) are drawn in hand. Re-derived: muzzle insets,
+  `idle_hang_back` 35/55/40, pair lengths 120; 140/150; 170/180; the medium rest-box exception is
+  gone; the heavy's large arm grips flat L weapons only at >= 0° (chaingun L >= -30°, grenade L
+  >= -15°).
+- Kernel identity hash `0xa17b82815a2ed9f3` (2026-09-29, PLAN-weapon-models).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
@@ -3319,6 +3332,17 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Custom renderer on **SDL_GPU** (Vulkan on Linux); one render pass per frame
   (color + D32 depth) with scene draws before the ImGui HUD (`GpuContext`).
   Feature parity with the 2D view, playtest-verified.
+- **Glow** (PLAN-add-glow, merged 2026-09-29 `f4dd0a2`; design in the plan's git history with the
+  developer's changes in run log D19, D22): the scene renders into an R16G16B16A16_FLOAT target,
+  a threshold bloom chain (13-tap downsample, tent upsample, `render/bloom_renderer.hpp`, levels
+  from `glow.hpp` `bloomMipChain`) spreads every pixel brighter than 1.0, a composite writes
+  `clamp(scene + bloom)` to the swapchain or screenshot texture, and the ImGui HUD draws after it,
+  un-bloomed. Glowing draws pass a per-draw emissive `glowForAlpha(level, nominal alpha)` (levels
+  in `glow_tuning.hpp`: thrusters, the dash flame at flash, heads and tracers, explosions at
+  bright; the shield-flash shell and overcharge rim at faint with a rim falloff
+  `k_glow_rim_exponent` so the suit keeps its colour). Graphics key `glow_percent` (0..200, default
+  100, live; scene viewer `--glow-percent`): 0 is fully off (no emissive, no bloom; pixel-identical
+  to pre-plan main on a disc-explosion scene), 200 doubles the halo.
 - **Binding conventions live in `render3d/camera3d.hpp`'s header comment**
   (read before touching render3d): double math, world mm, RH z-up,
   column-major `Mat4`, depth 0..1, and **no y-flip anywhere — SDL_GPU NDC is
