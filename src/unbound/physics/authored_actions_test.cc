@@ -1484,6 +1484,56 @@ TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitte
     }
 }
 
+// PLAN-grenade-dps-and-sidearm-swap: the gate runs on the destination's slotSwitchDuration. A
+// pistol on the side-arm carrier (k_weapon_1) and a small weapon on the small carrier
+// (k_weapon_2); a switch to either with fire held first fires on the first tick at or after
+// switched_at + slotSwitchDuration(suit, weapons, destination), the side arm strictly sooner.
+WorldState sideArmAndSmallAuthor(suit::SuitType suit, std::uint8_t current) {
+    PlayerState a = agentAt(k_author, suit, 0);
+    putInSlot(a, InventorySlot::k_weapon_1, WeaponType::k_pistol);
+    putInSlot(a, InventorySlot::k_weapon_2, WeaponType::k_chaingun_s);
+    a.slots.current = current;
+    a.slots.previous = current;
+    WorldState w;
+    w.agents.push_back(a);
+    return w;
+}
+
+std::int64_t ticksCovering(NanosecondI64 d) {
+    return (toNanos(d) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+}
+
+TEST(SwitchGateTest, ASwitchToTheSideArmOrASmallWeaponFirstFiresAtItsOwnSlotSwitchDuration) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        std::int64_t fire_ticks[2] = {0, 0};
+        for (std::uint8_t const to : {k_w1, k_w2}) {
+            std::uint8_t const from = to == k_w1 ? k_w2 : k_w1;
+            WorldState const w0 = sideArmAndSmallAuthor(suit, from);
+            SlotWeapons const& weapons = w0.agents[0].loadout.weapons;
+            ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1),
+                      weapon::WeaponCategoryType::k_side_arm);
+            ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_2),
+                      weapon::WeaponCategoryType::k_small);
+            std::int64_t const n =
+                ticksCovering(slotSwitchDuration(suit, weapons, static_cast<InventorySlot>(to)));
+            ASSERT_GT(n, 0);
+            Decided const at_switch = decide(w0, switchTo(to, holdFire()), map);
+            ASSERT_TRUE(onlyOfKind(at_switch.actions, ActionKind::k_slot_switch).has_value());
+            EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
+            WorldState w = at_switch.world;
+            std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+            ASSERT_TRUE(shot.has_value()) << suit::name(suit) << " to " << int{to};
+            EXPECT_EQ(shot->tick, ticksAfter(at_switch.world.tick, n))
+                << suit::name(suit) << " to " << int{to};
+            EXPECT_EQ(shot->slot, to);
+            fire_ticks[to == k_w1 ? 0 : 1] = n;
+        }
+        EXPECT_LT(fire_ticks[0], fire_ticks[1]) << suit::name(suit);
+        EXPECT_EQ(fire_ticks[1], switchTicks(suit)) << suit::name(suit);
+    }
+}
+
 TEST(SwitchGateTest, ALargerRemainingFireCooldownKeepsGoverning) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
