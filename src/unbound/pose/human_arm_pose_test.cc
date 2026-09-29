@@ -540,6 +540,92 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
     }
 }
 
+// humanArmPoses' \detail for a pair-carried current slot (PLAN-weapon-stow-and-equip): a small
+// gun is caught by the right hand at the hand-over key, a medium gun by the left hand, which
+// carries it until the right hand joins at t = 3/4 and then returns to its own target. Sampled in
+// every phase of the schedule.
+TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
+    int small_seen = 0;
+    int medium_seen = 0;
+    for (HoldCase const& hc : holdCases()) {
+        weapon::WeaponCategoryType const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        bool const medium = carrier == weapon::WeaponCategoryType::k_medium;
+        if (!medium && carrier != weapon::WeaponCategoryType::k_small) continue;
+        weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
+        std::int64_t const duration = toNanos(slotSwitchDuration(hc.suit, hc.weapons, hc.slot));
+        for (double const t : {0.25, 0.5, 0.625, 0.75, 0.875}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.slots.switched_at =
+                k_now -
+                static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
+            ASSERT_NEAR(slotSwitchProgress(state, k_now), t, 1e-9);
+            WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(-0.3, 0.0));
+            SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " slot "
+                                              << static_cast<int>(hc.slot) << " t " << t);
+            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+            HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration * ns);
+            BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+            Vec3<Length> const ready_right =
+                partOf(body, BodyPartKind::k_hand, BodySide::k_right).a;
+            Vec3<Length> const ready_left = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+            Length const hand_radius = detail::handRadius(hc.suit);
+            WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
+            Vec3<Length> const caught = fistGripPoint(h, w, hand_radius);
+            Vec3<Length> const carried = fistGripPoint(
+                blendWeaponPose(h, firingWeaponPose(state, aim, hc.slot), 2.0 * t - 1.0), w,
+                hand_radius);
+            // The left hand's own settled target: the steady point, else the ready wrist.
+            std::optional<Vec3<Length>> left_final;
+            if (settled.left.hold == HandHold::k_steady) {
+                left_final =
+                    leftSteadyPoint(handHeldBox(state, aim, hc.slot), settled.left.shoulder,
+                                    reachOf(hc.suit) * k_steady_reach_fraction);
+            } else if (settled.left.hold == HandHold::k_ready) {
+                left_final = ready_left;
+            }
+            if (!medium) {
+                ++small_seen;
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(
+                    hc.suit, arms.right,
+                    t <= 0.5 ? ready_right + (caught - ready_right) * (2.0 * t) : carried);
+                if (settled.left.hold == HandHold::k_steady) {
+                    ASSERT_TRUE(left_final.has_value());
+                    expectReachingFor(
+                        hc.suit, arms.left,
+                        t <= 0.5 ? ready_left
+                                 : ready_left + (*left_final - ready_left) * (2.0 * t - 1.0));
+                }
+                continue;
+            }
+            ++medium_seen;
+            if (t <= 0.5) {
+                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left,
+                                  ready_left + (caught - ready_left) * (2.0 * t));
+                expectReadyArm(arms.right, body, BodySide::k_right);
+            } else if (t <= 0.75) {
+                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left, carried);
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.right,
+                                  ready_right + (carried - ready_right) * (4.0 * t - 2.0));
+            } else {
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.right, carried);
+                if (!left_final.has_value()) continue;  // a laser: not part of the catch clause
+                EXPECT_EQ(arms.left.hold, settled.left.hold == HandHold::k_steady
+                                              ? HandHold::k_steady
+                                              : HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left,
+                                  carried + (*left_final - carried) * (4.0 * t - 3.0));
+            }
+        }
+    }
+    EXPECT_GT(small_seen, 0);
+    EXPECT_GT(medium_seen, 0);
+}
+
 // Distance from `p` to the solid `box` (0 inside).
 Length distanceToBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
     Vec3<Length> const d = p - box.center;
