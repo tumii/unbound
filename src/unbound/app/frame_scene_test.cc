@@ -425,5 +425,51 @@ TEST(BuildFrameSceneTest, PoseNsIsIndependentOfTickWallNs) {
     EXPECT_EQ(buildFrameScene(input).pose_ns, normal.pose_ns);
 }
 
+// PLAN-steady-aim-frame: the position blend carries a set aim_target along rigidly, for the ego,
+// the follow target and every bot, at every agent_frac.
+TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
+    Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const now{1001 * mm, -333 * mm, 77 * mm};
+    PlayerState aiming = makeState(0, prev, now);
+    aiming.look.aim_target = Vec3Point<ExactLength>{900 * mm, -2500 * mm, -1200 * mm};
+    Vec3<ExactLength> const offset = *aiming.look.aim_target - aiming.body.position;
+
+    for (double const frac : {0.0, 0.5, 1.0}) {
+        FrameSceneInput input;
+        input.agent_frac = frac;
+        input.ego_has_body = true;
+        input.ego = aiming;
+        input.follow_active = true;
+        input.follow_state = aiming;
+        input.bots.push_back(aiming);
+        FrameScene const scene = buildFrameScene(input);
+        ASSERT_EQ(scene.agents.size(), 1u);
+        for (PlayerState const* s : {&scene.ego, &scene.follow_state, &scene.agents[0].state}) {
+            SCOPED_TRACE(frac);
+            ASSERT_TRUE(s->look.aim_target.has_value());
+            Vec3<ExactLength> const got = *s->look.aim_target - s->body.position;
+            EXPECT_QUANTITY_EQ(offset.x, got.x);
+            EXPECT_QUANTITY_EQ(offset.y, got.y);
+            EXPECT_QUANTITY_EQ(offset.z, got.z);
+        }
+    }
+}
+
+TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+    input.ego_has_body = true;
+    input.ego = makeState(1, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                          Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm});
+    input.follow_active = true;
+    input.follow_state = input.ego;
+    input.bots.push_back(input.ego);
+    FrameScene const scene = buildFrameScene(input);
+    EXPECT_FALSE(scene.ego.look.aim_target.has_value());
+    EXPECT_FALSE(scene.follow_state.look.aim_target.has_value());
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_FALSE(scene.agents[0].state.look.aim_target.has_value());
+}
+
 }  // namespace
 }  // namespace unbound::app
