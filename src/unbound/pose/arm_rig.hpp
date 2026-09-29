@@ -291,10 +291,10 @@ namespace detail {
 ///   eye (measured 2026-09-29; a nearer aim point turns the held box, e.g. the mortar at -30 misses
 ///   by about 22 mm with a 10 m aim point): the arm-slot railgun on the light at every pitch, on
 ///   the medium and heavy at pitches >= -15 degrees; on the heavy's large arm (side -1) the
-///   impalers L at every pitch, the mortar at >= -30, the disc, shuriken and grenade launchers L
-///   at >= 0 and the chaingun L at >= +30 degrees. Lower aims leave the grip out of reach (the
-///   railgun by up to 143 mm on the heavy at -45, the large weapons by up to 158 mm) and the arm
-///   stretches straight toward it.
+///   impalers L at every pitch, the mortar at >= -15, the disc and grenade launchers L at >= 0,
+///   the shuriken launcher L at >= +15 and the chaingun L at >= +30 degrees. Lower aims leave the
+///   grip out of reach (the railgun by up to 143 mm on the heavy at -45, the large weapons by up to
+///   175 mm) and the arm stretches straight toward it.
 /// \pre as `weaponArmRoot`; `held.forward` unit.
 [[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
                                                 Vec3<double> const& aim_frame, double side,

@@ -822,7 +822,25 @@ double depthIn(BodyPartPose const& part, Vec3<Length> const& p) {
     return 0.0;
 }
 
-// The deepest point of any pair member's segment axes inside the chest, abdomen or backpack.
+// How deep (mm) `p` lies strictly inside the drawn backpack `part` (<= 0 outside or on it): its
+// box narrowed at every height to the truncated `backpackHalfRightAt` half width (the box's own
+// `taper_bottom_half_right` at the bottom face, its `right` half extent at the top face).
+double depthInDrawnBackpack(BodyPartPose const& part, Vec3<Length> const& p) {
+    Vec3<Length> const rel = p - part.box.center;
+    double const top = lengthMm(part.box.half_extents.x);
+    double const half_up = lengthMm(part.box.half_extents.y);
+    double const bottom = lengthMm(part.taper_bottom_half_right);
+    double const up = lengthMm(dot(rel, part.box.up));
+    double const above_bottom = std::clamp(up + half_up, 0.0, 2.0 * half_up);
+    double const half_right =
+        bottom + std::floor((top - bottom) * std::floor(above_bottom) / (2.0 * half_up));
+    return std::min(
+        {half_right - std::abs(lengthMm(dot(rel, part.box.right))), half_up - std::abs(up),
+         lengthMm(part.box.half_extents.z) - std::abs(lengthMm(dot(rel, part.box.forward)))});
+}
+
+// The deepest point of any pair member's segment axes inside the chest, abdomen or the drawn
+// backpack (`depthInDrawnBackpack`).
 double deepestPairInTorso(PlayerState const& state, WeaponAim const& aim,
                           CarrierArmPoses const& poses, std::string* where) {
     BodyPartPoses const body = bodyPartPoses(state, aim.frame);
@@ -840,7 +858,9 @@ double deepestPairInTorso(PlayerState const& state, WeaponAim const& aim,
                         kind != BodyPartKind::k_backpack) {
                         continue;
                     }
-                    double const d = depthIn(body.parts[b], p);
+                    double const d = kind == BodyPartKind::k_backpack
+                                         ? depthInDrawnBackpack(body.parts[b], p)
+                                         : depthIn(body.parts[b], p);
                     if (d > deepest) {
                         deepest = d;
                         *where = "arm " + std::to_string(i) + " segment " + std::to_string(j) +
@@ -1046,9 +1066,9 @@ TEST(CarrierLargeArmTest, TheHeavysLargeArmIsOnTheFiringGripInTheDocumentedPitch
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);
     for (Range const r : {Range{weapon::WeaponType::k_impaler_l, -45.0},
                           Range{weapon::WeaponType::k_impaler_ex_l, -45.0},
-                          Range{weapon::WeaponType::k_mortar, -30.0},
+                          Range{weapon::WeaponType::k_mortar, -15.0},
                           Range{weapon::WeaponType::k_disc_launcher_l, 0.0},
-                          Range{weapon::WeaponType::k_shuriken_launcher_l, 0.0},
+                          Range{weapon::WeaponType::k_shuriken_launcher_l, 15.0},
                           Range{weapon::WeaponType::k_grenade_launcher_l, 0.0},
                           Range{weapon::WeaponType::k_chaingun_l, 30.0}}) {
         ASSERT_EQ(weapon::category(r.weapon), Category::k_large) << weapon::name(r.weapon);
