@@ -304,6 +304,22 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian);
 
+/// \brief `beam` with its start moved to the front face of the wrist laser box as drawn this
+///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time.
+/// \detail With `tick = tickFromNanos(scene.pose_ns)`: when `beam.wrist_agent` is empty, `beam`
+///   unchanged; when it names the ego (`scene.ego_has_body` and `scene.ego.agent_id`), `start_mm =
+///   wristLaserPoint(scene.ego, ego_aim, tick)` (`ego_aim` the aim the ego's body is drawn with);
+///   else when it names the first `scene.agents` entry with that id, `start_mm =
+///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick)`; otherwise `beam` unchanged
+///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
+///   sub-tick posed states, so the start is the drawn box's front face. `end_mm` and `color` are
+///   never changed (the end stays the cast from the snapshot state, at most a tick of travel away
+///   from the drawn one). Pure.
+/// \pre `ego_aim.frame` unit; every named agent's state as `humanArmPoses`.
+[[nodiscard]] unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam,
+                                                    unbound::FrameScene const& scene,
+                                                    unbound::WeaponAim const& ego_aim);
+
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now)`
 ///   (pose/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms holding
 ///   what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color` (exactly
