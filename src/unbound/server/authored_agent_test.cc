@@ -468,7 +468,8 @@ TEST(AuthoredControlsTest, LaserOnFollowsTheControlsAndCoastsAcrossAMissingTick)
     EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
     EXPECT_FALSE(findAgent(rig.server.state(), rig.other)->look.laser_on);
 
-    rig.server.tick();  // nothing queued for this tick: the last applied controls coast
+    // Nothing queued for this tick: the last applied controls coast.
+    rig.server.tick();
     EXPECT_TRUE(findAgent(rig.server.state(), rig.shooter)->look.laser_on);
 
     PlayerControls off;

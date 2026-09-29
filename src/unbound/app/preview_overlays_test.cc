@@ -789,17 +789,17 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
 
 // --- PLAN-wrist-laser: agent_beams ---
 
-// `agent` in the heavy suit with its default loadout, on the first slot whose laser shows without
-// V (the large carrier).
+// `agent` in the heavy suit holding a large disc launcher in weapon slot 4, the large carrier's
+// weapon (carrierClass: large weapons take their own carrier first).
 PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
     agent.suit_type = suit::SuitType::k_heavy;
     agent.loadout.weapons = defaultLoadout(agent.suit_type).weapons;
-    for (std::uint8_t slot = 0; slot < k_inventory_slot_count; ++slot) {
-        agent.slots.current = slot;
-        agent.slots.previous = slot;
-        if (laserShown(agent)) return agent;
-    }
-    ADD_FAILURE() << "no slot of the heavy's default loadout shows the laser";
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_disc_launcher_l;
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    agent.slots.previous = agent.slots.current;
+    EXPECT_EQ(carrierClass(agent.suit_type, agent.loadout.weapons, InventorySlot::k_weapon_4),
+              weapon::WeaponCategoryType::k_large);
     return agent;
 }
 
@@ -839,12 +839,30 @@ struct LaserScene : Scene {
 
 TEST(BuildPreviewOverlaysTest, EveryOtherAgentWithItsLaserShownGivesOneBeamInWorldOrder) {
     LaserScene scene;
-    scene.world.agents[0].look.laser_on = true;  // the ego's own laser is `beam`, not an agent beam
+    // The ego's own laser is `beam`, not an agent beam.
+    scene.world.agents[0].look.laser_on = true;
     PreviewOverlayInputs const in = scene.inputs();
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.agent_beams.size(), 2u);
     expectAgentBeam(scene, scene.world.agents[2], out.agent_beams[0]);
     expectAgentBeam(scene, scene.world.agents[3], out.agent_beams[1]);
+}
+
+// Each shown laser names its agent in `wrist_agent` (the ego's `beam` too); turret beams name none.
+TEST(BuildPreviewOverlaysTest, WristBeamsNameTheirAgentAndTurretBeamsNone) {
+    LaserScene scene;
+    scene.world.agents[0].look.laser_on = true;
+    scene.world.deployables = {markerTurret(1, 1, 7, -3000, 0)};
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    ASSERT_TRUE(out.beam.has_value());
+    EXPECT_EQ(out.beam->wrist_agent, std::optional<std::uint64_t>{scene.world.agents[0].agent_id});
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    EXPECT_EQ(out.agent_beams[0].wrist_agent,
+              std::optional<std::uint64_t>{scene.world.agents[2].agent_id});
+    EXPECT_EQ(out.agent_beams[1].wrist_agent,
+              std::optional<std::uint64_t>{scene.world.agents[3].agent_id});
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    EXPECT_FALSE(out.turret_beams[0].wrist_agent.has_value());
 }
 
 TEST(BuildPreviewOverlaysTest, ABodilessViewerSeesTheEgosLaserAsAnAgentBeamToo) {
@@ -870,7 +888,8 @@ TEST(BuildPreviewOverlaysTest, NoAgentBeamsWhenNoLaserIsShown) {
 TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTubeWithoutV) {
     Scene scene;
     scene.world.agents[0] = heavyOnItsLargeWeapon(scene.world.agents[0]);
-    scene.world.agents[1].suit_type = suit::SuitType::k_heavy;  // tall enough for the level cast
+    // Tall enough for the level cast.
+    scene.world.agents[1].suit_type = suit::SuitType::k_heavy;
     PreviewOverlayInputs const in = scene.inputs();
     ASSERT_FALSE(in.laser_on);
     ASSERT_FALSE(in.ego.look.laser_on);

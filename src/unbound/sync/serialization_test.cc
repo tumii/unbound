@@ -460,7 +460,8 @@ TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
     for (bool const held : {false, true}) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(555'000'000);
-        in.controls.attach_held = !held;  // the neighbouring bit differs, so the two cannot alias
+        // The neighbouring bit differs, so the two cannot alias.
+        in.controls.attach_held = !held;
         in.controls.laser_held = held;
         PlayerInputState const out = deserializePlayerInput(serializePlayerInput(in));
         EXPECT_EQ(out.controls.laser_held, held);
