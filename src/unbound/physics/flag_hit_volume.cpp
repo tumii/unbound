@@ -1,6 +1,7 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
@@ -41,6 +42,13 @@ std::optional<FlagContact> patchSweep(Vec3<Length> const& sphere_start,
 }
 
 }  // namespace
+
+Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
+    double const radius_mm =
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
+    centre.z = centre.z - exactLengthFromMm(std::llround(radius_mm));
+    return centre;
+}
 
 FlagHitVolume flagHitVolume(Vec3<Length> const& base) {
     FlagPose const pose = flagPoseAt(toMmVec(base));

@@ -9,9 +9,12 @@
 #include "src/unbound/world/structure_primitive.hpp"
 
 // The volume projectiles hit on a free or planted flag (PLAN-flag-hit-volume-and-mass): the drawn
-// pole as a capsule plus the drawn patch as a box, and the swept-sphere test against it. Pure
+// pole as a capsule plus the drawn patch as a box, the swept-sphere test against it, the pole base
+// of a flag projectile, and the blast push on a flag measured at the volume's nearest point
+// (PLAN-flag-blast-push, `flagBlastVelocityDelta`, hence the physics/explosion.hpp include). Pure
 // geometry over unbound/game/flag.hpp's constants and physics/flag_standing_pose.hpp's standing
-// pose; the orchestration (which rounds meet which flags) lives in projectile.cpp.
+// pose; the orchestration (which rounds meet which flags) lives in projectile.cpp, explosion.cpp
+// and flag_step.cpp.
 
 namespace unbound {
 
@@ -31,6 +34,10 @@ struct FlagHitVolume {
 ///   is centred on the pole axis `k_flag_patch_mm / 2` below the pole top, so its top face is level
 ///   with `pole_top`. Translation invariant in `base`. Pure.
 [[nodiscard]] FlagHitVolume flagHitVolume(Vec3<Length> const& base);
+
+/// \brief The pole base of a flag projectile centred at `centre`: `centre` lowered by the `k_flag`
+///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
+[[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
 
 /// \brief The point of `flagHitVolume(base)` nearest to `point`.
 /// \detail The pole part's nearest point is `point` itself when `point` lies within

@@ -114,11 +114,6 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
 
 }  // namespace
 
-Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
-    centre.z = centre.z - flagCentreOffset().z;
-    return centre;
-}
-
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer) {

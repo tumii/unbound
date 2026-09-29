@@ -45,10 +45,6 @@ namespace unbound {
 ///   (physics/flag_hit_volume.hpp) at pole base `flagPoleBaseOf(centre)`; once it has come to rest
 ///   (`k_stuck`) neither moves it. A planted flag is an obstacle (see
 ///   `resolveProjectileCollisions`). Pure over its inputs.
-/// \brief The pole base of a flag projectile centred at `centre`: `centre` lowered by the `k_flag`
-///   body radius rounded to mm (the offset `launchFlagProjectile` raises the pole base by). Pure.
-[[nodiscard]] Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre);
-
 void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer = false);
