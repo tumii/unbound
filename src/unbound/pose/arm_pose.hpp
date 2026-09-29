@@ -239,9 +239,11 @@ struct FlagReach {
 ///   (`slots.previous == k_arm`, `previous != current`, `t < 1`) -> `blendWeaponPose(held,
 ///   hanging, t)`; otherwise `hanging = hangingWeaponPose(state, aim.frame, +1, e)`. `k_grapple`:
 ///   a `k_grapple_launcher_half_extents` box, `forward = roundDirection(grappleMuzzlePoint(state,
-///   aim.frame), aim)`, `right`/`up` from `detail::aimBasis(forward)`, its muzzle end (`center +
-///   forward * half_extents.z`) exactly on `grappleMuzzlePoint(state, aim.frame)` in every phase.
-///   Pure.
+///   aim.frame), aim)`, `right`/`up` from `detail::aimBasis(forward,
+///   detail::headingBasis(aim.frame).horizontal)` (the same heading roll as `firingWeaponPose`,
+///   so near vertical the box rolls with the aim frame's heading, not a world axis), its muzzle end
+///   (`center + forward * half_extents.z`) exactly on `grappleMuzzlePoint(state, aim.frame)` in
+///   every phase. Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
@@ -249,7 +251,8 @@ struct FlagReach {
     if (state.arm.item == ArmItem::k_grapple) {
         Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
         Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
-        detail::AimBasis const basis = detail::aimBasis(roundDirection(muzzle, aim));
+        detail::AimBasis const basis = detail::aimBasis(roundDirection(muzzle, aim),
+                                                        detail::headingBasis(aim.frame).horizontal);
         Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
         return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
     }
