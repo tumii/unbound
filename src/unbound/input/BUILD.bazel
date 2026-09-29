@@ -34,8 +34,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":keymap",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
         "//third_party/sdl3",
     ],
 )

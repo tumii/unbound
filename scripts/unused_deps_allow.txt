@@ -1,152 +1,60 @@
 # Allowlist for scripts/unused_deps.py --check: one `//target -> //dep  # reason` per line.
 # Every line says why the dep stays although no file of the target includes its headers.
-//src/unbound/app:config_menu_test -> //src/unbound/config:config  # pending clean-up
-//src/unbound/app:hud_state -> //src/unbound/overview:overview_structures  # pending clean-up
-//src/unbound/app:launch_test -> //src/unbound/serve:serve  # pending clean-up
-//src/unbound/app:loadout_config_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/app:main -> //src/unbound/app:tutorial_channels  # pending clean-up
-//src/unbound/app:main -> //src/unbound/render:backend_2d  # pending clean-up
-//src/unbound/app:main -> //src/unbound/ui:tutorial_view  # pending clean-up
-//src/unbound/app:mouse_mode_test -> //src/unbound/render:api  # pending clean-up
-//src/unbound/app:mouselook_pitch_test -> //src/unbound/render:api  # pending clean-up
-//src/unbound/app:preview_overlays_test -> //src/unbound/render:api  # pending clean-up
-//src/unbound/app:preview_overlays_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/app:server_main -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/app:session_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # pending clean-up
-//src/unbound/app:sim_input_gate_test -> //src/unbound/render:api  # pending clean-up
-//src/unbound/app:tutorial_boss_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/app:tutorial_director_test -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/app:tutorial_input_test -> //src/unbound/input:keymap  # pending clean-up
-//src/unbound/app:tutorial_input_test -> //src/unbound/ui:tutorial_view  # pending clean-up
-//src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/client:game_client_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/client:remote_explosion_feed -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/client:remote_explosion_feed_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/input:input -> //src/unbound/core:core  # pending clean-up
-//src/unbound/input:input -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/net:messages_test -> //src/unbound/world:chat  # pending clean-up
-//src/unbound/net:messages_test -> //src/unbound/world:game_mode  # pending clean-up
-//src/unbound/net:messages_test -> //src/unbound/world:match_event  # pending clean-up
-//src/unbound/net:net_session_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/net:udp_session_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/net:ws_session_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:authored_actions_test -> //unbound/common:extension  # pending clean-up
-//src/unbound/physics:cave_sim_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:collision_performance_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:collision_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:explosion_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:heading_movement_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:impact_damage_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:jet_ground_effect_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:laser_ray_test -> //unbound/common:suit  # pending clean-up
-//src/unbound/physics:movement_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:muzzle_alignment_smoke_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:muzzle_alignment_smoke_test -> //unbound/game:loadout  # pending clean-up
-//src/unbound/physics:projectile_contact_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:projectile_identity_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:projectile_map_edge_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:replay_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:suit_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:surface_contact_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:surface_impact_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:tutorial_course_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:volume_contact_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:weapon_pose_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/physics:weapon_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/pose:body_pose_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/pose:body_pose_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/pose:body_pose_test -> //unbound/common:suit  # pending clean-up
-//src/unbound/pose:carrier_arm_pose_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/pose:carrier_arm_pose_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/pose:human_arm -> //unbound/common:suit  # pending clean-up
-//src/unbound/pose:human_arm_pose_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/pose:human_arm_pose_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/pose:pose -> //src/unbound/pose:weapon_parts  # pending clean-up
-//src/unbound/pose:pose -> //unbound/common:suit  # pending clean-up
-//src/unbound/pose:sub_tick_test -> //unbound/common:weapon  # pending clean-up
-//src/unbound/pose:sub_tick_test -> //unbound/game:loadout  # pending clean-up
-//src/unbound/pose:weapon_parts_test -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/pose:weapon_parts_test -> //src/unbound/pose:weapon  # pending clean-up
-//src/unbound/pose:weapon_parts_test -> //unbound/game:loadout  # pending clean-up
-//src/unbound/preview:marker_laser_test -> //unbound/common:suit  # pending clean-up
-//src/unbound/preview:trajectory_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/render:backend_2d -> //src/unbound/world:chat  # pending clean-up
-//src/unbound/render:backend_2d -> //src/unbound/world:game_mode  # pending clean-up
-//src/unbound/render:backend_2d -> //src/unbound/world:match_event  # pending clean-up
-//src/unbound/render:backend_3d -> //src/unbound/pose:weapon  # pending clean-up
-//src/unbound/render:backend_3d -> //src/unbound/world:world  # pending clean-up
-//src/unbound/render:bounds_grid_mesh_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/render:camera_arm_test -> //src/unbound/render:camera3d  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:api  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:bounds_grid_mesh  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:bounds_grid_tuning  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:disc_pose  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:entity_visual_tuning  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:hover_mine_pose  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:hud  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:hud_common  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:hud_overlay_tuning  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:melee_trail  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:primitives  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:region_wall_mesh  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:spawn_zone_mesh  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:structure_mesh  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:suit_render  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:terrain_mesh  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:view_tuning  # pending clean-up
-//src/unbound/render:common -> //src/unbound/render:visuals  # pending clean-up
-//src/unbound/render:compass_layout -> //src/unbound/core:core  # pending clean-up
-//src/unbound/render:disc_pose -> //src/unbound/pose:weapon  # pending clean-up
-//src/unbound/render:disc_pose_test -> //src/unbound/pose:weapon  # pending clean-up
-//src/unbound/render:entity_effects -> //src/unbound/render:camera3d  # pending clean-up
-//src/unbound/render:entity_visual_tuning_test -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/render:entity_visual_tuning_test -> //unbound/modelling:suit  # pending clean-up
-//src/unbound/render:hud_bar_values_test -> //unbound/common:color  # pending clean-up
-//src/unbound/render:keycaps_test -> //src/unbound/render:api  # pending clean-up
-//src/unbound/render:keycaps_test -> //src/unbound/render:hud_layout  # pending clean-up
-//src/unbound/render:renderer_test -> //src/unbound/overview:overview_structures  # pending clean-up
-//src/unbound/render:renderer_test -> //src/unbound/render:map_view  # pending clean-up
-//src/unbound/render:renderer_test -> //src/unbound/world:match_event  # pending clean-up
-//src/unbound/render:suit_render_test -> //src/unbound/render:entity_renderer  # pending clean-up
-//src/unbound/server:authored_agent_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/server:chat_commands -> //unbound/common:suit  # pending clean-up
-//src/unbound/server:chat_commands_test -> //src/unbound/server:bot_roster  # pending clean-up
-//src/unbound/server:chat_commands_test -> //src/unbound/server:server_command  # pending clean-up
-//src/unbound/server:game_host -> //src/unbound/world:game_mode  # pending clean-up
-//src/unbound/server:game_host -> //src/unbound/world:match_event  # pending clean-up
-//src/unbound/server:game_host_commands_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/server:game_host_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/server:game_server_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/server:game_server_test -> //src/unbound/world:match_event  # pending clean-up
-//src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # pending clean-up
-//src/unbound/ui:attach_support_test -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/ui:event_log -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/ui:event_log_test -> //src/unbound/physics:types  # pending clean-up
-//src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # pending clean-up
-//src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # pending clean-up
-//src/unbound/ui:spawn_marker_test -> //src/unbound/core:core  # pending clean-up
-//tools/scene_viewer:preview_smoke_test -> //src/unbound/physics:sim  # pending clean-up
-//tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # pending clean-up
-//tools/scene_viewer:scene_runner -> //src/unbound/physics:sim  # pending clean-up
-//tools/scene_viewer:scene_viewer -> //src/unbound/app:connect_progress  # pending clean-up
-//tools/scene_viewer:scene_viewer -> //src/unbound/physics:sim  # pending clean-up
-//tools/scene_viewer:scene_viewer -> //src/unbound/render:speed_unit  # pending clean-up
-//unbound/common:common -> //unbound/common:color  # pending clean-up
-//unbound/common:common -> //unbound/common:enum  # pending clean-up
-//unbound/common:common -> //unbound/common:fundamental_types  # pending clean-up
-//unbound/game:game -> //unbound/game:arm  # pending clean-up
-//unbound/game:game -> //unbound/game:arm_item  # pending clean-up
-//unbound/game:game -> //unbound/game:damage  # pending clean-up
-//unbound/game:game -> //unbound/game:deployable  # pending clean-up
-//unbound/game:game -> //unbound/game:flag  # pending clean-up
-//unbound/game:game -> //unbound/game:loadout  # pending clean-up
-//unbound/game:game -> //unbound/game:loadout_stats  # pending clean-up
-//unbound/game:game -> //unbound/game:shield  # pending clean-up
-//unbound/game:game -> //unbound/game:shock  # pending clean-up
-//unbound/game:game -> //unbound/game:weapon_rating  # pending clean-up
-//unbound/game:loadout -> //unbound/common:enum  # pending clean-up
-//unbound/game:loadout -> //unbound/common:units  # pending clean-up
+//src/unbound/app:main -> //src/unbound/render:backend_2d  # select()-chosen backend: links Renderer2D and sets UNBOUND_HAVE_2D; main.cpp reaches it through render:api
+//src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/app:tutorial_boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:cave_sim_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:collision_performance_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:collision_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:explosion_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:heading_movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:impact_damage_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:jet_ground_effect_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:muzzle_alignment_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:projectile_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:projectile_identity_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:projectile_map_edge_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:replay_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:suit_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:surface_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:surface_impact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:tutorial_course_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:volume_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:weapon_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:weapon_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:body_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:carrier_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/pose:human_arm_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/render:common -> //src/unbound/render:api  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:bounds_grid_mesh  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:bounds_grid_tuning  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:disc_pose  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:entity_visual_tuning  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:hover_mine_pose  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:hud  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:hud_common  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:hud_overlay_tuning  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:melee_trail  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:primitives  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:region_wall_mesh  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:spawn_zone_mesh  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:structure_mesh  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:suit_render  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:terrain_mesh  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:view_tuning  # umbrella: render:common re-exports its member list
+//src/unbound/render:common -> //src/unbound/render:visuals  # umbrella: render:common re-exports its member list
+//src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//unbound/common:common -> //unbound/common:color  # umbrella: common:common re-exports its member list
+//unbound/common:common -> //unbound/common:enum  # umbrella: common:common re-exports its member list
+//unbound/common:common -> //unbound/common:fundamental_types  # umbrella: common:common re-exports its member list
+//unbound/game:game -> //unbound/game:arm  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:arm_item  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:damage  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:deployable  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:flag  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:loadout  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:loadout_stats  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:shield  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:shock  # umbrella: game:game re-exports its member list
+//unbound/game:game -> //unbound/game:weapon_rating  # umbrella: game:game re-exports its member list

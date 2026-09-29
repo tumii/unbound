@@ -351,7 +351,6 @@ cc_test(
     deps = [
         "//unbound/modelling:weapon",
         "//unbound/game:arm",
-        "//unbound/game:loadout",
         ":sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
@@ -585,7 +584,6 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -698,7 +696,6 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
