@@ -44,7 +44,8 @@ void main() {
     float rim_exponent = length(u.glow.yzw);
     float rim_weight = 1.0;
     if (rim_exponent > 0.0) {
-        rim_weight = pow(1.0 - abs(dot(n, u.glow.yzw / rim_exponent)), rim_exponent);
+        rim_weight =
+            pow(max(1.0 - abs(dot(n, u.glow.yzw / rim_exponent)), 0.0), rim_exponent);
     }
     vec3 emissive =
         peak_channel > 0.0 ? u.color.rgb / peak_channel * (u.glow.x * rim_weight) : vec3(0.0);
