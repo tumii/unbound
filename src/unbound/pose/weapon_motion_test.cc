@@ -2148,7 +2148,10 @@ TEST(LargeDrawBowTest, IsASineBowUpAndLeftOfTheHeading) {
         for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
             Vec3<Length> const bow = largeDrawBow(aim, t);
             double const len = magnitude(bow).numerical_value_in(mm);
-            EXPECT_NEAR(len, k_large_draw_bow_mm * std::sin(std::numbers::pi * t), 1e-9) << t;
+            EXPECT_NEAR(len,
+                        k_large_draw_bow_mm.numerical_value_in(mm) * std::sin(std::numbers::pi * t),
+                        1e-9)
+                << t;
             EXPECT_NEAR(dot(normalized(bow * (1.0 / mm)), out), 1.0, 1e-12) << t;
             EXPECT_LE(len, magnitude(largeDrawBow(aim, 0.5)).numerical_value_in(mm) + 1e-12);
             EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0 - t)), magnitude(bow), 1e-9 * mm);

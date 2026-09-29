@@ -220,7 +220,7 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         if (pair.segment_count == 0) return;
         Length const length = MilliMeterF64{pair.segment_length};
         Length const radius = MilliMeterF64{pair.segment_radius};
-        Length const rise = MilliMeterF64{p.backpack_half.up * 2 / 3} * fold_sign;
+        Length const rise = MilliMeterF64{2 * pair.segment_radius} * fold_sign;
         std::optional<std::size_t> const slot = carriedSlot(state, carrier);
         std::optional<WeaponBoxPose> box;
         bool front_holds = false;
@@ -290,8 +290,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                                                          .segment_radius = radius};
         }
     };
-    add_pair(carriers.small_pair, Category::k_small, -1.0);
-    add_pair(carriers.medium_pair, Category::k_medium, 1.0);
+    add_pair(carriers.small_pair, Category::k_small, 1.0);
+    add_pair(carriers.medium_pair, Category::k_medium, -1.0);
 
     CarrierArmGeometry const& large = carriers.large_arm;
     if (large.segment_count > 0) {

@@ -455,7 +455,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   2026-09-29): the smallest 20 mm step for which every large weapon's posed parts keep at
 ///   least 20 mm from the heavy's head sphere through the whole draw at pitches -45..+45 (a
 ///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw).
-inline constexpr double k_large_draw_bow_mm = 80.0;
+inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 
 /// \brief The large weapon's draw bow at draw progress `t` in [0, 1]: `unit(-h.right + U) *
 ///   k_large_draw_bow_mm * sin(pi * t)` (`h = detail::headingBasis(aim.frame)`, `U` world up):
@@ -465,8 +465,8 @@ inline constexpr double k_large_draw_bow_mm = 80.0;
 [[nodiscard]] inline Vec3<Length> largeDrawBow(WeaponAim const& aim, double t) {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const out_and_up = normalized(heading.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
-    double const bow = k_large_draw_bow_mm * std::sin(std::numbers::pi_v<double> * t);
-    return out_and_up * (bow * mm);
+    Length const bow = k_large_draw_bow_mm * std::sin(std::numbers::pi_v<double> * t);
+    return out_and_up * bow;
 }
 
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
@@ -492,11 +492,12 @@ inline constexpr double k_large_draw_bow_mm = 80.0;
 ///   `blend(V, S, 4t - 3)` after. So the equip box is `D` (pointing straight down) at `t = 1/4`
 ///   and `H` at `1/2`, the unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at
 ///   `3/4`, each up to floating-point rounding of the blend (1e-9); at `t = 0` the equip box is
-///   `S` and the unequip box `G'`. In a direct switch between the two pairs
-///   (`returnsBesideOwnFlank(state, slot)`) the unequip runs the equip path backwards instead:
-///   `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D, 4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S,
-///   4t - 3)` after, beside its own flank and hip while the incoming gun comes up beside the other
-///   flank. Colour is the caller's
+///   `S` and the unequip box `G'`. When the current slot needs the hand that would carry the gun
+///   to its hand-back flank (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium
+///   switch among others) the unequip runs the equip path backwards instead: `blend(G', H, 2t)`
+///   for `t <= 1/2`, `blend(H, D, 4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after,
+///   beside its own flank and hip. The unequip box is `unequipSwingPose(state, aim, slot, t)` in
+///   both cases. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
@@ -556,33 +557,8 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
                 if (carrier == weapon::WeaponCategoryType::k_large) {
                     result[i]->center = result[i]->center + largeDrawBow(aim, 1.0 - progress);
                 }
-            } else if (returnsBesideOwnFlank(state, slot)) {
-                WeaponBoxPose const hand_over =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hand_over);
-                WeaponBoxPose const hip_down =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hip_down);
-                if (progress <= 0.5) {
-                    result[i] = blendWeaponPose(held_as_if_current, hand_over, 2.0 * progress);
-                } else if (progress <= 0.75) {
-                    result[i] = blendWeaponPose(hand_over, hip_down, 4.0 * progress - 2.0);
-                } else {
-                    result[i] = blendWeaponPose(hip_down, idle, 4.0 * progress - 3.0);
-                }
             } else {
-                WeaponBoxPose const turned =
-                    swingKeyframe(state, aim, slot, SwingKey::k_front_turned);
-                WeaponBoxPose const hand_back =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hand_back);
-                WeaponBoxPose const hip_up = swingKeyframe(state, aim, slot, SwingKey::k_hip_up);
-                if (progress <= 0.25) {
-                    result[i] = blendWeaponPose(held_as_if_current, turned, 4.0 * progress);
-                } else if (progress <= 0.5) {
-                    result[i] = blendWeaponPose(turned, hand_back, 4.0 * progress - 1.0);
-                } else if (progress <= 0.75) {
-                    result[i] = blendWeaponPose(hand_back, hip_up, 4.0 * progress - 2.0);
-                } else {
-                    result[i] = blendWeaponPose(hip_up, idle, 4.0 * progress - 3.0);
-                }
+                result[i] = unequipSwingPose(state, aim, slot, progress);
             }
             continue;
         }
