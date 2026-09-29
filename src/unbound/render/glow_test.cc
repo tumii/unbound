@@ -91,6 +91,20 @@ TEST(GlowForAlphaTest, TinyPositiveAlphaGivesALargeFiniteValue) {
     }
 }
 
+// The cap: every positive alpha, subnormals included, gives a finite value, and the smallest
+// ones still glow at least as much as any larger alpha.
+TEST(GlowForAlphaTest, SubnormalAndSmallestPositiveAlphasStayFinite) {
+    for (GlowLevel const level : k_glowing_levels) {
+        for (float const alpha :
+             {std::numeric_limits<float>::denorm_min(), std::numeric_limits<float>::min() / 4.0f,
+              std::numeric_limits<float>::min()}) {
+            float const g = glowForAlpha(level, alpha);
+            EXPECT_TRUE(std::isfinite(g)) << alpha;
+            EXPECT_GE(g, glowForAlpha(level, 1e-6f)) << alpha;
+        }
+    }
+}
+
 TEST(GlowForAlphaTest, NonIncreasingOverTheUnitInterval) {
     for (GlowLevel const level : k_glowing_levels) {
         float prev = glowForAlpha(level, 0.01f);
