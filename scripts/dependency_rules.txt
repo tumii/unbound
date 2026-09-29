@@ -523,3 +523,5 @@ render:ski_dish -> world
 # (replay:format) in GameHost and RecordCommand. replay never reaches server, client, app or render.
 replay -> common
 replay -> sync
+replay -> net
+replay -> physics

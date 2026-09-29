@@ -27,3 +27,26 @@ cc_library(
         "//unbound/common:units",
     ],
 )
+
+# The stream memory (convergent datagrams and viewer), the per-role message whitelist and the
+# per-tick Recorder.
+cc_library(
+    name = "recorder",
+    srcs = [
+        "recorder.cpp",
+        "stream_memory.cpp",
+    ],
+    hdrs = [
+        "recorder.hpp",
+        "stream_memory.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":format",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+    ],
+)
