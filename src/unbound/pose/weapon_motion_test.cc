@@ -443,7 +443,7 @@ WeaponBoxPose identityEnvelope(weapon::WeaponType type) {
 
 std::vector<Vec3<Length>> barrelCenters(WeaponBoxPose const& envelope, weapon::WeaponType type,
                                         double spin_rad) {
-    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad, 0.0);
+    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad, 0.0, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(type);
     std::vector<Vec3<Length>> centers;
     for (std::size_t i = 0; i < parts.size(); ++i) {
@@ -481,7 +481,7 @@ TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsOneBoxEqualToTheEnvelopeThenItsT
                             weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_pistol)));
 
     WeaponPartPoses const result =
-        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 2u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
@@ -501,7 +501,8 @@ TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
     state.suit_type = suit::SuitType::k_light;
     WeaponBoxPose const blade = meleeBladePose(state, 0.5);
 
-    WeaponPartPoses const result = weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0, 0.0);
+    WeaponPartPoses const result =
+        weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 1u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
@@ -519,7 +520,7 @@ TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoMirroredBo
     ASSERT_EQ(parts.size(), 2u);
 
     WeaponPartPoses const result =
-        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0, 0.0);
 
     ASSERT_EQ(result.count, 3u);
     std::array<double, 2> xs = {result.parts[0].pose.center.x.numerical_value_in(mm),
@@ -578,9 +579,9 @@ TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheB
     EXPECT_TRUE(centersMatchAsSet(at_zero, at_quarter, 1e-3 * mm));
 
     WeaponPartPoses const zero_poses =
-        weaponPartPoses(envelope, weapon::WeaponType::k_chaingun_l, 0.0, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_chaingun_l, 0.0, 0.0, 0.0);
     WeaponPartPoses const quarter_poses = weaponPartPoses(
-        envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0, 0.0);
+        envelope, weapon::WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0, 0.0, 0.0);
     EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.x, quarter_poses.parts[0].pose.center.x,
                          k_tol);
     EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.y, quarter_poses.parts[0].pose.center.y,
@@ -598,7 +599,7 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
         weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_shotgun))};
 
     WeaponPartPoses const result =
-        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_shotgun, 0.0, 0.0, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_shotgun);
 
     ASSERT_EQ(result.count, parts.size() + 1);
@@ -623,7 +624,7 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
 void expectLimbCornersInsideEnvelope(weapon::WeaponType type, double spin_rad) {
     Vec3<Length> const envelope_extents = weaponFrameVec(weaponBoxHalfExtents(type));
     WeaponBoxPose const envelope = identityEnvelope(type);
-    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad, 0.0);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad, 0.0, 0.0);
     ASSERT_EQ(posed.count, weaponParts(type).size() + 1);
     std::span<WeaponPart const> const parts = weaponParts(type);
     for (std::size_t i = 0; i < parts.size(); ++i) {
@@ -664,7 +665,7 @@ TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle
 TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_impaler_m);
     WeaponPartPoses const posed =
-        weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0, 0.0);
+        weaponPartPoses(envelope, weapon::WeaponType::k_impaler_m, 0.0, 0.0, 0.0);
     std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_impaler_m);
 
     // Find the limb whose own roll is 90 degrees (the M family's second limb, per the design
@@ -1354,9 +1355,9 @@ TEST(WeaponPartPosesFoldTest, NonFoldingWeaponsIgnoreTheFold) {
           weapon::WeaponType::k_chaingun_l, weapon::WeaponType::k_railgun}) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
         for (double const spin : {0.0, 0.7}) {
-            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0, 0.0);
             for (double const fold : {0.5, 1.0}) {
-                WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, fold);
+                WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, fold, 0.0);
                 ASSERT_EQ(open.count, folded.count) << weapon::name(type);
                 for (std::size_t i = 0; i < open.count; ++i) {
                     SCOPED_TRACE(std::string(weapon::name(type)) + " part " + std::to_string(i));
@@ -1371,8 +1372,8 @@ TEST(WeaponPartPosesFoldTest, NonFoldingWeaponsIgnoreTheFold) {
 TEST(WeaponPartPosesFoldTest, TheSpineOfAnImpalerIgnoresTheFold) {
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
-        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.3, 0.0);
-        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.3, 1.0);
+        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.3, 0.0, 0.0);
+        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.3, 1.0, 0.0);
         SCOPED_TRACE(weapon::name(type));
         expectPoseNear(open.parts[0].pose, folded.parts[0].pose);
     }
@@ -1381,14 +1382,15 @@ TEST(WeaponPartPosesFoldTest, TheSpineOfAnImpalerIgnoresTheFold) {
 TEST(WeaponPartPosesFoldTest, CountEqualsThePartTablePlusTheTriggerAtEveryFold) {
     for (weapon::WeaponType const type : k_impalers) {
         for (double const fold : {0.0, 0.5, 1.0}) {
-            EXPECT_EQ(weaponPartPoses(tiltedEnvelope(type), type, 0.0, fold).count,
+            EXPECT_EQ(weaponPartPoses(tiltedEnvelope(type), type, 0.0, fold, 0.0).count,
                       weaponParts(type).size() + 1)
                 << weapon::name(type);
         }
     }
     // An empty table is one box equal to the envelope whatever the fold, then the trigger.
     WeaponBoxPose const envelope = tiltedEnvelope(weapon::WeaponType::k_pistol);
-    WeaponPartPoses const one = weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 1.0);
+    WeaponPartPoses const one =
+        weaponPartPoses(envelope, weapon::WeaponType::k_pistol, 0.0, 1.0, 0.0);
     ASSERT_EQ(one.count, 2u);
     expectPoseNear(envelope, one.parts[0].pose);
 }
@@ -1399,7 +1401,7 @@ TEST(WeaponPartPosesFoldTest, OpenHalvesOfEachLimbMeetAtTheHingeAndSpanTheBar) {
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
         for (double const spin : {0.0, 0.3, 1.0}) {
-            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 0.0);
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 0.0, 0.0);
             for (std::size_t i = 1; i + 1 < posed.count; i += 2) {
                 SCOPED_TRACE(std::string(weapon::name(type)) + " spin " + std::to_string(spin) +
                              " pair " + std::to_string(i));
@@ -1421,8 +1423,8 @@ TEST(WeaponPartPosesFoldTest, FullyFoldedHalvesLieBackAlongTheWeaponFromTheirHin
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
         for (double const spin : {0.0, 0.3, 1.0}) {
-            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
-            WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, 1.0);
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0, 0.0);
+            WeaponPartPoses const folded = weaponPartPoses(envelope, type, spin, 1.0, 0.0);
             std::span<WeaponPart const> const parts = weaponParts(type);
             for (std::size_t i = 0; i < parts.size(); ++i) {
                 if (!parts[i].folds) continue;
@@ -1443,9 +1445,9 @@ TEST(WeaponPartPosesFoldTest, TheHingeStaysPutAndTheAxesStayOrthonormalAtEveryFo
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
         for (double const spin : {0.0, 1.0}) {
-            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0);
+            WeaponPartPoses const open = weaponPartPoses(envelope, type, spin, 0.0, 0.0);
             for (double const fold : {0.0, 0.25, 0.5, 0.75, 1.0}) {
-                WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, fold);
+                WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, fold, 0.0);
                 for (std::size_t i = 0; i < posed.count; ++i) {
                     SCOPED_TRACE(std::string(weapon::name(type)) + " fold " + std::to_string(fold) +
                                  " part " + std::to_string(i));
@@ -1466,7 +1468,7 @@ TEST(WeaponPartPosesFoldTest, OnlyTheMinusHalfLimbHasALeftHandedBasis) {
         double const envelope_hand = dot(envelope.up, cross(envelope.right, envelope.forward));
         std::span<WeaponPart const> const parts = weaponParts(type);
         for (double const fold : {0.0, 0.5, 1.0}) {
-            WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.3, fold);
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.3, fold, 0.0);
             for (std::size_t i = 0; i < posed.count; ++i) {
                 WeaponBoxPose const& p = posed.parts[i].pose;
                 bool const minus =
@@ -1482,10 +1484,10 @@ TEST(WeaponPartPosesFoldTest, OnlyTheMinusHalfLimbHasALeftHandedBasis) {
 TEST(WeaponPartPosesFoldTest, TheFoldIsClampedToZeroToOne) {
     for (weapon::WeaponType const type : k_impalers) {
         WeaponBoxPose const envelope = tiltedEnvelope(type);
-        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.4, 0.0);
-        WeaponPartPoses const below = weaponPartPoses(envelope, type, 0.4, -0.5);
-        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.4, 1.0);
-        WeaponPartPoses const above = weaponPartPoses(envelope, type, 0.4, 1.7);
+        WeaponPartPoses const open = weaponPartPoses(envelope, type, 0.4, 0.0, 0.0);
+        WeaponPartPoses const below = weaponPartPoses(envelope, type, 0.4, -0.5, 0.0);
+        WeaponPartPoses const folded = weaponPartPoses(envelope, type, 0.4, 1.0, 0.0);
+        WeaponPartPoses const above = weaponPartPoses(envelope, type, 0.4, 1.7, 0.0);
         for (std::size_t i = 0; i < open.count; ++i) {
             SCOPED_TRACE(std::string(weapon::name(type)) + " part " + std::to_string(i));
             expectPoseNear(open.parts[i].pose, below.parts[i].pose);
@@ -1503,7 +1505,7 @@ TEST(WeaponPartPosesFoldTest, EveryFoldedPartLiesInsideTheFoldedEnvelopeAtEveryS
         Vec3<Length> const bound = envelope.half_extents;
         for (int step = 0; step < k_spins; ++step) {
             double const spin = 2.0 * std::numbers::pi_v<double> * step / k_spins;
-            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 1.0);
+            WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin, 1.0, 0.0);
             for (std::size_t i = 0; i < weaponParts(type).size(); ++i) {
                 WeaponBoxPose const& p = posed.parts[i].pose;
                 for (double const sx : {-1.0, 1.0}) {
@@ -1934,7 +1936,8 @@ TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigg
         std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
                                      (weaponTriggerBox(type).has_value() ? 1 : 0);
         for (double const fold : {0.0, 1.0}) {
-            WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold);
+            WeaponPartPoses const posed =
+                weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold, 0.0);
             EXPECT_EQ(posed.count, expected) << weapon::name(type);
             EXPECT_LE(posed.count, k_weapon_part_max + 1) << weapon::name(type);
         }
@@ -1949,7 +1952,7 @@ TEST(WeaponPartPosesTriggerTest, TheLastPartIsTheTriggerPosedThroughTheEnvelopes
         if (!trigger.has_value()) continue;
         SCOPED_TRACE(std::string(weapon::name(type)));
         WeaponBoxPose const envelope = tiltedEnvelope(type);
-        WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.0, 0.0);
+        WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
         ASSERT_GE(posed.count, 2u);
         WeaponPartPose const& last = posed.parts[posed.count - 1];
         EXPECT_EQ(last.shape, WeaponPartShape::k_box);
@@ -1968,10 +1971,10 @@ TEST(WeaponPartPosesTriggerTest, SpinAndFoldNeverMoveTheTrigger) {
         if (!weaponTriggerBox(type).has_value()) continue;
         SCOPED_TRACE(std::string(weapon::name(type)));
         WeaponBoxPose const envelope = tiltedEnvelope(type);
-        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.0, 0.0);
+        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
         for (double const spin : {0.9, 2.5}) {
             for (double const fold : {0.0, 0.5, 1.0}) {
-                WeaponPartPoses const moved = weaponPartPoses(envelope, type, spin, fold);
+                WeaponPartPoses const moved = weaponPartPoses(envelope, type, spin, fold, 0.0);
                 ASSERT_EQ(moved.count, rest.count);
                 expectPoseNear(rest.parts[rest.count - 1].pose, moved.parts[moved.count - 1].pose);
             }
@@ -1984,8 +1987,8 @@ TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
     WeaponBoxPose const envelope = tiltedEnvelope(type);
     WeaponBoxPose stretched = envelope;
     stretched.half_extents = stretched.half_extents * 2.0;
-    WeaponPartPoses const a = weaponPartPoses(envelope, type, 0.0, 0.0);
-    WeaponPartPoses const b = weaponPartPoses(stretched, type, 0.0, 0.0);
+    WeaponPartPoses const a = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+    WeaponPartPoses const b = weaponPartPoses(stretched, type, 0.0, 0.0, 0.0);
     expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
 }
 

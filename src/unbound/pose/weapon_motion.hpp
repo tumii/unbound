@@ -60,7 +60,7 @@ struct WeaponPartPoses {
 
 /// \brief The parts of `type` (//unbound/modelling:weapon `weaponParts`) placed in `envelope`'s
 ///   frame, spinning parts rolled by `spin_rad`, folding parts folded by `fold` (clamped to [0, 1];
-///   0 open, 1 folded).
+///   0 open, 1 folded), breaking parts (the shotgun's barrels) tilted muzzle down by `break_rad`.
 /// \detail Non-folding parts, for every `fold`: each part's centre is `envelope.center + right*o.x
 ///   + up*o.y + forward*o.z` with `o` the part's `weaponFrameVec(offset)` rotated by `roll =
 ///   part.roll (in radians) + (part.spins ? spin_rad : 0)` about the line through
@@ -82,6 +82,17 @@ struct WeaponPartPoses {
 ///   returned axes are unit and mutually orthogonal; the minus half-limb's basis (`σ = -1`) is
 ///   left-handed (`up == -cross(right, forward)`), every other part's matches the envelope's.
 ///
+///   A breaking part (`breaks == true`), before any roll or spin (both zero for the shotgun's
+///   barrels): with `(x, y, z) = envelope.half_extents` (right, up, forward) the hinge line runs
+///   parallel to `right` through the local point `H = (0, -y, -z)` (the rear edge of the
+///   envelope's bottom face); the part's local centre `o` and its local `up`/`forward` axes are
+///   rotated about that line by `-break_rad` (right-hand rule about `right`), so for `break_rad >
+///   0` its muzzle end tips down: `o' = H + (rel.x, rel.y cos b - rel.z sin b, rel.z cos b + rel.y
+///   sin b)` with `rel = o - H`, `b = break_rad`, `up' = up cos b + forward sin b`, `forward' =
+///   forward cos b - up sin b`, `right` unchanged. So the part moves rigidly: its distance to the
+///   hinge line is the same for every `break_rad`, and `break_rad = 0` gives exactly the unbroken
+///   pose. Non-`breaks` parts and the trigger box never move with `break_rad`.
+///
 ///   When `weaponParts(type)` is empty the first part is exactly one `k_box` equal to `envelope`.
 ///
 ///   Then, when `weaponTriggerBox(type)` is engaged, one more `k_box` part, the last: the trigger
@@ -94,7 +105,7 @@ struct WeaponPartPoses {
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
-                                                     double fold) {
+                                                     double fold, double break_rad) {
     WeaponPartPoses result;
     std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
     auto const append_trigger = [&] {
@@ -137,8 +148,19 @@ struct WeaponPartPoses {
         Vec3<Length> const spin_axis = weaponFrameVec(part.spin_axis_offset);
         Vec3<Length> offset = weaponFrameVec(part.offset);
         Vec3<double> local_right{1.0, 0.0, 0.0};
+        Vec3<double> local_up{0.0, 1.0, 0.0};
         Vec3<double> local_forward{0.0, 0.0, 1.0};
         Vec3<Length> half_extents = weaponFrameVec(part.half_extents);
+        if (part.breaks) {
+            double const cos_break = std::cos(break_rad);
+            double const sin_break = std::sin(break_rad);
+            Vec3<Length> const hinge{0.0 * mm, -envelope.half_extents.y, -envelope.half_extents.z};
+            Vec3<Length> const rel = offset - hinge;
+            offset = hinge + Vec3<Length>{rel.x, (rel.y * cos_break) - (rel.z * sin_break),
+                                          (rel.z * cos_break) + (rel.y * sin_break)};
+            local_up = Vec3<double>{0.0, cos_break, sin_break};
+            local_forward = Vec3<double>{0.0, -sin_break, cos_break};
+        }
         if (part.folds) {
             double const side = offset.x < 0.0 * mm ? -1.0 : 1.0;
             Length const span = half_extents.x;
@@ -158,13 +180,50 @@ struct WeaponPartPoses {
                                     envelope.forward * local_offset.z;
         Vec3<double> const forward = to_world(rolled(local_forward));
         Vec3<double> const right = to_world(rolled(local_right));
-        Vec3<double> const up = to_world(rolled(Vec3<double>{0.0, 1.0, 0.0}));
+        Vec3<double> const up = to_world(rolled(local_up));
         result.parts[i] =
             WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
     }
     result.count = n;
     append_trigger();
     return result;
+}
+
+/// \brief The shotgun's break angle in radians for `slot` at `now`: when `slot` is
+///   `state.slots.current` and `reloadMotion(state, now)` is `k_shotgun_break` with progress `p`,
+///   `k_shotgun_break_deg * s(p)` (in radians) with `s = p / 0.25` on `[0, 0.25)`, `1` on `[0.25,
+///   0.75)` and `(1 - p) / 0.25` on `[0.75, 1]` (the barrels tip down over the first quarter, stay
+///   open, close over the last); 0 otherwise (another slot, another weapon, no break running, a
+///   switch in progress). In `[0, k_shotgun_break_deg]`; 0 at `p = 0` and `p = 1`. Pure.
+/// \pre `slot < k_inventory_slot_count`; `state.slots.current < k_inventory_slot_count`; `now >=
+///   *state.slots.switched_at` when set.
+[[nodiscard]] inline double shotgunBreakRad(PlayerState const& state, InventorySlot slot,
+                                            TickPoint now) {
+    if (static_cast<std::size_t>(slot) != state.slots.current) return 0.0;
+    std::optional<ReloadMotion> const motion = reloadMotion(state, now);
+    if (!motion.has_value() || motion->kind != ReloadKind::k_shotgun_break) return 0.0;
+    return detail::shotgunBreakShare(motion->progress) * detail::shotgunBreakMaxRad();
+}
+
+/// \brief The loose pistol magazine to draw at `now`, in world space: while `reloadMotion(state,
+///   now)` is `k_pistol_magazine` with progress `p < k_pistol_magazine_seated_from` (0.8), the box
+///   centred on `detail::pistolMagazineCenter(G, p)` (seated in the grip at 0 -> out below the grip
+///   at 0.2 -> dropped with the hand at 0.4, the old one gone -> the new one out at 0.6 -> seated
+///   at 0.8) with `G = heldWeaponPose(state, aim)`'s `forward`/`right`/`up` and `half_extents =
+///   weaponFrameVec(k_pistol_magazine_half_extents)`; `nullopt` otherwise (no pistol reload, a
+///   switch in progress, `p >= 0.8`: the magazine is seated, part of the gun). Pure.
+/// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `now >=
+///   *state.slots.switched_at` when set.
+[[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(PlayerState const& state,
+                                                                     WeaponAim const& aim,
+                                                                     TickPoint now) {
+    std::optional<ReloadMotion> const motion = reloadMotion(state, now);
+    if (!motion.has_value() || motion->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
+    WeaponBoxPose const held = heldWeaponPose(state, aim);
+    std::optional<Vec3<Length>> const center = detail::pistolMagazineCenter(held, motion->progress);
+    if (!center.has_value()) return std::nullopt;
+    return WeaponBoxPose{*center, held.forward, held.right, held.up,
+                         weaponFrameVec(k_pistol_magazine_half_extents)};
 }
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
