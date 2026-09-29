@@ -123,12 +123,28 @@ namespace detail {
 ///   box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(weaponTriggerBox(type)->offset)`.
 ///   Reads only `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger
 ///   part `weaponPartPoses(box, type, spin, fold)` appends, for every `spin` and `fold`; moves with
-///   `box` under translation and rotation.
+///   `box` under translation and rotation. Not the wrist: the right wrist sits `fistGripPoint`
+///   below it (fix round 1), so the fist does not rise into the gun.
 /// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
     Vec3<Length> const o = weaponFrameVec(weaponTriggerBox(type)->offset);
     return box.center + box.right * o.x + box.up * o.y + box.forward * o.z;
+}
+
+/// \brief The right wrist on `type`'s trigger for a fist of `hand_radius`: `triggerGripPoint(box,
+///   type) - box.up * (hand_radius - k_weapon_trigger_half_extents.up)`, the point `hand_radius`
+///   below the grip box's bottom face straight under the trigger box's centre. So a hand sphere
+///   of `hand_radius` centred there touches the grip box's bottom face from below (its top meets
+///   the gun, it never rises into it) and holds the trigger box: every point of the trigger box
+///   below its top face's edges lies inside the sphere when `hand_radius` exceeds the trigger's
+///   half diagonal (every suit, static_asserted in suit_geometry.hpp). Reads only `box`'s centre
+///   and axes; moves with `box` under translation and rotation.
+/// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `hand_radius > 0`.
+[[nodiscard]] inline Vec3<Length> fistGripPoint(WeaponBoxPose const& box, weapon::WeaponType type,
+                                                Length hand_radius) {
+    return triggerGripPoint(box, type) -
+           box.up * (hand_radius - MilliMeterF64{k_weapon_trigger_half_extents.up});
 }
 
 /// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held box lowered by one
@@ -213,9 +229,9 @@ namespace detail {
 ///   every other weapon's own envelope), `h` the radius of the suit's hand sphere (the
 ///   `suitBody` `k_hand` part) and `B_h` = `B` with `center - B.up * h` (the box lowered by one
 ///   hand radius, so a hand sphere centred on its bottom face touches `B`'s bottom face from below
-///   and never shows through `B`): `k_side_arm` -> right `k_grip` at `triggerGripPoint(B,
-///   weapon)` (the trigger box's centre, inside the hand sphere), left `k_ready`;
-///   `k_small`/`k_medium` -> right `k_grip` at `triggerGripPoint(B, weapon)`, left `k_steady` at
+///   and never shows through `B`): `k_side_arm` -> right `k_grip` at `fistGripPoint(B, weapon,
+///   h)` (under the trigger box, the fist's top on `B`'s bottom face), left `k_ready`;
+///   `k_small`/`k_medium` -> right `k_grip` at `fistGripPoint(B, weapon, h)`, left `k_steady` at
 ///   `leftSteadyPoint(B_h, left shoulder, R * k_steady_reach_fraction)` or `k_ready` when that is
 ///   `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_laser` at `left shoulder
 ///   + aim.frame * R * k_laser_reach_fraction`; `k_melee`/`k_none` -> both `k_ready`. While
@@ -224,9 +240,9 @@ namespace detail {
 ///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t` --
 ///   except for a pair-carried current slot (`c` is `k_small` or `k_medium`), which the right hand
 ///   catches at the hand-over pose `H = handoverWeaponPose(state, aim, current)`: the right target
-///   is `ready_wrist + (triggerGripPoint(H, weapon) - ready_wrist) * 2t` while `t <= 1/2` (so the
-///   wrist is on `triggerGripPoint(H, weapon)` at `t = 1/2` when within reach) and
-///   `triggerGripPoint(blendWeaponPose(H, B_grip, 2t - 1), weapon)` after (`B_grip` the grip box
+///   is `ready_wrist + (fistGripPoint(H, weapon, h) - ready_wrist) * 2t` while `t <= 1/2` (so the
+///   wrist is on `fistGripPoint(H, weapon, h)` at `t = 1/2` when within reach) and
+///   `fistGripPoint(blendWeaponPose(H, B_grip, 2t - 1), weapon, h)` after (`B_grip` the grip box
 ///   above); a `k_steady` left target is the
 ///   ready wrist while `t <= 1/2` and `ready_wrist + (T - ready_wrist) * (2t - 1)` after. A
 ///   `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
@@ -260,7 +276,7 @@ namespace detail {
             grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
             WeaponBoxPose const box = detail::loweredBox(grip, detail::handRadius(state.suit_type));
             right_hold = HandHold::k_grip;
-            right_target = triggerGripPoint(grip, held_weapon);
+            right_target = fistGripPoint(grip, held_weapon, detail::handRadius(state.suit_type));
             if (carrier == Category::k_side_arm) break;
             std::optional<Vec3<Length>> const steady =
                 leftSteadyPoint(box, ready_left.shoulder, reach * k_steady_reach_fraction);
@@ -286,7 +302,8 @@ namespace detail {
     if (switch_progress < 1.0 && pair_carried) {
         WeaponBoxPose const handover = handoverWeaponPose(state, aim, current);
         if (switch_progress <= 0.5) {
-            Vec3<Length> const catch_point = triggerGripPoint(handover, held_weapon);
+            Vec3<Length> const catch_point =
+                fistGripPoint(handover, held_weapon, detail::handRadius(state.suit_type));
             right_target =
                 ready_right.wrist + (catch_point - ready_right.wrist) * (2.0 * switch_progress);
             if (left_hold != HandHold::k_ready) left_target = ready_left.wrist;
@@ -295,7 +312,7 @@ namespace detail {
             grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
             WeaponBoxPose const carried =
                 blendWeaponPose(handover, grip, 2.0 * switch_progress - 1.0);
-            right_target = triggerGripPoint(carried, held_weapon);
+            right_target = fistGripPoint(carried, held_weapon, detail::handRadius(state.suit_type));
             if (left_hold != HandHold::k_ready) {
                 left_target = ready_left.wrist +
                               (left_target - ready_left.wrist) * (2.0 * switch_progress - 1.0);

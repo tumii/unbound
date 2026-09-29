@@ -39,6 +39,21 @@ void expectStrictlyIncreasing(weapon::WeaponType s_type, weapon::WeaponType m_ty
     EXPECT_LT(m.forward, l.forward);
 }
 
+// weaponBoxHalfExtents' family contract: `forward` strictly increases, `right` never decreases,
+// `up` never decreases unless `up_may_drop_to_l` (the chaingun L's side-by-side clusters).
+void expectFamilyGrows(weapon::WeaponType s_type, weapon::WeaponType m_type,
+                       weapon::WeaponType l_type, bool up_may_drop_to_l = false) {
+    FrameOffsetMm const s = weaponBoxHalfExtents(s_type);
+    FrameOffsetMm const m = weaponBoxHalfExtents(m_type);
+    FrameOffsetMm const l = weaponBoxHalfExtents(l_type);
+    EXPECT_LE(s.right, m.right);
+    EXPECT_LE(m.right, l.right);
+    EXPECT_LE(s.up, m.up);
+    if (!up_may_drop_to_l) EXPECT_LE(m.up, l.up);
+    EXPECT_LT(s.forward, m.forward);
+    EXPECT_LT(m.forward, l.forward);
+}
+
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
     std::array<weapon::WeaponType, 18> const real_weapons = {
         weapon::WeaponType::k_melee,
@@ -76,18 +91,19 @@ TEST(WeaponBoxHalfExtentsTest, ShockLanceSharesTheBladesOwnBox) {
               weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance));
 }
 
-TEST(WeaponBoxHalfExtentsTest, FamiliesStrictlyIncreaseSToMToLInEveryComponent) {
-    expectStrictlyIncreasing(weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
-                             weapon::WeaponType::k_chaingun_l);
-    expectStrictlyIncreasing(weapon::WeaponType::k_disc_launcher_s,
-                             weapon::WeaponType::k_disc_launcher_m,
-                             weapon::WeaponType::k_disc_launcher_l);
-    expectStrictlyIncreasing(weapon::WeaponType::k_grenade_launcher_s,
-                             weapon::WeaponType::k_grenade_launcher_m,
-                             weapon::WeaponType::k_grenade_launcher_l);
-    expectStrictlyIncreasing(weapon::WeaponType::k_shuriken_launcher_s,
-                             weapon::WeaponType::k_shuriken_launcher_m,
-                             weapon::WeaponType::k_shuriken_launcher_l);
+TEST(WeaponBoxHalfExtentsTest, FamiliesGrowLongerAndNeverNarrowerSToMToL) {
+    expectFamilyGrows(weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+                      weapon::WeaponType::k_chaingun_l, true);
+    expectFamilyGrows(weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+                      weapon::WeaponType::k_disc_launcher_l);
+    expectFamilyGrows(weapon::WeaponType::k_grenade_launcher_s,
+                      weapon::WeaponType::k_grenade_launcher_m,
+                      weapon::WeaponType::k_grenade_launcher_l);
+    expectFamilyGrows(weapon::WeaponType::k_shuriken_launcher_s,
+                      weapon::WeaponType::k_shuriken_launcher_m,
+                      weapon::WeaponType::k_shuriken_launcher_l);
+    expectFamilyGrows(weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
+                      weapon::WeaponType::k_impaler_l);
 }
 
 TEST(WeaponBoxHalfExtentsTest, RailgunIsAPositiveBoxOnEveryAxis) {

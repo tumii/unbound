@@ -442,7 +442,8 @@ std::vector<std::pair<std::string, WeaponBoxPose>> restBoxes(suit::SuitType suit
 }
 
 // The hanging boxes of `suit`: the railgun on the utility arm, and on a suit with a large carrier
-// every large weapon on the large arm.
+// every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`, the
+// `ArmGeometry::idle_hang_back` rule).
 std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
@@ -456,9 +457,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingBoxes(suit::SuitType s
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const type = static_cast<weapon::WeaponType>(i);
             if (weapon::category(type) != Category::k_large) continue;
-            boxes.emplace_back(
-                weapon::name(type),
-                hangingWeaponPose(state, frame, -1.0, weaponFrameVec(weaponBoxHalfExtents(type))));
+            boxes.emplace_back(weapon::name(type),
+                               hangingWeaponPose(state, frame, -1.0,
+                                                 weaponFrameVec(weaponFoldedHalfExtents(type))));
         }
     }
     return boxes;

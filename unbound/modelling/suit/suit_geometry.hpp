@@ -517,7 +517,7 @@ inline constexpr std::array
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
                     .carrier_segment_lengths = {{170 * mm, 180 * mm, 0 * mm}},
-                    .idle_hang_back = 55 * deg,
+                    .idle_hang_back = 40 * deg,
                 },
             });
 
@@ -594,25 +594,25 @@ inline constexpr std::array
 ///   (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and radius are the same on
 ///   every suit (`k_utility_arm_segment_lengths`, `k_utility_arm_segment_radius`); `idle_hang_back`
 ///   follows the rule on `ArmGeometry::idle_hang_back` (computed by that rule with a throwaway
-///   probe, 2026-09-29, re-derived for the class weapon envelopes by PLAN-weapon-models: light 35,
-///   medium 55, heavy 55 degrees; the folded and the full large-weapon envelopes give the same
-///   values); the
-///   sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's
-///   grip at 80 % of `upper_arm_length + forearm_length` from the right shoulder joint,
-///   `shoulder_half_width / 2` right of the axis, 30 mm above the shoulder, rounded to 5 mm. The
-///   carrier roots and rests are derived (`derivedCarrierArms`, `derivedCarrierRests`); the pair
-///   segment lengths (light 120; medium 140, 150; heavy 170, 180 mm; computed by the rule with a
-///   throwaway probe, 2026-09-29, re-derived for the class weapon envelopes by PLAN-weapon-models:
-///   the reach alone asks for medium 140, 130 and heavy 170, 150, the fat side arms at the
-///   hand-over setting the small pairs; the medium pairs then take the next length above the small
-///   pair's) are each the smallest multiple of 10 mm,
-///   at least 120 mm (the draft's light figure), for which, for every weapon of the pair's reach
-///   set (small pair: side arm and small; medium pair: small and medium), both members' rest
-///   targets (`carrierArmPoses`: the rest box's rear-face and muzzle-end centres) and the right
-///   member's target at the hand-over pose (`handoverWeaponPose`, switch progress 1/2) lie within
-///   9/10 of four segments from the member's first joint at level aim, the medium pair longer than
-///   the small pair (developer 2026-09-28, "must be able to hand over and catch, may scale per suit
-///   size"). The large arm is the utility arm's first two segments
+///   probe, 2026-09-29, re-derived for the bore-and-grip weapon envelopes by PLAN-weapon-models fix
+///   round 1: light 35, medium 55, heavy 40 degrees, with the large weapons' folded envelopes as
+///   the rule says; the full envelopes would ask 55 on the heavy); the sidearm position is a
+///   planner computation (2026-09-28, PLAN-held-weapon-poses): the pistol's grip at 80 % of
+///   `upper_arm_length + forearm_length` from the right shoulder joint, `shoulder_half_width / 2`
+///   right of the axis, 30 mm above the shoulder, rounded to 5 mm. The carrier roots and rests are
+///   derived (`derivedCarrierArms`, `derivedCarrierRests`); the pair segment lengths (light 120;
+///   medium 140, 150; heavy 170, 180 mm; computed by the rule with a throwaway probe, 2026-09-29,
+///   re-derived for the weapon envelopes by PLAN-weapon-models and its fix round 1: the reach alone
+///   asks for medium 140, 120 and heavy 170, 150, the fat side arms at the hand-over setting the
+///   small pairs; the medium pairs then take the next length above the small pair's) are each the
+///   smallest multiple of 10 mm, at least 120 mm (the draft's light figure), for which, for every
+///   weapon of the pair's reach set (small pair: side arm and small; medium pair: small and
+///   medium), both members' rest targets (`carrierArmPoses`: the rest box's rear-face and
+///   muzzle-end centres) and the right member's target at the hand-over pose (`handoverWeaponPose`,
+///   switch progress 1/2) lie within 9/10 of four segments from the member's first joint at level
+///   aim, the medium pair longer than the small pair (developer 2026-09-28, "must be able to hand
+///   over and catch, may scale per suit size"). The large arm is the utility arm's first two
+///   segments
 ///   (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
@@ -1005,12 +1005,15 @@ static_assert(
         I64 const y = k_weapon_trigger_half_extents.forward.numerical_value_in(mm);
         I64 const z = k_weapon_trigger_half_extents.up.numerical_value_in(mm);
         for (SuitGeometry const& row : k_suit_geometries) {
-            I64 const hand = (row.body_proportions.arm_radius * 6 / 5).numerical_value_in(mm);
-            if (!((x * x) + (y * y) + (z * z) < hand * hand)) return false;
+            for (BodyPart const& part : row.body) {
+                if (part.kind != BodyPartKind::k_hand) continue;
+                I64 const hand = part.radius.numerical_value_in(mm);
+                if (!((x * x) + (y * y) + (z * z) < hand * hand)) return false;
+            }
         }
         return true;
     }(),
-    "every suit's hand sphere (arm_radius * 6 / 5) contains the weapon trigger box: its half "
-    "diagonal is below the hand radius");
+    "every suit's hand sphere (the body's k_hand parts) is larger than the weapon trigger box: "
+    "its half diagonal is below the hand radius");
 
 }  // namespace unbound
