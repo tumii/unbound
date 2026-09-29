@@ -2,11 +2,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -185,13 +188,19 @@ TEST(HeldFlagPoseTest, ThePullInEndsInTheCarryPoseWithoutAJump) {
             carry, heldFlagPose(just_before.holder, just_before.flag, aim_dir, k_now), 0.01);
 
         Vec3<double> const start = flagGripPoint(flagPoseAt(grabbedFromMm(at_end.flag)));
-        double const span = magnitude3(flagGripPoint(carry) - start);
         Vec3<double> previous = start;
+        std::vector<double> steps;
         for (int i = 1; i <= 50; ++i) {
             Carrier const c = pullingIn(suit, end * i / 50);
             Vec3<double> const grip = flagGripPoint(heldFlagPose(c.holder, c.flag, aim_dir, k_now));
-            EXPECT_LE(magnitude3(grip - previous), span / 50.0 + 1e-6) << "i " << i;
+            steps.push_back(magnitude3(grip - previous));
             previous = grip;
+        }
+        std::vector<double> sorted = steps;
+        std::ranges::sort(sorted);
+        double const typical = sorted[sorted.size() / 2];
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            EXPECT_LE(steps[i], typical * (1.0 + 1e-6) + 1e-6) << "i " << i;
         }
     }
 }

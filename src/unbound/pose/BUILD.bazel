@@ -198,6 +198,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
