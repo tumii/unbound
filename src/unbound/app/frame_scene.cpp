@@ -1,6 +1,9 @@
 #include "src/unbound/app/frame_scene.hpp"
 
+#include <cmath>
+
 #include "src/unbound/core/interp.hpp"
+#include "src/unbound/pose/sub_tick.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound::app {
@@ -49,9 +52,14 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.third_person_rig = input.third_person_rig;
     scene.ego_aim_point = input.ego_aim_point;
 
-    auto const interpolate_agent = [frac = input.agent_frac](PlayerState agent) {
+    std::int64_t const pose_ahead_ns =
+        std::llround(input.pose_frac * static_cast<double>(k_physics_tick_ns));
+    scene.pose_ns = input.snapshot_ns + pose_ahead_ns;
+
+    auto const interpolate_agent = [frac = input.agent_frac,
+                                    ahead = pose_ahead_ns * ns](PlayerState agent) {
         agent.body.position = lerpPoint(agent.body.prev_position, agent.body.position, frac);
-        return agent;
+        return subTickPoseState(std::move(agent), ahead);
     };
 
     scene.follow_active = input.follow_active;

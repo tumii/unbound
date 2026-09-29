@@ -201,9 +201,9 @@ class Renderer2d final : public Renderer {
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
-                                 tickFromNanos(s.snapshot_ns));
+                                 tickFromNanos(s.pose_ns));
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
-                           s.ego, ego_aim, s.agents, tickFromNanos(s.snapshot_ns));
+                           s.ego, ego_aim, s.agents, tickFromNanos(s.pose_ns));
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
@@ -215,7 +215,7 @@ class Renderer2d final : public Renderer {
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
-                           weaponAimOf(agent.state), tickFromNanos(s.snapshot_ns), s.flags,
+                           weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
                            m_ski_dish_hold,
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
@@ -226,7 +226,7 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.snapshot_ns), s.flags, m_ski_dish_hold, player_color,
+                           tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold, player_color,
                            s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);

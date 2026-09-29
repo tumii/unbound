@@ -187,6 +187,10 @@ struct FrameScene {
     /// (`app::tickWallPeriodNs`); the sub-tick blends divide by it. Defaults to the sim tick, so a
     /// caller without a time scale (scene_viewer) is unchanged.
     std::int64_t tick_wall_ns = k_physics_tick_ns;
+    /// The time every pose and entity-effect call draws at: `snapshot_ns + llround(pose_frac *
+    /// k_physics_tick_ns)` (app `FrameSceneInput::pose_frac`). Equals `snapshot_ns` when
+    /// `pose_frac` is 0.
+    std::int64_t pose_ns = 0;
 
     Slice slice;
     AppMode app_mode = AppMode::k_playing;

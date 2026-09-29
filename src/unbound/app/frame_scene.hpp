@@ -113,12 +113,21 @@ struct FrameSceneInput {
     /// Applied to the ego, the follow target and every bot alike, via
     /// `lerpPoint(prev_position, position, agent_frac)`.
     double agent_frac = 1.0;
+    /// How far into the current tick the drawn poses are, as a fraction in [0, 1] (main.cpp: the
+    /// same scaled fraction as `agent_frac`; 0 for a caller that draws exact ticks, e.g.
+    /// scene_viewer). `buildFrameScene` turns it into `pose_ns` and advances every agent's
+    /// animation timers with `subTickPoseState`.
+    double pose_frac = 0.0;
 };
 
 /// \brief Builds the world-facing part of a `FrameScene` from `input`: timing and camera fields
 ///   copied straight through, the ego/follow-target/bots sub-tick blended by `input.agent_frac`,
 ///   and each bot resolved to a `RenderAgent` against `input.roster`. Every `FrameScene` field this
-///   function does not list on `FrameSceneInput` is left default-constructed. Pure.
+///   function does not list on `FrameSceneInput` is left default-constructed, except `pose_ns`:
+///   `snapshot_ns + llround(pose_frac * k_physics_tick_ns)`; the ego, the follow target and every
+///   agent are also passed through `subTickPoseState(·, pose_ns - snapshot_ns)`
+///   (pose/sub_tick.hpp) after the position blend. Pure.
+/// \pre `0 <= input.pose_frac <= 1`.
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
 
 }  // namespace unbound::app

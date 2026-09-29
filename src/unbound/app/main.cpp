@@ -3074,6 +3074,7 @@ int main(int argc, char** argv) {
             unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
         scene_input.agent_frac =
             unbound::subTickFraction(now_ns, snapshot_arrival_ns, scene_input.tick_wall_ns);
+        scene_input.pose_frac = scene_input.agent_frac;
         scene_input.follow_active = followed != nullptr;
         scene_input.follow_first_person = spectate_view == 0;
         if (followed != nullptr) {

@@ -467,3 +467,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-dev-time-scale: an agent's animation timers advanced by the elapsed part of the current
+# tick, so drawn poses glide between sim ticks. Header-only, pure.
+cc_library(
+    name = "sub_tick",
+    hdrs = ["sub_tick.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
