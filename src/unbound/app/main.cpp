@@ -2315,10 +2315,6 @@ int main(int argc, char** argv) {
                                                       tutorial_view.completed);
         }
         unbound::EgoContext const ego = unbound::app::egoContextFrom(*view, facing_normal);
-        unbound::PlayerInputState const input =
-            key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
-                           aim_world_position, view_angles);
-        input_buffer.publish(input);
         bool const trajectory_preview_on = unbound::app::updateHoldOrToggle(
             &trajectory_preview_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_trajectory_preview)],
@@ -2327,6 +2323,11 @@ int main(int argc, char** argv) {
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
             config.marker_laser_toggle);
+        unbound::PlayerInputState input =
+            key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
+                           aim_world_position, view_angles);
+        input.controls.laser_held = input_live && marker_laser_on;
+        input_buffer.publish(input);
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.
         std::vector<unbound::PlayerState> const& bots = *view->others;

@@ -15,9 +15,9 @@
 namespace unbound {
 
 /// \brief The input a HELD body (spawn_hold_remaining_ns > 0) is stepped with: the intents'
-///   `select_slot` and the controls' `tick`, `view_yaw`, `view_pitch` and `aim_target` copied
-///   from `input`, every other command at its default (no movement, jet, jump, dash, ski, attach,
-///   fire, melee or throw).
+///   `select_slot` and the controls' `tick`, `view_yaw`, `view_pitch`, `aim_target` and
+///   `laser_held` copied from `input`, every other command at its default (no movement, jet, jump,
+///   dash, ski, attach, fire, melee or throw).
 /// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
 [[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
 
