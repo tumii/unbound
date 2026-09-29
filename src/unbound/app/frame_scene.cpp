@@ -58,7 +58,12 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
 
     auto const interpolate_agent = [frac = input.agent_frac,
                                     ahead = pose_ahead_ns * ns](PlayerState agent) {
-        agent.body.position = lerpPoint(agent.body.prev_position, agent.body.position, frac);
+        Vec3Point<ExactLength> const blended =
+            lerpPoint(agent.body.prev_position, agent.body.position, frac);
+        if (agent.look.aim_target.has_value()) {
+            agent.look.aim_target = *agent.look.aim_target + (blended - agent.body.position);
+        }
+        agent.body.position = blended;
         return subTickPoseState(std::move(agent), ahead);
     };
 

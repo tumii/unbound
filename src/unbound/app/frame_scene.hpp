@@ -111,7 +111,8 @@ struct FrameSceneInput {
     /// with no wall clock to blend against -- e.g. scene_viewer renders at the exact simulated
     /// tick, so `1.0` keeps `position` as-is instead of lerping toward a stale `prev_position`).
     /// Applied to the ego, the follow target and every bot alike, via
-    /// `lerpPoint(prev_position, position, agent_frac)`.
+    /// `lerpPoint(prev_position, position, agent_frac)`; the blend moves a set `look.aim_target`
+    /// by the same offset as the position, so `aim_target - position` is the tick's exactly.
     double agent_frac = 1.0;
     /// How far into the current tick the drawn poses are, as a fraction in [0, 1] (main.cpp: the
     /// same scaled fraction as `agent_frac`; 0 for a caller that draws exact ticks, e.g.
@@ -126,7 +127,10 @@ struct FrameSceneInput {
 ///   function does not list on `FrameSceneInput` is left default-constructed, except `pose_ns`:
 ///   `snapshot_ns + llround(pose_frac * k_physics_tick_ns)`; the ego, the follow target and every
 ///   agent are also passed through `subTickPoseState(·, pose_ns - snapshot_ns)`
-///   (pose/sub_tick.hpp) after the position blend. Pure.
+///   (pose/sub_tick.hpp) after the position blend. The blend moves each agent's `look.aim_target`,
+///   when set, by the same whole-mm offset as its position (`aim_target - position` is unchanged
+///   for every `agent_frac`, so the drawn eye-to-target geometry, and with it `weaponAimOf`'s
+///   frame, is rigid within a tick); an unset `aim_target` stays unset. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
 
