@@ -14,11 +14,12 @@
 // The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms,
 // PLAN-utility-arm-rig): the small and medium pairs of thin five-segment arms on the backpack's
 // sides, which hold their guns at rest centrally behind the pack and hand each gun to the right
-// hand beside the flank, and the heavy's large arm on its top left, the utility arm's first two
-// segments mirrored, which holds the large weapon hanging, through a switch and fired. Posed every
-// frame on the drawn weapon boxes of :weapon. Presentation only; no simulation code reads it.
-// Pure, a function of state (plus a caller-supplied aim and time) alone, so a joined client draws
-// the same.
+// hand beside the flank, and the heavy's large arm, rooted on the pack's top front edge near the
+// left corner
+// (`derivedCarrierArms`) with the utility arm's first two segment lengths, which holds the large
+// weapon hanging, through a switch and fired. Posed every frame on the drawn weapon boxes of
+// :weapon. Presentation only; no simulation code reads it. Pure, a function of state (plus a
+// caller-supplied aim and time) alone, so a joined client draws the same.
 namespace unbound {
 
 /// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
