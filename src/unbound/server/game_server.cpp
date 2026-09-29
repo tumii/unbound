@@ -855,9 +855,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
     }
     for (PlayerState const& agent : m_world.agents) {
-        if (agent.vitals.armor <= 0 || agent.arm.item == ArmItem::k_flag) continue;
-        m_pouches[agent.agent_id] = PouchRecord{
-            ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns}, m_world.tick};
+        if (agent.vitals.armor <= 0) continue;
+        ArmPouch const pouch = agent.arm.item == ArmItem::k_flag
+                                   ? ArmPouch{0, 0 * ns}
+                                   : ArmPouch{agent.arm.items_ready, agent.arm.refill_remaining_ns};
+        m_pouches[agent.agent_id] = PouchRecord{pouch, m_world.tick};
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
