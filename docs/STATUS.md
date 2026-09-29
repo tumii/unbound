@@ -286,10 +286,10 @@ PLAN-trajectory-preview; design in git history of that plan; PLAYTEST §EH)
 - Holding C shows the ego's next 2 s as a translucent tube of capsule radius along the capsule
   centre, predicted by the real `step()` with the frame's held controls (`preview/trajectory.hpp`;
   no other agents, projectiles, grapple tether, collisions or damage in the prediction).
-- Holding V shines a beam in the ego's effect colour from the left wrist (`markerLaserOrigin`,
-  the mirrored hand firing point) to the first agent or solid on the eye ray (500 m); a hit
+- Holding V shines a beam in the ego's effect colour from the wrist laser box on the left forearm
+  (`wristLaserPoint`, PLAN-wrist-laser) to the first agent or solid on the eye ray (500 m); a hit
   agent's path draws as a tube from controls inferred from its state (jet/ski/attach flags, no
-  direction keys). Local only, nothing on the wire. Both keys hold by default;
+  direction keys). Networked since PLAN-wrist-laser (see below): other players see the beam. Both keys hold by default;
   `trajectory_preview_toggle` / `marker_laser_toggle` make them toggles. 3D only.
 - `app:preview_overlays` `PreviewOverlayCache`: at most one prediction per shown path per tick.
   Scene viewer `--predict <i>` (agent i's path from its scripted keys) and `--laser`.
@@ -307,7 +307,7 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   is tied to it by a static_assert). The one discontinuity is a steep target exactly behind the view
   yaw: side view (view yaw along the slice) hits it when the cursor is steeply up or down behind
   that direction (ISSUES "Steady-aim-frame leftovers" (a)). Near vertical (> ~87.4°) the weapon and
-  firing bases (`firingPoint`, `muzzlePoint`, `markerLaserOrigin`, the held and grapple boxes) take
+  firing bases (`firingPoint`, `muzzlePoint`, the held and grapple boxes) take
   their roll from the frame's heading via `detail::aimBasis(aim_dir, heading)` instead of world +x,
   so the gun's roll no longer depends on the world yaw; these are sim spawn origins too.
   `buildFrameScene` moves `look.aim_target` by the same whole-mm offset as the sub-tick position
@@ -410,7 +410,16 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   hand at the breech. The flag reach lead is 2 m (`k_flag_reach_lead_mm`; grab radius unchanged);
   the pull-in after a grab swings round the side nearer the flag (`flagPullInGrip`, the side blends
   continuously over a 200 mm band when the flag is nearly straight behind).
-- Kernel identity hash `0xdcdd90a75539ceaa` (2026-09-29, PLAN-weapon-stow-and-equip).
+- Wrist laser (PLAN-wrist-laser, merged 2026-09-30 `097803d`; design in the plan's git history,
+  run log D37-D38): `PlayerControls::laser_held` (V, gated by `input_live`) is copied by `step()`
+  into `AgentLook::laser_on` (snapshot format 54). `laserShown` (laser on, or the current carrier
+  is large) points the left arm along the aim (`HandHold::k_laser`, after the carrier rule: reload,
+  melee and an outgoing-gun hold keep the left hand). `wristLaserBox` sits on top of the posed left
+  forearm on every agent (`k_body` model, first-person arms, 2D left layer). Every viewer's overlays
+  carry one `agent_beams` entry per other agent with `laserShown`; beams carry `wrist_agent` and the
+  3D renderer starts them at the drawn (interpolated) wrist via `render::wristAnchoredBeam`. 2D
+  draws no marker beams (as before). `markerLaserOrigin` is gone. Scene viewer: `laser:<ms>`.
+- Kernel identity hash `0x0c17d122843a3f3a` (2026-09-30, PLAN-wrist-laser: `AgentLook::laser_on`).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
