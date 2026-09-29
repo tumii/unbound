@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D11, O4
+Next: D13, O5
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -16,12 +16,15 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D8. test-and-deps-hygiene fix round 1 (reviewer F1): deps whose symbols code uses without including their header (scene_viewer -> render:speed_unit, app:connect_progress; server:game_host -> world:game_mode, world:match_event; app:hud_state -> overview:overview_structures; render:backend_3d -> world; and `physics:sim` on every target that calls `stepWorld`, per physics/BUILD.bazel's own contract) are restored and allowlisted with a "used without include" reason; adding the includes is out of this plan's scope. From this merge on the orchestrator's merge gate is `tools/run_tests.sh` plus `python3 scripts/unused_deps.py --check` (the wrapper `dependency-graph.sh --check` stops at the 11 pre-existing render edges before reaching it).
 - D9. grenade-dps-and-sidearm-swap: no art critic (timing only: fire rates and the side-arm draw; a still picture shows nothing); merged while main held only an untracked backlog draft of the developer's (`docs/backlog/add-replay-capabilities.md`), which a merge cannot touch.
 - D10. The reviewer's precision note on `slotSwitchProgress` (reaches 1 at the first tick at or after `switched_at + d`, not "when the gate admits a fire") is not a fix round: it goes into the weapon-stow-and-equip coder's brief and ISSUES.
+- D11. steady-aim-frame fix round 3 (developer 2026-09-29, the third-round stop): round 2's side-view `view_yaw` toward the cursor also changed sim readers (wall ride, melee yaw, placement, fire/throw bases); reverted, and instead the steep-band blend under the side-view slice constraint uses the slice end toward the target. The grapple launcher's near-vertical roll (arm_pose.hpp:252) rides along.
+- D12. steady-aim-frame (developer 2026-09-29): the aim-only side-view fix proved impossible inside the plan (`weaponAim` sees only `PlayerState`; the constraint lives on `WorldState`); round 3 reverted the side-view `view_yaw` and fixed the grapple roll, and the branch merged with the side-view steep flip documented as a regression (ISSUES "Steady-aim-frame leftovers" (a)) for a follow-up plan before ship. A post-merge `bazel test //...` failure was `collision_performance_test`'s timing flake (passed on rerun; that plan moves it to `//:smoke`).
 
 ## Open points for the developer (O)
 
 - O1. 16 stale agent worktrees under `.claude/worktrees/` (all fully merged into main, none with uncommitted changes) could not be removed: the auto-mode classifier denied `git worktree remove --force`. Remove them by hand or allow the command. (Done by the developer 2026-09-29.)
 - O2. steady-aim-frame (reviewer F2, plan gap): the rigid `aim_target` shift in `buildFrameScene` reaches bots, remote agents and the follow target but not the own first-person viewmodel, which is drawn from the renderer's crosshair pick (`egoAim`, `m_last_aim`); and in the steep band the ego's heading follows the tick's `view_yaw` while the camera turns every frame. The backlog's "stutter of viewmodel" may therefore remain. Options: a small follow-up plan (ego aim from the per-frame look heading), or judge by playtest first.
 - O3. test-and-deps-hygiene (reviewer F2): three umbrella targets (`render:common`, `common:common`, `game:game`) have no consumer and nothing includes `unbound/common/namespace.hpp`; the branch allowlists their 31 member deps instead of removing them, which keeps `render:common`'s edges in the diagram. Delete the umbrellas (a small follow-up) or keep them? Also: `CLAUDE.md` and `docs/ORCHESTRATION.md` still name `bazel test //...` as the safety net; after this plan it is `tools/run_tests.sh` (you own both files).
+- O4. grenade-pouch-persists: the carry-over lives inside `resetAgent`, so any round-based reset that goes through `resetAgent` (round end in round modes) now also carries the pouch instead of starting full; the plan did not say whether a new round should start full. Keep, or have rounds start full?
 
 ## Plans
 
@@ -49,6 +52,20 @@ MERGED `9156158`, `bazel test //...` 249/249.
 - PLAYTEST: touched: §EQ, steps 787-789.
 - KEYS: unchanged: no binding.
 - MAP: unchanged: no header added, moved or deleted (six modified headers, same modules).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-steady-aim-frame
+Steep aims blend their heading to the view yaw (75°-85°) with an 89° cap, near-vertical weapon and firing bases roll with the aim heading instead of world +x (the -89° gun no longer rolls with the world yaw), and the drawn aim target moves with the sub-tick body blend. Three fix rounds (the third on the developer's word) and the art critic's blocker fixed; merged with a documented side-view regression (D12).
+
+MERGED `8096fea`, `bazel test //...` 249/249 (one flaky `collision_performance_test` failure on the first run, passed on rerun).
+
+- STATUS: touched: "Rounds leave the drawn barrel", new steep-aims bullet.
+- ISSUES: touched: new "Steady-aim-frame leftovers" (side-view regression, own viewmodel, aimBasis roll-over, pre-existing art, test limits); closes none.
+- PLAYTEST: touched: §ER, steps 790-794.
+- KEYS: unchanged: no binding.
+- MAP: unchanged: no header added, moved or deleted (side_view_yaw.hpp was added and deleted within the branch).
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

@@ -555,3 +555,13 @@ All steps: `./play`, local, 3D.
 787. **Side-arm draw.** Medium with a pistol: from the small gun press the pistol's key and fire at once. Correct: the pistol fires almost instantly (about 0.02 s) and the swap animation is just as quick. Back to the small gun: the usual short delay (0.15 s). Wrong: the pistol waits as long as before, or the animation lags the first shot.
 788. **Grenade launcher L.** Heavy with a grenade launcher L, hold fire. Correct: about 2.5 shots per second (was 5); the knockback still moves targets usefully. Wrong: still 5 per second.
 789. **Thumper.** About 1.25 shots per second (was 2.5).
+
+## ER. Steady aim frame (PLAN-steady-aim-frame, merged 2026-09-29 `8096fea`; three fix rounds; steep-band blend, 89° cap, continuity sweeps, criterion-1 yaw sweep, heading-rolled near-vertical basis at every yaw, rigid aim-target shift and an uphill smoke tested; photographed in `/tmp/unbound_sv/steady-aim-frame/` (+ `r2/`); never photographed: a third-person target off the view ray, side view, motion)
+
+All steps: `./play`, local, 3D, first person, then third person port 1, then side view.
+
+790. **Straight down.** Look straight down and walk in circles, turning. Correct: arms and gun stay put relative to the view at every heading (the gun's roll no longer turns with the world yaw); the body does not turn around. Wrong: the gun or body swings, flips, or rolls as you turn. Known: the heavy's gun sits inside the chest at -78° to -89° (ISSUES (d)).
+791. **Uphill.** Walk and ski uphill on a slope, looking slightly down, in third person watching a bot do the same. Correct: the bot's weapon sits still on its body. Your own first-person viewmodel may still shiver (not reached by this plan; run log O2): report whether it does.
+792. **Third person, steep down.** Third person port 1, jet up high and look straight down. Correct: the gun points down in front of you, not backwards. Wrong: it turns to face behind.
+793. **Side view, steep (known regression).** Side view, cursor steeply above or below you on the side behind the slice direction. Expected until the follow-up: the gun's heading swings out of the slice around 75°-85°. Report how bad it looks; the follow-up threads the side-view slice into the aim frame.
+794. **Crosshair.** Fire at a wall at 10 m, level and 45° down: rounds hit the crosshair as before.
