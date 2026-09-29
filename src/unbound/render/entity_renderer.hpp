@@ -180,6 +180,15 @@ class EntityRenderer {
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
 
+    /// \brief Submits an OPAQUE wedge (`buildWedgeMesh`'s prism) at `center_mm` with half extents
+    ///   `half_extents_mm` along (right, up, forward) and that basis (unit, orthogonal). A
+    ///   left-handed basis is corrected by negating `forward` for both matrices (the prism is
+    ///   symmetric in its own `z`, so the solid is unchanged, as with `addOrientedBox`); `right` is
+    ///   never negated, so the vertical face stays on the `-right` side. Any half extent `<= 0` is
+    ///   ignored. Lit like the boxes.
+    void addOrientedWedge(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
+                          Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
+
     /// \brief `addOrientedBox`'s translucent twin (the melee trail's slabs,
     ///   PLAN-weapon-models-2.md): same basis/handedness/normal-matrix handling, submitted to the
     ///   translucent pass (alpha-blended, depth-sorted back-to-front with the other translucent
@@ -312,6 +321,7 @@ class EntityRenderer {
     std::array<double, k_suit_mesh_count> m_capsule_half_height_mm{};
     MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
     MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
+    MeshRange m_wedge_mesh{};
     MeshRange m_cone_mesh{};  // unit cone (base radius 1mm, height 1mm), scaled by addOrientedCone
     MeshRange m_cylinder_mesh{};       // unit cylinder (radius 1mm, half length 1mm), scaled by
                                        // addOrientedCylinder

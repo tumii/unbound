@@ -1247,29 +1247,10 @@ void drawArmJointCircle(SDL_Renderer* renderer, Camera const& camera, double s, 
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// One arm segment (2D): a slice-projected rect from (start_s, start_z) to (end_s, end_z), trimmed
-// at each end by that end's own joint circle radius so it starts and ends flush with the joints.
-void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double start_s,
-                        double start_z, double end_s, double end_z, double start_trim_mm,
-                        double end_trim_mm, double segment_radius_mm, SDL_FColor color) {
-    double const ds = end_s - start_s;
-    double const dz = end_z - start_z;
-    double const full_length = std::sqrt(ds * ds + dz * dz);
-    double const dir_s = full_length > 1e-6 ? ds / full_length : 0.0;
-    double const dir_z = full_length > 1e-6 ? dz / full_length : 1.0;
-    double const trimmed_start_s = start_s + dir_s * start_trim_mm;
-    double const trimmed_start_z = start_z + dir_z * start_trim_mm;
-    double const trimmed_end_s = end_s - dir_s * end_trim_mm;
-    double const trimmed_end_z = end_z - dir_z * end_trim_mm;
-    drawSegmentRect(renderer, camera, trimmed_start_s, trimmed_start_z, trimmed_end_s,
-                    trimmed_end_z, segment_radius_mm, color);
-}
-
 // The utility arm (2D): pose/arm_pose.hpp's armPose(state, aim, now, flags) projected the same way
 // the melee trail and weapon boxes are -- each of its segment_count segments as a slice-projected
-// rect of half width segment_radius, trimmed to start and end at its own joints' circle edges (the
-// last one untrimmed at the hand), the root as a filled circle of segment_radius *
-// k_arm_root_joint_radius_scale, the inner joints at segment_radius *
+// rect of half width segment_radius from joint centre to joint centre, the root as a filled circle
+// of segment_radius * k_arm_root_joint_radius_scale, the inner joints at segment_radius *
 // k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
 // k_arm_hand_radius_scale; colours as the 3D addArm (the hand undarkened whenever something hangs
 // off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a joined client
@@ -1298,10 +1279,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         double const end_s = slice_coord(pose.joint[i + 1]);
         double const end_z = pose.joint[i + 1].z.numerical_value_in(mm);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
-        bool const last = i + 1 == pose.segment_count;
         drawArmJointCircle(renderer, camera, start_s, start_z, start_radius_mm, darkened);
-        drawArmSegmentRect(renderer, camera, start_s, start_z, end_s, end_z, start_radius_mm,
-                           last ? 0.0 : joint_radius_mm, segment_radius_mm, darkened);
+        drawSegmentRect(renderer, camera, start_s, start_z, end_s, end_z, segment_radius_mm,
+                        darkened);
     }
     Vec3<Length> const& hand = pose.joint[pose.segment_count];
     drawArmJointCircle(renderer, camera, slice_coord(hand), hand.z.numerical_value_in(mm),

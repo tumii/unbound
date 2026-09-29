@@ -17,6 +17,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -110,6 +111,46 @@ TEST(BodyPartPosesTest, EveryPartIsItsBodyDataPlacedThroughBodyPoint) {
             }
         }
     }
+}
+
+TEST(BodyPartPosesTest, ABoxCopiesItsTaperAndEveryOtherShapeHasNone) {
+    for (suit::SuitType const suit : k_suit_types) {
+        std::span<BodyPart const> const body = suitBody(suit);
+        for (Vec3<double> const& aim : aimClasses()) {
+            BodyPartPoses const poses = bodyPartPoses(statesFor(suit)[1], aim);
+            ASSERT_EQ(poses.count, body.size());
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                Length const expected = body[i].shape == BodyPartShape::k_box
+                                            ? Length{MilliMeterF64{body[i].taper_bottom_half_right}}
+                                            : Length{0.0 * mm};
+                EXPECT_QUANTITY_EQ(expected, poses.parts[i].taper_bottom_half_right)
+                    << suit::name(suit) << " part " << i;
+            }
+        }
+    }
+}
+
+// PLAN-suit-pack-and-arms test contract: on the heavy (the one suit whose utility root sits off
+// the mirror plane), the utility arm's root joint sphere and every shoulder nozzle sphere are
+// disjoint.
+TEST(BodyPartPosesTest, TheHeavysArmRootJointClearsEveryShoulderNozzle) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    PlayerState const state = statesFor(suit)[0];
+    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
+    SuitGeometry const& g = suitGeometry(suit);
+    Vec3<Length> const root = detail::bodyPoint(state, heading, g.arm.root);
+    Length const root_radius =
+        Length{MilliMeterF64{g.arm.segment_radius}} * k_arm_root_joint_radius_scale;
+    int shoulder_nozzles = 0;
+    for (ThrusterGeometry const& nozzle : suitThrusters(suit)) {
+        if (nozzle.side != ThrusterSide::k_left && nozzle.side != ThrusterSide::k_right) continue;
+        ++shoulder_nozzles;
+        Vec3<Length> const centre = detail::bodyPoint(state, heading, nozzle.center);
+        EXPECT_GT(magnitude(centre - root), root_radius + Length{MilliMeterF64{nozzle.radius}})
+            << "nozzle at right " << nozzle.center.right.numerical_value_in(mm) << ", up "
+            << nozzle.center.up.numerical_value_in(mm);
+    }
+    EXPECT_GT(shoulder_nozzles, 0);
 }
 
 TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {

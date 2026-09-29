@@ -192,6 +192,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         append(buildUvSphere(k_unit_sphere_radius_mm, k_sphere_rings, k_sphere_segments));
     m_box_mesh = append(buildBoxMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
                                      k_unit_box_half_extent_mm));
+    m_wedge_mesh = append(buildWedgeMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
+                                         k_unit_box_half_extent_mm));
     m_cone_mesh =
         append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, k_capsule_segments));
     m_cylinder_mesh = append(buildCylinder(k_unit_cylinder_radius_mm,
@@ -479,6 +481,20 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
     OrientedBoxMatrices const matrices =
         orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
     addDraw(&m_opaque, m_box_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
+void EntityRenderer::addOrientedWedge(Vec3 const& center_mm, Vec3 const& half_extents_mm,
+                                      Vec3 const& forward, Vec3 const& right, Vec3 const& up,
+                                      SDL_FColor const& color) {
+    if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
+    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
+    Vec3 const corrected_forward = left_handed ? forward * -1.0 : forward;
+    Mat4 const model = basisModel(right * half_extents_mm.x, up * half_extents_mm.y,
+                                  corrected_forward * half_extents_mm.z, center_mm);
+    Mat4 const normal_matrix =
+        basisModel(right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
+                   corrected_forward * (1.0 / half_extents_mm.z), Vec3{});
+    addDraw(&m_opaque, m_wedge_mesh, model, normal_matrix, color);
 }
 
 void EntityRenderer::addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,

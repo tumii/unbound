@@ -14,11 +14,12 @@
 // The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms,
 // PLAN-utility-arm-rig): the small and medium pairs of thin five-segment arms on the backpack's
 // sides, which hold their guns at rest centrally behind the pack and hand each gun to the right
-// hand beside the flank, and the heavy's large arm on its top left, the utility arm's first two
-// segments mirrored, which holds the large weapon hanging, through a switch and fired. Posed every
-// frame on the drawn weapon boxes of :weapon. Presentation only; no simulation code reads it.
-// Pure, a function of state (plus a caller-supplied aim and time) alone, so a joined client draws
-// the same.
+// hand beside the flank, and the heavy's large arm, rooted on the pack's top front edge near the
+// left corner
+// (`derivedCarrierArms`) with the utility arm's first two segment lengths, which holds the large
+// weapon hanging, through a switch and fired. Posed every frame on the drawn weapon boxes of
+// :weapon. Presentation only; no simulation code reads it. Pure, a function of state (plus a
+// caller-supplied aim and time) alone, so a joined client draws the same.
 namespace unbound {
 
 /// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
@@ -90,7 +91,9 @@ struct CarrierArmPoses {
 ///     on the right flank, typically).
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded, at the hand-over pose and fired, no point of a pair member's segment
-///   axes lies strictly inside the `k_chest`, `k_abdomen` or `k_backpack` part of `bodyPartPoses`,
+///   axes lies strictly inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the
+///   drawn `k_backpack` (its box narrowed at every height to the `backpackHalfRightAt` half width:
+///   the pair roots sit on that slanted side, inside the box),
 ///   and at rest and folded every pair joint lies within `backpack_half.right + 2 *
 ///   segment_radius` of the mirror plane. Other rest boxes (criterion 16(c)): on the light and
 ///   heavy default loadouts, with each slot drawn in turn and settled (so every other pair-carried
