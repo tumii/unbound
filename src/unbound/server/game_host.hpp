@@ -18,6 +18,7 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/spawn_select.hpp"
@@ -315,6 +316,34 @@ class GameHost {
     ///   client feeds to GameClient::setMatchOverride.
     SimRulesData simRules() const;
 
+    /// \brief Turns the record feed on or off (off at construction); a call that does not change
+    ///   the state does nothing.
+    /// \detail Turning it on queues, at once, one copy of each convergent datagram as the host
+    /// would
+    ///   broadcast it now, in this order: k_roster, k_spawn_markers, k_stats, k_session_info,
+    ///   k_match_state, k_sim_rules. While on, the feed also gets: every datagram `tick()`
+    ///   broadcasts to all peers (whether or not any peer is connected); per `tick()`, each
+    ///   k_agent_loadouts message it builds, one k_match_event per `matchEvents()` entry, and the
+    ///   tick's `toNetEvents(events())` as k_game_events batches (at most
+    ///   k_max_game_events_per_message each, stamped with the current map generation; none for a
+    ///   tick without events); one k_chat_line per line `deliverChat` routes, whatever its scope or
+    ///   recipients (private command replies and `deliverPrivateChat` lines never, nor the recent
+    ///   chat a Hello replays to one joiner); and the k_session_info `changeMap` sends (once).
+    ///   Within one `tick()` the order is: loadouts, match events, game events, then the broadcasts
+    ///   in the order they are sent. Turning it off discards what is queued.
+    void setRecordFeed(bool enabled);
+    /// \brief The queued feed datagrams, oldest first; the queue is empty afterwards.
+    [[nodiscard]] std::vector<std::vector<std::byte>> takeRecordFeed();
+    /// \brief The WorldInput the most recent `tick()` applied
+    /// (`GameServer::history().newest().input`);
+    ///   nullptr before the first tick; after `changeMap` and before the next `tick()`, an empty
+    ///   WorldInput (the reset history's own entry). Valid until the next `tick()` or `changeMap`.
+    [[nodiscard]] WorldInput const* lastAppliedInput() const;
+    /// \brief What `/record` replies are built from: the fidelity of the recording running now
+    ///   (unset when idle) and the configured fidelity. Handed to runChatCommand through
+    ///   CommandContext. Idle and k_low until set.
+    void setRecordingStatus(std::optional<replay::Fidelity> recording, replay::Fidelity configured);
+
     /// \brief Server-browser info: name/map/max set once (`local_player_is_playing`
     ///   distinguishes a listen-server, whose host counts as a player, from the dedicated
     ///   `--serve` runnable, which has no ego); the player count is computed live -- the
@@ -374,6 +403,10 @@ class GameHost {
         ReliableStream reliable;
     };
 
+    /// \brief Queues `datagram` on the record feed while it is on.
+    void feedRecord(std::vector<std::byte> const& datagram);
+    /// \brief `m_link->broadcast(datagram)`, fed to the record feed as well.
+    void broadcastAndFeed(std::vector<std::byte> datagram);
     // Routes one accepted line to whoever the server says may see it: the local
     // ego's overlay queue and/or each joiner (reliably -- a lost chat line is a
     // line nobody can ask to have repeated).
@@ -498,6 +531,10 @@ class GameHost {
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
     std::uint32_t m_mode_changes = 0;
+    bool m_record_feed_enabled = false;
+    std::vector<std::vector<std::byte>> m_record_feed;
+    std::optional<replay::Fidelity> m_recording;
+    replay::Fidelity m_configured_replay_fidelity = replay::Fidelity::k_low;
 };
 
 }  // namespace unbound
