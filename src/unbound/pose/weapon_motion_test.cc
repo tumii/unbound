@@ -1844,6 +1844,52 @@ TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) 
     EXPECT_GE(pair_slots, 3) << "every suit's default loadout has a pair-carried gun";
 }
 
+// The ends of the schedule and its turns (PLAN-weapon-stow-and-equip criterion 3): the equip box
+// is the stow at t = 0, is turning down at t = 1/8 and is the held pose once the switch is done;
+// the unequip box is the firing pose at t = 0, the front-turned key at 1/4, is turning up at 5/8
+// and rests on the stow once the switch is done.
+TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThenUp) {
+    int pair_slots = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const base = makeState(suit);
+        for (InventorySlot const slot : k_numbered) {
+            if (!pairCarried(base, slot)) continue;
+            ++pair_slots;
+            auto const i = static_cast<std::size_t>(slot);
+            for (Vec3<double> const& aim_dir : k_handover_aims) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot " << i);
+                auto const box_at = [&](InventorySlot from, InventorySlot to, double t) {
+                    PlayerState const state = switching(base, from, to, t);
+                    std::optional<WeaponBoxPose> const box =
+                        weaponBoxPoses(state, along(state, aim_dir), k_now)[i];
+                    EXPECT_TRUE(box.has_value());
+                    return std::pair{state, box.value_or(WeaponBoxPose{})};
+                };
+                auto const [in0, equip0] = box_at(InventorySlot::k_melee, slot, 0.0);
+                expectSameBox(idleWeaponPose(in0, along(in0, aim_dir), k_now, slot), equip0, k_tol);
+                auto const [in8, equip8] = box_at(InventorySlot::k_melee, slot, 0.125);
+                EXPECT_LT(equip8.forward.z, 0.0) << "turning down at t = 1/8";
+                auto const [in1, equip1] = box_at(InventorySlot::k_melee, slot, 1.0);
+                expectSameBox(heldWeaponPose(in1, along(in1, aim_dir)), equip1, k_tol);
+
+                auto const [out0, unequip0] = box_at(slot, InventorySlot::k_melee, 0.0);
+                expectSameBox(firingWeaponPose(out0, along(out0, aim_dir), slot), unequip0, k_tol);
+                auto const [out4, unequip4] = box_at(slot, InventorySlot::k_melee, 0.25);
+                expectSameBox(
+                    swingKeyframe(out4, along(out4, aim_dir), slot, SwingKey::k_front_turned),
+                    unequip4, k_tol);
+                auto const [out58, unequip58] = box_at(slot, InventorySlot::k_melee, 0.625);
+                EXPECT_GT(unequip58.forward.z, 0.0) << "turning up at t = 5/8";
+                auto const [out1, unequip1] = box_at(slot, InventorySlot::k_melee, 1.0);
+                expectSameBox(swingKeyframe(out1, along(out1, aim_dir), slot, SwingKey::k_stow),
+                              unequip1, k_tol);
+            }
+        }
+    }
+    EXPECT_GT(pair_slots, 0);
+}
+
 // The non-pair classes keep the single blend idle -> held (the heavy's large slot here).
 TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
