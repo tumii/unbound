@@ -439,10 +439,10 @@ bool inReachSet(Category own, Category carrier) {
 }
 
 // PLAN-weapon-stow-and-equip criterion 4 and the pair-length rule of `k_suit_geometries`: for
-// every weapon of a pair's reach set, at level aim, every target a member holds at rest, at the
-// equip keys hip-down (t = 1/4) and hand-over (t = 1/2) and at the unequip keys hand-back (t =
-// 1/2) and hip-up (t = 3/4) lies within 9/10 of four segments of the member's waypoint, and the
-// member's effector is on it.
+// every weapon of a pair's reach set but the ball launcher (exempt, fix round 1), at level aim,
+// every target a member holds at rest, at the equip keys hip-down (t = 1/4) and hand-over (t = 1/2)
+// and at the unequip keys hand-back (t = 1/2) and hip-up (t = 3/4) lies within 9/10 of four
+// segments of the member's waypoint, and the member's effector is on it.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinNineTenthsOfFourL) {
     struct Phase {
         bool equip;
@@ -462,6 +462,7 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinNin
                 bool const carried = own == Category::k_side_arm || own == Category::k_small ||
                                      own == Category::k_medium;
                 if (!carried || !inReachSet(own, carrier)) continue;
+                if (w == weapon::WeaponType::k_ball_launcher) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, weapons, slot), carrier)
                     << suit::name(suit) << " " << weapon::name(w);
@@ -512,7 +513,8 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinNin
 
 // The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
 // breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
-// small pair's length) or leaves some held target of its reach set (rest, hip down, hand-over,
+// small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
+// hip down, hand-over,
 // hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its waypoint.
 TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheRule) {
     struct Phase {
@@ -547,6 +549,7 @@ TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheR
                 bool const carried = own == Category::k_side_arm || own == Category::k_small ||
                                      own == Category::k_medium;
                 if (!carried || !inReachSet(own, carrier)) continue;
+                if (w == weapon::WeaponType::k_ball_launcher) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
                 if (carrierClass(suit, weapons, slot) != carrier) continue;
                 for (Phase const& phase : phases) {

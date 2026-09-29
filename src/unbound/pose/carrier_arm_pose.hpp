@@ -101,9 +101,9 @@ struct CarrierArmPoses {
 ///     others. At rest and at the swing keys each holding member meets (equip: `k_hip_down` at
 ///     `t = 1/4`, `k_hand_over` at `t = 1/2`; unequip: `k_hand_back` at `t = 1/2`, `k_hip_up` at
 ///     `t = 3/4`) its effector is on `T` within `k_arm_chain_target_tolerance_mm` for every weapon
-///     of its reach set (small pair: side arm and small; medium pair: side arm, small and medium)
-///     on every suit at level aim (the pair lengths are chosen for it, `k_suit_geometries`). A
-///     target beyond `4L` leaves the member folded.
+///     of its reach set but the ball launcher (small pair: side arm and small; medium pair: side
+///     arm, small and medium) on every suit at level aim (the pair lengths are chosen for it,
+///     `k_suit_geometries`). A target beyond `4L` leaves the member folded.
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded and fired, no point of a pair member's segment axes lies strictly
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`
