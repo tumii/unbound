@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -247,6 +248,109 @@ TEST(ArmPlacedKindTest, TurretItemsPlaceTheirTurretAndEveryOtherItemAMine) {
     EXPECT_EQ(armPlacedKind(ArmItem::k_protector_turret), DeployableKind::k_protector_turret);
     EXPECT_EQ(armPlacedKind(ArmItem::k_marker_turret), DeployableKind::k_marker_turret);
     EXPECT_EQ(armPlacedKind(ArmItem::k_grenade), DeployableKind::k_mine);
+}
+
+// --- PLAN-grenade-pouch-persists: carriedArmPouch, the pouch a respawn starts with. Reload
+// times and capacities are read from armReloadNs/armCapacity, never written as literals. ---
+
+constexpr suit::SuitType k_pouch_suit = suit::SuitType::k_heavy;
+
+std::uint8_t grenadeCap() { return armCapacity(k_pouch_suit, ArmItem::k_grenade); }
+NanosecondI64 grenadeReload() { return armReloadNs(ArmItem::k_grenade); }
+
+TEST(CarriedArmPouchTest, FullPouchStaysFull) {
+    ArmPouch const full{grenadeCap(), 0 * ns};
+    EXPECT_EQ(carriedArmPouch(full, 0 * ns, k_pouch_suit, ArmItem::k_grenade), full);
+    EXPECT_EQ(carriedArmPouch(full, grenadeReload() * 7, k_pouch_suit, ArmItem::k_grenade), full);
+}
+
+TEST(CarriedArmPouchTest, ZeroDeadTimeLeavesARunningRefillUnchanged) {
+    ArmPouch const last{0, grenadeReload() / 2};
+    EXPECT_EQ(carriedArmPouch(last, 0 * ns, k_pouch_suit, ArmItem::k_grenade), last);
+}
+
+TEST(CarriedArmPouchTest, OneNanosecondShortOfTheFinishAddsNoItem) {
+    NanosecondI64 const left = grenadeReload() / 2;
+    ArmPouch const last{1, left};
+    ArmPouch const got = carriedArmPouch(last, left - 1 * ns, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 1);
+    EXPECT_EQ(got.refill_remaining, 1 * ns);
+}
+
+TEST(CarriedArmPouchTest, FinishingExactlyOnARefillAddsOneAndStartsAFreshRefill) {
+    ASSERT_GE(grenadeCap(), 3);
+    NanosecondI64 const left = grenadeReload() / 3;
+    ArmPouch const got = carriedArmPouch(ArmPouch{0, left}, left, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 1);
+    EXPECT_EQ(got.refill_remaining, grenadeReload());
+}
+
+TEST(CarriedArmPouchTest, FinishingTheLastMissingItemExactlyGivesFullWithNoRefill) {
+    NanosecondI64 const left = grenadeReload() / 3;
+    auto const cap = grenadeCap();
+    ArmPouch const got = carriedArmPouch(ArmPouch{static_cast<std::uint8_t>(cap - 1), left}, left,
+                                         k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got, (ArmPouch{cap, 0 * ns}));
+}
+
+TEST(CarriedArmPouchTest, SeveralRefillsAddOneItemEach) {
+    ASSERT_GE(grenadeCap(), 4);
+    NanosecondI64 const r = grenadeReload();
+    NanosecondI64 const left = r / 4;
+    // Finish the running refill, then two whole refills, then a quarter into the next.
+    ArmPouch const got =
+        carriedArmPouch(ArmPouch{0, left}, left + r * 2 + r / 4, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 3);
+    EXPECT_EQ(got.refill_remaining, r - r / 4);
+}
+
+TEST(CarriedArmPouchTest, DeadLongerThanFillingGivesFull) {
+    auto const cap = grenadeCap();
+    ArmPouch const got = carriedArmPouch(ArmPouch{0, grenadeReload()}, grenadeReload() * (cap + 3),
+                                         k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got, (ArmPouch{cap, 0 * ns}));
+}
+
+TEST(CarriedArmPouchTest, ChangeToASmallerCapacityClampsToFull) {
+    auto const marker_cap = armCapacity(k_pouch_suit, ArmItem::k_marker_turret);
+    ASSERT_LT(marker_cap, grenadeCap());
+    ArmPouch const got = carriedArmPouch(ArmPouch{grenadeCap(), 0 * ns}, 0 * ns, k_pouch_suit,
+                                         ArmItem::k_marker_turret);
+    EXPECT_EQ(got, (ArmPouch{marker_cap, 0 * ns}));
+}
+
+TEST(CarriedArmPouchTest, ChangeToALargerCapacityKeepsTheCountAndTheRunningRefill) {
+    ASSERT_GT(grenadeCap(), armCapacity(k_pouch_suit, ArmItem::k_marker_turret));
+    NanosecondI64 const left = grenadeReload() / 2;
+    ArmPouch const got =
+        carriedArmPouch(ArmPouch{1, left}, left / 2, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 1);
+    EXPECT_EQ(got.refill_remaining, left - left / 2);
+}
+
+TEST(CarriedArmPouchTest, ACarriedRefillLongerThanTheNewReloadStillFinishesFirst) {
+    NanosecondI64 const left = grenadeReload() * 2;
+    ArmPouch const got = carriedArmPouch(ArmPouch{0, left}, grenadeReload() + 1 * ns, k_pouch_suit,
+                                         ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 0);
+    EXPECT_EQ(got.refill_remaining, left - grenadeReload() - 1 * ns);
+}
+
+TEST(CarriedArmPouchTest, NoRunningRefillWhileShortStartsAFreshOne) {
+    NanosecondI64 const r = grenadeReload();
+    ArmPouch const got =
+        carriedArmPouch(ArmPouch{1, 0 * ns}, r / 4, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(got.items_ready, 1);
+    EXPECT_EQ(got.refill_remaining, r - r / 4);
+    ArmPouch const done = carriedArmPouch(ArmPouch{1, 0 * ns}, r, k_pouch_suit, ArmItem::k_grenade);
+    EXPECT_EQ(done.items_ready, 2);
+}
+
+TEST(CarriedArmPouchTest, IsUsableAtCompileTime) {
+    static_assert(
+        carriedArmPouch(ArmPouch{0, 0 * ns}, 0 * ns, suit::SuitType::k_heavy, ArmItem::k_grenade)
+            .items_ready == 0);
+    SUCCEED();
 }
 
 }  // namespace
