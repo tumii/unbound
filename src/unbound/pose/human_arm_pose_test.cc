@@ -480,6 +480,21 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
         HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
         HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration);
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+        weapon::WeaponCategoryType const carrier =
+            carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
+        // A medium-carried gun is caught by the left hand at the hand-over key at half the
+        // switch; the right arm is still exactly the ready pose.
+        if (carrier == weapon::WeaponCategoryType::k_medium) {
+            EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+            expectReachingFor(
+                hc.suit, arms.left,
+                fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                              hc.weapons[static_cast<std::size_t>(hc.slot)],
+                              detail::handRadius(hc.suit)));
+            EXPECT_EQ(arms.right.hold, HandHold::k_ready);
+            expectReadyArm(arms.right, body, BodySide::k_right);
+            continue;
+        }
         for (auto const& [arm, done, side] :
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
@@ -505,17 +520,16 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
             }
-            // A pair-carried gun is caught at the hand-over pose at half the switch: the grip
-            // target is its grip there, the steadying hand still waits at the ready wrist.
-            weapon::WeaponCategoryType const carrier =
-                carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
-            if (carrier == weapon::WeaponCategoryType::k_small ||
-                carrier == weapon::WeaponCategoryType::k_medium) {
+            // A small-carried gun is caught by the right hand at the hand-over key at half the
+            // switch: the grip target is its grip there, the steadying hand still waits at the
+            // ready wrist.
+            if (carrier == weapon::WeaponCategoryType::k_small) {
                 if (done.hold == HandHold::k_grip) {
-                    expectReachingFor(hc.suit, arm,
-                                      fistGripPoint(handoverWeaponPose(state, aim, hc.slot),
-                                                    hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                                    detail::handRadius(hc.suit)));
+                    expectReachingFor(
+                        hc.suit, arm,
+                        fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                                      hc.weapons[static_cast<std::size_t>(hc.slot)],
+                                      detail::handRadius(hc.suit)));
                 } else {
                     expectReachingFor(hc.suit, arm, ready_wrist);
                 }
@@ -524,6 +538,92 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             expectReachingFor(hc.suit, arm, ready_wrist + (full_target - ready_wrist) * 0.5);
         }
     }
+}
+
+// humanArmPoses' \detail for a pair-carried current slot (PLAN-weapon-stow-and-equip): a small
+// gun is caught by the right hand at the hand-over key, a medium gun by the left hand, which
+// carries it until the right hand joins at t = 3/4 and then returns to its own target. Sampled in
+// every phase of the schedule.
+TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
+    int small_seen = 0;
+    int medium_seen = 0;
+    for (HoldCase const& hc : holdCases()) {
+        weapon::WeaponCategoryType const carrier = carrierClass(hc.suit, hc.weapons, hc.slot);
+        bool const medium = carrier == weapon::WeaponCategoryType::k_medium;
+        if (!medium && carrier != weapon::WeaponCategoryType::k_small) continue;
+        weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
+        std::int64_t const duration = toNanos(slotSwitchDuration(hc.suit, hc.weapons, hc.slot));
+        for (double const t : {0.25, 0.5, 0.625, 0.75, 0.875}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.slots.switched_at =
+                k_now -
+                static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
+            ASSERT_NEAR(slotSwitchProgress(state, k_now), t, 1e-9);
+            WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(-0.3, 0.0));
+            SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " slot "
+                                              << static_cast<int>(hc.slot) << " t " << t);
+            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+            HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration * ns);
+            BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+            Vec3<Length> const ready_right =
+                partOf(body, BodyPartKind::k_hand, BodySide::k_right).a;
+            Vec3<Length> const ready_left = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+            Length const hand_radius = detail::handRadius(hc.suit);
+            WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
+            Vec3<Length> const caught = fistGripPoint(h, w, hand_radius);
+            Vec3<Length> const carried = fistGripPoint(
+                blendWeaponPose(h, firingWeaponPose(state, aim, hc.slot), 2.0 * t - 1.0), w,
+                hand_radius);
+            // The left hand's own settled target: the steady point, else the ready wrist.
+            std::optional<Vec3<Length>> left_final;
+            if (settled.left.hold == HandHold::k_steady) {
+                left_final =
+                    leftSteadyPoint(handHeldBox(state, aim, hc.slot), settled.left.shoulder,
+                                    reachOf(hc.suit) * k_steady_reach_fraction);
+            } else if (settled.left.hold == HandHold::k_ready) {
+                left_final = ready_left;
+            }
+            if (!medium) {
+                ++small_seen;
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(
+                    hc.suit, arms.right,
+                    t <= 0.5 ? ready_right + (caught - ready_right) * (2.0 * t) : carried);
+                if (settled.left.hold == HandHold::k_steady) {
+                    ASSERT_TRUE(left_final.has_value());
+                    expectReachingFor(
+                        hc.suit, arms.left,
+                        t <= 0.5 ? ready_left
+                                 : ready_left + (*left_final - ready_left) * (2.0 * t - 1.0));
+                }
+                continue;
+            }
+            ++medium_seen;
+            if (t <= 0.5) {
+                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left,
+                                  ready_left + (caught - ready_left) * (2.0 * t));
+                expectReadyArm(arms.right, body, BodySide::k_right);
+            } else if (t <= 0.75) {
+                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left, carried);
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.right,
+                                  ready_right + (carried - ready_right) * (4.0 * t - 2.0));
+            } else {
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.right, carried);
+                if (!left_final.has_value()) continue;  // a laser: not part of the catch clause
+                EXPECT_EQ(arms.left.hold, settled.left.hold == HandHold::k_steady
+                                              ? HandHold::k_steady
+                                              : HandHold::k_grip);
+                expectReachingFor(hc.suit, arms.left,
+                                  carried + (*left_final - carried) * (4.0 * t - 3.0));
+            }
+        }
+    }
+    EXPECT_GT(small_seen, 0);
+    EXPECT_GT(medium_seen, 0);
 }
 
 // Distance from `p` to the solid `box` (0 inside).
@@ -934,6 +1034,76 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     EXPECT_TRUE(reloading_seen);
     EXPECT_EQ(lowest_during_reload, 0.0);
     EXPECT_TRUE(reload_done);
+}
+
+// --- the hand-over key's reach (derivedHandover's \detail, reviewer F8) ---
+
+// `w` placed so that `carrierClass` gives it `carrier`: the carriers of `w`'s own class up to
+// below `carrier` are taken by fillers in lower positions. nullopt when that does not work out.
+std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType suit,
+                                                              weapon::WeaponType w,
+                                                              weapon::WeaponCategoryType carrier) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    auto const capacity = [&](weapon::WeaponCategoryType c) {
+        if (c == weapon::WeaponCategoryType::k_side_arm) return static_cast<int>(cap.sidearm);
+        if (c == weapon::WeaponCategoryType::k_small) return static_cast<int>(cap.small);
+        if (c == weapon::WeaponCategoryType::k_medium) return static_cast<int>(cap.medium);
+        return 0;
+    };
+    auto const first = [](weapon::WeaponCategoryType c) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const t = static_cast<weapon::WeaponType>(i);
+            if (weapon::category(t) == c) return t;
+        }
+        return weapon::WeaponType::k_none;
+    };
+    SlotWeapons weapons = emptyWeapons();
+    std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    for (auto c = static_cast<std::size_t>(weapon::category(w));
+         c < static_cast<std::size_t>(carrier); ++c) {
+        for (int n = 0; n < capacity(static_cast<weapon::WeaponCategoryType>(c)); ++n) {
+            weapons[position++] = first(static_cast<weapon::WeaponCategoryType>(c));
+        }
+    }
+    weapons[position] = w;
+    auto const slot = static_cast<InventorySlot>(position);
+    if (carrierClass(suit, weapons, slot) != carrier) return std::nullopt;
+    return std::pair{weapons, slot};
+}
+
+// Every gun `carrierClass` can put on the small carrier (side arm and small, the ball launcher
+// included when it is one) has its fist grip at the hand-over key within the right arm's reach of
+// the right shoulder joint, on every suit, at level aim and a turned heading.
+TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (suit::describe(suit).capacity.small == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            weapon::WeaponCategoryType const own = weapon::category(w);
+            if (own != weapon::WeaponCategoryType::k_side_arm &&
+                own != weapon::WeaponCategoryType::k_small) {
+                continue;
+            }
+            auto const placed = placedOn(suit, w, weapon::WeaponCategoryType::k_small);
+            if (!placed) continue;
+            for (double const yaw : {0.0, 2.1}) {
+                PlayerState const state = holding(suit, placed->first, placed->second);
+                WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                Vec3<Length> const shoulder =
+                    partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a;
+                Vec3<Length> const fist =
+                    fistGripPoint(swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
+                                  w, detail::handRadius(suit));
+                EXPECT_LE(magnitude(fist - shoulder).numerical_value_in(mm),
+                          reachOf(suit).numerical_value_in(mm))
+                    << suit::name(suit) << " " << weapon::name(w) << " yaw " << yaw;
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace

@@ -15,6 +15,8 @@
 #include "src/unbound/pose/arm_chain.hpp"
 #include "src/unbound/pose/arm_rig.hpp"
 #include "src/unbound/pose/body_frame.hpp"
+#include "src/unbound/pose/handover_pose.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/pose/weapon_motion.hpp"
 #include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
@@ -32,7 +34,7 @@ using Category = weapon::WeaponCategoryType;
 ///   chord).
 constexpr std::size_t k_carrier_hint_candidates = 24;
 
-/// \brief How far (mm) a reaching member should stay outside the other carriers' rest boxes for a
+/// \brief How far (mm) a reaching member should stay outside the other carriers' stows for a
 ///   candidate to count as clear.
 constexpr double k_carrier_rest_margin_mm = 5.0;
 
@@ -80,8 +82,8 @@ std::array<Vec3<Length>, 6> foldedPair(Vec3<Length> const& root,
 }
 
 /// \brief The reaching member's hint of `carrierArmPoses`' documentation: five points from `start`
-///   to `target` spaced evenly along the chord, the three inner ones standing off it by `sqrt(L^2 -
-///   (d/4)^2)` along `away` (unit, orthogonal to the chord).
+///   to `target` spaced evenly along the chord, the second and fourth standing off it by `sqrt(L^2
+///   - (d/4)^2)` along `away` (unit, orthogonal to the chord), so every hint segment is `L` long.
 /// \pre `|target - start| <= 4 * length`.
 std::array<Vec3<Length>, 5> reachHint(Vec3<Length> const& start, Vec3<Length> const& target,
                                       Vec3<double> const& away, Length length) {
@@ -94,7 +96,7 @@ std::array<Vec3<Length>, 5> reachHint(Vec3<Length> const& start, Vec3<Length> co
         std::sqrt(std::max(0.0, length_mm * length_mm - quarter_mm * quarter_mm)) * mm;
     std::array<Vec3<Length>, 5> hint{};
     for (std::size_t k = 0; k <= 4; ++k) {
-        double const stand_off = k == 0 || k == 4 ? 0.0 : 1.0;
+        double const stand_off = k % 2 == 1 ? 1.0 : 0.0;
         hint[k] = start + along * (quarter_mm * static_cast<double>(k) * mm) +
                   away * (offset * stand_off);
     }
@@ -218,19 +220,38 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         if (pair.segment_count == 0) return;
         Length const length = MilliMeterF64{pair.segment_length};
         Length const radius = MilliMeterF64{pair.segment_radius};
-        Length const rise = MilliMeterF64{p.backpack_half.up * 2 / 3} * fold_sign;
+        Length const rise = MilliMeterF64{2 * pair.segment_radius} * fold_sign;
         std::optional<std::size_t> const slot = carriedSlot(state, carrier);
         std::optional<WeaponBoxPose> box;
-        if (slot.has_value()) {
+        bool front_holds = false;
+        bool aft_holds = false;
+        if (slot.has_value() && boxes[*slot].has_value()) {
+            box = boxes[*slot];
             bool const current = *slot == state.slots.current;
             bool const leaving = isLeavingSlot(state, *slot, progress);
-            bool const holds = current ? progress <= 0.5 : (!leaving || progress >= 0.5);
-            if (holds) box = boxes[*slot];
+            if (current) {
+                front_holds = progress <= 0.0;
+                aft_holds = progress <= 0.5;
+            } else if (leaving) {
+                if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
+                    aft_holds = progress >= 0.5;
+                } else {
+                    front_holds = progress >= 0.5;
+                }
+            } else {
+                front_holds = true;
+                aft_holds = true;
+            }
         }
+        double const front_side = carrier == Category::k_medium ? 1.0 : -1.0;
         bool const at_rest = slot.has_value() && *slot != state.slots.current &&
                              !isLeavingSlot(state, *slot, progress);
+        double const stow_half_length_mm =
+            box.has_value() ? box->half_extents.z.numerical_value_in(mm) : 0.0;
         double const width_bound_mm =
-            (p.backpack_half.right + 2 * pair.segment_radius).numerical_value_in(mm);
+            std::max(static_cast<double>(p.backpack_half.right.numerical_value_in(mm)),
+                     stow_half_length_mm) +
+            static_cast<double>((2 * pair.segment_radius).numerical_value_in(mm));
         std::array<WeaponBoxPose, k_inventory_slot_count> rest_boxes{};
         std::size_t rest_count = 0;
         for (std::size_t other = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -252,9 +273,10 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             Vec3<Length> const root = detail::bodyPoint(state, heading, root_offset);
             std::array<Vec3<Length>, 6> joints =
                 foldedPair(root, heading, sign, length, radius, rise);
-            if (box.has_value()) {
+            bool const holds_front = sign == front_side;
+            if (box.has_value() && (holds_front ? front_holds : aft_holds)) {
                 Vec3<Length> const target =
-                    box->center + box->forward * (box->half_extents.z * sign);
+                    box->center + box->forward * (box->half_extents.z * (holds_front ? 1.0 : -1.0));
                 if (magnitude(target - joints[1]) <= 4.0 * length) {
                     joints = reachWithCandidates(
                         joints, target, heading, sign, length, torso, other_rests,
@@ -268,8 +290,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                                                          .segment_radius = radius};
         }
     };
-    add_pair(carriers.small_pair, Category::k_small, -1.0);
-    add_pair(carriers.medium_pair, Category::k_medium, 1.0);
+    add_pair(carriers.small_pair, Category::k_small, 1.0);
+    add_pair(carriers.medium_pair, Category::k_medium, -1.0);
 
     CarrierArmGeometry const& large = carriers.large_arm;
     if (large.segment_count > 0) {
@@ -277,16 +299,14 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         std::array<Vec3<Length>, 6> joints{};
         if (slot.has_value() && boxes[*slot].has_value()) {
             WeaponBoxPose const& box = *boxes[*slot];
-            Length const z = box.half_extents.z;
-            Length g = -z;
             bool const current = *slot == state.slots.current;
-            if (current || isLeavingSlot(state, *slot, progress)) {
-                Length const g_star = firingGripParameter(
-                    state, aim.frame, -1.0,
-                    firingWeaponPose(state, aim, static_cast<InventorySlot>(*slot)));
-                g = -z + (g_star + z) * (current ? progress : 1.0 - progress);
-            }
-            ChainPosture const posture = weaponArmPose(state, aim.frame, -1.0, box, g);
+            double const slide = current                                 ? progress
+                                 : isLeavingSlot(state, *slot, progress) ? 1.0 - progress
+                                                                         : 0.0;
+            Vec3<Length> const rail_front = armGripPoint(box, box.half_extents.z);
+            Vec3<Length> const trigger = triggerGripPoint(box, state.loadout.weapons[*slot]);
+            ChainPosture const posture = weaponArmPoseAt(
+                state, aim.frame, -1.0, rail_front + (trigger - rail_front) * slide);
             joints = {posture.joint[0], posture.joint[1], posture.joint[2],
                       Vec3<Length>{},   Vec3<Length>{},   Vec3<Length>{}};
         } else {
