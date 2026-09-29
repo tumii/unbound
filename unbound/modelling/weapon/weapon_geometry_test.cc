@@ -723,7 +723,7 @@ TEST(WeaponBoreHalfExtentsTest, TheShotgunHoldsTwoBoresSideBySide) {
     weapon::WeaponType const type = weapon::WeaponType::k_shotgun;
     MilliMeterI32 const bore = drawnRoundRadius(type) + k_weapon_bore_wall;
     FrameOffsetMm const b = weaponBoreHalfExtents(type);
-    EXPECT_EQ(b.right, 2 * bore);
+    EXPECT_EQ(b.right, (2 * bore) + k_shotgun_barrel_gap);
     EXPECT_EQ(b.up, bore);
 }
 
@@ -804,7 +804,8 @@ TEST(ChaingunRingRadiusTest, IsZeroForEveryNonChaingun) {
 }
 
 // weaponBoxHalfExtents' \detail: the class rule for every gun but the impalers.
-TEST(WeaponBoxHalfExtentsTest, EveryNonImpalerGunFollowsTheClassRule) {
+// The class length; the cross-section just big enough for the bore and a valid grip.
+TEST(WeaponBoxHalfExtentsTest, EveryNonImpalerGunFollowsTheBoreAndGripRule) {
     int checked = 0;
     for (weapon::WeaponType const type : allTypes()) {
         Category const c = weapon::describe(type).category;
@@ -813,14 +814,16 @@ TEST(WeaponBoxHalfExtentsTest, EveryNonImpalerGunFollowsTheClassRule) {
         FrameOffsetMm const bore = weaponBoreHalfExtents(type);
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
         EXPECT_EQ(box.forward, target.forward) << weapon::name(type);
-        EXPECT_EQ(box.right, std::max(target.right, bore.right)) << weapon::name(type);
-        EXPECT_EQ(box.up, std::max(target.up, bore.up)) << weapon::name(type);
+        EXPECT_EQ(box.right, std::max(k_weapon_grip_min_half_section.right, bore.right))
+            << weapon::name(type);
+        EXPECT_EQ(box.up, std::max(k_weapon_grip_min_half_section.up, bore.up))
+            << weapon::name(type);
         ++checked;
     }
     EXPECT_GT(checked, 10);
 }
 
-TEST(WeaponBoxHalfExtentsTest, ImpalerSpinesFollowTheClassRuleAndTheEnvelopeBoundsThem) {
+TEST(WeaponBoxHalfExtentsTest, ImpalerSpinesFollowTheBoreAndGripRuleAndTheEnvelopeBoundsThem) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
           weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
@@ -831,8 +834,10 @@ TEST(WeaponBoxHalfExtentsTest, ImpalerSpinesFollowTheClassRuleAndTheEnvelopeBoun
         FrameOffsetMm const bore = weaponBoreHalfExtents(type);
         FrameOffsetMm const spine = weaponGripHalfExtents(type);
         EXPECT_EQ(spine.forward, target.forward) << weapon::name(type);
-        EXPECT_EQ(spine.right, std::max(target.right, bore.right)) << weapon::name(type);
-        EXPECT_EQ(spine.up, std::max(target.up, bore.up)) << weapon::name(type);
+        EXPECT_EQ(spine.right, std::max(k_weapon_grip_min_half_section.right, bore.right))
+            << weapon::name(type);
+        EXPECT_EQ(spine.up, std::max(k_weapon_grip_min_half_section.up, bore.up))
+            << weapon::name(type);
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
         EXPECT_EQ(box.forward, target.forward) << weapon::name(type);
         EXPECT_EQ(box.right, box.up) << weapon::name(type);
@@ -860,10 +865,49 @@ TEST(WeaponBoxHalfExtentsTest, EveryWeaponsCrossSectionHoldsItsBore) {
     }
 }
 
-TEST(WeaponBoxHalfExtentsTest, GrenadeLaunchersStrictlyIncreaseWithSize) {
-    expectStrictlyIncreasing(weapon::WeaponType::k_grenade_launcher_s,
-                             weapon::WeaponType::k_grenade_launcher_m,
-                             weapon::WeaponType::k_grenade_launcher_l);
+// The class target is a maximum: a gun's cross-section exceeds it only where its bore does.
+TEST(WeaponBoxHalfExtentsTest, TheClassTargetBoundsEveryGunWhoseBoreFitsIt) {
+    for (weapon::WeaponType const type : allTypes()) {
+        Category const c = weapon::describe(type).category;
+        if (!isGunCategory(c)) continue;
+        FrameOffsetMm const target = weaponClassTarget(c);
+        FrameOffsetMm const bore = weaponBoreHalfExtents(type);
+        FrameOffsetMm const grip = weaponGripHalfExtents(type);
+        EXPECT_LE(grip.right, std::max(target.right, bore.right)) << weapon::name(type);
+        EXPECT_LE(grip.up, std::max(target.up, bore.up)) << weapon::name(type);
+        EXPECT_GE(grip.right, k_weapon_grip_min_half_section.right) << weapon::name(type);
+        EXPECT_GE(grip.up, k_weapon_grip_min_half_section.up) << weapon::name(type);
+    }
+}
+
+TEST(WeaponGripMinHalfSectionTest, IsWiderThanTheTriggerBox) {
+    EXPECT_GT(k_weapon_grip_min_half_section.right, k_weapon_trigger_half_extents.right);
+}
+
+// The rear block reaches from the envelope's rear face to the barrels' rear end, S/M/L.
+TEST(WeaponPartsTest, TheChaingunRearBlockMeetsTheBarrels) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        ASSERT_FALSE(parts.empty());
+        FrameOffsetMm const e = weaponBoxHalfExtents(type);
+        WeaponPart const& block = parts[0];
+        EXPECT_FALSE(block.spins) << weapon::name(type);
+        EXPECT_EQ(block.offset.forward - block.half_extents.forward, -e.forward)
+            << weapon::name(type);
+        EXPECT_EQ(block.half_extents.right, e.right) << weapon::name(type);
+        EXPECT_EQ(block.half_extents.up, e.up) << weapon::name(type);
+        MilliMeterI32 const block_front = block.offset.forward + block.half_extents.forward;
+        int barrels = 0;
+        for (WeaponPart const& part : parts) {
+            if (!part.spins) continue;
+            ++barrels;
+            EXPECT_EQ(part.offset.forward - part.half_extents.forward, block_front)
+                << weapon::name(type);
+        }
+        EXPECT_GT(barrels, 0);
+    }
 }
 
 // weaponBoxHalfExtents' \detail states these values as the contract (unchanged by the plan).

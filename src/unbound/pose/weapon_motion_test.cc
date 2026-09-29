@@ -1991,5 +1991,55 @@ TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     }
 }
 
+// fistGripPoint's \brief: a hand sphere there has its top on the grip box's bottom face, straight
+// under the trigger box's centre.
+TEST(FistGripPointTest, TheFistsTopMeetsTheGripsBottomFaceUnderTheTrigger) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
+        if (!trigger.has_value()) continue;
+        WeaponBoxPose const box = tiltedEnvelope(type);
+        Vec3<Length> const o = weaponFrameVec(trigger->offset);
+        Vec3<Length> const g = weaponFrameVec(weaponGripHalfExtents(type));
+        for (Length const hand : {55.0 * mm, 70.0 * mm}) {
+            Vec3<Length> const d = fistGripPoint(box, type, hand) - box.center;
+            EXPECT_QUANTITY_NEAR(-g.y, dot(d, box.up) + hand, k_tol) << weapon::name(type);
+            EXPECT_QUANTITY_NEAR(o.x, dot(d, box.right), k_tol) << weapon::name(type);
+            EXPECT_QUANTITY_NEAR(o.z, dot(d, box.forward), k_tol) << weapon::name(type);
+            Vec3<Length> const below = triggerGripPoint(box, type) - fistGripPoint(box, type, hand);
+            EXPECT_GT(dot(below, box.up), 0.0 * mm) << "the wrist is under the trigger";
+        }
+    }
+}
+
+// Every corner of the trigger box's bottom face lies inside the fist of a hand radius above the
+// trigger's half diagonal.
+TEST(FistGripPointTest, AFistLargerThanTheTriggerHoldsItsLowerCorners) {
+    Vec3<Length> const t = weaponFrameVec(k_weapon_trigger_half_extents);
+    Length const hand = magnitude(t) + 1.0 * mm;
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_l,
+          weapon::WeaponType::k_impaler_m}) {
+        WeaponBoxPose const box = tiltedEnvelope(type);
+        Vec3<Length> const fist = fistGripPoint(box, type, hand);
+        Vec3<Length> const trigger = triggerGripPoint(box, type);
+        for (double const sx : {-1.0, 1.0}) {
+            for (double const sz : {-1.0, 1.0}) {
+                Vec3<Length> const corner =
+                    trigger + box.right * (t.x * sx) + box.forward * (t.z * sz) - box.up * t.y;
+                EXPECT_LE(magnitude(corner - fist), hand) << weapon::name(type);
+            }
+        }
+    }
+}
+
+TEST(FistGripPointTest, MovesWithTheBoxUnderTranslation) {
+    weapon::WeaponType const type = weapon::WeaponType::k_shotgun;
+    WeaponBoxPose const box = tiltedEnvelope(type);
+    WeaponBoxPose moved = box;
+    Vec3<Length> const shift{120.0 * mm, -40.0 * mm, 300.0 * mm};
+    moved.center = box.center + shift;
+    expectNear(fistGripPoint(box, type, 60.0 * mm) + shift, fistGripPoint(moved, type, 60.0 * mm));
+}
+
 }  // namespace
 }  // namespace unbound
