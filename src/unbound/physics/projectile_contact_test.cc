@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -1123,7 +1124,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushes
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_free);
 }
 
-// AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff over
+// AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
+// nearest point of its hit volume, PLAN-flag-blast-push) over
 // the k_flag body mass, scaled by k_flag_impulse_scale and not capped -- even a push of tens of
 // m/s.
 TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
@@ -1140,7 +1142,12 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         std::vector<ProjectileState> rounds = {flag};
         MomentumF64 const peak = peak_kg_mm_s * kg * mm / s;
         applyExplosionForce(blast, peak, 0.0, 3, 0, &agents, &rounds);
-        double const falloff = 1.0 - (1000.0 * mm / radius).numerical_value_in(mp_units::one);
+        Vec3<Length> const blast_at{0.0 * mm, 0.0 * mm, 0.0 * mm};
+        Vec3<Length> const base{
+            0.0 * mm, 0.0 * mm,
+            Length{flag.position.z} - weapon::describe(weapon::ProjectileType::k_flag).radius};
+        Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
+        double const falloff = 1.0 - (d / radius).numerical_value_in(mp_units::one);
         Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
                                k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;

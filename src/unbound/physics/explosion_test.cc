@@ -733,8 +733,6 @@ TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {
 // PLAN-flag-blast-push regression: a blast at patch height 0.3 m beside the patch's +x face of a
 // free flag pushes it away (-x), not down toward its pole base.
 TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
-    GTEST_SKIP() << "PLAN-flag-blast-push: enabled once the flag push is measured at the nearest "
-                    "point of the flag hit volume";
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;

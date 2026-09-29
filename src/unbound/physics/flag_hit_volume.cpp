@@ -4,6 +4,7 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {
@@ -79,6 +80,32 @@ Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& poin
     Vec3<double> const nearest =
         magnitude(pole_point - p) <= magnitude(patch_point - p) ? pole_point : patch_point;
     return Vec3<Length>{nearest.x * mm, nearest.y * mm, nearest.z * mm};
+}
+
+Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak_impulse,
+                             Vec3<Length> const& base) {
+    double const radius_mm = toMillimetersF64(explosionRadius(explosion));
+    if (radius_mm <= 0.0) return Vec3d{};
+    Vec3<Length> const centre{explosion.position.x, explosion.position.y, explosion.position.z};
+    Vec3<double> const c = toMmVec(centre);
+    Vec3<double> const offset = toMmVec(nearestFlagPoint(base, centre)) - c;
+    double const distance = magnitude(offset);
+    if (distance >= radius_mm) return Vec3d{};
+
+    Vec3<double> direction{0.0, 0.0, 1.0};
+    if (distance >= 1.0) {
+        direction = offset * (1.0 / distance);
+    } else {
+        Vec3<double> const b = toMmVec(base);
+        Vec3<double> const across{b.x - c.x, b.y - c.y, 0.0};
+        double const across_length = magnitude(across);
+        if (across_length >= 1.0) direction = across * (1.0 / across_length);
+    }
+    double const speed_mm_s = (scaled_peak_impulse * (1.0 - distance / radius_mm) /
+                               weapon::describe(weapon::ProjectileType::k_flag).mass)
+                                  .numerical_value_in(mm / s) *
+                              k_flag_impulse_scale;
+    return Vec3d{direction.x * speed_mm_s, direction.y * speed_mm_s, direction.z * speed_mm_s};
 }
 
 std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
