@@ -275,6 +275,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          IntField{&GameConfig::tutorial_completed, 0, 1}},
         {"speed_unit", ConfigSection::k_player,
          EnumField{&GameConfig::speed_unit, {"kmh", "ms", "mph"}}},
+        {"client_record_replays", ConfigSection::k_player,
+         BoolField{&GameConfig::client_record_replays}},
+        {"client_replay_fidelity", ConfigSection::k_player,
+         EnumField{&GameConfig::client_replay_fidelity, {"low", "high"}}},
+        {"replay_ring", ConfigSection::k_player, BoolField{&GameConfig::replay_ring}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
@@ -304,6 +309,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bots", ConfigSection::k_server, IntField{&GameConfig::bots, 0, 32}},
         {"bot_team", ConfigSection::k_server,
          IntField{&GameConfig::bot_team, 0, static_cast<int>(k_max_teams)}},
+        {"record_replays", ConfigSection::k_server, IntField{&GameConfig::record_replays, 0, 1}},
+        {"replay_fidelity", ConfigSection::k_server,
+         EnumField{&GameConfig::replay_fidelity, {"low", "high"}}},
 
         {"mouse_dpi", ConfigSection::k_input, IntField{&GameConfig::mouse_dpi, 100, 32000}},
         {"mouse_cm_per_360", ConfigSection::k_input,
@@ -384,6 +392,10 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bind_time_slower", ConfigSection::k_input, BindingField{&GameConfig::bind_time_slower}},
         {"bind_time_reset", ConfigSection::k_input, BindingField{&GameConfig::bind_time_reset}},
         {"bind_time_pause", ConfigSection::k_input, BindingField{&GameConfig::bind_time_pause}},
+        {"bind_replay_record", ConfigSection::k_input,
+         BindingField{&GameConfig::bind_replay_record}},
+        {"bind_replay_save_ring", ConfigSection::k_input,
+         BindingField{&GameConfig::bind_replay_save_ring}},
 
         {"screenshot_dir", ConfigSection::k_graphics, StringField{&GameConfig::screenshot_dir}},
     };
