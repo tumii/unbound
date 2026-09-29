@@ -165,24 +165,42 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief Whether the just-left slot `slot` returns beside its own flank (fix round 1,
-///   orchestrator decision 2026-09-29): true exactly when `slot` is `state.slots.previous`,
-///   differs from `state.slots.current`, and both are pair-carried by different pairs
-///   (`carrierClass` of one `k_small` and of the other `k_medium`). In such a direct switch the
-///   incoming gun comes up beside the flank where the outgoing one would be handed back, so the
-///   outgoing gun runs its own equip path backwards instead (`weaponBoxPoses`) and the two pass on
-///   opposite sides of the body. Independent of the switch progress. Pure.
+/// \brief Whether the current slot's carrier needs the human hand on `side` (`k_left` or
+///   `k_right`) before half its switch, i.e. gives that hand a target other than its ready wrist
+///   for some `t < 1/2` (pose/human_arm_pose.hpp `humanArmPoses`): the right hand for a `k_small`
+///   (it reaches for the hand-over key) or `k_side_arm` carrier (it draws the side arm), the left
+///   hand for a `k_medium` (it catches the gun), `k_large` or `k_arm` carrier (the laser arm);
+///   neither for `k_melee`, `k_none` or `k_count`. A melee swing in flight is not counted. Pure.
+/// \pre `state.slots.current < k_inventory_slot_count`; `side` is `k_left` or `k_right`.
+[[nodiscard]] inline bool currentSlotNeedsHand(PlayerState const& state, BodySide side) {
+    using Category = weapon::WeaponCategoryType;
+    Category const incoming = carrierClass(state.suit_type, state.loadout.weapons,
+                                           static_cast<InventorySlot>(state.slots.current));
+    if (side == BodySide::k_right) {
+        return incoming == Category::k_small || incoming == Category::k_side_arm;
+    }
+    return incoming == Category::k_medium || incoming == Category::k_large ||
+           incoming == Category::k_arm;
+}
+
+/// \brief Whether the just-left slot `slot` returns beside its own flank (fix rounds 1 and 3,
+///   orchestrator decisions 2026-09-29): true exactly when `slot` is `state.slots.previous`,
+///   differs from `state.slots.current`, is pair-carried (`carrierClass` `k_small` or `k_medium`),
+///   and the current slot needs the human hand on the flank its unequip path hands it back on
+///   (`currentSlotNeedsHand`: the left hand for a small gun, whose unequip path ends beside the
+///   left flank; the right hand for a medium gun). Then the gun runs its own equip path backwards
+///   (`unequipSwingPose`) beside its own flank, held by the hand on that side, which the current
+///   slot never needs as well: in a direct small<->medium switch the two guns pass on opposite
+///   sides of the body. Independent of the switch progress. Pure.
 /// \pre `slot`, `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`.
 [[nodiscard]] inline bool returnsBesideOwnFlank(PlayerState const& state, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;
     auto const index = static_cast<std::size_t>(slot);
     if (state.slots.previous == state.slots.current || index != state.slots.previous) return false;
     Category const outgoing = carrierClass(state.suit_type, state.loadout.weapons, slot);
-    Category const incoming = carrierClass(state.suit_type, state.loadout.weapons,
-                                           static_cast<InventorySlot>(state.slots.current));
-    bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
-    bool const incoming_pair = incoming == Category::k_small || incoming == Category::k_medium;
-    return outgoing_pair && incoming_pair && outgoing != incoming;
+    if (outgoing == Category::k_small) return currentSlotNeedsHand(state, BodySide::k_left);
+    if (outgoing == Category::k_medium) return currentSlotNeedsHand(state, BodySide::k_right);
+    return false;
 }
 
 /// \brief The box of `slot`'s gun at `key`, for its carrier `c = carrierClass(state.suit_type,
@@ -229,6 +247,37 @@ namespace detail {
     return detail::swingKeyframeFor(
         state, aim.frame, weaponFrameVec(weaponFoldedHalfExtents(weapon)),
         carrierClass(state.suit_type, state.loadout.weapons, slot), key);
+}
+
+/// \brief The box of the just-left pair-carried slot `slot` at switch progress `t` (its unequip),
+///   with `K(key) = swingKeyframe(state, aim, slot, key)`, `G' = firingWeaponPose(state, aim,
+///   slot)` and `blend = blendWeaponPose`: when `returnsBesideOwnFlank(state, slot)`, its equip
+///   path backwards: `blend(G', K(k_hand_over), 2t)` for `t <= 1/2`, `blend(K(k_hand_over),
+///   K(k_hip_down), 4t - 2)` for `1/2 < t <= 3/4`, `blend(K(k_hip_down), K(k_stow), 4t - 3)` after;
+///   otherwise the unequip path: `blend(G', K(k_front_turned), 4t)` for `t <= 1/4`,
+///   `blend(K(k_front_turned), K(k_hand_back), 4t - 1)` for `1/4 < t <= 1/2`,
+///   `blend(K(k_hand_back), K(k_hip_up), 4t - 2)` for `1/2 < t <= 3/4`, `blend(K(k_hip_up),
+///   K(k_stow), 4t - 3)` after. `t` is not clamped by this function (the blends clamp). Pure.
+/// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied and carried by `k_small` or
+///   `k_medium`; `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`.
+[[nodiscard]] inline WeaponBoxPose unequipSwingPose(PlayerState const& state, WeaponAim const& aim,
+                                                    InventorySlot slot, double t) {
+    WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
+    WeaponBoxPose const stow = swingKeyframe(state, aim, slot, SwingKey::k_stow);
+    if (returnsBesideOwnFlank(state, slot)) {
+        WeaponBoxPose const hand_over = swingKeyframe(state, aim, slot, SwingKey::k_hand_over);
+        WeaponBoxPose const hip_down = swingKeyframe(state, aim, slot, SwingKey::k_hip_down);
+        if (t <= 0.5) return blendWeaponPose(held_as_if_current, hand_over, 2.0 * t);
+        if (t <= 0.75) return blendWeaponPose(hand_over, hip_down, 4.0 * t - 2.0);
+        return blendWeaponPose(hip_down, stow, 4.0 * t - 3.0);
+    }
+    WeaponBoxPose const turned = swingKeyframe(state, aim, slot, SwingKey::k_front_turned);
+    WeaponBoxPose const hand_back = swingKeyframe(state, aim, slot, SwingKey::k_hand_back);
+    WeaponBoxPose const hip_up = swingKeyframe(state, aim, slot, SwingKey::k_hip_up);
+    if (t <= 0.25) return blendWeaponPose(held_as_if_current, turned, 4.0 * t);
+    if (t <= 0.5) return blendWeaponPose(turned, hand_back, 4.0 * t - 1.0);
+    if (t <= 0.75) return blendWeaponPose(hand_back, hip_up, 4.0 * t - 2.0);
+    return blendWeaponPose(hip_up, stow, 4.0 * t - 3.0);
 }
 
 }  // namespace unbound

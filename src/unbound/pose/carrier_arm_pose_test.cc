@@ -170,13 +170,13 @@ Vec3<Length> waypointOf(PlayerState const& state, WeaponAim const& aim, CarrierA
            h.horizontal * (std::sqrt(l_mm * l_mm - r * r) * mm);
 }
 
-// The folded pair's effector: the waypoint raised by `v = -/+ backpack_half.up*2/3` for the
-// small/medium pair.
+// The folded pair's effector: the waypoint moved by `v = +/- 2 * segment_radius` (up for the small
+// pair, down for the medium pair).
 Vec3<Length> foldedEffector(PlayerState const& state, WeaponAim const& aim,
                             CarrierArmPose const& arm) {
-    MilliMeterI32 const q = suitGeometry(state.suit_type).body_proportions.backpack_half.up * 2 / 3;
+    MilliMeterI32 const q = 2 * carrierGeometry(state.suit_type, arm.carrier).segment_radius;
     double const v = static_cast<double>(q.numerical_value_in(mm)) *
-                     (arm.carrier == Category::k_small ? -1.0 : 1.0);
+                     (arm.carrier == Category::k_small ? 1.0 : -1.0);
     return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
 }
 

@@ -57,10 +57,13 @@ struct CarrierArmPoses {
 ///   the left member), `segment_count` 5:
 ///   - `joint[0] = R`, `joint[1] = R + h.right * (c * r) - h.horizontal * sqrt(L^2 - r^2)` (the
 ///     waypoint: straight back along the pack's side, ending behind the pack).
-///   - Folded: with `q = backpack_half.up * 2 / 3` (integer mm) and `v = -q` for the small pair,
-///     `+q` for the medium pair, `joint[k+1] = joint[k] + h.horizontal * σ_k * sqrt(L^2 - (v/4)^2)
-///     + world_up * v/4` with `σ = (+1, -1, +1, -1)` for `k = 1..4`: a flat zigzag in the vertical
-///     plane `c * r` outward of the root, down (small) or up (medium) by `q` in total.
+///   - Folded: with `v = +2r` for the small pair and `-2r` for the medium pair, `joint[k+1] =
+///     joint[k] + h.horizontal * σ_k * sqrt(L^2 - (v/4)^2) + world_up * v/4` with `σ = (+1, -1,
+///     +1, -1)` for `k = 1..4`: a flat zigzag in the vertical plane `c * r` outward of the root,
+///     lying along the pack's side edge the pair is mounted on and stepping two segment radii in
+///     total toward the pack's interior height (the small pair up from the bottom edge, the medium
+///     pair down from the top edge; fix round 3: no member above the pack's top or below its
+///     bottom).
 ///   - Target `T` (which member holds what, PLAN-weapon-stow-and-equip): the gun's ends are
 ///     `front = B.center + B.forward * z` and `aft = B.center - B.forward * z`. The front member
 ///     is the small pair's left member and the medium pair's right member (the stowed gun points
@@ -70,12 +73,15 @@ struct CarrierArmPoses {
 ///     `aft` while `t <= 1/2` (it swings the gun down past the hip into the hand); the front
 ///     member on `front` only at `t == 0` (it lets go as the switch starts); both folded after
 ///     `1/2` and once the switch is done. Unequip (`s` the just-left previous slot, `t < 1`): both
-///     folded while `t < 1/2`; the front member on `front` from `t >= 1/2` (it takes the gun
-///     beside the other flank and brings it back around the other hip); the aft member folded
-///     until the switch ends (at `t = 1` the rest rule takes over). In a direct switch between
-///     the two pairs (`returnsBesideOwnFlank`) the gun comes back along its own equip path
-///     instead, so the roles swap: the aft member on `aft` from `t >= 1/2` (it takes the gun at
-///     the hand-over key beside its own flank), the front member folded until the switch ends.
+///     folded while `t < 1/2` (a human hand holds the gun then, `humanArmPoses`); the front member
+///     on `front` from `t >= 1/2` (it takes the gun beside the other flank and brings it back
+///     around the other hip); the aft member folded until the switch ends (at `t = 1` the rest
+///     rule takes over). When the gun comes back along its own equip path
+///     (`returnsBesideOwnFlank`: the current slot needs the hand of the other flank, e.g. every
+///     direct small<->medium switch) the roles swap: the aft member on `aft` from `t >= 1/2` (it
+///     takes the gun at the hand-over key beside its own flank), the front member folded until
+///     the switch ends. So at every `t` of an unequip one holder has the gun: a human hand for
+///     `t < 1/2`, a pair member from `1/2`.
 ///     An empty carrier, or a member outside its window: no target, folded.
 ///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
 ///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
