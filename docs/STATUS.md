@@ -184,7 +184,7 @@ and pair parts of "Carrier arms" below.
   gripped along their underside when fired; the grip is out of reach at steep downward aims on
   medium and heavy (O5).
 - Carrier pairs: 5 short segments (lengths by rule: light 120, medium 160/170, heavy 210/220 mm),
-  rests central behind the pack, a hand-over to the right hand at the flank (`handoverWeaponPose`),
+  rests central behind the pack (superseded by PLAN-weapon-stow-and-equip, see below), a hand-over to the right hand at the flank,
   a deterministic reach-hint search that keeps pairs off the torso and the other rest box (except
   the medium default loadout, O6). Idle hang angles by rule: light 35°, medium 60°, heavy 50°.
 
@@ -388,7 +388,19 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   `idle_hang_back` 35/55/40, pair lengths 120; 140/150; 170/180; the medium rest-box exception is
   gone; the heavy's large arm grips flat L weapons only at >= 0° (chaingun L >= -30°, grenade L
   >= -15°).
-- Kernel identity hash `0xa17b82815a2ed9f3` (2026-09-29, PLAN-weapon-models).
+- Weapon stows and equips (PLAN-weapon-stow-and-equip, merged 2026-09-29 `9aa7d6b`; High pair; design in
+  the plan's git history, run log D25-D31): small and medium guns lie flat across the pack (small
+  low, rolled grip-back; medium 55 mm below the top), swing down past the hip into a hand-over key
+  beside the flank (`derivedHandover`, in the right hand's reach) where the right hand takes a
+  small gun and the left hand catches a medium gun and passes it across; the outgoing gun is held
+  by the hand on the flank the incoming slot leaves free until t = 1/2, then by its pair, and in a
+  direct small<->medium switch it returns beside its own flank; the heavy's large weapon hangs muzzle
+  up behind the pack on a rail and bows up-left while drawn (`largeDrawBow`); the idle utility
+  arm tilts back (`idle_tilt_back` 20/20/40°). Thruster nozzles moved off the pack's rear face
+  (bottom row on the bottom face, shoulder columns on the outer sides), the small/medium pair
+  roots to the pack's bottom/top side edges; empty pairs fold flat; pair lengths 110; 140, 200;
+  180, 240 mm (ball launcher exempt from stow, tilt and pair-length rules).
+- Kernel identity hash `0xdcdd90a75539ceaa` (2026-09-29, PLAN-weapon-stow-and-equip).
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed

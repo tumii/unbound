@@ -149,7 +149,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
   `weaponMuzzles`/`weaponMuzzleAnchor` (1–2 barrels per weapon, `forward` inset), grapple launcher extents, `k_chaingun_barrel_draw_radius`; PLAN-folding-weapons: impaler limbs are hinged half-limbs (`WeaponPart::folds`), `weaponFoldedHalfExtents` (the rest envelope: impaler limbs folded, melee `k_melee_folded_length` 200 mm), `weaponGripHalfExtents` (the impaler spine)); `:suit`
   (`suit/thruster.hpp`, `suit/suit_geometry.hpp`: `k_suit_geometries` — eye height, thrusters,
   utility-arm root and segments, the four firing positions (`FiringMount`: hand, left/right
-  shoulder, throw, sidearm), carrier arms and rests (`CarrierArms`, `CarrierRests`, `derivedCarrierArms`, `derivedCarrierRests`, `maxRestHalfWidth`; since PLAN-weapon-carrier-arms, `:suit → :weapon`) — `suitGeometry`, `suitThrusters`,
+  shoulder, throw, sidearm), carrier arms (`CarrierArms`, `derivedCarrierArms`; the rests were replaced by `derivedSwing`/`SuitGeometry::swing` and `derivedHandover` in PLAN-weapon-stow-and-equip; since PLAN-weapon-carrier-arms, `:suit → :weapon`) — `suitGeometry`, `suitThrusters`,
   `firingOffset`, `firingMount`, `derivedArmRoot`, `derivedThrowOffset`, `derivedArmSegmentLength`; since PLAN-suit-body-model also `suit/body.hpp` —
   `BodyPart`/`BodyPartKind`, `BodyProportions`, `buildBody`, `bodyLandmarks` — and `suitBody`,
   `makeSuitGeometry`: thrusters, arm root, carrier roots and rests, throw point and utility-arm size are derived from the body proportions). Physics reads firing points from here; pose and
@@ -258,8 +258,7 @@ simulation never reads. `:sub_tick` (`sub_tick.hpp`, `subTickPoseState`: a `Play
 `solveTwoBone`; PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
 the utility arm's named keyframes, `armForward`/`blendArmJoints` FK, the hanging weapon arms
 `hangingWeaponPose`/`weaponArmPose`/`firingGripParameter`; deps `:arm_chain`, `:body_frame`),
-`:handover` (`handover_pose.hpp`: `handoverWeaponPose`, `blendWeaponPose`, moved from
-`weapon_motion.hpp`), `:pose` (`flag_grip.hpp`: `flagGripPoint`; `arm_pose.hpp`: the utility arm's keyframed pose (`armPose`, `flagPullInGrip`, `heldPlaceablePose`) and
+`:handover` (`handover_pose.hpp`: `swingKeyframe`/`SwingKey` (stow, hip, hand-over and hand-back keys), `returnsBesideOwnFlank`, `currentSlotNeedsHand`, `unequipSwingPose`, `blendWeaponPose`; `handoverWeaponPose` removed in PLAN-weapon-stow-and-equip), `:pose` (`flag_grip.hpp`: `flagGripPoint`; `arm_pose.hpp`: the utility arm's keyframed pose (`armPose`, `flagPullInGrip`, `heldPlaceablePose`) and
 `armWeaponBoxPose`; `flag_pose.hpp`: `heldFlagPose` and the held-flag lean and charge-pullback
 constants; `grapple_pose.hpp`: `grappleRopeGeometry`), `:weapon` (PLAN-extract-6: `weapon_motion.hpp`,
 the drawn weapon motion — `weaponPartPoses`, chaingun/crossbow spin, `idleWeaponPose`,
