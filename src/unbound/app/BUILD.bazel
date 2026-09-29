@@ -1048,6 +1048,7 @@ cc_test(
         ":session",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//src/unbound/pose:sub_tick",
         "//src/unbound/render:api",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
