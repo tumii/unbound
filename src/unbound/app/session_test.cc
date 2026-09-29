@@ -932,6 +932,55 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         << "no TeamRequest/RespawnRequest was ever sent -- the funnel was never walked";
 }
 
+// PLAN-dev-time-scale's smoke scenario through runPhysicsThread itself: a paused time scale stops
+// the published world tick, resuming lets it advance again. Only equality and ordering are
+// asserted, never a tick count per wall time.
+TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<app::TimeScale> time_scale_buffer;
+    time_scale_buffer.publish(app::TimeScale{});
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    TickPoint paused_a;
+    TickPoint paused_b;
+    TickPoint resumed;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             initial_state, slice, identity, duel,
+                             /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
+                             /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
+        time_scale_buffer.publish(app::TimeScale{100, true});
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the pause takes hold
+        paused_a = session_view_buffer.read().world_tick;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        paused_b = session_view_buffer.read().world_tick;
+        time_scale_buffer.publish(app::TimeScale{100, false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        resumed = session_view_buffer.read().world_tick;
+    }  // jthread's destructor requests stop and joins
+
+    EXPECT_EQ(toNanos(paused_b), toNanos(paused_a)) << "no tick may run while paused";
+    EXPECT_GT(toNanos(resumed), toNanos(paused_b)) << "ticks must resume after unpausing";
+}
+
 // The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
 // spawns you immediately -- the loadout and spawn-point steps are skipped
 // entirely." A team pick alone (no RespawnRequest -- loadout/spawn-point
