@@ -630,3 +630,12 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 % (
 824. **Direct switch.** Switch small <-> medium back and forth. Correct: the outgoing gun is always in a hand or a carrier and goes back beside its own side while the incoming one comes up on the other; the two never meet. Known: swinging melee during a switch can leave the outgoing gun unheld (ISSUES "Weapon-stow-and-equip leftovers" (a)).
 825. **Heavy weapon.** Heavy, large slot. Correct: the gun hangs muzzle up behind the pack held at its top; drawing it arcs up and to the left over the shoulder into the hands without cutting the head. Then fire at a wall at 10 m, level and 30° down (normal speed, Keypad *): rounds land at the crosshair. Known: below 0°/-15°/-30° (per weapon) the large arm's hand leaves the gun.
 826. **Light.** Light suit: the small gun stows low; jetting shows flames from under the pack.
+
+## FA. Reloads and flag reach (PLAN-reload-and-flag-reach, merged 2026-09-30 `d0a197c`; reloadMotion, the magazine schedule and fist offset, the shotgun break, the k_reload hand, the flag pull-in path, side blend and constant speed tested; photographed in `/tmp/unbound_sv/reload/`, `reload2/`, `reload3/`)
+
+All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
+
+827. **Pistol reload.** Medium, pistol, fire the magazine empty (12 shots). Correct: the left hand comes to the gun, a white magazine sticks out of the left fist, drops away, a new one comes up and the hand returns; the gun keeps pointing where you aim. Wrong: no magazine visible, the left arm snaps or crosses through the chest. Over-corrected: the magazine floats away from the hand.
+828. **Shotgun break.** Shotgun, fire once. Correct: both barrels tilt down at the front about the rear, the left hand goes to the breech, the barrels close before the next shot is allowed. Wrong: barrels open after they may fire again, or only one barrel moves.
+829. **Flag reach.** Walk toward a dropped flag. Correct: the utility arm starts reaching about 3 m out (2 m earlier than the grab) and is fully extended at the grab. Wrong: the reach starts at the grab.
+830. **Flag swing.** Grab a flag lying to your left, then one to your right, then one straight behind you. Correct: the pole swings round the side nearer the flag to the carry grip behind the back, never through the body; straight behind it moves smoothly without flipping sides. Wrong: the pole passes through the torso or jumps from one side to the other.
