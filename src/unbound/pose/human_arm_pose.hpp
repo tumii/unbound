@@ -412,7 +412,7 @@ namespace detail {
 ///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`), each then clamped to the
 ///   left arm's reach along the shoulder line (`detail::clampedToReach(left shoulder, ., R)`): the
 ///   wrist is on the plan's target where that is within reach, else at the arm's full reach
-///   toward it (the magazine rides in that hand, `pistolMagazinePose`). When `N`'s hold was
+///   toward it (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was
 ///   `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead of
 ///   the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for `p <
 ///   0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the
