@@ -619,3 +619,14 @@ All steps: `./play`, local, `render_mode = 3d`, bots on; 1280x720 and again 1920
 818. **Shield and overcharge.** Take a shield-blocked hit, then get overcharged and look at a bot in the same state. Correct: a light ring around the body; the suit keeps its colour inside (also on a blue suit). Wrong: a dark flash or a white suit.
 819. **Glow off.** `glow_percent = 0`: every effect looks exactly as before the glow plan (no halo, no brightening). 200: bigger halos; say whether anything becomes unreadable.
 820. **Performance.** Windows, 1920x1080: compare FPS at glow 0 and 100 in a busy fight; report both numbers.
+
+## EZ. Weapon stows and equips (PLAN-weapon-stow-and-equip, merged 2026-09-29 `9aa7d6b`; swing keys, stows, hand-over reach, catch schedule, holder of the outgoing gun every frame, rail grip, tilt and pair-length minimality, draw clearance, flat fold tested; photographed in `/tmp/unbound_sv/stow/` (+ r2, r3), `stow2/`, `stow3/`)
+
+All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 % (a switch then takes 1.5 s).
+
+821. **Stows.** Medium, default loadout, from behind. Correct: the small gun across the lower back, the medium gun across the upper back, both flat on the pack; nozzles under the pack and on its sides; empty pairs lie flat along the pack's edges; the utility arm hangs behind, leaning back. Wrong: a gun through a nozzle or an arm, rods sticking up beside the head.
+822. **Small equip.** Select the small slot. Correct: the gun swings down past the right hip, forward beside the right flank, the right hand closes on it and brings it up. Wrong: the gun passes through the leg or appears in the hand.
+823. **Medium equip.** Select the medium slot. Correct: down past the left hip, the left hand catches it beside the left flank and passes it across the chest to the right hand. Wrong: the right arm crosses the body to fetch it.
+824. **Direct switch.** Switch small <-> medium back and forth. Correct: the outgoing gun is always in a hand or a carrier and goes back beside its own side while the incoming one comes up on the other; the two never meet. Known: swinging melee during a switch can leave the outgoing gun unheld (ISSUES "Weapon-stow-and-equip leftovers" (a)).
+825. **Heavy weapon.** Heavy, large slot. Correct: the gun hangs muzzle up behind the pack held at its top; drawing it arcs up and to the left over the shoulder into the hands without cutting the head. Then fire at a wall at 10 m, level and 30° down (normal speed, Keypad *): rounds land at the crosshair. Known: below 0°/-15°/-30° (per weapon) the large arm's hand leaves the gun.
+826. **Light.** Light suit: the small gun stows low; jetting shows flames from under the pack.

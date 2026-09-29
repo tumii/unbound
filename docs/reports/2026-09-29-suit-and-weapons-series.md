@@ -1,6 +1,6 @@
 # Run log 2026-09-29: the suit and weapons series (five plans)
 
-Next: D25, O6
+Next: D32, O6
 
 Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-suit-pack-and-arms, PLAN-weapon-models (High pair), PLAN-weapon-stow-and-equip (High pair), PLAN-reload-and-flag-reach, PLAN-wrist-laser (each after the previous; stow, reload and wrist-laser all edit `human_arm_pose.hpp`). PLAN-dev-time-scale was added to the run on the developer's word (needed to review the animations by eye); it runs as a second coder in parallel with suit-pack-and-arms (disjoint files). Agents are briefed from the repo root with the worktree path.
 
@@ -30,6 +30,13 @@ Plans committed to main as `0927968`. Sequential by the plans' own order: PLAN-s
 - D22. add-glow (developer 2026-09-29, "0 is true off"): glow_percent 0 also drops the per-draw emissive term, so every effect draws exactly as before the plan; fix round 2 also moves the shield-flash and overcharge-rim glow to the shell's rim so the suit keeps its colour.
 - D23. weapon-models round 1: with the flat and slimmer L weapons the heavy's large arm grips disc/shuriken L only at >= 0°, grenade L >= -15°, chaingun L >= -30° (below that the hand hangs short, art critic `r1/heavy_disc_l_p-45/400.png`); accepted as documented like the arm railgun (D15), for PLAN-weapon-stow-and-equip's large-arm work.
 - D24. weapon-models: the right wrist sits at `fistGripPoint` (one hand radius under the grip box, the fist's top on the gun's bottom face), not at `triggerGripPoint` as the plan says: the art critic's blocker (the fist rose into the gun on every suit); the kernel hash was re-pinned twice (class envelopes, then the bore-and-grip sizes); a doc-only round after round 1 (fistGripPoint containment wording) does not count against the budget.
+- D25. weapon-stow-and-equip stopped at its own stop condition (no idle tilt satisfies the rule on any suit; the right hand cannot reach the hand-over key). Developer 2026-09-29: ball launcher exempt everywhere; the coder may use a 45° first segment, a lower medium stow, flatter stows or clipping into the pack, choosing the best combination ("consider the whole picture"); H moves into the right hand's reach and the left hand catches the medium gun; stowed guns are rolled so the grip points backwards; the side +1 hanging-box erratum takes today's rule with θ = 0.
+- D26. weapon-stow-and-equip fix round 1: in a direct small<->medium switch the outgoing and incoming guns shared one flank anchor at t = 1/2 (a plan defect found by reviewer_high and the art critic); the orchestrator decided to stagger them (outgoing key offset by the incoming gun's extent plus a gap, or offset schedules), within the developer's "hand-over beside the flank".
+- D27. The ball launcher is exempt from the pair-length reach rule too (the developer's "may break stuff"), so real weapons set the pair lengths; nothing may pass through a stowed gun (arms, thruster domes), while a gun may clip into the pack (developer).
+- D28. weapon-stow-and-equip fix round 2 (developer 2026-09-29, "Move nozzles + pair roots"): no stow layout cleared the rear-face thruster domes and the pairs' first segments within the given freedoms, so the nozzles move off the pack's rear face (bottom row to the bottom face, columns to the top/outer sides) and the small/medium pair roots to the pack's bottom/top side edges; the other-stow clause is restored over all segments.
+- D29. From the evening of 2026-09-29 the run is unattended until morning (developer: "one sub-agent simultaneously, decide to best knowledge and prepare the usual documents with decisions taken for potential follow up/fix up plans"; then re-check the plans for new ready plans and start the next series, the replay cluster). From here the orchestrator also decides third fix rounds and plan questions itself and records each as a D entry with the follow-up it implies.
+- D30. weapon-stow-and-equip third fix round (orchestrator, unattended): nothing held the outgoing pair-carried gun for 0 < t < 1/2 of every unequip (reviewer_high N1, art critic). Rule chosen: the human hand on the gun's own side holds it while the incoming slot does not need that hand before t = 1/2; otherwise the gun's pair holds its front end from t = 0. The empty medium pair folds flat along its mounting edge instead of standing up beside the head. Follow-up if the developer dislikes the hand choice: a plan for which hand holds what in every switch combination.
+- D31. weapon-stow-and-equip merged with reviewer_high's R1 (a melee swing started mid-switch overrides a left-hand hold of the outgoing gun) in ISSUES rather than a fourth round; the fix is either the right hand keeping the gun when the incoming slot needs neither hand, or `meleeGate` refusing a swing mid-switch (a sim change, needs a plan).
 
 ## Open points for the developer (O)
 
@@ -208,6 +215,20 @@ MERGED `f4dd0a2`, `tools/run_tests.sh` 250/250 + smoke 1/1, `unused_deps.py --ch
 - Plan file: deleted (its text lags the developer's changes, which are recorded in D19 and D22 and STATUS).
 - Worktree and branch: removed.
 - Journals: none.
+
+### PLAN-weapon-stow-and-equip
+Small and medium guns now lie flat across the pack and swing around the hips into hand-over catches (right hand small, left hand medium passed across), the outgoing gun is always held, the heavy's large weapon hangs on a rail and bows clear of the head, and the nozzles and pair roots moved off the pack's rear face. The coder stopped once at the plan's own stop condition (developer decisions D25), then three fix rounds (D26-D28 developer and orchestrator decisions, D30 unattended); reviewer_high and art critic mergeable.
+
+MERGED `9aa7d6b`, `tools/run_tests.sh` 251/251 + smoke 1/1, `unused_deps.py --check` clean (477 targets).
+
+- STATUS: touched: new stows-and-equips bullet, kernel hash, carrier-pair line.
+- ISSUES: touched: new "Weapon-stow-and-equip leftovers"; "Suit-body-model leftovers" (e) flagged for re-judgement (nozzles moved).
+- PLAYTEST: touched: §EZ, steps 821-826.
+- KEYS: unchanged: no binding.
+- MAP: touched: modelling `:suit` (rests replaced by swing and hand-over), pose `:handover` (new helpers, `handoverWeaponPose` removed).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: `.handover/weapon-stow-and-equip.md` and the probes folded into the leftovers; deleted with the worktree.
 
 ## Points of attention
 
