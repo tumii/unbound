@@ -46,8 +46,12 @@ enum class BodySide : U8 { k_center, k_left, k_right };
 /// \brief One static primitive of a suit's body, in the body frame (origin at the feet,
 ///   `right`/`forward` along the horizontal heading, `up` world up). `a`: sphere/box centre, or
 ///   capsule/cylinder axis start. `b`: capsule/cylinder axis end. `radius`: sphere, capsule,
-///   cylinder. `half_extents`: box, axis-aligned in the body frame. Fields a shape does not use
-///   are zero.
+///   cylinder. `half_extents`: box, axis-aligned in the body frame. `taper_bottom_half_right`: box
+///   only; 0 for a plain box; when positive, the drawn solid narrows linearly along `up` from
+///   `half_extents.right` at the top face to this half width at the bottom face (symmetric about
+///   the part's own `right == 0` plane, extruded along `forward`); it always lies inside the box,
+///   which every clearance and collision consumer keeps using. Fields a shape does not use are
+///   zero.
 struct BodyPart {
     BodyPartKind kind;
     BodySide side;
@@ -56,6 +60,7 @@ struct BodyPart {
     FrameOffsetMm b;
     MilliMeterI32 radius;
     FrameOffsetMm half_extents;
+    MilliMeterI32 taper_bottom_half_right{};
     constexpr bool operator==(BodyPart const&) const = default;
 };
 
@@ -142,7 +147,8 @@ namespace detail {
                     .a = center,
                     .b = {},
                     .radius = radius,
-                    .half_extents = {}};
+                    .half_extents = {},
+                    .taper_bottom_half_right = 0 * mm};
 }
 
 /// \brief A capsule or cylinder part (`shape`) along `a`-`b`.
@@ -155,7 +161,8 @@ namespace detail {
                     .a = a,
                     .b = b,
                     .radius = radius,
-                    .half_extents = {}};
+                    .half_extents = {},
+                    .taper_bottom_half_right = 0 * mm};
 }
 
 /// \brief A box part.
@@ -167,7 +174,8 @@ namespace detail {
                     .a = center,
                     .b = {},
                     .radius = 0 * mm,
-                    .half_extents = half_extents};
+                    .half_extents = half_extents,
+                    .taper_bottom_half_right = 0 * mm};
 }
 
 /// \brief `part` moved to the left side: `side = k_left`, `a` and `b` `mirroredAcrossRight`,

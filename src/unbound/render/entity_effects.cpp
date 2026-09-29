@@ -87,6 +87,29 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::render3d::Vec3 const mid = segment_start + dir * half_length_mm;
     entity_renderer.addOrientedCylinder(mid, dir, segment_radius_mm, half_length_mm, color);
 }
+
+/// \brief A box part with `taper_bottom_half_right > 0`: a central box of that half width plus one
+///   wedge per side filling the slant from the bottom face's half width to the top face's.
+void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::BodyPartPose const& part, SDL_FColor color) {
+    unbound::render3d::Vec3 const center = toRenderVec3(part.box.center);
+    unbound::render3d::Vec3 const half_extents = toRenderVec3(part.box.half_extents);
+    unbound::render3d::Vec3 const forward = toRenderDir(part.box.forward);
+    unbound::render3d::Vec3 const right = toRenderDir(part.box.right);
+    unbound::render3d::Vec3 const up = toRenderDir(part.box.up);
+    double const taper_mm = part.taper_bottom_half_right.numerical_value_in(unbound::mm);
+    entity_renderer.addOrientedBox(center, {taper_mm, half_extents.y, half_extents.z}, forward,
+                                   right, up, color);
+    double const wedge_half_width_mm = (half_extents.x - taper_mm) * 0.5;
+    unbound::render3d::Vec3 const wedge_half_extents{wedge_half_width_mm, half_extents.y,
+                                                     half_extents.z};
+    double const wedge_offset_mm = taper_mm + wedge_half_width_mm;
+    entity_renderer.addOrientedWedge(center + right * wedge_offset_mm, wedge_half_extents, forward,
+                                     right, up, color);
+    entity_renderer.addOrientedWedge(center - right * wedge_offset_mm, wedge_half_extents, forward,
+                                     right * -1.0, up, color);
+}
+
 /// \brief One posed body part in `color`, by shape (see `addSuitBody`).
 void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyPartPose const& part, SDL_FColor color) {
@@ -98,6 +121,10 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
             entity_renderer.addSphere(a, radius_mm, color);
             return;
         case unbound::BodyPartShape::k_box:
+            if (part.taper_bottom_half_right > unbound::MilliMeterF64{}) {
+                addTaperedBox(entity_renderer, part, color);
+                return;
+            }
             entity_renderer.addOrientedBox(
                 toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
                 toRenderDir(part.box.forward), toRenderDir(part.box.right),
