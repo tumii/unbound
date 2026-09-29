@@ -410,6 +410,7 @@ void GameServer::beginRound() {
     m_sudden_death_spent = false;
     m_overtime_started_ticks = 0;
     m_eliminated.clear();
+    m_pouches.clear();
     if (!roundBased()) return;
     std::vector<std::uint64_t> const front = duelists();
     m_match_events.push_back(MatchEventData{MatchEventKind::k_round_start, m_round_index,
@@ -429,6 +430,7 @@ void GameServer::sliceWarsRoundEndReset(std::uint8_t front) {
     m_world.flags = initialFlags(m_map);
     m_world.deployables.clear();
     m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
+    m_pouches.clear();
 }
 
 void GameServer::sliceWarsHandleCapture(std::uint64_t holder) {
@@ -1134,6 +1136,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             }
             m_world.phase = MatchPhase::k_warmup;
             m_phase_ticks = 0;
+            m_pouches.clear();
             m_team_scores.fill(0);  // fresh scores for the next match
             if (roundBased()) {
                 rotateQueue(m_match_winner);
@@ -1182,6 +1185,7 @@ void GameServer::endRoundIfDecided() {
     // The round is over, so nobody is out of it any more: the intermission is
     // when the beaten player spawns back in.
     m_eliminated.clear();
+    m_pouches.clear();
     if (m_slice_wars_active) {
         std::size_t const zone_count = m_map.zones.size();
         std::uint8_t const current_front =
