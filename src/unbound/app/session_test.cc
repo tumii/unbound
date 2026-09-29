@@ -2202,5 +2202,76 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
 
+// PLAN-grenade-pouch-persists smoke: in local play the ego throws a grenade, suicides and
+// respawns; the respawned ego's pouch is still short (dying does not refill it).
+TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
+    GameMap const map = makeFlatMap();
+    PlayerState const spawn =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_heavy), 0 * ns);
+    std::uint8_t const capacity = armCapacity(spawn.suit_type, spawn.arm.item);
+    Slice const slice;
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+    auto const request_spawn = [&](std::uint64_t request_id) {
+        respawn_buffer.publish(RespawnRequest{request_id, spawn,
+                                              Loadout{spawn.suit_type, spawn.loadout.weapons},
+                                              slice, Vec3d{1.0, 0.0, 0.0},
+                                              /*reserve_only=*/false});
+    };
+
+    std::uint8_t after_throw = capacity;
+    bool died = false;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
+                             app::TutorialChannels{}, nullptr);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        request_spawn(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+        ASSERT_TRUE(session_view_buffer.read().local.has_body);
+
+        // Hold the throw key past the arm's spin-up, then release it.
+        PlayerInputState in;
+        in.intents.throw_held = true;
+        in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+        for (int i = 0; i < 100; ++i) {
+            input_buffer.publish(in);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        in.intents.throw_held = false;
+        input_buffer.publish(in);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        after_throw = session_view_buffer.read().local.state.arm.items_ready;
+
+        suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+        died = !session_view_buffer.read().local.has_body;
+        request_spawn(2);
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    ASSERT_LT(after_throw, capacity) << "test setup: the throw must spend a grenade";
+    EXPECT_TRUE(died) << "test setup: the suicide must kill the ego";
+    LocalPlayerView const respawned = session_view_buffer.read().local;
+    ASSERT_TRUE(respawned.has_body);
+    EXPECT_LT(respawned.state.arm.items_ready, capacity) << "dying must not refill the pouch";
+}
+
 }  // namespace
 }  // namespace unbound
