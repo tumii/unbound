@@ -276,7 +276,8 @@ inline namespace modelling {
 ///   cross-section stays within `weaponClassTarget(c)` wherever the bore does; the wider bores set
 ///   their own (the thumper, ball launcher, mortar, chaingun L and the disc and shuriken
 ///   launchers' width; the ball launcher is a development tool the developer exempts). So a disc or
-///   shuriken launcher is a flat slot (`up` 20 or 24 mm) around its disc's bore.
+///   shuriken launcher is a flat slot around its disc's bore (`up` 20, 20, 24 mm for the disc
+///   launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
 ///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
 ///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
 ///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 550, 60).
