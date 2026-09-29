@@ -175,6 +175,11 @@ struct SceneScript {
     ///   (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other value is a
     ///   parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's default.
     render::SuitModel suit_model = render::SuitModel::k_body;
+    /// `--glow-percent N` (PLAN-add-glow): the 3D bloom strength copied into
+    ///   `FrameScene::glow_percent`, an integer in [0, 200]; anything else (out of range,
+    ///   non-integer, empty) is a parse error `"invalid --glow-percent '<v>'"`. Defaults to 100,
+    ///   the game's default.
+    int glow_percent = 100;
     int width = 1280;
     int height = 720;
     SceneSpawn spawn = SceneSpawn::k_ground;
@@ -319,8 +324,9 @@ struct SceneScript {
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
-///   `--third-port <1|2|3>` (see `SceneScript::third_port`), `--flag-ahead <mm>` (a positive
-///   number, else `"invalid --flag-ahead '<v>'"`),
+///   `--glow-percent N` (see `SceneScript::glow_percent`), `--third-port <1|2|3>` (see
+///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
+///   --flag-ahead '<v>'"`),
 ///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
 ///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
