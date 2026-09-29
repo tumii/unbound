@@ -476,7 +476,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
-                                        tickFromNanos(s.snapshot_ns));
+                                        tickFromNanos(s.pose_ns));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -962,8 +962,8 @@ class Renderer3d final : public Renderer {
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
                    Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
-        // The published world tick: the clock every sim-timed agent cue below reads.
-        unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.snapshot_ns);
+        // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
+        unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
         // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine,
         // PLAN-grapple-physics review round 1) needs pixels-per-radian to convert its target
@@ -995,7 +995,7 @@ class Renderer3d final : public Renderer {
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward);
         if (playing) {
-            TickPoint const deployable_now = tickFromNanos(s.snapshot_ns);
+            TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {
                 double const yaw_rad = yawFromQuantum(deployable.yaw);
                 render3d::Vec3 const center = toRenderVec3(deployable.center);
@@ -1059,12 +1059,12 @@ class Renderer3d final : public Renderer {
                             // blink, the vertical disc carries the payload hue as the "core"
                             // (night2), replacing the flat cap plate a ground mine still draws.
                             render::HoverMinePose const pose =
-                                render::hoverMinePose(s.snapshot_ns, deployable.id);
+                                render::hoverMinePose(s.pose_ns, deployable.id);
                             HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
-                            m_entity->addOrientedCylinder(
-                                center, toVec3(axes.horizontal), mine_radius_mm,
-                                mine_half_thickness_mm * 0.5,
-                                mineDisplayColor(deployable, s.snapshot_ns));
+                            m_entity->addOrientedCylinder(center, toVec3(axes.horizontal),
+                                                          mine_radius_mm,
+                                                          mine_half_thickness_mm * 0.5,
+                                                          mineDisplayColor(deployable, s.pose_ns));
                             m_entity->addOrientedCylinder(
                                 center, toVec3(axes.vertical), mine_radius_mm,
                                 mine_half_thickness_mm * 0.5, mineCoreColor(deployable.payload));
@@ -1072,7 +1072,7 @@ class Renderer3d final : public Renderer {
                         }
                         m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0}, mine_radius_mm,
                                                       mine_half_thickness_mm,
-                                                      mineDisplayColor(deployable, s.snapshot_ns));
+                                                      mineDisplayColor(deployable, s.pose_ns));
                         // PLAN-night2-color-redesign: the payload core, a flat cap quad at
                         // k_mine_core_radius_scale of the mine's own radius sitting on top of the
                         // body -- a ground mine only (PLAN-night6-hover-mine-model's own two-disc
@@ -1455,7 +1455,7 @@ class Renderer3d final : public Renderer {
         double const frac = s.snapshot_arrival_ns < 0
                                 ? 1.0
                                 : std::clamp(static_cast<double>(s.now_ns - s.snapshot_arrival_ns) /
-                                                 static_cast<double>(k_physics_tick_ns),
+                                                 static_cast<double>(s.tick_wall_ns),
                                              0.0, 1.0);
         std::int64_t const sim_now_ns =
             s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);

@@ -352,6 +352,12 @@ struct GameConfig {
     // The same input, addressed to your own team only.
     Binding bind_chat_team{"U", ""};
     Binding bind_screenshot{"PrintScreen", ""};
+    // PLAN-dev-time-scale: the development time scale of a local session (faster / slower by
+    // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
+    Binding bind_time_faster{"Keypad +", ""};
+    Binding bind_time_slower{"Keypad -", ""};
+    Binding bind_time_reset{"Keypad *", ""};
+    Binding bind_time_pause{"Keypad /", ""};
 
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";

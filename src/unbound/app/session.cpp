@@ -1015,7 +1015,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       LoopQueue* loop_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, app::TutorialChannels tutorial) {
+                      int bots, int bot_team, app::TutorialChannels tutorial,
+                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -1283,7 +1284,25 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
+    app::TimeScale previous_time_scale{};
+    bool loops_silenced_for_pause = false;
     while (!stop_token.stop_requested()) {
+        app::TimeScale const time_scale =
+            time_scale_buffer == nullptr ? app::TimeScale{} : time_scale_buffer->read();
+        if (time_scale != previous_time_scale) {
+            next_tick = std::chrono::steady_clock::now();
+            previous_time_scale = time_scale;
+        }
+        if (time_scale.paused) {
+            if (!loops_silenced_for_pause) {
+                loop_queue->publish({});
+                loops_silenced_for_pause = true;
+            }
+            next_tick += std::chrono::nanoseconds(k_tick_ns);
+            std::this_thread::sleep_until(next_tick);
+            continue;
+        }
+        loops_silenced_for_pause = false;
         RespawnRequest const respawn = respawn_buffer->read();
         // A spectator has no body: swallow the request rather than rebuilding a
         // world with the ego back in it (this path replaces the whole server,
@@ -1605,7 +1624,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // thread together.
         session_view.publish(session_view_buffer);
 
-        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        next_tick += std::chrono::nanoseconds(app::tickWallPeriodNs(time_scale, k_tick_ns));
         std::this_thread::sleep_until(next_tick);
     }
 }

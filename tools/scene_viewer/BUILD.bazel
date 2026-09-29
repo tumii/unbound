@@ -127,6 +127,7 @@ cc_binary(
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",
+        "//src/unbound/app:time_scale",
         "//src/unbound/config",
         "//src/unbound/core",
         "//src/unbound/overview",
