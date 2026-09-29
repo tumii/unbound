@@ -125,6 +125,28 @@ namespace detail {
         .shoulder = posture.root, .elbow = posture.joint, .wrist = posture.effector, .hold = hold};
 }
 
+/// \brief `target` pulled toward `shoulder` onto the sphere of radius `reach` when it lies farther
+///   than `reach`: `shoulder + unit(target - shoulder) * min(|target - shoulder|, reach)`;
+///   `target` itself when within reach.
+/// \pre `reach > 0`.
+[[nodiscard]] inline Vec3<Length> clampedToReach(Vec3<Length> const& shoulder,
+                                                 Vec3<Length> const& target, Length reach) {
+    Vec3<Length> const offset = target - shoulder;
+    Length const distance = magnitude(offset);
+    if (distance <= reach) return target;
+    return shoulder + offset * (reach.numerical_value_in(mm) / distance.numerical_value_in(mm));
+}
+
+/// \brief The elbow bend hint that makes a two-bone solve to `ready.wrist` reproduce the ready
+///   elbow's side: `ready.elbow` minus the midpoint of `ready.shoulder` and `ready.wrist`, as a
+///   unit vector; `fallback` when that is shorter than 1e-9 mm.
+[[nodiscard]] inline Vec3<double> readyElbowHint(HumanArmPose const& ready,
+                                                 Vec3<double> const& fallback) {
+    Vec3<Length> const bend = ready.elbow - (ready.shoulder + ready.wrist) * 0.5;
+    if (magnitude(bend) < 1e-9 * mm) return fallback;
+    return normalized(bend);
+}
+
 }  // namespace detail
 
 /// \brief The centre of `type`'s trigger box on `box` (a pose of `type`'s envelope, e.g.
@@ -372,7 +394,17 @@ namespace detail {
 ///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
 ///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The right arm is unchanged
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`), each then clamped to the
+///   left arm's reach along the shoulder line (`detail::clampedToReach(left shoulder, ., R)`): the
+///   wrist is on the plan's target where that is within reach, else at the arm's full reach
+///   toward it (the magazine rides in that hand, `pistolMagazinePose`). When `N`'s hold was
+///   `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead of
+///   the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for `p
+///   < 0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the
+///   solved elbow), so the arm equals the ready pose at `p = 0` and returns to it continuously: no
+///   elbow jump. In those blend windows the two segment lengths may differ from the suit's by the
+///   ready pose's own mismatch (under 2 mm); the wrist is still the solved one. The right arm is
+///   unchanged
 ///   by a reload. A melee swing in flight still takes the left hand (`k_melee`) and overrides a
 ///   left-hand hold of the outgoing gun or a reload.
 ///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
@@ -380,7 +412,8 @@ namespace detail {
 ///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
 ///   `-heading.right - up` (left arm), `heading = detail::headingBasis(aim.frame)`. Hence
 ///   `|elbow - shoulder| == upper_arm_length` and `|wrist - elbow| == forearm_length` for every
-///   non-ready arm, and the wrist is on its target whenever the target is within reach. Pure.
+///   non-ready arm (except the reload blend windows above), and the wrist is on its target
+///   whenever the target is within reach. Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
     using Category = weapon::WeaponCategoryType;
@@ -519,6 +552,8 @@ namespace detail {
         }
     }
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
+    Vec3<double> left_hint = -heading.right - world_up;
+    double ready_elbow_share = 0.0;
     if (reload.has_value()) {
         WeaponBoxPose const held = firingWeaponPose(state, aim, current);
         double const p = reload->progress;
@@ -530,6 +565,11 @@ namespace detail {
         } else {
             on = detail::shotgunBreechPoint(
                 held, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad());
+        }
+        on = detail::clampedToReach(ready_left.shoulder, on, reach);
+        if (left_hold == HandHold::k_ready) {
+            left_hint = detail::readyElbowHint(ready_left, left_hint);
+            ready_elbow_share = p < 0.2 ? 1.0 - (p / 0.2) : p >= 0.8 ? (p - 0.8) / 0.2 : 0.0;
         }
         left_hold = HandHold::k_reload;
         if (p < 0.2) {
@@ -548,8 +588,13 @@ namespace detail {
 
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (left_hold != HandHold::k_ready) {
-        poses.left = detail::solvedArmPose(state, ready_left, left_target,
-                                           -heading.right - world_up, left_hold);
+        Vec3<double> const hint =
+            left_hold == HandHold::k_reload ? left_hint : -heading.right - world_up;
+        poses.left = detail::solvedArmPose(state, ready_left, left_target, hint, left_hold);
+        if (left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
+            poses.left.elbow =
+                poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
+        }
     }
     if (right_hold != HandHold::k_ready) {
         poses.right = detail::solvedArmPose(state, ready_right, right_target,

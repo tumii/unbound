@@ -205,24 +205,42 @@ struct WeaponPartPoses {
     return detail::shotgunBreakShare(motion->progress) * detail::shotgunBreakMaxRad();
 }
 
-/// \brief The loose pistol magazine to draw at `now`, in world space: while `reloadMotion(state,
-///   now)` is `k_pistol_magazine` with progress `p < k_pistol_magazine_seated_from` (0.8), the box
-///   centred on `detail::pistolMagazineCenter(G, p)` (seated in the grip at 0 -> out below the grip
-///   at 0.2 -> dropped with the hand at 0.4, the old one gone -> the new one out at 0.6 -> seated
-///   at 0.8) with `G = heldWeaponPose(state, aim)`'s `forward`/`right`/`up` and `half_extents =
-///   weaponFrameVec(k_pistol_magazine_half_extents)`; `nullopt` otherwise (no pistol reload, a
-///   switch in progress, `p >= 0.8`: the magazine is seated, part of the gun). Pure.
-/// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `now >=
-///   *state.slots.switched_at` when set.
+/// \brief The loose pistol magazine to draw at `now`, in world space, while `reloadMotion(state,
+///   now)` is `k_pistol_magazine` with progress `p < k_pistol_magazine_seated_from` (0.8);
+///   `nullopt` otherwise (no pistol reload, a switch in progress, `p >= 0.8`: seated, part of the
+///   gun). Placeholder (the draft lets the magazine appear out of thin air and vanish into the
+///   grip); the magazine is always in the left hand or sliding in the grip, never floating away
+///   from the hand. With `G = heldWeaponPose(state, aim)`, `L = humanArmPoses(state, aim,
+///   now).left`, `R` the suit's `upper_arm_length + forearm_length` and `O` the out point
+///   (`pistolMagazineCenter(G, 0.2)`, `k_pistol_magazine_out_mm` below the grip): the centre is
+///   - for `p < 0.2`: `detail::pistolMagazineCenter(G, p)` (sliding out of the grip) when `|O -
+///     L.shoulder| <= R`; otherwise `nullopt` (the magazine appears in the hand at 0.2);
+///   - for `0.2 <= p < 0.8`: `L.wrist` (in the left hand, which holds `k_reload` on the plan's
+///     target where reachable, else at the arm's reach toward it; so where reachable the magazine
+///     drops, comes back and slides into the grip as the plan's schedule, else it stays in the
+///     hand and vanishes at 0.8).
+///   Axes `G`'s `forward`/`right`/`up`, `half_extents = weaponFrameVec(
+///   k_pistol_magazine_half_extents)`. Pure.
+/// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
+///   `now >= *state.slots.switched_at` when set.
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(PlayerState const& state,
                                                                      WeaponAim const& aim,
                                                                      TickPoint now) {
     std::optional<ReloadMotion> const motion = reloadMotion(state, now);
     if (!motion.has_value() || motion->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
+    double const p = motion->progress;
+    if (p >= k_pistol_magazine_seated_from) return std::nullopt;
     WeaponBoxPose const held = heldWeaponPose(state, aim);
-    std::optional<Vec3<Length>> const center = detail::pistolMagazineCenter(held, motion->progress);
-    if (!center.has_value()) return std::nullopt;
-    return WeaponBoxPose{*center, held.forward, held.right, held.up,
+    HumanArmPose const left = humanArmPoses(state, aim, now).left;
+    Vec3<Length> center = left.wrist;
+    if (p < 0.2) {
+        BodyProportions const& body = suitGeometry(state.suit_type).body_proportions;
+        Length const reach = MilliMeterF64{body.upper_arm_length + body.forearm_length};
+        Vec3<Length> const out = *detail::pistolMagazineCenter(held, 0.2);
+        if (magnitude(out - left.shoulder) > reach) return std::nullopt;
+        center = *detail::pistolMagazineCenter(held, p);
+    }
+    return WeaponBoxPose{center, held.forward, held.right, held.up,
                          weaponFrameVec(k_pistol_magazine_half_extents)};
 }
 
