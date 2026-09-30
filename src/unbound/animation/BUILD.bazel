@@ -93,6 +93,21 @@ cc_library(
     ],
 )
 
+# PLAN-body-motion: the target BodyMotion from an agent's state, its smoothing over presentation
+# time and the per-agent memory a renderer keeps of it. Includes no other animation header but
+# body_motion.hpp.
+cc_library(
+    name = "body_motion_drive",
+    hdrs = ["body_motion_drive.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses (PLAN-suit-body-model).
 cc_library(
