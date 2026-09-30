@@ -177,10 +177,12 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
 ///   k_arm_root_joint_radius_scale` at the root, `segment_radius * k_arm_elbow_joint_radius_scale`
 ///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
-///   (joint centre to joint centre), and the hand at
-///   `joint[segment_count]` as a filled circle of `segment_radius * k_arm_hand_radius_scale`;
-///   colours as the 3D `addArm` (`effect_color` is unused, kept for the same signature every other
-///   `draw*` function in this file shares).
+///   (joint centre to joint centre), the last one ending at the gripper's `hub_center` instead;
+///   then the gripper `utilityGripperPose(state, aim, now, flags)` (animation/gripper_pose.hpp,
+///   PLAN-robot-grippers): a filled circle of `hub_radius` at `hub_center` and each of its `count`
+///   digit boxes through the weapon-box rect projection; no circle at the effector; colours as the
+///   3D `addArm` (`effect_color` is unused, kept for the same signature every other `draw*`
+///   function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,

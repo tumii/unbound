@@ -37,6 +37,7 @@ cc_library(
     hdrs = [
         "suit/body.hpp",
         "suit/body_proportions.hpp",
+        "suit/gripper.hpp",
         "suit/hand.hpp",
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
@@ -116,6 +117,20 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "gripper_test",
+    srcs = ["suit/gripper_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

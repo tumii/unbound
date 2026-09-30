@@ -13,6 +13,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
@@ -127,6 +128,19 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                 part.pose.half_extents.x.numerical_value_in(unbound::mm), color);
             return;
         }
+    }
+}
+
+/// \brief A posed gripper: the hub sphere and each digit box via `addOrientedBox`, all in `color`.
+void addGripper(unbound::render3d::EntityRenderer& entity_renderer,
+                unbound::GripperPose const& gripper, SDL_FColor color) {
+    entity_renderer.addSphere(toRenderVec3(gripper.hub_center),
+                              gripper.hub_radius.numerical_value_in(unbound::mm), color);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        unbound::WeaponBoxPose const& box = gripper.parts[i];
+        entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                       toRenderDir(box.forward), toRenderDir(box.right),
+                                       toRenderDir(box.up), color);
     }
 }
 
@@ -373,7 +387,6 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             SDL_FColor effect_color) {
     unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
-    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm =
         (pose.segment_radius * unbound::k_arm_root_joint_radius_scale)
             .numerical_value_in(unbound::mm);
@@ -385,16 +398,18 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
                                       state.arm.item == unbound::ArmItem::k_flag ||
                                       unbound::armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
+    unbound::GripperPose const gripper = unbound::utilityGripperPose(state, aim, now, flags);
 
     for (std::size_t i = 0; i < pose.segment_count; ++i) {
         unbound::render3d::Vec3 const start = toRenderVec3(pose.joint[i]);
-        unbound::render3d::Vec3 const end = toRenderVec3(pose.joint[i + 1]);
+        unbound::render3d::Vec3 const end = i + 1 == pose.segment_count
+                                                ? toRenderVec3(gripper.hub_center)
+                                                : toRenderVec3(pose.joint[i + 1]);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
         entity_renderer.addSphere(start, start_radius_mm, darkened);
         addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
     }
-    entity_renderer.addSphere(toRenderVec3(pose.joint[pose.segment_count]), hand_radius_mm,
-                              hand_color);
+    addGripper(entity_renderer, gripper, hand_color);
 }
 
 HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
@@ -542,19 +557,24 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color) {
     unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now);
+    unbound::CarrierGripperPoses const grippers = unbound::carrierGripperPoses(state, aim, now);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::CarrierArmPose const& arm = poses.arms[i];
+        unbound::GripperPose const& gripper = grippers.grippers[i];
         double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
         double const joint_radius_mm =
             (arm.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
                 .numerical_value_in(unbound::mm);
         for (std::size_t j = 0; j < arm.segment_count; ++j) {
             unbound::render3d::Vec3 const start = toRenderVec3(arm.joint[j]);
-            unbound::render3d::Vec3 const end = toRenderVec3(arm.joint[j + 1]);
+            unbound::render3d::Vec3 const end = j + 1 == arm.segment_count
+                                                    ? toRenderVec3(gripper.hub_center)
+                                                    : toRenderVec3(arm.joint[j + 1]);
             entity_renderer.addSphere(start, joint_radius_mm, darkened);
             addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
         }
+        addGripper(entity_renderer, gripper, darkened);
     }
 }
 
