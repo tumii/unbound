@@ -235,6 +235,7 @@ cc_test(
     srcs = ["collision_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
