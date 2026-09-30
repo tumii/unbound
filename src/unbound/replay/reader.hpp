@@ -1,0 +1,108 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+
+namespace unbound::replay {
+
+/// \brief One recorded datagram and its recording time.
+struct TimedMessage {
+    NanosecondI64 time{};
+    std::vector<std::byte> datagram;
+};
+
+/// \brief Random access over one decoded replay: worlds at any recording time, the convergent
+///   state and one-shot messages around it, and the viewer (PLAN-replay-playback "Reading").
+/// \detail Owns the whole decoded file. A world record is rebuildable when a k_world_key precedes
+///   or is it in file order (a k_world_delta before the first key is an orphan, as ChainDecoder
+///   counts it, and is ignored). A segment is one k_world_key and the deltas after it up to the
+///   next key; `worldAt` decodes whole segments on demand and keeps the decoded worlds of the two
+///   segments it touched last. Input, own-controls records are ignored. A k_message whose
+///   datagram `messageType` rejects is in neither the convergent nor the one-shot index. Not
+///   thread-safe.
+class ReplayReader {
+   public:
+    /// \brief Indexes `replay` (no world is decoded yet).
+    /// \throws std::runtime_error "replay has no world" when no world record is rebuildable (no
+    ///   k_world_key, e.g. only orphan deltas or no world record at all).
+    explicit ReplayReader(DecodedReplay replay);
+
+    /// \brief The file's header.
+    [[nodiscard]] Header const& header() const { return m_replay.header; }
+    /// \brief The time of the first rebuildable world record (the first k_world_key). Not 0 for
+    ///   a ring file, whose records keep their original times.
+    [[nodiscard]] NanosecondI64 start() const { return m_worlds.front().time; }
+    /// \brief The time of the last rebuildable world record.
+    [[nodiscard]] NanosecondI64 end() const { return m_worlds.back().time; }
+
+    /// \brief The world at `t`, clamped to [start, end]: with `a` the last rebuildable world
+    ///   record whose time is <= t (the last one in file order when several share that time) and
+    ///   `b` the next one, `a`'s world when its time equals t or there is no `b`, else
+    ///   `interpolateWorld(a, b, (t - a.time) / (b.time - a.time))`.
+    /// \throws std::runtime_error when a segment it has to decode has a delta that does not decode
+    ///   against its base, or a world that `deserializeWorldState` rejects.
+    [[nodiscard]] WorldState worldAt(NanosecondI64 t);
+
+    /// \brief For each convergent type (`isConvergentMessage`), the latest k_message of it with
+    ///   time <= t (the last in file order among equal times), in ascending MessageType order;
+    ///   types never seen by `t` are absent.
+    [[nodiscard]] std::vector<std::vector<std::byte>> convergentAt(NanosecondI64 t) const;
+
+    /// \brief The non-convergent k_messages with time in (from, to], in file order, when
+    ///   from < to; those with time in [to, from), newest first (reverse file order), when
+    ///   to < from; none when from == to.
+    [[nodiscard]] std::vector<TimedMessage> oneShotsBetween(NanosecondI64 from,
+                                                            NanosecondI64 to) const;
+
+    /// \brief The viewer at `t` (RecordKind's viewer rule): consider the records with time <= t;
+    ///   the agent id of the last k_viewer among them when no k_world_key follows it in file
+    ///   order; nullopt when a k_world_key comes after the last k_viewer (a keyframe group
+    ///   without a viewer), or when there is no k_viewer at all. Before the first k_world_key the
+    ///   latest k_viewer counts. A k_viewer whose payload is not 8 bytes is ignored. The id is
+    ///   returned as recorded; it may name no agent of `worldAt(t)`.
+    [[nodiscard]] std::optional<std::uint64_t> viewerAt(NanosecondI64 t) const;
+
+   private:
+    struct WorldEntry {
+        NanosecondI64 time{};
+        std::size_t segment = 0;
+        std::size_t index_in_segment = 0;
+    };
+    struct MessageEntry {
+        NanosecondI64 time{};
+        std::size_t record = 0;
+    };
+    struct ViewerEntry {
+        NanosecondI64 time{};
+        std::optional<std::uint64_t> viewer;
+    };
+    struct CachedSegment {
+        std::size_t segment = 0;
+        std::shared_ptr<std::vector<WorldState> const> worlds;
+    };
+
+    /// \brief The decoded worlds of `segment`, from the cache or decoded now (evicting the
+    ///   segment touched longest ago when two are held).
+    [[nodiscard]] std::shared_ptr<std::vector<WorldState> const> segmentWorlds(std::size_t segment);
+    /// \brief The world of `m_worlds[index]`.
+    [[nodiscard]] WorldState worldOf(std::size_t index);
+
+    DecodedReplay m_replay;
+    std::vector<WorldEntry> m_worlds;
+    std::vector<std::vector<std::size_t>> m_segments;
+    std::map<MessageType, std::vector<MessageEntry>> m_convergent;
+    std::vector<MessageEntry> m_one_shots;
+    std::vector<ViewerEntry> m_viewer_events;
+    std::vector<CachedSegment> m_cache;
+};
+
+}  // namespace unbound::replay

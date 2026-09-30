@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
+#include "src/unbound/app/playback_view.hpp"
 #include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -85,6 +86,8 @@ struct SessionView {
     /// The publishing thread's replay recording (PLAN-replay-recording): idle, no saves, on a
     /// thread that does not record (local play).
     replay::Status replay_status;
+    /// The replay being played back (PLAN-replay-playback); inactive on every other thread main.
+    PlaybackView replay_playback;
 };
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
@@ -132,6 +135,8 @@ class SessionViewBuilder {
     void setConnectProgress(ConnectProgress progress);
     /// \brief Replaces `SessionView::replay_status`.
     void setReplayStatus(replay::Status status);
+    /// \brief Replaces `SessionView::replay_playback`.
+    void setReplayPlayback(PlaybackView playback);
     /// \brief Sets `SessionView::local.forced_team_moves` now and on every later `setWorld`
     ///   (which otherwise rebuilds `local` from the world alone).
     void setForcedTeamMoves(std::uint32_t count);

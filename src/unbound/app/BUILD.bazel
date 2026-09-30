@@ -8,14 +8,19 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 # build one, so a session <-> session_view split at the BUILD-target level would cycle.
 # SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
 # SDL-free header), so a session could be driven headlessly.
+# session_feed.hpp (PLAN-replay-playback) holds the view helpers the thread mains and the replay
+# thread share; it lives in this target because its helpers need SessionViewBuilder and
+# session.cpp needs them, so a separate target would cycle.
 cc_library(
     name = "session",
     srcs = [
         "session.cpp",
+        "session_feed.cpp",
         "session_view.cpp",
     ],
     hdrs = [
         "session.hpp",
+        "session_feed.hpp",
         "session_view.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -24,6 +29,7 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
+        ":replay_label",
         ":round_ledger",
         ":time_scale",
         ":tutorial_channels",
@@ -66,6 +72,20 @@ cc_library(
         "//src/unbound/world:score_rules",
         "//unbound/common:suit",
         "//unbound/game:match_phase",
+    ],
+)
+
+cc_test(
+    name = "session_feed_test",
+    srcs = ["session_feed_test.cc"],
+    deps = [
+        ":session",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -171,10 +191,56 @@ cc_test(
     ],
 )
 
+# PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
+cc_library(
+    name = "replay_thread",
+    srcs = ["replay_thread.cpp"],
+    hdrs = ["replay_thread.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:playback",
+        "//src/unbound/sync",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "replay_thread_smoke_test",
+    size = "medium",
+    srcs = ["replay_thread_smoke_test.cc"],
+    deps = [
+        ":replay_thread",
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
 cc_library(
     name = "replay_label",
-    hdrs = ["replay_label.hpp"],
+    hdrs = [
+        "playback_view.hpp",
+        "replay_label.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/replay:format",
@@ -1131,6 +1197,7 @@ cc_binary(
         ":mouselook_pitch",
         ":player_config",
         ":replay_label",
+        ":replay_thread",
         ":screenshot_writer",
         ":session",
         ":shell_panels",
@@ -1163,7 +1230,10 @@ cc_binary(
         "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/core",
+        "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/serve",
         "//src/unbound/server:slice_wars",
