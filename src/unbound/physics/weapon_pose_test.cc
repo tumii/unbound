@@ -542,6 +542,16 @@ Vec3<Length> shoulderJointCentre(PlayerState const& state, double yaw_rad, doubl
            Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{p.shoulder_up}};
 }
 
+/// `Q` of `firingPoint`'s contract: the point of `mount` for the aim `aim` of yaw `yaw_rad`
+/// without its steep standoff term `heading * S * aim.z^2`.
+Vec3<Length> pointWithoutStandoff(PlayerState const& state, Vec3<double> const& aim, double yaw_rad,
+                                  FiringMount mount) {
+    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
+    MilliMeterF64 const standoff{aim.z >= 0.0 ? steep.up : steep.down};
+    Vec3<double> const heading{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
+    return firingPoint(state, aim, mount) - heading * (standoff * (aim.z * aim.z));
+}
+
 TEST(FiringPointTest, NonThrowMountsKeepTheirDistanceToBothShoulderJointsOverPitch) {
     double const deg = std::numbers::pi_v<double> / 180.0;
     for (suit::SuitType const suit : k_suits) {
@@ -557,7 +567,9 @@ TEST(FiringPointTest, NonThrowMountsKeepTheirDistanceToBothShoulderJointsOverPit
                     for (int pitch_deg = -80; pitch_deg <= 80; pitch_deg += 10) {
                         Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
                         EXPECT_QUANTITY_NEAR(
-                            level, magnitude(firingPoint(state, aim, mount) - shoulder), k_tol)
+                            level,
+                            magnitude(pointWithoutStandoff(state, aim, yaw, mount) - shoulder),
+                            k_tol)
                             << suit::name(suit) << " mount=" << static_cast<int>(mount)
                             << " yaw=" << yaw << " side=" << side << " pitch=" << pitch_deg;
                     }
