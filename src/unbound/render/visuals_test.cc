@@ -38,6 +38,40 @@ bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+// --- opaqueSdlColor ---
+
+TEST(OpaqueSdlColorTest, AlphaIsOneWhateverTheInputAlpha) {
+    EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 0}).a, 1.0f);
+    EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 255}).a, 1.0f);
+}
+
+TEST(OpaqueSdlColorTest, ChannelsEqualToFloatsAtZeroFullAndBetween) {
+    for (Color const c : {Color{0, 0, 0, 255}, Color{255, 255, 255, 255}, Color{0, 128, 255, 7},
+                          Color{77, 200, 1, 128}}) {
+        SDL_FColor const sdl = opaqueSdlColor(c);
+        ColorF32 const f = toFloat(c);
+        EXPECT_EQ(sdl.r, f.r);
+        EXPECT_EQ(sdl.g, f.g);
+        EXPECT_EQ(sdl.b, f.b);
+    }
+}
+
+TEST(ColorForProjectileKindTest, EveryKindIsItsPaletteHueMadeOpaque) {
+    for (std::uint8_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_TRUE(sameColor(colorForProjectileKind(kind), opaqueSdlColor(projectileHue(kind))))
+            << "kind " << static_cast<int>(i);
+    }
+}
+
+TEST(ColorForProjectileTest, EveryWeaponIsItsWeaponHueMadeOpaque) {
+    for (std::uint8_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        EXPECT_TRUE(sameColor(colorForProjectile(w), opaqueSdlColor(weaponHue(w))))
+            << "weapon " << static_cast<int>(i);
+    }
+}
+
 TEST(WeaponColorTest, MeleeIsWhite) {
     SDL_FColor const c = weaponColor(weapon::WeaponType::k_melee);
     EXPECT_EQ(c.r, 1.0f);

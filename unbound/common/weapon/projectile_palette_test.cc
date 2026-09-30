@@ -3,6 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
+
+#include "unbound/common/color.hpp"
+#include "unbound/common/weapon/payloads.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // PLAN-night2-color-redesign's own Test contract:
 //   - payloadHue: the three grenade payloads distinct from each other; no color reads white;
@@ -38,28 +44,56 @@ TEST(PayloadHueTest, ShockPayloadEqualsTheSharedShockHue) {
 
 // --- projectileDisplayHue ----------------------------------------------------
 
-TEST(ProjectileDisplayHueTest, ABodyWithoutColorShowsItsPayload) {
-    for (weapon::ProjectileType const kind :
-         {weapon::ProjectileType::k_grenade, weapon::ProjectileType::k_mine}) {
-        for (std::uint8_t payload = 0; payload < toUnderlying(weapon::PayloadType::k_count);
-             ++payload) {
-            auto const p = static_cast<weapon::PayloadType>(payload);
-            EXPECT_TRUE(sameHue(projectileDisplayHue(kind, p), payloadHue(p)))
-                << "payload " << static_cast<int>(payload);
-        }
+TEST(PayloadHueTest, EveryPayloadIsItsRowsColourOrWhite) {
+    for (std::uint8_t byte = 0; byte < toUnderlying(weapon::PayloadType::k_count); ++byte) {
+        auto const payload = static_cast<weapon::PayloadType>(byte);
+        std::optional<Color> const row = weapon::describe(payload).color;
+        EXPECT_EQ(payloadHue(payload), row.value_or(Color{255, 255, 255, 255}))
+            << "payload " << static_cast<int>(byte);
     }
 }
 
-TEST(ProjectileDisplayHueTest, AColoredBodyIgnoresPayload) {
+// --- projectileHue / weaponHue ------------------------------------------------
+
+TEST(ProjectileHueTest, EveryKindIsItsRowsColourOrWhite) {
+    for (std::uint8_t byte = 0; byte < toUnderlying(weapon::ProjectileType::k_count); ++byte) {
+        auto const kind = static_cast<weapon::ProjectileType>(byte);
+        std::optional<Color> const row = weapon::describe(kind).color;
+        EXPECT_EQ(projectileHue(kind), row.value_or(Color{255, 255, 255, 255}))
+            << "kind " << static_cast<int>(byte);
+    }
+}
+
+TEST(ProjectileHueTest, KindsWithoutAColourOfTheirOwnAreWhite) {
     for (weapon::ProjectileType const kind :
-         {weapon::ProjectileType::k_disc, weapon::ProjectileType::k_bolt,
-          weapon::ProjectileType::k_mortar_shell, weapon::ProjectileType::k_rail_slug}) {
+         {weapon::ProjectileType::k_grenade, weapon::ProjectileType::k_mine,
+          weapon::ProjectileType::k_flag}) {
+        EXPECT_EQ(projectileHue(kind), (Color{255, 255, 255, 255}))
+            << "kind " << static_cast<int>(toUnderlying(kind));
+    }
+}
+
+TEST(WeaponHueTest, EveryWeaponIsWeaponColor) {
+    for (std::uint8_t byte = 0; byte < toUnderlying(weapon::WeaponType::k_count); ++byte) {
+        auto const w = static_cast<weapon::WeaponType>(byte);
+        EXPECT_EQ(weaponHue(w), weapon::color(w)) << "weapon " << static_cast<int>(byte);
+    }
+}
+
+// --- projectileDisplayHue ----------------------------------------------------
+
+TEST(ProjectileDisplayHueTest, ABodyWithoutColorShowsItsPayloadAColoredBodyIgnoresIt) {
+    for (std::uint8_t kind_byte = 0; kind_byte < toUnderlying(weapon::ProjectileType::k_count);
+         ++kind_byte) {
+        auto const kind = static_cast<weapon::ProjectileType>(kind_byte);
+        bool const has_own_colour = weapon::describe(kind).color.has_value();
         for (std::uint8_t payload = 0; payload < toUnderlying(weapon::PayloadType::k_count);
              ++payload) {
-            EXPECT_TRUE(
-                sameHue(projectileDisplayHue(kind, static_cast<weapon::PayloadType>(payload)),
-                        projectileHue(kind)))
-                << "payload " << static_cast<int>(payload);
+            auto const p = static_cast<weapon::PayloadType>(payload);
+            Color const expected = has_own_colour ? projectileHue(kind) : payloadHue(p);
+            EXPECT_EQ(projectileDisplayHue(kind, p), expected)
+                << "kind " << static_cast<int>(kind_byte) << " payload "
+                << static_cast<int>(payload);
         }
     }
 }

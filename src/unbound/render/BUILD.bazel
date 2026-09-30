@@ -435,6 +435,16 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "hud_overlay_tuning_test",
+    srcs = ["hud_overlay_tuning_test.cc"],
+    deps = [
+        ":hud_overlay_tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "entity_visual_tuning",
     visibility = ["//visibility:public"],
