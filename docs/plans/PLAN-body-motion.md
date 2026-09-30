@@ -268,6 +268,7 @@ Each holds for the light, the medium and the heavy suit.
 9. Nothing under `src/unbound/physics/` or `unbound/` is modified; `replay_test` passes.
 10. `bazel build //...`, `tools/run_tests.sh` (including `config/default_config_files_test`) and `scripts/dependency-graph.sh --check` pass; no edge line is added to `scripts/dependency_rules.txt`.
 11. Pictures at 1280x720 and 1920x1080, side view, each suit with its largest hand-held gun: standing at pitches -89, -45, 0, +45, +89; skiing at 0; airborne at full forward speed and at full sideways speed (front view for the roll). In each the gun is outside the body, the hands are on it, the pack and stowed guns sit on the back, and the feet of the skiing suit are on the ground.
+12. Blocking (developer, 2026-09-30, run log 2026-09-30-body-series D9): if PLAN-steep-aim-standoff landed with the right hand leaving the grip at steep pitch (a temporary degradation, recorded in its merge and in ISSUES), this plan restores it: at every pitch from -89 to +89 degrees the right hand is on the grip of every hand-held gun (`HumanArmReachTest` over that full range, no weapon exempt except the ball launcher, which never blocks). This plan is not mergeable while any hand-held gun other than the ball launcher is out of the hand.
 
 ## Test contract
 

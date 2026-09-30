@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -666,6 +667,102 @@ TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
             EXPECT_EQ(thrusters[i].side, derived[i].side) << suit::name(t) << " " << i;
         }
     }
+}
+
+// --- Proportions (PLAN-human-proportions), the paragraph on k_suit_geometries ---
+
+TEST(SuitProportionsTest, HipHeightIsBetweenHalfAndFiftyFourPercentOfTheSuitHeight) {
+    for (suit::SuitType const t : k_suits) {
+        MilliMeterI32 const height = suit::describe(t).height;
+        MilliMeterI32 const hip_up = bodyLandmarks(suitGeometry(t).body_proportions).hip_up;
+        EXPECT_LE(height, 2 * hip_up) << suit::name(t);
+        EXPECT_LE(100 * hip_up, 54 * height) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, ThighAndShinDifferByAtMostATenthOfTheLonger) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        MilliMeterI32 const thigh = bodyLandmarks(p).hip_up - p.knee_up;
+        MilliMeterI32 const shin = p.knee_up - p.ankle_up;
+        EXPECT_GT(thigh, 0 * mm) << suit::name(t);
+        EXPECT_GT(shin, 0 * mm) << suit::name(t);
+        EXPECT_LE(10 * absMm(thigh - shin), std::max(thigh, shin)) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, TheForearmIsShorterThanTheUpperArm) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LT(p.forearm_length, p.upper_arm_length) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, ShoulderToWristIsThirtyToThirtySixPercentOfTheSuitHeight) {
+    for (suit::SuitType const t : k_suits) {
+        MilliMeterI32 const height = suit::describe(t).height;
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        MilliMeterI32 const arm = p.upper_arm_length + p.forearm_length;
+        EXPECT_LE(30 * height, 100 * arm) << suit::name(t);
+        EXPECT_LE(100 * arm, 36 * height) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, BreadthOverTheShoulderBallsIsAtMostFortyPercentOfTheSuitHeight) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LE(100 * 2 * (p.shoulder_half_width + p.shoulder_joint_radius),
+                  40 * suit::describe(t).height)
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, TheTorsoNarrowsToTheWaistInsideTheShoulders) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LT(p.hip_half_width, p.shoulder_half_width) << suit::name(t);
+        EXPECT_LT(p.abdomen_half.right, p.chest_half.right) << suit::name(t);
+        EXPECT_LT(p.chest_half.right, p.shoulder_half_width) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, TheThighsDoNotPassThroughEachOther) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LE(p.leg_radius, p.hip_half_width) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, EveryRowKeepsTheDocumentedProportions) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_TRUE(detail::proportionsHold(suitGeometry(t))) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, BodyMeasuresGrowFromLightToMediumToHeavy) {
+    for (std::size_t i = 1; i < k_suits.size(); ++i) {
+        BodyProportions const& a = suitGeometry(k_suits[i - 1]).body_proportions;
+        BodyProportions const& b = suitGeometry(k_suits[i]).body_proportions;
+        SCOPED_TRACE(suit::name(k_suits[i]));
+        EXPECT_LT(a.shoulder_half_width, b.shoulder_half_width);
+        EXPECT_LT(a.hip_half_width, b.hip_half_width);
+        EXPECT_LT(a.chest_half.right, b.chest_half.right);
+        EXPECT_LT(a.upper_arm_length, b.upper_arm_length);
+        EXPECT_LT(a.forearm_length, b.forearm_length);
+        EXPECT_LE(a.chest_half.forward, b.chest_half.forward);
+        EXPECT_LE(a.arm_radius, b.arm_radius);
+        EXPECT_LE(a.leg_radius, b.leg_radius);
+    }
+}
+
+TEST(SuitProportionsTest, ThePredicatesRejectARowThatBreaksARelation) {
+    SuitGeometry row = suitGeometry(suit::SuitType::k_medium);
+    row.body_proportions.forearm_length = row.body_proportions.upper_arm_length;
+    EXPECT_FALSE(detail::proportionsHold(row));
+    EXPECT_TRUE(detail::proportionsGrowWithSuit(suitGeometry(suit::SuitType::k_light),
+                                                suitGeometry(suit::SuitType::k_heavy)));
+    EXPECT_FALSE(detail::proportionsGrowWithSuit(suitGeometry(suit::SuitType::k_heavy),
+                                                 suitGeometry(suit::SuitType::k_light)));
 }
 
 }  // namespace

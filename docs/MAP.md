@@ -258,7 +258,7 @@ that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 ### animation
 `//src/unbound/animation` (PLAN-extract-5, 2026-09-27, as `//src/unbound/animation`; renamed by PLAN-animation-split 2026-09-30 `693a301`, all 28 target names unchanged, the old package shorthand is now `//src/unbound/animation:pose`): presentation poses that renderers draw and the
 simulation never reads. `:sub_tick` (`sub_tick.hpp`, `subTickPoseState`: a `PlayerState` with its animation timers advanced by a sub-tick amount, used by `app:frame_scene` for `FrameScene::pose_ns`; PLAN-dev-time-scale). `:arm_chain` (`slerpUnit`, `ChainPosture`/`solveChain` bounded FABRIK with a two-bone finish,
-`solveTwoBone`; PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
+`solveTwoBone` (exactly straight within `k_two_bone_full_reach_tolerance_mm` = 1e-6 mm of full reach since PLAN-human-proportions); PLAN-utility-arm-rig deleted the constrained FABRIK API), `:arm_rig` (`arm_rig.hpp`:
 the utility arm's named keyframes, `armForward`/`blendArmJoints` FK, the hanging weapon arms
 `hangingWeaponPose`/`weaponArmPose`/`firingGripParameter`; deps `:arm_chain`, `:body_frame`),
 `:handover` (`handover_pose.hpp`: `swingKeyframe`/`SwingKey` (stow, hip, hand-over and hand-back keys), `returnsBesideOwnFlank`, `currentSlotNeedsHand`, `unequipSwingPose`, `blendWeaponPose`; `handoverWeaponPose` removed in PLAN-weapon-stow-and-equip), `:pose` (`flag_grip.hpp`: `flagGripPoint`; `arm_pose.hpp`: the utility arm's keyframed pose (`armPose`, `flagPullInGrip`, `heldPlaceablePose`) and

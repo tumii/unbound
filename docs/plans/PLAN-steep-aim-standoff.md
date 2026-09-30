@@ -1,6 +1,6 @@
 # PLAN-steep-aim-standoff: hand-held guns swing out in front of the body at steep pitch
 
-Status: ready (start only after PLAN-animation-split is merged, for the paths; independent of the skeleton, hands and gripper plans)
+Status: in-progress (STOPPED 2026-09-30 at the plan's fallback 3, waiting for a planner/developer decision: with the standoff applied the right hand cannot reach the grip, see ISSUES "Steep-aim-standoff stopped" and run log 2026-09-30-body-series O2; branch `worktree-agent-a752d07dc261b9417` kept, step 1 green at its head, step 2 as `6f41f65` and its revert. Before the stop: ready, start only after PLAN-animation-split is merged, for the paths; independent of the skeleton, hands and gripper plans)
 High pair: yes (it changes where rounds spawn, which the simulation, the client-authored shot check, the aim aids and the drawn weapon all read)
 Backlog source: none. The developer decided on 2026-09-30 that the planning conversation is the draft. His words, quoted:
 - "looking straight up and down are core gameplay mechanics and in the current rigid setup are not possible without clipping"
