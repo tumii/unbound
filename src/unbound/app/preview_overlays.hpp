@@ -70,6 +70,13 @@ struct PreviewOverlays {
 ///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
+/// \brief Whether the shell's own V laser preview (`PreviewOverlayInputs::laser_on`,
+///   `PreviewFrame::laser_on`) is on for `ego` with the laser key's state `laser_key_on`:
+///   `laser_key_on && !largeCarrierCurrent(ego)`. On the large carrier V flips the dumb-fire latch
+///   instead of lighting a laser, so the preview follows `laserShown(ego)` alone there. Pure.
+/// \pre `ego.slots.current < k_inventory_slot_count`.
+[[nodiscard]] bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on);
+
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
 ///   pose/human_arm_pose.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.

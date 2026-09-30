@@ -117,7 +117,6 @@ cc_binary(
         ":scene_runner",
         ":scene_script",
         "//src/unbound/app:ballistic_tilt",
-        "//src/unbound/pose:human_arm",
         "//src/unbound/app:config_menu",
         "//src/unbound/app:connect_progress",
         "//src/unbound/app:frame_scene",

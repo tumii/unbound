@@ -336,4 +336,8 @@ void PreviewOverlayCache::reset() {
     m_overlays = PreviewOverlays{};
 }
 
+bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on) {
+    return laser_key_on && !largeCarrierCurrent(ego);
+}
+
 }  // namespace unbound::app

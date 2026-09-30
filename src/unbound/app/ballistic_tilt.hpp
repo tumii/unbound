@@ -11,7 +11,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 // The drawn tilt of a heavy's large gravity weapon onto its ballistic launch (playtest fixup
 // after PLAN-laser-ballistic-aim): which agents tilt, a per-tick cache of the solve that reuses

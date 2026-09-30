@@ -3215,7 +3215,7 @@ int main(int argc, char** argv) {
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
             config.marker_laser_toggle, large_carrier_current);
-        bool const marker_laser_on = !large_carrier_current && laser_key_held;
+        bool const marker_laser_on = unbound::app::smallLaserPreviewOn(snapshot, laser_key_held);
         unbound::PlayerInputState input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
