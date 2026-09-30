@@ -170,6 +170,27 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
             SDL_FColor effect_color);
 
+/// \brief An axis-aligned-in-yaw box: centre and half extents (right, forward, up order of the
+///   deployable's own `half_extents` x, y, z), in mm.
+struct ShieldShellBox {
+    unbound::render3d::Vec3 center_mm;
+    unbound::render3d::Vec3 half_extents_mm;
+};
+
+/// \brief The translucent shield shell box of a box-shaped deployable (every kind but the
+///   protector, whose shell is a capsule).
+/// \pre `deployable.kind != DeployableKind::k_protector_turret`.
+/// \detail With `h = deployable.half_extents` (mm) and `i =
+///   k_deployable_shield_shell_inflate_mm`: for `k_box` and `k_mine`, centre `deployable.center`
+///   and half extents `(h.x + i, h.y + i, h.z + i)` (as drawn before). For `k_marker_turret`,
+///   with `r = k_marker_emitter_radius_mm`: centre `deployable.center + (0, 0, r)` and half
+///   extents `(h.x + i, h.y + i, h.z + r + i)`, so the shell's bottom stays `i` below the solid's
+///   bottom face and its top is `i` above the top of the emitter ball: the solid and the whole
+///   ball lie strictly inside it. The box is not rotated here: the caller orients it with the
+///   deployable's yaw axes about the returned centre (the centre only moves along world up, so
+///   yaw does not change it). Pure.
+[[nodiscard]] ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployable);
+
 /// \brief One deployable's model placed in `frame` (its centre and axes; `frame.up` is the
 ///   model's up, `frame.half_extents` the body box's half extents in the `WeaponBoxPose`
 ///   convention) at sim time `now_ns` (mine blink and hover-disc spin), coloured by hit points
@@ -177,11 +198,10 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 ///   exactly as the placed-deployable pass always drew them:
 ///   - `k_box`: one box `addOrientedBox(frame.center, frame.half_extents, frame.forward,
 ///     frame.right, frame.up)`.
-///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_draw_radius_mm` in
-///     `markerTeamColor(team_id)` at `frame.center + frame.up * deployable.half_extents.z` (the top
-///     face of the placed solid, `markerEmitterPoint` for a placed turret); a barrel box of
-///     `k_marker_barrel_length_mm` along `markerAimDirection(deployable)` from the emitter (its
-///     right `cross(aim, frame.up)` normalised, `frame.right` when that is shorter than 1e-9).
+///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_radius_mm` in
+///     `markerTeamColor(team_id)` at `frame.center + frame.up * (deployable.half_extents.z +
+///     k_marker_emitter_radius_mm)` (`markerEmitterPoint` for a placed turret). No barrel: the
+///     beam shows the aim.
 ///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
 ///     id))` (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) at
 ///     `frame.center` in `mineDisplayColor(deployable, now_ns)` and `mineCoreColor(payload)`;
