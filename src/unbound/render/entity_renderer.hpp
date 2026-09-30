@@ -267,10 +267,12 @@ class EntityRenderer {
     ///   `end_mm` (radius `end_radius_mm`): the opaque twin of the four-radius
     ///   `addTranslucentOrientedCone`, same placement and per-ring radii, lit like the cylinders.
     ///   Either radius may be 0 (a true cone tip). Ignored when both radii are `<= 0` or `start_mm
-    ///   == end_mm`.
+    ///   == end_mm`. One radius negative and the other positive is undefined (the ring would be
+    ///   mirrored through the axis); callers pass radii `>= 0`.
     /// \detail The shared unit cylinder mesh placed by `addOrientedCylinder`'s basis with unit
     ///   x/y columns; the two end radii are applied per ring in the vertex shader (`radius_range`,
-    ///   pushed for every opaque draw too).
+    ///   pushed for every opaque draw too). The lighting is approximate: the mesh's normals stay
+    ///   radial, so the slant of a frustum is lit like a cylinder's side.
     void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                             double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
