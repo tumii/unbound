@@ -859,3 +859,11 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 962. **First person.** The view does not move with any of it; the arms shift slightly when the body crouches or leans. Note any shiver of the arms or the gun.
 963. **Setting and time.** Set `body_motion` to off in the graphics settings while playing: bodies go rigid at once; on again, they move. Slow time (numpad minus): the motion slows with it; stopped time freezes it.
 964. **Heavy large weapon.** Heavy with the mortar, skiing and flying: the large arm stays on the weapon's trigger; note the pitch and state if it visibly lets go.
+
+## GD. Death debris (PLAN-death-debris merged 2026-10-01 `6b5e2a3`; spawn, step, rest rule, fade, field and a stepWorld smoke tested; photographed a disc kill on the flat floor from the front, side and top; not photographed: a death against a wall or structure, first person, the piece cap, 2D, 60 m and beyond)
+
+965. **Disc kill.** `./play`, local game with bots. Kill a bot with a disc at its feet. Correct: the body bursts into its parts away from the blast; they drop, lie still, fade and are gone within five seconds. Wrong: pieces sinking through the ground or a roof, hanging in the air or on a wall, a second burst, pieces at a respawn. Over-corrected: parts flying tens of metres, or the field filling with parts in a busy fight. Also: do upright leg pieces ever read as a standing suit?
+966. **Other deaths.** A chaingun kill (no blast) crumples in place with its momentum; a fast-flying bot's pieces carry on along its flight; `/kick` a bot and `/spec` yourself: the body crumples without being thrown; kill a bot against a wall and under a roof: nothing sticks to the wall or ceiling.
+967. **No false bursts.** `/restart` and a map change with suits standing: nobody falls apart.
+968. **Time, setting, replay.** Slow time during a death: the pieces fall in slow motion, stopped time freezes them. `death_debris` off: no pieces; on again: standing suits stay whole. Watch a death in the kill cam and in a replay: the debris appears there too; seeking the replay clears it.
+969. **Distance and view.** A kill at 60-150 m on a real map: the pile is visible for its 3 s. Your own death in first person: note how the pieces around the camera look.

@@ -217,6 +217,21 @@ MERGED `37a7a34`, 292 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: none left (the first attempt's were lost with its worktree)
+### PLAN-death-debris
+
+A killed suit breaks into its drawn parts that fly, bounce, rest on the ground and fade (renderer only, `death_debris` setting). Two fix rounds (small pieces sinking; pieces resting on walls, re-ruled D26 after my D24 rule was wrong); the criterion-10 scene first drew nothing (it started one frame late); art critic and reviewer mergeable.
+
+MERGED `6b5e2a3`, 295 tests + smoke green on main, dependency check clean (416 edges).
+
+- STATUS: touched: "Death debris"
+- ISSUES: touched: new "Death-debris leftovers"
+- PLAYTEST: touched: §GE steps 965-969
+- KEYS: unchanged: no binding (a graphics setting)
+- MAP: touched: render (`:debris`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
