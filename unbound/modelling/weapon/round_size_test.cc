@@ -96,5 +96,16 @@ TEST(BulletDrawRadiusTest, IsPositiveAndNoLargerThanTheBulletsPhysicsRadius) {
               weapon::describe(weapon::ProjectileType::k_bullet_light).radius);
 }
 
+// --- isDiscLikeProjectile (moved from animation/weapon_parts_test.cc by PLAN-animation-split) ---
+
+TEST(IsDiscLikeProjectileTest, TrueOnlyForDisc) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_EQ(isDiscLikeProjectile(kind), kind == weapon::ProjectileType::k_disc)
+            << static_cast<int>(kind);
+    }
+    EXPECT_FALSE(isDiscLikeProjectile(weapon::ProjectileType::k_count));
+}
+
 }  // namespace
 }  // namespace unbound

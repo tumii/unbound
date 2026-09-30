@@ -48,16 +48,5 @@ TEST(DiscDrawRadiusTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRa
     }
 }
 
-// --- isDiscLikeProjectile ---
-
-TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
-    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
-        auto const kind = static_cast<weapon::ProjectileType>(i);
-        bool const expected =
-            kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
-        EXPECT_EQ(isDiscLikeProjectile(kind), expected) << static_cast<int>(kind);
-    }
-}
-
 }  // namespace
 }  // namespace unbound

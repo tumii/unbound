@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "src/unbound/animation/flag_pose.hpp"
-#include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
