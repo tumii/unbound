@@ -85,6 +85,9 @@ MODULE.bazel.lock
 # Screenshots
 screenshots/
 
+# Replay recordings (PLAN-replay-recording)
+replays/
+
 # Dear ImGui runtime layout cache
 imgui.ini
 

@@ -85,7 +85,7 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
 // the walkthrough. bind_reload (PLAN-impaler) is deliberately excluded from the walkthrough
 // itself (like bind_open_menu) -- see that plan's Scope, "Out"; so are bind_trajectory_preview
 // and bind_marker_laser (PLAN-trajectory-preview's Scope, "Out"), and the four development
-// time-scale bindings (PLAN-dev-time-scale).
+// time-scale bindings (PLAN-dev-time-scale), and the two replay keys (PLAN-replay-recording).
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);
@@ -98,6 +98,8 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_time_slower");
     walkthrough_keys.insert("bind_time_reset");
     walkthrough_keys.insert("bind_time_pause");
+    walkthrough_keys.insert("bind_replay_record");
+    walkthrough_keys.insert("bind_replay_save_ring");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;

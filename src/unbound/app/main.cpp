@@ -44,6 +44,7 @@
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/app/replay_label.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -86,6 +87,8 @@
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
@@ -248,6 +251,22 @@ void drawTimeScaleLabel(std::string const& label) {
     ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
 }
 
+constexpr std::int64_t k_saved_label_ms = 3000;
+constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
+
+/// \brief Draws the replay label (PLAN-replay-recording's REC/SAVED, app/replay_label.hpp) on
+///   ImGui's foreground draw list, horizontally centred on the main viewport, one ImGui text line
+///   (`GetTextLineHeightWithSpacing`) below the time-scale label's top edge, in `color`.
+/// \pre An ImGui frame is open.
+void drawReplayLabel(std::string const& label, ImU32 color) {
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    ImVec2 const text_size = ImGui::CalcTextSize(label.c_str());
+    ImVec2 const position{
+        viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
+        viewport->Pos.y + k_time_scale_label_top_px + ImGui::GetTextLineHeightWithSpacing()};
+    ImGui::GetForegroundDrawList()->AddText(position, color, label.c_str());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -402,6 +421,8 @@ int main(int argc, char** argv) {
     SDL_Scancode time_slower_keys[2];
     SDL_Scancode time_reset_keys[2];
     SDL_Scancode time_pause_keys[2];
+    SDL_Scancode replay_record_keys[2];
+    SDL_Scancode replay_save_ring_keys[2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -476,6 +497,8 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_time_slower, time_slower_keys);
         resolveBinding(config.bind_time_reset, time_reset_keys);
         resolveBinding(config.bind_time_pause, time_pause_keys);
+        resolveBinding(config.bind_replay_record, replay_record_keys);
+        resolveBinding(config.bind_replay_save_ring, replay_save_ring_keys);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -594,13 +617,26 @@ int main(int argc, char** argv) {
             "your player config to skip)\n");
     }
 
+    // Replay recording (PLAN-replay-recording): the served session's settings (server domain, plus
+    // the player's own ring on a listen host) and a joined client's own (player domain).
+    std::filesystem::path const replay_directory = unbound::platform::resolveRuntimePath("replays");
+    unbound::replay::Settings const server_replay_settings{
+        unbound::replay::parseFidelity(config.replay_fidelity)
+            .value_or(unbound::replay::Fidelity::k_low),
+        config.record_replays != 0, config.replay_ring, replay_directory};
+    unbound::replay::Settings const client_replay_settings{
+        unbound::replay::parseFidelity(config.client_replay_fidelity)
+            .value_or(unbound::replay::Fidelity::k_low),
+        config.client_record_replays, config.replay_ring, replay_directory};
+
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
     if (net.mode == NetMode::k_serve) {
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                                   unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
+                                   unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                                   server_replay_settings},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
             config.bot_team, config.upnp != 0);
@@ -720,6 +756,9 @@ int main(int argc, char** argv) {
     // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
     // server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
+    // Replay key channel (session.hpp's ReplayRequest): F9/F10 presses for the host and client
+    // threads, which own the recording; local play has no reader.
+    unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
     unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
@@ -819,10 +858,11 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                                       unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
+                                       unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                                       server_replay_settings},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-                config.bot_team, config.upnp != 0);
+                config.bot_team, config.upnp != 0, &replay_buffer);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -830,7 +870,8 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
+                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity,
+                &replay_buffer, client_replay_settings);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -899,6 +940,10 @@ int main(int argc, char** argv) {
     unbound::ChatScope chat_scope = unbound::ChatScope::k_all;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     std::uint64_t next_chat_request_id = 1;
+    std::uint64_t next_replay_request_id = 1;
+    // The replay label's SAVED phase: the last Status::saves seen and until when SAVED shows.
+    std::uint32_t seen_replay_saves = 0;
+    std::chrono::steady_clock::time_point replay_saved_until{};
     // The mouse-down anchor of a live drag on the map screen (ui/spawn_marker.hpp's click/drag
     // gesture); meaningful only while have_live_pick is true.
     unbound::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
@@ -1818,6 +1863,20 @@ int main(int argc, char** argv) {
             if (event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, screenshot_keys)) {
                 renderer->requestScreenshot();
+            }
+            // bind_replay_record / bind_replay_save_ring (PLAN-replay-recording): one request per
+            // press for the session thread; never while a text field has the keyboard (the open
+            // chat field already swallowed the event above).
+            if (!unbound::app::keyPickerOpen(key_picker) && !ImGui::GetIO().WantTextInput &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                if (matchesBinding(event.key.scancode, replay_record_keys)) {
+                    replay_buffer.publish(unbound::ReplayRequest{
+                        next_replay_request_id++, unbound::ReplayRequestKind::k_toggle_recording});
+                }
+                if (matchesBinding(event.key.scancode, replay_save_ring_keys)) {
+                    replay_buffer.publish(unbound::ReplayRequest{
+                        next_replay_request_id++, unbound::ReplayRequestKind::k_save_ring});
+                }
             }
             if (net.mode == NetMode::k_local && !unbound::app::keyPickerOpen(key_picker) &&
                 event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
@@ -3254,6 +3313,20 @@ int main(int argc, char** argv) {
         if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
             !time_label.empty()) {
             drawTimeScaleLabel(time_label);
+        }
+        {
+            unbound::replay::Status const& replay_status = view->replay_status;
+            if (replay_status.saves != seen_replay_saves) {
+                seen_replay_saves = replay_status.saves;
+                replay_saved_until = frame_start + std::chrono::milliseconds(k_saved_label_ms);
+            }
+            bool const show_saved = replay_status.saves > 0 && frame_start < replay_saved_until;
+            if (std::string const replay_label =
+                    unbound::app::replayLabel(replay_status, show_saved);
+                !replay_label.empty()) {
+                drawReplayLabel(replay_label,
+                                show_saved ? k_time_scale_label_color : k_replay_rec_label_color);
+            }
         }
         renderer->drawFrame(scene, hud_state);
 

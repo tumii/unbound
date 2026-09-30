@@ -1,0 +1,189 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+# Replay recording (PLAN-replay-recording, R1 of the replay series): the `.ubreplay` file format,
+# its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
+# summary and the per-thread recording session. Reads no clock; the session threads pass
+# wall-clock seconds in.
+
+# The data leaf: enums, constants, Header and Record.
+cc_library(
+    name = "format",
+    srcs = ["replay_format.cpp"],
+    hdrs = ["replay_format.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:units"],
+)
+
+# The header/record codec and the delta-chain decoder.
+cc_library(
+    name = "codec",
+    srcs = ["replay_codec.cpp"],
+    hdrs = ["replay_codec.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":format",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+    ],
+)
+
+# The stream memory (convergent datagrams and viewer), the per-role message whitelist and the
+# per-tick Recorder.
+cc_library(
+    name = "recorder",
+    srcs = [
+        "recorder.cpp",
+        "stream_memory.cpp",
+    ],
+    hdrs = [
+        "recorder.hpp",
+        "stream_memory.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":format",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+    ],
+)
+
+# What `replay_info` prints about one file: header, duration, size, per-kind and per-message
+# tallies, and a full chain decode.
+cc_library(
+    name = "summary",
+    srcs = ["summary.cpp"],
+    hdrs = ["summary.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        "//src/unbound/sync:serialization",
+    ],
+)
+
+# `bazel run //src/unbound/replay:replay_info -- FILE`: the summary of one replay file.
+cc_binary(
+    name = "replay_info",
+    srcs = ["replay_info_main.cpp"],
+    deps = [":summary"],
+)
+
+# The "last minute" ring: the newest records of a stream, cut only at world keys.
+cc_library(
+    name = "ring",
+    srcs = ["ring.cpp"],
+    hdrs = ["ring.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":format"],
+)
+
+# One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
+# flush) and ring save.
+cc_library(
+    name = "recording_session",
+    srcs = ["recording_session.cpp"],
+    hdrs = ["recording_session.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        ":ring",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "replay_format_test",
+    srcs = ["replay_format_test.cc"],
+    deps = [
+        ":format",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "codec_test",
+    srcs = ["codec_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "recorder_test",
+    srcs = ["recorder_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ring_test",
+    srcs = ["ring_test.cc"],
+    deps = [
+        ":format",
+        ":ring",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "summary_test",
+    srcs = ["summary_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        ":summary",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "recording_session_test",
+    srcs = ["recording_session_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recording_session",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

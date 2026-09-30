@@ -134,6 +134,14 @@ struct GameConfig {
     // time (the EnumField path). Applies live: a config-menu edit changes the HUD's speed
     // readout the next frame, no restart.
     std::string speed_unit = "kmh";
+    // PLAN-replay-recording: whether a joined client (--connect) records its own replay from the
+    // moment the server announces its map (off by default), at which fidelity ("low" | "high";
+    // any other value is rejected at parse time), and whether this player's hosting or joined
+    // session keeps the in-memory "last 60 s" high-fidelity ring that bind_replay_save_ring
+    // saves (off by default). Read once at session start; files go to replays/ in the run tree.
+    bool client_record_replays = false;
+    std::string client_replay_fidelity = "low";
+    bool replay_ring = false;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
@@ -207,6 +215,12 @@ struct GameConfig {
     // Team id the bots spawn on, IF that team exists in the running mode
     // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
     int bot_team = 0;
+    // PLAN-replay-recording: 0/1 (server-domain style, like upnp): whether a hosting session
+    // (--host, --serve, the dedicated server) records a replay of every map from the start (1,
+    // the default), and at which fidelity ("low" | "high"; any other value is rejected at parse
+    // time). `/record` and bind_replay_record start and stop recording at any time either way.
+    int record_replays = 1;
+    std::string replay_fidelity = "low";
 
     // -- Input --
     // Mouse look sensitivity, expressed the way players compare it across
@@ -363,6 +377,10 @@ struct GameConfig {
     Binding bind_time_slower{"Keypad -", ""};
     Binding bind_time_reset{"Keypad *", ""};
     Binding bind_time_pause{"Keypad /", ""};
+    // PLAN-replay-recording: start/stop replay recording (listen host and joined client; inert in
+    // local play), and save the in-memory last-minute ring (needs replay_ring).
+    Binding bind_replay_record{"F9", ""};
+    Binding bind_replay_save_ring{"F10", ""};
 
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";
