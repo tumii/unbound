@@ -76,6 +76,20 @@ cc_library(
 )
 
 cc_test(
+    name = "session_feed_test",
+    srcs = ["session_feed_test.cc"],
+    deps = [
+        ":session",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "session_test",
     srcs = ["session_test.cc"],
     # PLAN-chat-commands' server-administered map change: a second, distinct real map to reload.
