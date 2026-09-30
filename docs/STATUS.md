@@ -331,6 +331,8 @@ PLAN-weapon-muzzle-alignment; design in git history of that plan; PLAYTEST §EF)
   `spawnFromBasis`). Scene viewer aims from the eye; scenes `weapons_h_chaingun_l_alternate.sh`
   (top camera), `weapons_i_near_target_side.sh`.
 
+**A joint tree under the suit body** (PLAN-skeleton-joint-tree merged 2026-09-30 `a712e3d`; design in the plan's git history, `git show a712e3d^1:docs/plans/PLAN-skeleton-joint-tree.md`; run log `docs/reports/2026-09-30-body-series.md`): 17 bones with one rest joint each (`modelling/suit/skeleton.hpp`), one frame per bone at rest and posed (`animation/skeleton_pose.hpp`), and every drawn body part placed through its bone's frame (`bodyPartPosesOn`). The picture is unchanged: 48 scene-viewer shots byte-identical before and after (`/tmp/unbound_sv/skeleton-joint-tree/`). Beyond the plan's sketch: an arm pointing opposite its rest direction turns half a turn about an axis orthogonal to that direction (not about `right`), and a posed segment shorter than 1e-9 mm keeps the rest axes. Unconfirmed by a human: PLAYTEST §FV.
+
 **Suits drawn as a primitive body** (landed 2026-09-28 `98bdca8`, PLAN-suit-body-model; design in
 git history of that plan; PLAYTEST §EE)
 - `modelling:suit` `suit/body.hpp`: per suit 26 parts (head sphere, visor, neck, chest/abdomen

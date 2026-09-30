@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D3, O1
+Next: D6, O2
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -20,10 +20,13 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 
 - D1. Plan choice (orchestrator): "go orchestrate" is read as the go for the whole series in dependency order, since only PLAN-animation-split is eligible at the start and every other plan names its predecessor.
 - D2. animation-split (orchestrator): merged with acceptance criterion 10 unmet, because `dependency-graph.sh --check` fails on main's 11 known render edges and the branch adds none (reviewer confirmed); the same holds for every later plan of the series and is not recorded again.
+- D3. skeleton-joint-tree and steep-aim-standoff run one after the other, not in parallel: both edit `suit_geometry.hpp` and each plan forbids it.
+- D4. skeleton-joint-tree: no art critic. The plan promises an unchanged picture and 48 before/after scene-viewer shots are byte-identical (again after the fix round).
+- D5. skeleton-joint-tree fix round 1 (orchestrator): although the verdict was mergeable, the coder fixed the reviewer's two low-severity rotation defects with the five confirmed header gaps, because PLAN-human-hands hangs geometry on the forearm axes. The opposite-direction rule now differs from the plan's sketch (half turn about an axis orthogonal to the rest direction, not about `right`); later coders are told in their briefs.
 
 ## Open points (O)
 
-(none yet)
+- O1. Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
 
 ## Plans
 
@@ -39,6 +42,21 @@ MERGED `693a301`, 280 tests + smoke green on main.
 - KEYS: unchanged: no binding
 - MAP: touched: "animation" section (was "pose"), modelling paragraph, physics `weapon_pose.hpp` entry, diagram line
 - graphs: touched: `docs/graphs/packages.{dot,svg}` regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+### PLAN-skeleton-joint-tree
+
+The suit body now sits on a 17-bone joint tree with one frame per bone, and every drawn part is placed through its bone's frame; the picture is byte-identical. One fix round (round 1 of 2); reviewer nits and planner items are in ISSUES "Skeleton-joint-tree leftovers".
+
+MERGED `a712e3d`, 282 tests + smoke green on main.
+
+- STATUS: touched: "A joint tree under the suit body"
+- ISSUES: touched: new "Skeleton-joint-tree leftovers"; closes none
+- PLAYTEST: touched: §FV steps 936-937
+- KEYS: unchanged: no binding
+- MAP: touched: modelling paragraph (`body_proportions.hpp`, `skeleton.hpp`, `suitSkeleton`, `bodyPartBones`), animation section (`:skeleton`, `:body`)
+- graphs: touched: regenerated
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
