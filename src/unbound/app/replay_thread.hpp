@@ -47,10 +47,12 @@ inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
 ///      state (default when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
 ///      match-event ring))`.
 ///   4. Sounds, only when the clock moved without a jump: for every k_game_events datagram in
-///      `oneShotsBetween(previous position, position)` (newest first in reverse), each k_fire and
-///      k_explosion event is pushed to `sound_queue` at now with `playback_rate` = percent / 100,
-///      origin k_local when its owner is `viewerAt(position)`, else k_remote. Loops: while paused
-///      an empty set, otherwise `collectLoops(world.agents)` each with `rate` = percent / 100.
+///      `oneShotsBetween(previous position, position)` (the previous position of the first
+///      iteration being `reader.start()`, so it plays what the first advance passed over) (newest
+///      first in reverse), each k_fire and k_explosion event is pushed to `sound_queue` at now with
+///      `playback_rate` = percent / 100, origin k_local when its owner is `viewerAt(position)`,
+///      else k_remote. Loops: while paused an empty set, otherwise `collectLoops(world.agents)`
+///      each with `rate` = percent / 100.
 ///   5. Trails: `resetRounds()` when a jump happened, the speed is negative, or the world tick is
 ///      earlier than the last observed one; otherwise `observeRounds(world)`.
 ///   6. `setReplayPlayback({true, file_name, start, end, position, percent, paused,
