@@ -257,6 +257,12 @@ struct AgentStep {
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.
+///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
+///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
+///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
+///   is placed on the circle along its ray from the centre (clampToBounds) and its velocity gets
+///   the same wall response, once, along the inward radial normal at the clamped point; vertical
+///   velocity is never touched by either shape.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
