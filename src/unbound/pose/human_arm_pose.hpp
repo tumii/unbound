@@ -661,13 +661,14 @@ namespace detail {
 ///   detail::headingBasis(aim.frame)`) made orthogonal to `a` and normalised; `right =
 ///   cross(forward, up)`. The axes are unit and orthogonal with `up == cross(right, forward)`.
 ///   With `r` the suit's `arm_radius` and `h_r` its hand sphere radius (`r * 6/5`): half extents
-///   `(r * 3/5, r * 2/5, r)` (right, up, forward: a flat box a hand long), centre `W - a * (h_r +
-///   r) + up * (f + r * 2/5)` with `f` the forearm capsule's radius read from the body table
-///   (`suitBody`'s `k_forearm` part, integer `arm_radius * 9/10`). Its bottom face lies on the
-///   forearm capsule's surface along `up`, and its front face is one hand radius behind the wrist
-///   centre. Heading covariance: rotating `aim.frame` (and with it the heading) about the world
-///   vertical by an angle, all else equal, rotates the box (centre and axes) about the vertical
-///   line through `state.body.position` by the same angle (except while
+///   `(r * 3/10, r / 5, r / 2)` (right, up, forward: a flat box half a hand long), centre `W - a *
+///   (h_r + r / 2) + up * (f + r / 5)` with `f` the forearm capsule's radius read from the body
+///   table (`suitBody`'s `k_forearm` part, integer `arm_radius * 9/10`). Its bottom face lies on
+///   the forearm capsule's surface along `up`, and its front face centre is `W - a * h_r`, one
+///   hand radius behind the wrist centre; every half extent is half of the PLAN-wrist-laser box
+///   (PLAN-laser-beam-glow). Heading covariance: rotating `aim.frame` (and with it the heading)
+///   about the world vertical by an angle, all else equal, rotates the box (centre and axes) about
+///   the vertical line through `state.body.position` by the same angle (except while
 ///   `meleeSwingProgress(state)` (pose/weapon_progress.hpp) is a value `< 1`, when the left hand
 ///   follows the latched `state.melee.swing_yaw`); translating
 ///   `state.body.position` translates it. Pure.
@@ -685,12 +686,12 @@ namespace detail {
     Vec3<double> const right = cross(forward, up);
     Length const r = MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius};
     Length const hand_radius = detail::handRadius(state.suit_type);
-    return WeaponBoxPose{.center = left.wrist - forward * (hand_radius + r) +
-                                   up * (detail::forearmRadius(state.suit_type) + r * (2.0 / 5.0)),
+    return WeaponBoxPose{.center = left.wrist - forward * (hand_radius + r * 0.5) +
+                                   up * (detail::forearmRadius(state.suit_type) + r * (1.0 / 5.0)),
                          .forward = forward,
                          .right = right,
                          .up = up,
-                         .half_extents = Vec3<Length>{r * (3.0 / 5.0), r * (2.0 / 5.0), r}};
+                         .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
 }
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now)`,
