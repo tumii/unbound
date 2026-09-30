@@ -3630,6 +3630,27 @@ TEST(MapCompileRevolution, RejectsEachInvalidOrMissingKeyWithItsMessage) {
         R"(structure.kind: unknown value "torus" (expected box|wedge|arc|frustum|sphere))");
 }
 
+TEST(MapCompileRevolution, RejectsANonNumberRadiusWithExpectedANumber) {
+    auto frustum = [](std::string const& keys) {
+        return manifestWith(
+            R"json("structures": [ { "kind": "frustum", "center_mm": [0, 0, 0], )json" + keys +
+            " } ]");
+    };
+    expectParseError(
+        frustum(R"("bottom_radius_mm": "big", "top_radius_mm": 1, "half_height_mm": 1)"),
+        "structure.bottom_radius_mm: expected a number");
+    expectParseError(frustum(R"("bottom_radius_mm": 1, "top_radius_mm": [1], "half_height_mm": 1)"),
+                     "structure.top_radius_mm: expected a number");
+    expectParseError(
+        manifestWith(
+            R"json("structures": [ { "kind": "sphere", "center_mm": [0, 0, 0], "radius_mm": true } ])json"),
+        "structure.radius_mm: expected a number");
+    expectParseError(
+        manifestWith(
+            R"json("play_bounds": { "shape": "circle", "center_mm": [0, 0], "radius_mm": "5000" })json"),
+        "manifest.play_bounds.radius_mm: expected a number");
+}
+
 TEST(MapCompileRevolution, SerializeRoundTripsAllFrustumCasesAndASphere) {
     ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
     addStructure(&spec, makeFrustum(100.0, 200.0, 300.0, 6000.0, 5000.0, 4000.0), {});

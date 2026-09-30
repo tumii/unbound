@@ -181,6 +181,17 @@ TEST(BoundsLineCrossingsTest, RectangleAxisParallelLineOutsideTheOtherAxisRangeM
     EXPECT_FALSE(exit.has_value());
 }
 
+TEST(BoundsLineCrossingsTest, RectangleLineAlongYMissesOutsideTheXRangeAndHitsOnItsEdge) {
+    auto const [miss_enter, miss_exit] = boundsLineCrossings(k_rect, line(2000.5, 0.0, 0.0, 1.0));
+    EXPECT_FALSE(miss_enter.has_value());
+    EXPECT_FALSE(miss_exit.has_value());
+    // Edges inclusive: a line on the max-x face still crosses, clipped by the y slab only.
+    auto const [enter, exit] = boundsLineCrossings(k_rect, line(2000.0, 0.0, 0.0, 1.0));
+    ASSERT_TRUE(enter && exit);
+    EXPECT_DOUBLE_EQ(*enter, -3000.0);
+    EXPECT_DOUBLE_EQ(*exit, 4000.0);
+}
+
 TEST(BoundsLineCrossingsTest, RectangleDiagonalLineThatMissesGivesBothNullopt) {
     double const k = std::numbers::sqrt2 / 2.0;
     auto const [enter, exit] = boundsLineCrossings(k_rect, line(0.0, 20000.0, k, k));
