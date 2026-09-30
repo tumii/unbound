@@ -5,9 +5,10 @@
 # each, 400 ms apart after the 150 ms switch, so the motion has settled). Output:
 # <out>/<suit>_<weapon>_<size>/. Correct: the head follows the look further than the torso; looking
 # up the torso bends forward a little toward the gun; looking down it bends forward toward the
-# look; the right hand is on the grip in every frame; the gun is outside the body; the pack and
-# stowed guns sit on the back. Wrong: the gun inside the chest or head; the right hand off the grip; the visor pointing
-# away from the look. Extra arguments after the output directory go to the scene viewer, so
+# look, bending at the waist with the chest closed on the abdomen; the right hand is on the grip
+# in every frame; the gun is outside the body; the pack and stowed guns sit on the back. Wrong:
+# the gun inside the chest or head; a gap or notch between chest and abdomen; the right hand off
+# the grip; the visor pointing away from the look. Extra arguments after the output directory go to the scene viewer, so
 # `body_motion_a_standing_pitch.sh <out> --body-motion off` shows the rigid body of before the
 # plan (criterion 7). Run `bazel build //tools/scene_viewer` first; this only runs the
 # already-built binary.

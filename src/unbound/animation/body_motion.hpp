@@ -26,10 +26,13 @@ namespace unbound {
 ///   `root_pitch`: the whole body about the shoulder point (the capsule axis at `shoulder_up`)
 ///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
 ///   shoulder point around its pitched `forward` axis, positive leaning right. `torso_pitch`: the
-///   chest and everything on it about the chest joint around the body's `right` axis, positive
-///   bending forward. `head_pitch`: the head about the head joint around the chest's `right`
-///   axis, positive looking up. `drop`: how far the body above the legs is lowered along its own
-///   up axis, the feet staying planted and the knees bending forward; zero at rest.
+///   upper body bent at the waist around the body's `right` axis, positive bending forward: the
+///   abdomen takes `k_waist_abdomen_share` of it and the chest, with everything on it, the rest on
+///   top of the abdomen, each turning about its box's bottom edge on the side away from the bend
+///   (`torsoSkeletonPose`), so neither lifts off the part below it there. `head_pitch`: the head
+///   about the head joint around the chest's `right` axis, positive looking up. `drop`: how far the
+///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
+///   bending forward; zero at rest.
 struct BodyMotion {
     double root_pitch = 0.0;
     double root_roll = 0.0;
@@ -152,6 +155,16 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 
 }  // namespace detail
 
+/// \brief The share of `BodyMotion::torso_pitch` the abdomen takes when the upper body bends at the
+///   waist; the chest adds the rest on top of it (`torsoSkeletonPose`; orchestrator decisions D18
+///   and D19, PLAN-body-motion fix round 1). Found by search with the shares of
+///   animation/body_motion_drive.hpp (15 degrees of bend at a straight-down look, 12 at a
+///   straight-up one) against its promises: at 0.5 the heavy suit's chaingun M on its medium
+///   carrier enters the chest by 1.2 mm at a -89 degree look (promise A); at 0.4 the right hand
+///   keeps 0.7 mm of reach to the grip of the light suit's side-arm thumper around +71 degrees
+///   (promise D), at 0.45 2.1 mm, with no gun in the body at 1-degree steps. A first value.
+inline constexpr double k_waist_abdomen_share = 0.45;
+
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
 /// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite; `0 <=
@@ -164,9 +177,24 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 ///   - Root transform `T`: the pitch by `root_pitch` of `R`'s axes, then the roll by `root_roll`
 ///     about the pitched `forward`; a point `x` goes to `P0 + T(x - P0)` (for a rest joint that is
 ///     `P0 + T.right * j[b].right + T.forward * j[b].forward + T.up * (j[b].up - shoulder_up)`).
-///   - `k_pelvis`, `k_abdomen`, thighs, shins, feet: `R`'s origin under `T`, axes `T`'s.
-///   - `k_chest`: origin `R.chest.origin` under `T`; axes `T`'s pitched by `torso_pitch` about
-///     `T`'s `right`.
+///   - `k_pelvis`, thighs, shins, feet, and `k_abdomen` when `torso_pitch == 0`: `R`'s origin
+///     under `T`, axes `T`'s.
+///   - `k_chest` when `torso_pitch == 0`: origin `R.chest.origin` under `T`; axes `T`'s.
+///   - Waist (`p = torso_pitch != 0`; orchestrator decisions D18 and D19): with `s = +1` for `p >
+///     0` and `-1` for `p < 0`, `a = abdomen_half.forward` and `c = chest_half.forward` of the
+///     suit's body proportions, `q = p * k_waist_abdomen_share`:
+///     - `k_abdomen`: axes `T`'s pitched by `q` about `T`'s `right`; origin `A + abdomen.forward *
+///       (s a) - T.forward * (s a)` with `A` its origin under `T` (the middle of the abdomen box's
+///       bottom face): the box's bottom edge on the side away from the bend (the back edge for `p >
+///       0`) stays where it is on the pelvis.
+///     - `k_chest`: axes `T`'s pitched by `p` about `T`'s `right`; with `J = bonePoint(abdomen,
+///       j[k_chest] - j[k_abdomen])` (the middle of the bent abdomen box's top face, where the
+///       chest joint sits), origin `J - abdomen.forward * (s c) + chest.forward * (s c)`. So the
+///       chest box's bottom edge on the side away from the bend is the line through `E = J -
+///       abdomen.forward * (s c)` along the chest's `right`, which lies in the plane of the
+///       abdomen box's top face (behind that box's back face when `c > a`, as on every suit), and
+///       the chest's bottom face turns from there toward the bend by `p - q` below that plane (into
+///       the abdomen box): the chest meets the abdomen closed, with no gap at the back.
 ///   - `k_neck`, upper arms, forearms, hands: origin `chest.origin + boneDirection(chest, j[bone]
 ///     - j[k_chest])` (as lengths, `bonePoint(chest, j[bone] - j[k_chest])`), the chest's axes.
 ///   - `k_head`: origin likewise; axes the chest's pitched by `-head_pitch` about the chest's
@@ -183,16 +211,20 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 ///   ahead of the line hip to ankle along `T.forward`; both feet are where they are without the
 ///   drop; the head, chest and pelvis origins are `d` lower along `T.up`; with `d == 0` the leg
 ///   bones are exactly the rest legs under `T` and every bone is what it is without the drop rule.
-///   Exactness: a bone whose frame the motion does not move is `R`'s bit for bit. With
-///   `root_pitch == root_roll == 0` the pelvis, abdomen and leg bones are exactly `R`'s and the
-///   chest origin is exactly `R`'s; with `torso_pitch` also 0 the neck, arm and head origins and
-///   the chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head exactly the
-///   chest's axes. So `BodyMotion{}` gives exactly `R`.
+///   Exactness (for `drop == 0`; a drop moves every origin above the legs and re-poses the legs as
+///   above): a bone whose frame the motion does not move is `R`'s bit for bit. With `root_pitch ==
+///   root_roll == 0` the pelvis and leg bones are exactly `R`'s, and with `torso_pitch` also 0 the
+///   abdomen and the chest origin are too; with `torso_pitch` also 0 the neck, arm and head
+///   origins and the chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head
+///   exactly the chest's axes. So `BodyMotion{}` gives exactly `R`.
 ///   Consequences: every frame is orthonormal and right-handed (within 1e-12); the distance
-///   between a bone's origin and its parent's equals the rest distance (within 1e-9 mm); `P0` is
-///   fixed under the root transform (the point rigid with the pelvis that rests on `P0` stays on
-///   `P0`); `torso_pitch` moves only the chest, neck, head and arm bones (the chest origin
-///   stays); `head_pitch` changes only the head's axes; a forward `root_pitch` moves the head
+///   between a bone's origin and its parent's equals the rest distance within 1e-9 mm, except
+///   the abdomen's from the pelvis and the chest's from the abdomen under a nonzero `torso_pitch`
+///   (the waist pivots above), and, with a drop, the knee's from the hip and the ankle's from the
+///   knee (within 1e-6 mm, as the drop paragraph states); for `drop == 0`, `P0` is fixed under the
+///   root transform (the point rigid with the pelvis that rests on `P0` stays on `P0`);
+///   `torso_pitch` moves only the abdomen, chest, neck, head and arm bones; `head_pitch` changes
+///   only the head's axes; a forward `root_pitch` moves the head
 ///   origin forward and the feet origins back, a right `root_roll` moves the head right, a
 ///   forward `torso_pitch` moves the neck forward. Translating `state.body.position` translates
 ///   every origin and leaves every axis unchanged; turning the heading of `aim_dir` about world
@@ -234,6 +266,24 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
     }
     BoneFrame chest = detail::pitchedFrame(root, motion.torso_pitch);
     chest.origin = root_moves ? under_root(chest_index).origin : rest.bones[chest_index].origin;
+    if (motion.torso_pitch != 0.0) {
+        BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
+        double const side = motion.torso_pitch > 0.0 ? 1.0 : -1.0;
+        Length const abdomen_away = MilliMeterF64{proportions.abdomen_half.forward} * side;
+        Length const chest_away = MilliMeterF64{proportions.chest_half.forward} * side;
+        std::size_t const abdomen_index = toUnderlying(Bone::k_abdomen);
+        BoneFrame abdomen = detail::pitchedFrame(root, motion.torso_pitch * k_waist_abdomen_share);
+        abdomen.origin = pose.bones[abdomen_index].origin + abdomen.forward * abdomen_away -
+                         root.forward * abdomen_away;
+        pose.bones[abdomen_index] = abdomen;
+        FrameOffsetMm const abdomen_joint = skeleton.joint[abdomen_index];
+        FrameOffsetMm const chest_rest_joint = skeleton.joint[chest_index];
+        Vec3<Length> const abdomen_top = bonePoint(
+            abdomen, FrameOffsetMm{.right = chest_rest_joint.right - abdomen_joint.right,
+                                   .forward = chest_rest_joint.forward - abdomen_joint.forward,
+                                   .up = chest_rest_joint.up - abdomen_joint.up});
+        chest.origin = abdomen_top - abdomen.forward * chest_away + chest.forward * chest_away;
+    }
     pose.bones[chest_index] = chest;
     FrameOffsetMm const chest_joint = skeleton.joint[chest_index];
     for (Bone const bone :

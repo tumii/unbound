@@ -177,9 +177,8 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
 void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
                             std::vector<CourseMarker> const& markers, Slice const& slice);
-/// \brief The 2D utility arm: `armPose(state, aim, now, flags, motion)` projected into the slice --
-/// per
-///   segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
+/// \brief The 2D utility arm: `armPose(state, aim, now, flags, motion)` projected into the slice
+///   -- per segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
 ///   k_arm_root_joint_radius_scale` at the root, `segment_radius * k_arm_elbow_joint_radius_scale`
 ///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
 ///   (joint centre to joint centre), the last one ending at the gripper's `hub_center` instead;

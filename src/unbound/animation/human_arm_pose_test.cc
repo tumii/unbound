@@ -902,12 +902,13 @@ TEST(HumanArmReachTest,
 // --- steadying ranges (PLAN-body-motion, developer decision D15 3) ---
 
 // The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
-// ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is -87 for all.
+// ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is
+// `steadyingBottomDeg`.
 int steadyingTopDeg(suit::SuitType suit, weapon::WeaponType w) {
     using W = weapon::WeaponType;
     switch (suit) {
         case suit::SuitType::k_light:
-            return w == W::k_ball_launcher ? 54 : 89;
+            return w == W::k_ball_launcher ? 55 : 89;
         case suit::SuitType::k_medium:
             return w == W::k_ball_launcher ? 42 : 89;
         case suit::SuitType::k_heavy:
@@ -922,20 +923,22 @@ int steadyingTopDeg(suit::SuitType suit, weapon::WeaponType w) {
         case W::k_thumper:
             return 47;
         case W::k_ball_launcher:
-            return 27;
+            return 28;
         case W::k_chaingun_s:
-            return 65;
+            return 67;
         case W::k_chaingun_m:
-            return 59;
+            return 60;
         case W::k_grenade_launcher_s:
-            return 70;
-        case W::k_grenade_launcher_m:
-            return 73;
+            return 72;
         default:
             return 89;
     }
 }
-constexpr int k_steadying_bottom_deg = -87;
+
+// The lower end of the same range: -49 for the heavy suit's ball launcher, -87 for every other.
+int steadyingBottomDeg(suit::SuitType suit, weapon::WeaponType w) {
+    return suit == suit::SuitType::k_heavy && w == weapon::WeaponType::k_ball_launcher ? -49 : -87;
+}
 
 // With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
 // the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
@@ -961,7 +964,7 @@ TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsD
                 state.body.grounded = true;
                 for (double const yaw_deg : {0.0, 200.0}) {
                     state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
-                    for (int pitch_deg = k_steadying_bottom_deg;
+                    for (int pitch_deg = steadyingBottomDeg(suit, w);
                          pitch_deg <= steadyingTopDeg(suit, w); ++pitch_deg) {
                         WeaponAim const aim =
                             aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));

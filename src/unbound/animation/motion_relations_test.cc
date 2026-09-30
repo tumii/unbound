@@ -598,7 +598,8 @@ TEST(MotionRelationsTest, HeadPitchMovesOnlyThePartsOnTheHead) {
     }
 }
 
-// Criterion 6: a torso bend alone leaves the pelvis, abdomen and leg parts; a root lean moves them.
+// Criterion 6: a torso bend alone leaves the pelvis and leg parts (the abdomen bends with it at the
+// waist, PLAN-body-motion fix round 1); a root lean moves them all.
 TEST(MotionRelationsTest, TheLowerBodyStaysUnderATorsoBendAndMovesUnderARootLean) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_weapon_1);
@@ -612,7 +613,7 @@ TEST(MotionRelationsTest, TheLowerBodyStaysUnderATorsoBendAndMovesUnderARootLean
             if (!isRootBone(bones.bone) || !isRootBone(bones.end_bone)) continue;
             ++lower;
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
-            expectSamePart(rest.parts[i], bent.parts[i]);
+            if (bones.bone != Bone::k_abdomen) expectSamePart(rest.parts[i], bent.parts[i]);
             EXPECT_GT(magnitude(rest.parts[i].a - leant.parts[i].a) +
                           magnitude(rest.parts[i].box.center - leant.parts[i].box.center),
                       1.0 * mm);

@@ -54,6 +54,13 @@ bool isRootBone(std::size_t i) {
     return false;
 }
 
+// Whether the waist bend of `m` (a nonzero torso pitch) moves the abdomen and changes the
+// abdomen's and the chest's distances to their parents (torsoSkeletonPose's waist rule).
+bool bendsAtTheWaist(BodyMotion const& m, std::size_t i) {
+    return m.torso_pitch != 0.0 &&
+           (i == toUnderlying(Bone::k_abdomen) || i == toUnderlying(Bone::k_chest));
+}
+
 void expectVecNear(Vec3<Length> const& expected, Vec3<Length> const& actual, Length tolerance) {
     EXPECT_QUANTITY_NEAR(expected.x, actual.x, tolerance);
     EXPECT_QUANTITY_NEAR(expected.y, actual.y, tolerance);
@@ -135,22 +142,46 @@ TEST(TorsoSkeletonPoseTest, TheZeroMotionIsTheRestPoseBitForBit) {
 
 // --- which bones each field moves ---
 
-TEST(TorsoSkeletonPoseTest, TorsoPitchMovesOnlyTheChestNeckHeadAndArmsAndKeepsTheChestOrigin) {
+// PLAN-body-motion fix round 1 (orchestrator decisions D18, D19): the torso bends at the waist.
+// The abdomen turns about its bottom edge away from the bend and the chest about its own bottom
+// edge away from the bend, which rests in the plane of the bent abdomen's top face; the pelvis and
+// the legs stay.
+TEST(TorsoSkeletonPoseTest, TorsoPitchBendsAtTheWaistAndMovesOnlyTheUpperBody) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        Skeleton const& skeleton = suitSkeleton(suit);
+        FrameOffsetMm const j_abdomen = skeleton.joint[toUnderlying(Bone::k_abdomen)];
+        FrameOffsetMm const j_chest = skeleton.joint[toUnderlying(Bone::k_chest)];
         for (Vec3<double> const& aim : k_aims) {
             SkeletonPose const rest = restSkeletonPose(state, aim);
-            for (double const p : {k_angle, -k_angle}) {
-                SkeletonPose const posed = torsoSkeletonPose(state, aim, {.torso_pitch = p});
+            for (double const pitch : {k_angle, -k_angle}) {
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, {.torso_pitch = pitch});
                 for (std::size_t i = 0; i < k_bone_count; ++i) {
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
-                    if (isRootBone(i)) {
+                    if (isRootBone(i) && i != toUnderlying(Bone::k_abdomen)) {
                         expectSameFrame(rest.bones[i], posed.bones[i]);
                     } else {
                         EXPECT_FALSE(sameAxes(rest.bones[i], posed.bones[i]));
                     }
                 }
-                expectVecEq(bone(rest, Bone::k_chest).origin, bone(posed, Bone::k_chest).origin);
+                double const s = pitch > 0.0 ? 1.0 : -1.0;
+                Length const a = MilliMeterF64{p.abdomen_half.forward} * s;
+                Length const c = MilliMeterF64{p.chest_half.forward} * s;
+                BoneFrame const& abdomen = bone(posed, Bone::k_abdomen);
+                BoneFrame const& chest = bone(posed, Bone::k_chest);
+                BoneFrame const& rest_abdomen = bone(rest, Bone::k_abdomen);
+                expectVecNear(rest_abdomen.origin - rest_abdomen.forward * a,
+                              abdomen.origin - abdomen.forward * a, 1e-9 * mm);
+                Vec3<Length> const abdomen_top =
+                    bonePoint(abdomen, FrameOffsetMm{.right = j_chest.right - j_abdomen.right,
+                                                     .forward = j_chest.forward - j_abdomen.forward,
+                                                     .up = j_chest.up - j_abdomen.up});
+                Vec3<Length> const chest_edge = chest.origin - chest.forward * c;
+                EXPECT_QUANTITY_NEAR(dot(chest_edge - abdomen_top, abdomen.up), 0.0 * mm,
+                                     1e-9 * mm);
+                Vec3<Length> const chest_front_edge = chest.origin + chest.forward * c;
+                EXPECT_LT(dot(chest_front_edge - abdomen_top, abdomen.up), 0.0 * mm);
             }
         }
     }
@@ -327,7 +358,7 @@ TEST(TorsoSkeletonPoseTest, EveryBoneKeepsItsRestDistanceToItsParent) {
                 SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
                 for (std::size_t i = 0; i < k_bone_count; ++i) {
                     std::optional<Bone> const parent = boneParent(static_cast<Bone>(i));
-                    if (!parent.has_value()) continue;
+                    if (!parent.has_value() || bendsAtTheWaist(m, i)) continue;
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
                     EXPECT_QUANTITY_NEAR(
                         magnitude(rest.bones[i].origin - bone(rest, *parent).origin),
@@ -351,6 +382,7 @@ TEST(TorsoSkeletonPoseTest, TheShoulderPointIsFixedUnderTheRootTransform) {
                 SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
                 SCOPED_TRACE(::testing::Message() << suit::name(suit));
                 for (Bone const b : k_root_bones) {
+                    if (bendsAtTheWaist(m, toUnderlying(b))) continue;
                     expectVecNear(p0, restPointOn(suit, posed, b, on_p0), 1e-9 * mm);
                 }
             }
@@ -559,7 +591,7 @@ TEST(TorsoSkeletonPoseTest, UnderADropEveryFrameIsOrthonormalAndKeepsItsParentDi
                     EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-12);
                     expectDirNear(f.up, cross(f.right, f.forward), 1e-12);
                     std::optional<Bone> const parent = boneParent(static_cast<Bone>(i));
-                    if (!parent.has_value()) continue;
+                    if (!parent.has_value() || bendsAtTheWaist(base, i)) continue;
                     EXPECT_QUANTITY_NEAR(
                         magnitude(rest.bones[i].origin - bone(rest, *parent).origin),
                         magnitude(f.origin - bone(posed, *parent).origin), 1e-6 * mm);

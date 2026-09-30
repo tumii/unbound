@@ -825,8 +825,8 @@ PlayerState posed(suit::SuitType suit, Held const& h, double yaw_deg, double pit
     state.body.grounded = stance != Stance::k_airborne;
     state.body.skiing = stance == Stance::k_skiing;
     detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(yaw, 0.0));
-    Vec3<double> const v =
-        (heading.horizontal * ahead + heading.right * right) * k_air_lean_full_speed_mm_per_s;
+    Vec3<double> const v = (heading.horizontal * ahead + heading.right * right) *
+                           k_air_lean_full_speed.numerical_value_in(mm / s);
     state.body.velocity =
         Vec3<ExactSpeed>{static_cast<std::int32_t>(std::lround(v.x)) * mm / s,
                          static_cast<std::int32_t>(std::lround(v.y)) * mm / s, 0 * mm / s};

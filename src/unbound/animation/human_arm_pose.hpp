@@ -804,11 +804,13 @@ namespace detail {
 ///   Pitches below -87 degrees are not covered (the held gun's roll there is out of scope, D15 4).
 ///   Measured at 0.05-degree steps on the tables of 2026-09-30, in degrees, the same on the small
 ///   and the medium carrier:
-///   - light: every gun [-87, 89] except the ball launcher [-87, 54].
+///   - light: every gun [-87, 89] except the ball launcher [-87, 55].
 ///   - medium: every gun [-87, 89] except the ball launcher [-87, 42].
-///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-87, 27],
-///     chaingun S [-87, 65], chaingun M [-87, 59], grenade launcher S [-87, 70], grenade
-///     launcher M [-87, 73]; every other gun [-87, 89].
+///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-49, 28],
+///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
+///     [-87, 89].
+///   (Re-measured in PLAN-body-motion fix round 1 with the waist bend and the 15-degree downward
+///   torso share.)
 ///   Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {

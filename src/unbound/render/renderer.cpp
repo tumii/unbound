@@ -1226,18 +1226,18 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 }
 
 // Every part of every box of animation/weapon_motion.hpp's weaponBoxPoses(state, aim, now, motion)
-// (`motion` the body's motion) -- the
-// 2D counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's
-// own weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc
-// comment). Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
-// slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
-// shotgunBreakRad(state, slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a
-// pistol reload in the pistol's colour; every part (cylinders included) draws through the same
-// drawWeaponBoxRect projection (drawWeaponPartRect: a frustum as its bounding box), using its own
-// half_extents.y/.z as the rect's bounding box. Colour is `weaponColor` (PLAN-night8-shock-lance),
-// not the plain `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a
-// melee slot can ever hold), where it reads cyan instead of the fallback red `weaponColor` would
-// otherwise give a row whose own `kind` is the neutral placeholder `k_ball`.
+// (`motion` the body's motion) -- the 2D counterpart of entity_effects.cpp's addWeaponBoxes.
+// `aim` is the caller's choice (the ego's own weaponAim of its cursor point, weaponAimOf for
+// everyone else -- see drawPlayer's doc comment). Each pose is expanded through
+// weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
+// - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now)), plus the loose pistol
+// magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
+// (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
+// frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
+// is `weaponColor` (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for
+// every weapon but `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan
+// instead of the fallback red `weaponColor` would otherwise give a row whose own `kind` is the
+// neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim, TickPoint now,
                      BodyMotion const& motion) {
