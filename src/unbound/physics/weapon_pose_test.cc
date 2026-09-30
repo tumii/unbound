@@ -871,5 +871,33 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
     }
 }
 
+// PLAN-sidearm-models: for a single-muzzle side arm the muzzle is exactly the current slot's firing
+// point on every suit, whatever the side arm's new envelope.
+TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySuit) {
+    int checked = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
+              weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher}) {
+            if (weaponMuzzles(w).size() != 1) continue;
+            PlayerState state = makeState(suit);
+            state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+            state.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+            WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+            Vec3<Length> const firing =
+                firingPoint(state, aim.frame,
+                            firingMountForSlot(state.suit_type, InventorySlot::k_weapon_1,
+                                               state.loadout.weapons));
+            Vec3<Length> const muzzle = muzzlePoint(state, aim, 0);
+            EXPECT_QUANTITY_NEAR(muzzle.x, firing.x, k_tol) << weapon::name(w);
+            EXPECT_QUANTITY_NEAR(muzzle.y, firing.y, k_tol) << weapon::name(w);
+            EXPECT_QUANTITY_NEAR(muzzle.z, firing.z, k_tol) << weapon::name(w);
+            ++checked;
+        }
+    }
+    EXPECT_GE(checked, 9);
+}
+
 }  // namespace
 }  // namespace unbound
