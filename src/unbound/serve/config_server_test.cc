@@ -4,7 +4,9 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -15,8 +17,18 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -941,6 +953,341 @@ TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
                 << static_cast<int>(stats.weapon_slot_count);
         }
     });
+}
+
+// -- Replay browser (PLAN-replay-browser) ------------------------------------------------------
+
+TEST(IsReplayFileNameTest, AcceptsWhatTheRecorderNamesFiles) {
+    replay::Header const header{replay::Role::k_server, replay::Fidelity::k_high, "cave",
+                                1'700'000'000};
+    EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, false)));
+    EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, true)));
+    EXPECT_TRUE(isReplayFileName("a.ubreplay"));
+}
+
+TEST(IsReplayFileNameTest, RejectsEmptyWrongSuffixAndPathParts) {
+    for (char const* name : {"", ".ubreplay", "x.txt", "../a.ubreplay", "a/b.ubreplay",
+                             "a\\b.ubreplay", "a..b.ubreplay"}) {
+        EXPECT_FALSE(isReplayFileName(name)) << name;
+    }
+}
+
+constexpr std::int64_t k_replay_ms = 1'000'000;
+constexpr std::int64_t k_replay_origin_ns = 1'000 * k_replay_ms;  // like a ring file: not 0
+constexpr std::int64_t k_replay_step_ns = 100 * k_replay_ms;
+constexpr std::int64_t k_replay_worlds = 12;
+
+// World n: two agents moving along x inside flatFloor's 16 m x 16 m.
+WorldState replayWorld(std::int64_t n) {
+    WorldState w;
+    w.tick = tickFromNanos(n * 10 * k_replay_ms);
+    w.agents = {makeAgent(-6000.0 + (static_cast<double>(n) * 1013.0), 0.0, 4242),
+                makeAgent(5000.0 - (static_cast<double>(n) * 737.0), 0.0, 4343)};
+    return w;
+}
+
+// A replay file: `header`, then k_replay_worlds world keys (or one message and no world).
+std::vector<std::byte> replayFileBytes(replay::Header const& header, bool with_worlds) {
+    std::vector<std::byte> out = replay::encodeHeader(header);
+    auto const append = [&](replay::Record const& r) {
+        std::vector<std::byte> const bytes = replay::encodeRecord(r);
+        out.insert(out.end(), bytes.begin(), bytes.end());
+    };
+    if (!with_worlds) {
+        append(replay::Record{
+            replay::RecordKind::k_message, NanosecondI64{k_replay_origin_ns * ns}, {}});
+        return out;
+    }
+    for (std::int64_t n = 0; n < k_replay_worlds; ++n) {
+        append(replay::Record{replay::RecordKind::k_world_key,
+                              NanosecondI64{(k_replay_origin_ns + (n * k_replay_step_ns)) * ns},
+                              serializeWorldState(replayWorld(n))});
+    }
+    return out;
+}
+
+void writeBytes(std::string const& path, std::vector<std::byte> const& bytes) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<char const*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+}
+
+// Writes a replay of map `stem` started at `started` into `dir`, named as the recorder names it.
+std::string writeReplay(std::string const& dir, std::string const& stem, std::int64_t started,
+                        bool with_worlds = true) {
+    replay::Header const header{replay::Role::k_server, replay::Fidelity::k_low, stem, started};
+    std::string const name = replay::replayFileName(header, false);
+    writeBytes(dir + "/" + name, replayFileBytes(header, with_worlds));
+    return name;
+}
+
+struct ReplayDirs {
+    std::string config;
+    std::string replays;
+    std::string maps;
+};
+
+// Fresh config/replays/maps dirs under TEST_TMPDIR; the maps dir holds "floor.fpsmap".
+ReplayDirs replayDirs(std::string const& name) {
+    ReplayDirs dirs{tempConfigDir((name + "_config").c_str()),
+                    tempConfigDir((name + "_replays").c_str()),
+                    tempConfigDir((name + "_maps").c_str())};
+    std::filesystem::create_directories(dirs.replays);
+    std::filesystem::create_directories(dirs.maps);
+    saveMap(flatFloor(), dirs.maps + "/floor.fpsmap");
+    return dirs;
+}
+
+// withPanel over explicit replays and maps dirs, recording every start action in `launched`.
+void withReplayPanel(ReplayDirs const& dirs, std::vector<StartAction>* launched,
+                     std::function<void(std::uint16_t port)> const& body) {
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::thread serve_thread([&] {
+        server->servePanel(
+            dirs.config,
+            [&](StartAction const& action) {
+                if (launched != nullptr) launched->push_back(action);
+                return "launched (test)";
+            },
+            dirs.replays, dirs.maps);
+    });
+    body(port);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+}
+
+// The body of an HTTP response (after the blank line), empty when there is none.
+std::string responseBody(std::optional<std::string> const& response) {
+    if (!response.has_value()) return {};
+    std::size_t const split = response->find("\r\n\r\n");
+    return split == std::string::npos ? std::string{} : response->substr(split + 4);
+}
+
+TEST(ReplayRoutesTest, AnEmptyReplaysDirListsNothing) {
+    ReplayDirs const dirs = replayDirs("replay_routes_empty");
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        auto const listing = httpRequest(port, "GET", "/replays");
+        ASSERT_TRUE(listing.has_value());
+        EXPECT_NE(listing->find("200 OK"), std::string::npos);
+        EXPECT_NE(listing->find("application/json"), std::string::npos);
+        EXPECT_NE(listing->find(R"("ok":true)"), std::string::npos) << *listing;
+        EXPECT_NE(listing->find(R"("replays":[])"), std::string::npos) << *listing;
+    });
+}
+
+TEST(ReplayRoutesTest, AMissingReplaysDirListsNothing) {
+    ReplayDirs dirs = replayDirs("replay_routes_missing_dir");
+    dirs.replays += "/does_not_exist";
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const listing = responseBody(httpRequest(port, "GET", "/replays"));
+        EXPECT_NE(listing.find(R"("replays":[])"), std::string::npos) << listing;
+    });
+}
+
+TEST(ReplayRoutesTest, OneFileIsListedWithItsHeaderAndSize) {
+    ReplayDirs const dirs = replayDirs("replay_routes_one");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const listing = responseBody(httpRequest(port, "GET", "/replays"));
+        EXPECT_NE(listing.find("\"" + name + "\""), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("map":"floor")"), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("role":"server")"), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("fidelity":"low")"), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("started_unix_s":1700000000)"), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("truncated":false)"), std::string::npos) << listing;
+        std::uintmax_t const size = std::filesystem::file_size(dirs.replays + "/" + name);
+        EXPECT_NE(listing.find("\"bytes\":" + std::to_string(size)), std::string::npos) << listing;
+        EXPECT_EQ(listing.find(R"("ok":false)"), std::string::npos) << listing;
+    });
+}
+
+TEST(ReplayRoutesTest, FilesAreNewestFirstThenBadOnesAndOtherFilesAreIgnored) {
+    ReplayDirs const dirs = replayDirs("replay_routes_three");
+    std::string const oldest = writeReplay(dirs.replays, "floor", 1'600'000'000);
+    std::string const newest = writeReplay(dirs.replays, "floor", 1'800'000'000);
+    std::string const middle = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    // "0" sorts before every dated name, so a purely name-ordered listing would put it first.
+    std::string const corrupt = "0corrupt.ubreplay";
+    writeBytes(dirs.replays + "/" + corrupt, std::vector<std::byte>(40, std::byte{0x5A}));
+    writeBytes(dirs.replays + "/notes.txt", std::vector<std::byte>(4, std::byte{0x41}));
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const listing = responseBody(httpRequest(port, "GET", "/replays"));
+        std::size_t const at_newest = listing.find("\"" + newest + "\"");
+        std::size_t const at_middle = listing.find("\"" + middle + "\"");
+        std::size_t const at_oldest = listing.find("\"" + oldest + "\"");
+        std::size_t const at_corrupt = listing.find("\"" + corrupt + "\"");
+        ASSERT_NE(at_newest, std::string::npos) << listing;
+        ASSERT_NE(at_middle, std::string::npos) << listing;
+        ASSERT_NE(at_oldest, std::string::npos) << listing;
+        ASSERT_NE(at_corrupt, std::string::npos) << listing;
+        EXPECT_LT(at_newest, at_middle) << listing;
+        EXPECT_LT(at_middle, at_oldest) << listing;
+        EXPECT_LT(at_oldest, at_corrupt) << listing;
+        // The corrupt entry is marked bad and carries a reason.
+        EXPECT_NE(listing.find(R"("ok":false)", at_corrupt), std::string::npos) << listing;
+        EXPECT_NE(listing.find(R"("error":")", at_corrupt), std::string::npos) << listing;
+        EXPECT_EQ(listing.find("notes.txt"), std::string::npos) << listing;
+    });
+}
+
+TEST(ReplayRoutesTest, TerrainOfAnExistingMapIsOk) {
+    ReplayDirs const dirs = replayDirs("replay_routes_terrain");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        auto const terrain = httpRequest(port, "POST", "/replay_terrain", name);
+        ASSERT_TRUE(terrain.has_value());
+        EXPECT_NE(terrain->find("200 OK"), std::string::npos);
+        EXPECT_NE(terrain->find("application/json"), std::string::npos);
+        EXPECT_NE(responseBody(terrain).find(R"({"ok":true)"), std::string::npos) << *terrain;
+    });
+}
+
+TEST(ReplayRoutesTest, TerrainOfAMissingMapSaysNotFound) {
+    ReplayDirs const dirs = replayDirs("replay_routes_terrain_missing");
+    std::string const name = writeReplay(dirs.replays, "nomap", 1'700'000'000);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const terrain =
+            responseBody(httpRequest(port, "POST", "/replay_terrain", name));
+        EXPECT_NE(terrain.find(R"({"ok":false,"error":"map 'nomap' not found"})"),
+                  std::string::npos)
+            << terrain;
+    });
+}
+
+// Every agent of buildOverviewFrame(reader.worldAt(start + ms), map, viewerAt) must show up in
+// `overview` -- its id and its x in whole mm (the JSON key names are not documented).
+void expectOverviewAgentsAt(std::string const& overview, std::string const& replay_path,
+                            std::string const& map_path, std::int64_t ms) {
+    std::ifstream in(replay_path, std::ios::binary);
+    std::vector<char> const raw((std::istreambuf_iterator<char>(in)),
+                                std::istreambuf_iterator<char>());
+    std::vector<std::byte> bytes(raw.size());
+    std::memcpy(bytes.data(), raw.data(), raw.size());
+    replay::ReplayReader reader(replay::decodeReplay(bytes));
+    NanosecondI64 const t = reader.start() + NanosecondI64{ms * k_replay_ms * ns};
+    OverviewFrame const frame =
+        buildOverviewFrame(reader.worldAt(t), loadMap(map_path), reader.viewerAt(t));
+    ASSERT_EQ(frame.agents.size(), 2u);
+    for (OverviewAgent const& agent : frame.agents) {
+        EXPECT_NE(overview.find(std::to_string(agent.agent_id)), std::string::npos)
+            << ms << ": " << overview;
+        EXPECT_NE(overview.find(std::to_string(agent.x_mm)), std::string::npos)
+            << ms << ": " << overview;
+    }
+}
+
+TEST(ReplayRoutesTest, OverviewAtStartMidAndPastTheEndIsClampedAndMatchesTheReader) {
+    ReplayDirs const dirs = replayDirs("replay_routes_overview");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    std::string const path = dirs.replays + "/" + name;
+    std::string const map_path = dirs.maps + "/floor.fpsmap";
+    std::int64_t const duration_ms = (k_replay_worlds - 1) * k_replay_step_ns / k_replay_ms;
+    std::string const duration = "\"duration_ms\":" + std::to_string(duration_ms);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const at_start =
+            responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
+        EXPECT_NE(at_start.find(R"("ok":true)"), std::string::npos) << at_start;
+        EXPECT_NE(at_start.find(R"("position_ms":0)"), std::string::npos) << at_start;
+        EXPECT_NE(at_start.find(duration), std::string::npos) << at_start;
+        expectOverviewAgentsAt(at_start, path, map_path, 0);
+
+        std::int64_t const mid = (duration_ms / 2) + 7;  // between two recorded worlds
+        std::string const at_mid = responseBody(
+            httpRequest(port, "POST", "/replay_overview", name + " " + std::to_string(mid)));
+        EXPECT_NE(at_mid.find("\"position_ms\":" + std::to_string(mid)), std::string::npos)
+            << at_mid;
+        expectOverviewAgentsAt(at_mid, path, map_path, mid);
+
+        std::string const past = responseBody(httpRequest(
+            port, "POST", "/replay_overview", name + " " + std::to_string(duration_ms * 10)));
+        EXPECT_NE(past.find("\"position_ms\":" + std::to_string(duration_ms)), std::string::npos)
+            << past;
+        EXPECT_NE(past.find(duration), std::string::npos) << past;
+        expectOverviewAgentsAt(past, path, map_path, duration_ms);
+    });
+}
+
+TEST(ReplayRoutesTest, OverviewWithAMissingOrNonNumericPositionIsABadPosition) {
+    ReplayDirs const dirs = replayDirs("replay_routes_bad_position");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        for (std::string const& body : {name, name + " soon"}) {
+            std::string const overview =
+                responseBody(httpRequest(port, "POST", "/replay_overview", body));
+            EXPECT_NE(overview.find(R"({"ok":false,"error":"bad position"})"), std::string::npos)
+                << body << ": " << overview;
+        }
+    });
+}
+
+TEST(ReplayRoutesTest, OverviewOfAFileWithoutWorldsOrWithoutItsMapFailsAsJson) {
+    ReplayDirs const dirs = replayDirs("replay_routes_overview_fail");
+    std::string const no_world = writeReplay(dirs.replays, "floor", 1'700'000'000, false);
+    std::string const no_map = writeReplay(dirs.replays, "nomap", 1'600'000'000);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const empty =
+            responseBody(httpRequest(port, "POST", "/replay_overview", no_world + " 0"));
+        EXPECT_NE(empty.find(R"({"ok":false,"error":")"), std::string::npos) << empty;
+        std::string const missing =
+            responseBody(httpRequest(port, "POST", "/replay_overview", no_map + " 0"));
+        EXPECT_NE(missing.find(R"({"ok":false,"error":"map 'nomap' not found"})"),
+                  std::string::npos)
+            << missing;
+    });
+}
+
+TEST(ReplayRoutesTest, BadReplayNamesAreRejectedOnEveryRoute) {
+    ReplayDirs const dirs = replayDirs("replay_routes_bad_names");
+    (void)writeReplay(dirs.replays, "floor", 1'700'000'000);
+    // A real replay one directory over: reachable only by a traversal.
+    writeBytes(
+        dirs.maps + "/elsewhere.ubreplay",
+        replayFileBytes({replay::Role::k_server, replay::Fidelity::k_low, "floor", 1}, true));
+    // A valid name that is a directory, not a regular file.
+    std::filesystem::create_directories(dirs.replays + "/dir.ubreplay");
+    std::string const traversal =
+        "../" + std::filesystem::path(dirs.maps).filename().string() + "/elsewhere.ubreplay";
+    std::vector<StartAction> launched;
+    withReplayPanel(dirs, &launched, [&](std::uint16_t port) {
+        for (std::string const& name :
+             {std::string("x.txt"), traversal, std::string("absent.ubreplay"),
+              std::string("dir.ubreplay"), std::string(".ubreplay")}) {
+            std::string const terrain =
+                responseBody(httpRequest(port, "POST", "/replay_terrain", name));
+            EXPECT_NE(terrain.find(R"({"ok":false,"error":"bad replay name"})"), std::string::npos)
+                << name << ": " << terrain;
+            std::string const overview =
+                responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
+            EXPECT_NE(overview.find(R"({"ok":false,"error":"bad replay name"})"), std::string::npos)
+                << name << ": " << overview;
+            auto const start = httpRequest(port, "POST", "/start", "replay " + name);
+            ASSERT_TRUE(start.has_value());
+            EXPECT_NE(start->find("400"), std::string::npos) << name << ": " << *start;
+            EXPECT_NE(start->find("bad replay name"), std::string::npos) << name << ": " << *start;
+        }
+    });
+    EXPECT_TRUE(launched.empty());
+}
+
+TEST(ReplayRoutesTest, StartReplayHandsAReplayActionWithThatFileToTheLauncher) {
+    ReplayDirs const dirs = replayDirs("replay_routes_start");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    std::vector<StartAction> launched;
+    withReplayPanel(dirs, &launched, [&](std::uint16_t port) {
+        auto const started = httpRequest(port, "POST", "/start", "replay  " + name + " ");
+        ASSERT_TRUE(started.has_value());
+        EXPECT_NE(started->find("launched (test)"), std::string::npos) << *started;
+    });
+    ASSERT_EQ(launched.size(), 1u);
+    EXPECT_EQ(launched[0].mode, StartAction::Mode::k_replay);
+    EXPECT_EQ(launched[0].replay_file, name);
 }
 
 }  // namespace
