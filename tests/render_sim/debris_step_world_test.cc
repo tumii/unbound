@@ -64,6 +64,9 @@ bool hasAgent(WorldState const& world, std::uint64_t id) {
     return false;
 }
 
+// The victim (no shield, 1 armor: any hit kills) gains its pieces the tick it leaves the world; at
+// least one piece is thrown away from the blast faster than the scatter alone gives; the survivor
+// never falls apart; after the life time the field is empty.
 TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDebrisFades) {
     GameMap const map = flatFloor();
 
@@ -75,7 +78,7 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     PlayerState victim = agentAt(k_victim_id, 2000);
     victim.vitals.energy = 0;
     victim.vitals.shield = 0;
-    victim.vitals.armor = 1;  // any hit kills
+    victim.vitals.armor = 1;
 
     WorldState world;
     world.constraint = freeHeading();
@@ -111,7 +114,6 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
         feed();
         if (!hasAgent(world, k_victim_id)) {
             death_ns = toNanos(world.tick);
-            // The tick the victim leaves the world the field gains its pieces.
             ASSERT_EQ(field.pieces.size(), before + k_pieces_per_suit);
         } else {
             EXPECT_EQ(field.pieces.size(), before);
@@ -121,7 +123,6 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     ASSERT_TRUE(hasAgent(world, k_shooter_id));
     ASSERT_FALSE(world.explosions.empty()) << "fixture: the kill should be an explosion's";
 
-    // At least one piece is thrown away from the blast faster than the scatter alone gives.
     Vec3<double> const body_v{
         static_cast<double>(victim_last->body.velocity.x.numerical_value_in(mm / s)),
         static_cast<double>(victim_last->body.velocity.y.numerical_value_in(mm / s)),
@@ -147,7 +148,6 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
     }
     EXPECT_GT(best, scatter);
 
-    // The survivor never falls apart, and after the life time the field is empty.
     std::int64_t const end_ns = *death_ns + render::k_debris_life_ns;
     while (toNanos(world.tick) < end_ns) {
         WorldInput input;

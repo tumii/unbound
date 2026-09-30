@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -241,10 +242,27 @@ TEST(DebrisCenterTest, ABoxTurnsAboutItsBoxCentre) {
     expectLengthVecNear(part.box.center, debrisCenter(part));
 }
 
+// --- spawnDebris, run for every suit (body middle and part sizes differ) ---
+
+class SpawnDebrisTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    static DebrisSuit suitOf(std::uint64_t agent_id, std::int64_t x_mm, std::int64_t y_mm,
+                             Vec3<std::int32_t> velocity_mm_s = {0, 0, 0}) {
+        return suitAt(agent_id, x_mm, y_mm, velocity_mm_s, GetParam());
+    }
+    static suit::SuitType otherSuit(suit::SuitType s) {
+        return s == suit::SuitType::k_heavy ? suit::SuitType::k_light : suit::SuitType::k_heavy;
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, SpawnDebrisTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
 // --- spawnDebris: shape of the result ---
 
-TEST(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm) {
-    DebrisSuit const suit = suitAt(7, 1000, -500);
+TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm) {
+    DebrisSuit const suit = suitOf(7, 1000, -500);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
 
@@ -290,8 +308,8 @@ TEST(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm) {
     }
 }
 
-TEST(SpawnDebrisTest, ColoursFollowBodyPartToneAndThePalmsTakeTheWristTone) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, ColoursFollowBodyPartToneAndThePalmsTakeTheWristTone) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
     SDL_FColor const body{suit.body_color.r, suit.body_color.g, suit.body_color.b,
@@ -310,8 +328,8 @@ TEST(SpawnDebrisTest, ColoursFollowBodyPartToneAndThePalmsTakeTheWristTone) {
     }
 }
 
-TEST(SpawnDebrisTest, EveryPieceIsBornNowAwakeWithTheContactRadiusOfItsShape) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, EveryPieceIsBornNowAwakeWithTheContactRadiusOfItsShape) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         SCOPED_TRACE(i);
@@ -329,8 +347,8 @@ TEST(SpawnDebrisTest, EveryPieceIsBornNowAwakeWithTheContactRadiusOfItsShape) {
 
 // --- spawnDebris: velocity ---
 
-TEST(SpawnDebrisTest, WithoutAnExplosionEveryPieceScattersFromTheBodysMiddle) {
-    DebrisSuit const suit = suitAt(7, 1000, -500);
+TEST_P(SpawnDebrisTest, WithoutAnExplosionEveryPieceScattersFromTheBodysMiddle) {
+    DebrisSuit const suit = suitOf(7, 1000, -500);
     Vec3<double> const middle = bodyMiddle(suit);
     for (DebrisPiece const& p : spawnDebris(suit, {}, k_pose_ns)) {
         Vec3<double> const offset = sub(center(p), middle);
@@ -339,15 +357,15 @@ TEST(SpawnDebrisTest, WithoutAnExplosionEveryPieceScattersFromTheBodysMiddle) {
     }
 }
 
-TEST(SpawnDebrisTest, AMovingBodysVelocityIsInEveryPiece) {
-    DebrisSuit const still = suitAt(7, 0, 0);
-    DebrisSuit const moving = suitAt(7, 0, 0, {9000, -3000, 4000});
+// Same pose for both bodies, so the scatter part is equal and the difference is the body's.
+TEST_P(SpawnDebrisTest, AMovingBodysVelocityIsInEveryPiece) {
+    DebrisSuit const still = suitOf(7, 0, 0);
+    DebrisSuit const moving = suitOf(7, 0, 0, {9000, -3000, 4000});
     std::vector<DebrisPiece> const a = spawnDebris(still, {}, k_pose_ns);
     std::vector<DebrisPiece> const b = spawnDebris(moving, {}, k_pose_ns);
     ASSERT_EQ(a.size(), b.size());
     for (std::size_t i = 0; i < a.size(); ++i) {
         SCOPED_TRACE(i);
-        // Same pose (position and aim), so the scatter part is equal; the difference is the body's.
         expectVecNear(bodyVelocity(moving), sub(b[i].velocity, a[i].velocity), 1e-6);
     }
 }
@@ -365,8 +383,8 @@ std::vector<Vec3<double>> blastParts(DebrisSuit const& suit, std::span<Explosion
     return out;
 }
 
-TEST(SpawnDebrisTest, AnExplosionInsideWindowAndRadiusThrowsPiecesAwayFromItsCentre) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, AnExplosionInsideWindowAndRadiusThrowsPiecesAwayFromItsCentre) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     Explosion const blast = blastAt({300.0, 150.0, 100.0}, k_pose_ns);
     std::vector<Explosion> const blasts{blast};
     std::vector<DebrisPiece> pieces;
@@ -378,15 +396,14 @@ TEST(SpawnDebrisTest, AnExplosionInsideWindowAndRadiusThrowsPiecesAwayFromItsCen
         expectVecNear(expected, parts[i], 1e-6);
         if (len(expected) > 0.0) {
             ++reached;
-            // Away from the blast centre.
             EXPECT_GT(dot3(parts[i], sub(center(pieces[i]), blastPosition(blast))), 0.0);
         }
     }
     EXPECT_GT(reached, 0u) << "fixture: the blast should reach some piece";
 }
 
-TEST(SpawnDebrisTest, ANearerPieceIsThrownHarder) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, ANearerPieceIsThrownHarder) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     Explosion const blast = blastAt({300.0, 150.0, 100.0}, k_pose_ns);
     std::vector<Explosion> const blasts{blast};
     std::vector<DebrisPiece> pieces;
@@ -402,8 +419,8 @@ TEST(SpawnDebrisTest, ANearerPieceIsThrownHarder) {
     }
 }
 
-TEST(SpawnDebrisTest, TheBlastScalesWithThePushPercent) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, TheBlastScalesWithThePushPercent) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     for (weapon::WeaponType const w : {weapon::WeaponType::k_grenade_bouncy_explosive,
                                        weapon::WeaponType::k_grenade_bouncy_impulse,
                                        weapon::WeaponType::k_grenade_bouncy_shock}) {
@@ -418,8 +435,8 @@ TEST(SpawnDebrisTest, TheBlastScalesWithThePushPercent) {
     }
 }
 
-TEST(SpawnDebrisTest, AnExplosionOutsideItsRadiusAddsNothing) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, AnExplosionOutsideItsRadiusAddsNothing) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     Explosion probe = blastAt({0.0, 0.0, 0.0}, k_pose_ns);
     double const r = explosionRadius(probe).numerical_value_in(mm);
     Explosion const far = blastAt({r + 5000.0, 0.0, 1000.0}, k_pose_ns);
@@ -429,8 +446,8 @@ TEST(SpawnDebrisTest, AnExplosionOutsideItsRadiusAddsNothing) {
     }
 }
 
-TEST(SpawnDebrisTest, AnExplosionOutsideTheWindowOnEitherSideAddsNothing) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, AnExplosionOutsideTheWindowOnEitherSideAddsNothing) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     for (std::int64_t const spawn :
          {k_pose_ns - k_debris_blast_window_ns - 1, k_pose_ns + k_debris_blast_window_ns + 1}) {
         SCOPED_TRACE(spawn);
@@ -441,8 +458,8 @@ TEST(SpawnDebrisTest, AnExplosionOutsideTheWindowOnEitherSideAddsNothing) {
     }
 }
 
-TEST(SpawnDebrisTest, AnExplosionAtEitherWindowBoundaryStillThrows) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, AnExplosionAtEitherWindowBoundaryStillThrows) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     for (std::int64_t const spawn :
          {k_pose_ns - k_debris_blast_window_ns, k_pose_ns + k_debris_blast_window_ns}) {
         SCOPED_TRACE(spawn);
@@ -459,8 +476,8 @@ TEST(SpawnDebrisTest, AnExplosionAtEitherWindowBoundaryStillThrows) {
     }
 }
 
-TEST(SpawnDebrisTest, TwoExplosionsContributionsAdd) {
-    DebrisSuit const suit = suitAt(7, 0, 0);
+TEST_P(SpawnDebrisTest, TwoExplosionsContributionsAdd) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
     Explosion const one = blastAt({300.0, 0.0, 100.0}, k_pose_ns);
     Explosion const two = blastAt({-200.0, 250.0, 1200.0}, k_pose_ns - 10'000'000,
                                   weapon::WeaponType::k_grenade_bouncy_impulse);
@@ -478,9 +495,9 @@ TEST(SpawnDebrisTest, TwoExplosionsContributionsAdd) {
 
 // --- spawnDebris: spin and determinism ---
 
-TEST(SpawnDebrisTest, SpinAxisIsUnitAndRateWithinBounds) {
+TEST_P(SpawnDebrisTest, SpinAxisIsUnitAndRateWithinBounds) {
     for (std::uint64_t const id : {0ull, 1ull, 42ull, 0xFFFF'FFFF'FFFF'FFFFull}) {
-        for (DebrisPiece const& p : spawnDebris(suitAt(id, 0, 0), {}, k_pose_ns)) {
+        for (DebrisPiece const& p : spawnDebris(suitOf(id, 0, 0), {}, k_pose_ns)) {
             EXPECT_NEAR(len(p.spin_axis), 1.0, 1e-9);
             EXPECT_GE(p.spin_rate, 0.0);
             EXPECT_LE(p.spin_rate, k_debris_spin_max);
@@ -488,10 +505,10 @@ TEST(SpawnDebrisTest, SpinAxisIsUnitAndRateWithinBounds) {
     }
 }
 
-TEST(SpawnDebrisTest, SpinDependsOnlyOnAgentIdAndIndex) {
-    std::vector<DebrisPiece> const a = spawnDebris(suitAt(42, 0, 0), {}, k_pose_ns);
+TEST_P(SpawnDebrisTest, SpinDependsOnlyOnAgentIdAndIndex) {
+    std::vector<DebrisPiece> const a = spawnDebris(suitOf(42, 0, 0), {}, k_pose_ns);
     std::vector<DebrisPiece> const b = spawnDebris(
-        suitAt(42, -3000, 2500, {5000, 0, 3000}, suit::SuitType::k_heavy),
+        suitAt(42, -3000, 2500, {5000, 0, 3000}, otherSuit(GetParam())),
         std::vector<Explosion>{blastAt({-3000.0, 2500.0, 100.0}, k_pose_ns + 1'000'000)},
         k_pose_ns + 1'000'000);
     ASSERT_EQ(a.size(), b.size());
@@ -504,8 +521,8 @@ TEST(SpawnDebrisTest, SpinDependsOnlyOnAgentIdAndIndex) {
     }
 }
 
-TEST(SpawnDebrisTest, SpinDiffersBetweenIndicesOfOneAgent) {
-    std::vector<DebrisPiece> const pieces = spawnDebris(suitAt(42, 0, 0), {}, k_pose_ns);
+TEST_P(SpawnDebrisTest, SpinDiffersBetweenIndicesOfOneAgent) {
+    std::vector<DebrisPiece> const pieces = spawnDebris(suitOf(42, 0, 0), {}, k_pose_ns);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         for (std::size_t j = i + 1; j < pieces.size(); ++j) {
             bool const same = pieces[i].spin_axis.x == pieces[j].spin_axis.x &&
@@ -517,8 +534,8 @@ TEST(SpawnDebrisTest, SpinDiffersBetweenIndicesOfOneAgent) {
     }
 }
 
-TEST(SpawnDebrisTest, TwoCallsWithEqualArgumentsGiveIdenticalPieces) {
-    DebrisSuit const suit = suitAt(9, 400, 800, {1000, 2000, -500});
+TEST_P(SpawnDebrisTest, TwoCallsWithEqualArgumentsGiveIdenticalPieces) {
+    DebrisSuit const suit = suitOf(9, 400, 800, {1000, 2000, -500});
     std::vector<Explosion> const blasts{blastAt({400.0, 800.0, 100.0}, k_pose_ns)};
     expectSamePieces(spawnDebris(suit, blasts, k_pose_ns), spawnDebris(suit, blasts, k_pose_ns));
 }
@@ -544,6 +561,7 @@ void expectRigid(DebrisPiece const& before, DebrisPiece const& after) {
     }
 }
 
+// Per the \detail: per step velocity.z -= g dt, then the piece moves by velocity * dt.
 TEST(StepDebrisTest, FreeFallGainsGravityAndThePositionFollowsRigidly) {
     GameMap const map = flatFloor();
     std::vector<DebrisPiece> pieces{spherePiece({0.0, 0.0, 6000.0}, 100.0, {1000.0, 0.0, 0.0}),
@@ -555,7 +573,6 @@ TEST(StepDebrisTest, FreeFallGainsGravityAndThePositionFollowsRigidly) {
 
     double const dt = static_cast<double>(k_debris_max_step_ns) * 1e-9;
     double const g = k_gravity.numerical_value_in(mm / (s * s));
-    // Per the \detail: per step velocity.z -= g dt, then the piece moves by velocity * dt.
     double const dv = g * dt * k_steps;
     double const dz = g * dt * dt * (k_steps * (k_steps + 1) / 2.0);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
@@ -625,8 +642,8 @@ TEST(StepDebrisTest, APieceAboveAStructureComesToRestOnItsTop) {
     EXPECT_LE(center(pieces[0]).z, top + pieces[0].contact_radius_mm + cast);
 }
 
+// halfHeightDivider: a wall along x at y = 0, 200 mm half-width, up to z = 2500 mm.
 TEST(StepDebrisTest, APieceThrownAtAWallEndsOnTheNearSide) {
-    // halfHeightDivider: a wall along x at y = 0, 200 mm half-width, up to z = 2500 mm.
     GameMap const map = halfHeightDivider();
     std::vector<DebrisPiece> pieces{
         spherePiece({0.0, -3000.0, 1000.0}, 100.0, {0.0, 20'000.0, 0.0})};
@@ -635,16 +652,150 @@ TEST(StepDebrisTest, APieceThrownAtAWallEndsOnTheNearSide) {
     EXPECT_GT(center(pieces[0]).z, 0.0);
 }
 
+constexpr std::array<double, 6> k_contact_radii_mm = {10.0, 15.0, 20.0, 25.0, 50.0, 100.0};
+
+StructurePrimitive boxStructure(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = cx;
+    box.center_y_mm = cy;
+    box.center_z_mm = cz;
+    box.half_x_mm = hx;
+    box.half_y_mm = hy;
+    box.half_z_mm = hz;
+    return box;
+}
+
+bool insideBox(StructurePrimitive const& box, Vec3<double> const& p) {
+    return std::abs(p.x - box.center_x_mm) < box.half_x_mm &&
+           std::abs(p.y - box.center_y_mm) < box.half_y_mm &&
+           std::abs(p.z - box.center_z_mm) < box.half_z_mm;
+}
+
+// Steps one piece in single `k_debris_max_step_ns` steps for `total_ns` and calls `check` with the
+// piece after each one.
+template <typename Check>
+void stepEach(DebrisPiece const& piece, GameMap const& map, std::int64_t total_ns,
+              Check const& check) {
+    std::vector<DebrisPiece> pieces{piece};
+    for (std::int64_t t = 0; t < total_ns; t += k_debris_max_step_ns) {
+        stepDebris(pieces, map, k_debris_max_step_ns);
+        check(pieces[0]);
+    }
+}
+
+// Fix round 1: for every contact radius > 0 (small ones like a palm's or the visor's included) and
+// fast throws, a piece never ends a step with its centre below the flat floor.
+TEST(StepDebrisTest, NoPieceEverEndsAStepInsideTheFloor) {
+    GameMap const map = flatFloor();
+    for (double const r : k_contact_radii_mm) {
+        for (Vec3<double> const v :
+             {Vec3<double>{0.0, 0.0, -2000.0}, Vec3<double>{0.0, 0.0, -40'000.0},
+              Vec3<double>{15'000.0, 5000.0, -25'000.0}}) {
+            SCOPED_TRACE(r);
+            SCOPED_TRACE(v.z);
+            stepEach(spherePiece({0.0, 0.0, 1500.0}, r, v), map, 3'000'000'000,
+                     [](DebrisPiece const& p) { EXPECT_GT(center(p).z, 0.0); });
+        }
+    }
+}
+
+// halfHeightDivider: a wall along x at y = 0, 200 mm half-width, up to z = 2500 mm.
+TEST(StepDebrisTest, NoPieceEverEndsAStepInsideAWall) {
+    GameMap const map = halfHeightDivider();
+    for (double const r : k_contact_radii_mm) {
+        for (double const speed : {3000.0, 30'000.0}) {
+            SCOPED_TRACE(r);
+            SCOPED_TRACE(speed);
+            stepEach(spherePiece({0.0, -3000.0, 1200.0}, r, {0.0, speed, 500.0}), map,
+                     3'000'000'000, [](DebrisPiece const& p) {
+                         Vec3<double> const c = center(p);
+                         EXPECT_FALSE(std::abs(c.y) < 200.0 && c.z < 2500.0)
+                             << c.x << ", " << c.y << ", " << c.z;
+                         EXPECT_GT(c.z, 0.0);
+                     });
+        }
+    }
+}
+
+TEST(StepDebrisTest, NoPieceEverEndsAStepInsideAStructure) {
+    GameMap map = flatFloor();
+    StructurePrimitive const box = boxStructure(0.0, 0.0, 1000.0, 2000.0, 2000.0, 1000.0);
+    map.structures.push_back(box);
+    for (double const r : k_contact_radii_mm) {
+        for (Vec3<double> const v :
+             {Vec3<double>{0.0, 0.0, -30'000.0}, Vec3<double>{20'000.0, 0.0, -20'000.0}}) {
+            SCOPED_TRACE(r);
+            SCOPED_TRACE(v.x);
+            stepEach(spherePiece({-1000.0, 0.0, 4000.0}, r, v), map, 3'000'000'000,
+                     [&box](DebrisPiece const& p) {
+                         EXPECT_FALSE(insideBox(box, center(p)));
+                         EXPECT_GT(center(p).z, 0.0);
+                     });
+        }
+    }
+}
+
+// Fix round 1: a slow sideways hit (still moving up, so not a downward hit) into the
+// halfHeightDivider wall reverses and damps the velocity but does not rest the piece in the air;
+// it falls on and rests only on the floor, on the near side.
+TEST(StepDebrisTest, ASidewaysHitIntoAWallDoesNotRestThePiece) {
+    GameMap const map = halfHeightDivider();
+    double const r = 50.0;
+    double const cast = k_debris_cast_step_mm.numerical_value_in(mm);
+    double const slow = mmPerS(k_debris_rest_speed);
+    bool bounced = false;
+    bool rested = false;
+    stepEach(spherePiece({0.0, -200.0 - r - 5.0, 1500.0}, r, {0.0, slow, 4.0 * slow}), map,
+             k_debris_life_ns, [&](DebrisPiece const& p) {
+                 if (p.velocity.y < 0.0) bounced = true;
+                 if (p.resting) {
+                     rested = true;
+                     EXPECT_LE(center(p).z, r + cast);
+                 }
+                 EXPECT_LT(center(p).y, -200.0);
+             });
+    EXPECT_TRUE(bounced);
+    EXPECT_TRUE(rested);
+}
+
+// Fix round 1: a slow upward hit into the underside of a box structure reverses and damps the
+// velocity; the piece does not rest against the ceiling but falls on to the floor.
+TEST(StepDebrisTest, AnUpwardHitIntoACeilingDoesNotRestThePiece) {
+    GameMap map = flatFloor();
+    StructurePrimitive const box = boxStructure(0.0, 0.0, 2500.0, 2000.0, 2000.0, 500.0);
+    map.structures.push_back(box);
+    double const underside = box.center_z_mm - box.half_z_mm;
+    double const r = 50.0;
+    double const cast = k_debris_cast_step_mm.numerical_value_in(mm);
+    std::vector<DebrisPiece> pieces{spherePiece({0.0, 0.0, underside - r - 5.0}, r,
+                                                {0.0, 0.0, 2.0 * mmPerS(k_debris_rest_speed)})};
+    bool hit = false;
+    for (std::int64_t t = 0; t < k_debris_life_ns; t += k_debris_max_step_ns) {
+        double const vz_before = pieces[0].velocity.z;
+        stepDebris(pieces, map, k_debris_max_step_ns);
+        if (vz_before > 0.0 && pieces[0].velocity.z < 0.0 &&
+            center(pieces[0]).z > underside - 2.0 * r - cast) {
+            hit = true;
+            EXPECT_FALSE(pieces[0].resting);
+        }
+        if (pieces[0].resting) EXPECT_LE(center(pieces[0]).z, r + cast);
+        EXPECT_LT(center(pieces[0]).z, underside);
+    }
+    EXPECT_TRUE(hit);
+    EXPECT_TRUE(pieces[0].resting);
+}
+
+// A box falling fast enough that the speed after the hit stays above the rest speed, its centre
+// just above its contact radius so the first cast reaches the floor; the axes must not turn.
 TEST(StepDebrisTest, AHitReversesAndScalesTheVelocityWithoutTurning) {
     GameMap const map = flatFloor();
     double const dt = static_cast<double>(k_debris_max_step_ns) * 1e-9;
     double const g = k_gravity.numerical_value_in(mm / (s * s));
-    // Fast enough downward that the speed after the hit stays above the rest speed.
     double const v0 = 4.0 * mmPerS(k_debris_rest_speed) / k_debris_restitution;
     DebrisPiece piece = boxPiece({0.0, 0.0, 0.0});
     double const r = piece.contact_radius_mm;
-    double const v1 = v0 + g * dt;  // downward speed after this step's gravity
-    // Centre just above its contact radius: the cast of |v1| dt + r reaches the floor.
+    double const v1 = v0 + g * dt;
     ASSERT_GT(v1 * dt, 10.0);
     piece = boxPiece({0.0, 0.0, r + 10.0}, {0.0, 0.0, -v0});
     std::vector<DebrisPiece> pieces{piece};
@@ -654,7 +805,6 @@ TEST(StepDebrisTest, AHitReversesAndScalesTheVelocityWithoutTurning) {
     EXPECT_FALSE(p.resting);
     expectVecNear({0.0, 0.0, v1 * k_debris_restitution}, p.velocity, 1e-6);
     EXPECT_NEAR(p.spin_rate, piece.spin_rate * k_debris_restitution, 1e-12);
-    // Without turning: the box axes are unchanged, and it did not go below the floor.
     expectVecNear(piece.part.box.forward, p.part.box.forward, 1e-12);
     expectVecNear(piece.part.box.right, p.part.box.right, 1e-12);
     expectVecNear(piece.part.box.up, p.part.box.up, 1e-12);
@@ -664,13 +814,13 @@ TEST(StepDebrisTest, AHitReversesAndScalesTheVelocityWithoutTurning) {
     EXPECT_NEAR(center(p).y, 0.0, 1e-9);
 }
 
+// A sphere slightly sunk into the floor at rest: its first step's cast hits, moving down.
 TEST(StepDebrisTest, AHitBelowTheRestSpeedRests) {
     GameMap const map = flatFloor();
     double const dt = static_cast<double>(k_debris_max_step_ns) * 1e-9;
     double const g = k_gravity.numerical_value_in(mm / (s * s));
     ASSERT_LT(g * dt * k_debris_restitution, mmPerS(k_debris_rest_speed))
         << "fixture: one step of gravity must bounce below the rest speed";
-    // A sphere slightly sunk into the floor at rest: its first step's cast hits.
     double const r = k_debris_cast_step_mm.numerical_value_in(mm) * 2.0;
     std::vector<DebrisPiece> pieces{spherePiece({0.0, 0.0, r - 10.0}, r)};
     pieces[0].spin_rate = k_debris_spin_max;
@@ -717,9 +867,9 @@ TEST(StepDebrisTest, ARestingPieceIsNeverChanged) {
     expectSamePieces(before, pieces);
 }
 
+// Two pieces on the same spot, falling through each other.
 TEST(StepDebrisTest, PiecesDoNotAffectEachOther) {
     GameMap const map = flatFloor();
-    // Two pieces on the same spot, falling through each other.
     DebrisPiece const a = spherePiece({0.0, 0.0, 2000.0}, 100.0, {0.0, 0.0, -1000.0});
     DebrisPiece const b = boxPiece({0.0, 0.0, 2000.0}, {0.0, 0.0, 1000.0});
     std::vector<DebrisPiece> together{a, b};
@@ -884,6 +1034,7 @@ TEST_F(UpdateDebrisFieldTest, PiecesExpireAtTheLifeTime) {
     EXPECT_TRUE(m_field.pieces.empty());
 }
 
+// The early suits fall apart one frame before the late ones.
 TEST_F(UpdateDebrisFieldTest, ThePieceCapDropsTheOldest) {
     std::size_t const late_suits = k_debris_max_pieces / k_pieces_per_suit;
     ASSERT_GE(late_suits, 1u);
@@ -898,11 +1049,11 @@ TEST_F(UpdateDebrisFieldTest, ThePieceCapDropsTheOldest) {
     all.insert(all.end(), late.begin(), late.end());
     update(all);
     m_now += k_frame_ns;
-    update(late);  // the early suits fall apart
+    update(late);
     std::int64_t const early_born = m_now;
     ASSERT_EQ(m_field.pieces.size(), early.size() * k_pieces_per_suit);
     m_now += k_frame_ns;
-    update({});  // the late suits fall apart
+    update({});
     std::int64_t const late_born = m_now;
     ASSERT_GT(early.size() * k_pieces_per_suit + late_suits * k_pieces_per_suit,
               k_debris_max_pieces);
@@ -929,7 +1080,7 @@ TEST_F(UpdateDebrisFieldTest, ClearThenAPopulatedCallSpawnsNothing) {
     EXPECT_TRUE(m_field.pieces.empty());
     m_now += k_frame_ns;
     update({});
-    EXPECT_EQ(m_field.pieces.size(), k_pieces_per_suit);  // only b, remembered after the clear
+    EXPECT_EQ(m_field.pieces.size(), k_pieces_per_suit);
 }
 
 TEST_F(UpdateDebrisFieldTest, OfDuplicateAgentIdsTheLastIsRemembered) {
