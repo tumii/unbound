@@ -1290,6 +1290,11 @@ int main(int argc, char** argv) {
     // Set by K (die and re-pick): once the body is gone, the held re-spawn at the remembered spot
     // is published while the spawn screen stays open.
     bool held_respawn_after_suicide = false;
+    // Set when the pending respawn (awaiting_respawn) is the automatic held re-spawn a death or K
+    // published rather than a spawn the player confirmed: the server may refuse it (an eliminated
+    // round-based player, a queued ladder loser), so it never shows the "Spawning..." in-flight
+    // text. Cleared by any later publish and by the next body.
+    bool automatic_respawn_in_flight = false;
     // Whether the published local body existed last frame: the death edge's memory.
     bool ego_had_body_last_frame = false;
     // The kill-cam (by its death time) the shell left itself -- skipped or released -- whose
@@ -1684,6 +1689,7 @@ int main(int argc, char** argv) {
         // Suppress the death re-trigger until this respawn's fresh (alive)
         // snapshot actually arrives -- see awaiting_respawn's declaration.
         awaiting_respawn = true;
+        automatic_respawn_in_flight = false;
 
         renderer->clearTrails();
         if (view_mode != unbound::ViewMode::k_side) {
@@ -3358,7 +3364,8 @@ int main(int argc, char** argv) {
             held_respawn_after_suicide = false;
             k_suicide_respawned = true;
             if (remembered_spawn) {
-                (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                automatic_respawn_in_flight =
+                    publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
         }
         // PLAN-kill-cam: the death edge (a body last frame, none now, not K's own suicide) always
@@ -3374,6 +3381,7 @@ int main(int argc, char** argv) {
             bool const held_respawn =
                 had_real_spawn && remembered_spawn.has_value() &&
                 publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+            automatic_respawn_in_flight = held_respawn;
             if (app_mode == unbound::AppMode::k_playing && !killcam_on) {
                 if (held_respawn && killcam_possible) {
                     killcam_grace_until_ns = now_ns + unbound::app::k_killcam_start_grace_ns;
@@ -3394,6 +3402,7 @@ int main(int argc, char** argv) {
         if (local_view.has_body) had_real_spawn = true;
         if (local_view.has_body && snapshot.vitals.armor > 0) {
             awaiting_respawn = false;
+            automatic_respawn_in_flight = false;
             // A body can also arrive without a pick of our own -- a duel
             // promotion respawns us server-side -- so leave the picker the
             // moment one does. A map opened deliberately while alive
@@ -3780,12 +3789,15 @@ int main(int argc, char** argv) {
 
         // Spawn-hold countdown: the authoritative hold read straight off the snapshot (no local
         // timer any more) while the (possibly held) body exists, or "Spawning..." for the brief
-        // window between publishing the RespawnRequest and the first snapshot showing it.
-        // Centered near the bottom, where the confirm button sat.
+        // window between publishing a confirmed RespawnRequest and the first snapshot showing it
+        // (never for the automatic held re-spawn a death or K published, which the server may
+        // refuse -- automatic_respawn_in_flight). Centered near the bottom, where the confirm
+        // button sat.
         if (!config_menu.open) {
             std::int64_t const hold_ns = unbound::toNanos(snapshot.vitals.spawn_hold_remaining_ns);
             bool const holding = local_view.has_body && hold_ns > 0 && !spawn_button_shown;
-            bool const in_flight = awaiting_respawn && !local_view.has_body;
+            bool const in_flight =
+                awaiting_respawn && !automatic_respawn_in_flight && !local_view.has_body;
             if (holding || in_flight) {
                 ImGui::SetNextWindowPos(
                     ImVec2(static_cast<float>(window_width) * 0.5f,
