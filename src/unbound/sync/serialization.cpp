@@ -627,6 +627,7 @@ void putVitals(Bytes& b, AgentVitals const& vitals) {
     putOptTick(b, vitals.last_shield_block);
     putNanos(b, vitals.spawn_hold_remaining_ns);
     putNanos(b, vitals.overcharge_remaining_ns);
+    putBool(b, vitals.hold_until_release);
 }
 AgentVitals getVitals(Reader& r) {
     AgentVitals vitals;
@@ -638,6 +639,11 @@ AgentVitals getVitals(Reader& r) {
     vitals.last_shield_block = getOptTick(r);
     vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    std::uint8_t const hold_until_release_raw = r.u8();
+    if (hold_until_release_raw > 1) {
+        throw std::runtime_error("deserialize: bad hold_until_release");
+    }
+    vitals.hold_until_release = hold_until_release_raw != 0;
     return vitals;
 }
 

@@ -2224,8 +2224,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.skiing = false;
         out.body.ski_axis = Vec3<double>{};
     }
+    NanosecondI64 const hold_floor = held && prev.vitals.hold_until_release
+                                         ? NanosecondI64{k_physics_tick_ns * ns}
+                                         : NanosecondI64{0 * ns};
     out.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
-        0 * ns, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
+        hold_floor, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
+    out.vitals.hold_until_release = prev.vitals.hold_until_release;
 
     AgentStepOutput output;
     if (authored.applying()) {

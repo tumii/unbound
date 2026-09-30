@@ -148,6 +148,11 @@ struct AgentVitals {
     /// applyDamage). Set by the spawn factory from the session's respawn delay, counted down by
     /// step(), 0 for a live body.
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
+    /// While true, the spawn hold never counts below one tick: a body whose hold is > 0 stays held
+    /// until `GameServer::releaseSpawnHold` clears this (see physics_world.hpp step's held-body
+    /// rule; PLAN-kill-cam). Carried unchanged by step(); inert on a body whose hold is already 0.
+    /// Stamped by the server's player-requested respawn paths, never by first spawns or bots.
+    bool hold_until_release = false;
 };
 
 /// \brief The inventory slots: which one is equipped, the swap animation's stamp, and each slot's
