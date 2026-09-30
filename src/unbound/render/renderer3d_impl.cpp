@@ -369,18 +369,21 @@ class Renderer3d final : public Renderer {
         // gameplay_hud/aim_hud are the same conditions status bars/weapons/the speed bar and the
         // crosshair used to draw under individually, before they became layout elements. aim_hud is
         // the crosshair's own gate (the drawAttachIndicator3d condition below), which unlike
-        // gameplay_hud needs the ego's own body -- a spectator following a player gets no
-        // crosshair. world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying
-        // spectator has no body yet still watches the world. `hud` is `const&`, so a local copy
-        // carries them in -- see view_state.hpp's HudState for what each one means.
-        // All three are additionally ANDed with `!hud.modal_open`: with a modal window up
-        // (settings/loadout/connecting), the gameplay HUD hides under it rather than draw through
-        // it (see HudState::modal_open's own doc).
+        // gameplay_hud needs the ego's own body; crosshair_hud widens it to a first-person follow,
+        // where the crosshair shows the followed player's aim. world_hud is the minimap's own gate,
+        // wider than gameplay_hud: a free-flying spectator has no body yet still watches the world.
+        // `hud` is `const&`, so a local copy carries them in -- see view_state.hpp's HudState for
+        // what each one means. All three are additionally ANDed with `!hud.modal_open`: with a
+        // modal window up (settings/loadout/connecting), the gameplay HUD hides under it rather
+        // than draw through it (see HudState::modal_open's own doc).
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
                                  s.view_mode != ViewMode::k_side && !s.fly_active;
+        hud_for_layout.crosshair_hud =
+            hud_for_layout.aim_hud ||
+            (!hud.modal_open && playing && s.follow_active && s.follow_first_person);
         hud_for_layout.world_hud = !hud.modal_open && playing;
         hud_for_layout.slice_view = s.view_mode == ViewMode::k_side;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):

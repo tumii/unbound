@@ -53,16 +53,18 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   always draw; `minimap` requires `hud_state.world_hud && !hud_state.slice_view` (hidden while
 ///   the frame is a clamped-slice view); `bar` additionally requires
 ///   `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors` additionally
-///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap`/`crosshair` additionally
-///   require `hud_state.aim_hud` (a strict subset of `gameplay_hud`) -- the caller (each backend's
-///   drawFrame) fills gameplay_hud/aim_hud/world_hud/slice_view from its FrameScene, reproducing
+///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap` additionally require
+///   `hud_state.aim_hud` (a strict subset of `gameplay_hud`); `crosshair` requires
+///   `hud_state.crosshair_hud` (`aim_hud`, or a first-person follow of another player) -- the
+///   caller (each backend's drawFrame) fills gameplay_hud/aim_hud/crosshair_hud/world_hud/
+///   slice_view from its FrameScene, reproducing
 ///   the old per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
 ///   non-empty `group` additionally draws only when at least one other enabled, gated element of
 ///   that group would draw this frame (so `status_box` hides once its three bars are all hidden).
 ///   A `keymap` element's `set=auto` resolves to `set=slice` while `hud_state.slice_view` is true,
-///   else `set=free` (render/keycaps.hpp's `resolveKeySet`). `crosshair` (gated like `line`:
-///   `aim_hud`) reads `hud_state.crosshair`; with a null set it draws nothing; otherwise it draws,
-///   in file order, every enabled element of the set whose `group` equals
+///   else `set=free` (render/keycaps.hpp's `resolveKeySet`). `crosshair` (gated by
+///   `crosshair_hud`) reads `hud_state.crosshair`; with a null set it draws nothing; otherwise it
+///   draws, in file order, every enabled element of the set whose `group` equals
 ///   `resolveCrosshairGroup(*hud_state.crosshair, weapon)` where `weapon` is
 ///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
 ///   each element positioned as if the viewport centre were the crosshair element's own resolved
