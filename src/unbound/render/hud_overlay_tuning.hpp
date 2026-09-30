@@ -3,11 +3,11 @@
 
 #include <imgui.h>
 
-#include <array>
 #include <cstdint>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/color.hpp"
 
 // Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the
 // hit-confirmation marker, the 3D nameplate/health bar, the corner debug
@@ -27,13 +27,14 @@ constexpr ImU32 k_hitmarker_color = IM_COL32(235, 60, 40, 235);
 constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
 
 // The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, derived
-// from k_hitmarker_color's own RGB (never restated as a separate literal) as an RGB triple
-// (matching render::k_overcharge_color's own shape, the overcharge ring's colour) so the draw
-// code (hud.cpp) hands either ring's colour to one mesh routine -- alpha is supplied per vertex.
-constexpr std::array<std::uint8_t, 3> k_hurt_ring_color{
-    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_R_SHIFT) & 0xFF),
-    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
-    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF)};
+// from k_hitmarker_color's own r, g, b (never restated as a separate literal) as a `Color`
+// (matching `render::k_overcharge_color`, the overcharge ring's colour) so the draw code (hud.cpp)
+// hands either ring's colour to one mesh routine; its alpha is 255 and unused, alpha is supplied
+// per vertex.
+constexpr Color k_hurt_ring_color{static_cast<U8>((k_hitmarker_color >> IM_COL32_R_SHIFT) & 0xFF),
+                                  static_cast<U8>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
+                                  static_cast<U8>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF),
+                                  255};
 // The hurt ring's mesh resolution (hud.cpp's drawHurtRing): per ring, radial rows
 // sample render::overchargeRingVertexAlpha over [border - width, border] and
 // render::hurtRingVertexAlpha over [border, render::hurtRingOuterPx], angular segments sample

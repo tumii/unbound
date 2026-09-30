@@ -6,9 +6,9 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
-#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound::ui {
@@ -46,7 +46,7 @@ std::uint8_t teamOfAgent(std::uint64_t agent_id, std::vector<PlayerScore> const&
 }
 
 // [0, 1] linear RGB -> a clamped 0-255 SegmentColor -- shared by segmentColorFor's bot branch and
-// tintColorFor below, both converting a world:: palette's own float hue.
+// tintColorFor's team branch below, both converting world::teamHue's own float hue.
 SegmentColor toSegmentColor(float r, float g, float b) {
     return SegmentColor{static_cast<std::uint8_t>(std::clamp(r, 0.0f, 1.0f) * 255.0f),
                         static_cast<std::uint8_t>(std::clamp(g, 0.0f, 1.0f) * 255.0f),
@@ -72,17 +72,17 @@ std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
 }
 
 // ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
-// world::weaponHue(tint_value) (the raw weapon::WeaponType byte); `k_team` -> world::teamHue
-// (white for a tint_value teamHue does not know, e.g. 0 or the spectator sentinel); `k_none` ->
-// nullopt (the line's own tone colour).
+// weaponHue(tint_value)'s r, g, b bytes exactly (unbound/common/weapon/projectile_palette.hpp;
+// the raw weapon::WeaponType byte); `k_team` -> world::teamHue (white for a tint_value teamHue does
+// not know, e.g. 0 or the spectator sentinel); `k_none` -> nullopt (the line's own tone colour).
 std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value) {
     switch (tint) {
         case SegmentTint::k_weapon: {
             if (tint_value >= toUnderlying(weapon::WeaponType::k_count)) {
                 return toSegmentColor(1.0f, 1.0f, 1.0f);
             }
-            ProjectileHue const hue = weaponHue(static_cast<weapon::WeaponType>(tint_value));
-            return toSegmentColor(hue.r, hue.g, hue.b);
+            Color const c = weaponHue(static_cast<weapon::WeaponType>(tint_value));
+            return SegmentColor{c.r, c.g, c.b};
         }
         case SegmentTint::k_team: {
             TeamHue const hue = teamHue(tint_value).value_or(TeamHue{1.0f, 1.0f, 1.0f});

@@ -254,7 +254,7 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
 ///   `segment_radius` from `joint[i]` to `joint[i+1]` per segment (joint centre to joint centre),
-///   all in `body_color` darkened by `k_arm_darken_scale`; no hand sphere (the effector
+///   all in `body_color` darkened by `k_arm_darken_scale`; no sphere at the effector (it
 ///   sits on the weapon). From state alone, so a joined client draws the same.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
@@ -364,21 +364,25 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addOrientedCylinder` only; a box as `addOrientedBox` on its `box` pose, except a box with
 ///   `taper_bottom_half_right > 0`, drawn as a central box of that half width plus a wedge
 ///   (`addOrientedWedge`) on each side filling the taper. Tone: `effect_color` for the visor;
-///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, hip and knee joints, the
-///   hands and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length
-///   draws only its end spheres (capsule) or nothing (cylinder). `k_body` also draws the wrist
-///   laser box `wristLaserBox(state, aim, now)` (animation/human_arm_pose.hpp) as one
-///   `addOrientedBox` in `effect_color`; `k_capsule` has no posed forearm and draws no box.
+///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, wrist, hip and knee joints
+///   and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length draws
+///   only its end spheres (capsule) or nothing (cylinder). After the body parts `k_body` draws the
+///   fourteen boxes of `humanHandPoses(state, aim, now)` (animation/hand_pose.hpp; the left hand's
+///   seven, then the right hand's), each one `addOrientedBox` in the tone `bodyPartTone` gives
+///   `k_wrist_joint`, then the wrist laser box `wristLaserBox(state, aim, now)`
+///   (animation/human_arm_pose.hpp) as one `addOrientedBox` in `effect_color`. `k_capsule` draws
+///   no hand and no box.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
                  SDL_FColor effect_color);
 
-/// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
-///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`), plus the wrist laser box on the left wrist (`wristLaserBox`,
-///   one `addOrientedBox` in `effect_color`).
+/// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
+///   parts of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
+///   (shape and `bodyPartTone`), then both hands' fourteen boxes (`humanHandPoses`, as
+///   `addSuitBody` draws them), then the wrist laser box on the back of the left hand
+///   (`wristLaserBox`, one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,

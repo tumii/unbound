@@ -699,8 +699,8 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
 }
 
 /// \brief The trigger box every gun carries under its grip: half extents (right 15, forward 25,
-///   up 40), small enough for every suit's fist: its half diagonal, `sqrt(15^2 + 25^2 + 40^2)` =
-///   49.5 mm, is below every suit's hand radius (static_asserted in suit_geometry.hpp).
+///   up 40), small enough for every suit's hand: the palm covers its height and the fingers reach
+///   around its width (`suitHand`, static_asserted in suit_geometry.hpp).
 inline constexpr FrameOffsetMm k_weapon_trigger_half_extents{
     .right = 15 * mm, .forward = 25 * mm, .up = 40 * mm};
 

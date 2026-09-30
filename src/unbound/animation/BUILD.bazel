@@ -82,6 +82,22 @@ cc_library(
     ],
 )
 
+# A suit's human hands in world space: the palm and the digit boxes on the posed hand bone
+# (handPose, humanHandPoses, PLAN-human-hands). Must not be included by :human_arm or :skeleton.
+cc_library(
+    name = "hand",
+    hdrs = ["hand_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":human_arm",
+        ":skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
 cc_library(
     name = "body",
@@ -140,6 +156,7 @@ cc_library(
         ":weapon_progress",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
@@ -166,6 +183,7 @@ cc_library(
         ":body_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
     ],
@@ -377,6 +395,35 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-human-hands: hand_pose.hpp, the hand relations of human_arm_pose.hpp and
+# weapon_motion.hpp, and a stepWorld smoke.
+cc_test(
+    name = "hand_pose_test",
+    srcs = ["hand_pose_test.cc"],
+    deps = [
+        ":hand",
+        ":handover",
+        ":human_arm",
+        ":skeleton",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

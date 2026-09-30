@@ -2,14 +2,14 @@
 
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
 
 // The HUD rings around the crosshair (PLAN-hurt-ring, PLAN-hud-ring-split): an overcharge ring
 // glowing just inside a shared border while the agent is overcharged, and a hurt ring flashing
 // just outside it on every damage tick, brighter and reaching further out toward the bearing the
-// damage came from. Pure geometry/timing/alpha leaf -- deps physics:types + core only, no ImGui --
+// damage came from. Pure geometry/timing/alpha leaf -- deps core only, no ImGui --
 // so the numbers behind both cues are unit-testable without a GPU; render/hud.cpp does the actual
 // ImGui draw on top of these.
 namespace unbound::render {
@@ -43,11 +43,12 @@ inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 /// The former single ring's outer radius as a fraction of the viewport height (see `ringLayout`).
 inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
-/// \brief The hurt ring's overall alpha for `state` at tick `now`: 0 when `last_damage`
-///   is unset, when `armor <= 0`, or when `now - *last_damage >= k_hurt_ring_duration_ns`;
-///   otherwise `k_hurt_ring_peak_alpha * (1 - t)^2`, `t = age / k_hurt_ring_duration_ns` (peak at
-///   age/t 0, strictly decreasing, 0 at t == 1). A `last_damage` later than `now` counts as
-///   age 0.
+/// \brief The hurt ring's overall alpha at tick `now` for an agent last damaged at `last_damage`
+///   (callers pass `vitals.last_damage`) that is `alive` (callers pass `vitals.armor > 0`): 0 when
+///   `last_damage` is nullopt, when `!alive`, or when `now - *last_damage >=
+///   k_hurt_ring_duration_ns`; otherwise `k_hurt_ring_peak_alpha * (1 - t)^2`, `t = age /
+///   k_hurt_ring_duration_ns` (peak at age 0, strictly decreasing in age, 0 at t == 1). A
+///   `last_damage` later than `now` counts as age 0.
 /// \detail The quadratic (not linear) ease-out is deliberate: sustained fire re-touches
 ///   `last_damage` every hit, and a linear fade sat above 90% of peak for the whole span between
 ///   two hits 100 ms apart (t == 0.25 gives 0.75 of peak) -- a near-solid ring for the whole time
@@ -55,10 +56,11 @@ inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 ///   plateauing" intent. The quadratic drops faster early (t == 0.25 gives (0.75)^2 == 0.5625 of
 ///   peak) and levels out approaching 0, so successive hits visibly pulse instead of holding a
 ///   near-constant glow.
-[[nodiscard]] inline float hurtRingAlpha(unbound::PlayerState const& state, TickPoint now) {
-    if (!state.vitals.last_damage.has_value()) return 0.0f;
-    if (state.vitals.armor <= 0) return 0.0f;
-    NanosecondI64 age = now - *state.vitals.last_damage;
+[[nodiscard]] inline float hurtRingAlpha(std::optional<TickPoint> last_damage, bool alive,
+                                         TickPoint now) {
+    if (!last_damage.has_value()) return 0.0f;
+    if (!alive) return 0.0f;
+    NanosecondI64 age = now - *last_damage;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_hurt_ring_duration_ns) return 0.0f;
     double const t =
@@ -112,12 +114,13 @@ inline constexpr float k_ring_border_scale = 1.1f;
 /// width: the outer edge sits at `border + width * (1 + this * n)`, `n` the normalised arc weight.
 inline constexpr float k_hurt_arc_extra_width = 1.0f;
 
-/// \brief The overcharge part of the ring for `state`: `k_overcharge_ring_alpha` while
-///   `isOvercharged(state)` and `state.vitals.armor > 0`, else 0.
-/// \detail Constant for the whole overcharge -- independent of `last_damage`, of the time left
-///   and of what caused the overcharge (a shock hit or the agent's own dash). Pure.
-[[nodiscard]] constexpr float overchargeRingAlpha(unbound::PlayerState const& state) {
-    if (!isOvercharged(state) || state.vitals.armor <= 0) return 0.0f;
+/// \brief The overcharge ring's steady alpha: `k_overcharge_ring_alpha` when `overcharged` and
+///   `alive` are both true (callers pass `isOvercharged(state)` and `vitals.armor > 0`), else 0.
+/// \detail Constant for the whole overcharge, independent of the time left, of the last damage
+///   and of what caused the overcharge (a shock hit or the agent's own dash). Symmetric in its two
+///   arguments. Pure.
+[[nodiscard]] constexpr float overchargeRingAlpha(bool overcharged, bool alive) {
+    if (!overcharged || !alive) return 0.0f;
     return k_overcharge_ring_alpha;
 }
 
@@ -138,14 +141,15 @@ struct RingLayout {
 }
 
 /// \brief The overcharge ring's alpha at `t`, the fraction of the way from its inner edge
-///   (`border - width`, t == 0) to the border (t == 1): `overchargeRingAlpha(state) *
-///   sin(pi/2 * t)`. 0 at `t == 0`, `overchargeRingAlpha(state)` at `t == 1`, strictly increasing
-///   between; 0 for `t < 0` or `t > 1` (nothing inside the inner edge, nothing beyond the border),
-///   and 0 everywhere when `state` is not overcharged or has `armor <= 0`.
-[[nodiscard]] inline float overchargeRingVertexAlpha(unbound::PlayerState const& state, float t) {
+///   (`border - width`, t == 0) to the border (t == 1): `ring_alpha * sin(pi/2 * t)`. 0 at
+///   `t == 0`, `ring_alpha` at `t == 1`, strictly increasing between when `ring_alpha > 0`; 0 for
+///   `t < 0` or `t > 1` (nothing inside the inner edge, nothing beyond the border); 0 everywhere
+///   when `ring_alpha == 0`.
+/// \pre `ring_alpha >= 0` (callers pass `overchargeRingAlpha(...)`).
+[[nodiscard]] inline float overchargeRingVertexAlpha(float ring_alpha, float t) {
     if (t < 0.0f || t > 1.0f) return 0.0f;
     double const radial = std::sin(std::numbers::pi / 2.0 * static_cast<double>(t));
-    return static_cast<float>(overchargeRingAlpha(state) * radial);
+    return static_cast<float>(static_cast<double>(ring_alpha) * radial);
 }
 
 /// \brief The hurt ring's outer radius in px at screen angle `angle_rad` for the arc centred on

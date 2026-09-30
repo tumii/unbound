@@ -6,6 +6,7 @@
 
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
@@ -46,10 +47,9 @@ constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled abo
 // yellow, while the shield's own whole-face tint (drawn earlier in the ordinary translucent pass,
 // via addTranslucentCapsule) still shows everywhere else exactly as before.
 constexpr float k_overcharge_outline_alpha = 0.85f;
-constexpr SDL_FColor k_overcharge_shell_color{static_cast<float>(k_overcharge_color[0]) / 255.0f,
-                                              static_cast<float>(k_overcharge_color[1]) / 255.0f,
-                                              static_cast<float>(k_overcharge_color[2]) / 255.0f,
-                                              k_overcharge_outline_alpha};
+constexpr SDL_FColor k_overcharge_shell_color{
+    toFloat(k_overcharge_color).r, toFloat(k_overcharge_color).g, toFloat(k_overcharge_color).b,
+    k_overcharge_outline_alpha};
 
 // Modelled thrusters (PLAN-jetpack-blast.md Phase B): bodies + glowing outlets (always), cone
 // flames while jetting, a dash flash, and a backfire sphere from the shared ground-effect
@@ -106,8 +106,8 @@ constexpr double k_body_far_side_darken = 0.75;
 /// \brief The tone of a suit body part of `kind`, shared by both backends (PLAN-suit-body-model):
 ///   `effect_color` for the visor (the artwork prompt's secondary colour, "thrusters and
 ///   visor/eyes only"); `body_color` with its RGB scaled by `k_arm_darken_scale` (alpha kept) for
-///   the shoulder, elbow, hip and knee joints, the hands and the backpack; `body_color` for every
-///   other kind.
+///   the shoulder, elbow, wrist, hip and knee joints and the backpack; `body_color` for every other
+///   kind.
 [[nodiscard]] inline SDL_FColor bodyPartTone(unbound::BodyPartKind kind, SDL_FColor body_color,
                                              SDL_FColor effect_color) {
     switch (kind) {
@@ -117,7 +117,7 @@ constexpr double k_body_far_side_darken = 0.75;
         case unbound::BodyPartKind::k_elbow_joint:
         case unbound::BodyPartKind::k_hip_joint:
         case unbound::BodyPartKind::k_knee_joint:
-        case unbound::BodyPartKind::k_hand:
+        case unbound::BodyPartKind::k_wrist_joint:
         case unbound::BodyPartKind::k_backpack:
             return {static_cast<float>(body_color.r * k_arm_darken_scale),
                     static_cast<float>(body_color.g * k_arm_darken_scale),

@@ -162,7 +162,7 @@ bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
                             BodyPartPose const& part) {
     bool const own = part.side == own_side;
     if (own && (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
-                part.kind == BodyPartKind::k_hand)) {
+                part.kind == BodyPartKind::k_wrist_joint)) {
         return true;
     }
     if (own && part.kind == BodyPartKind::k_upper_arm) return false;

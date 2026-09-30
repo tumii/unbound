@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PLAN-night8-shock-lance: the melee slot's second weapon -- same range/arc/swing/cooldown as the
-# blade, but drawn in world/projectile_palette.hpp's k_shock_hue cyan (render/visuals.hpp's
+# blade, but drawn in unbound/common/weapon/projectile_palette.hpp's k_shock_hue cyan (render/visuals.hpp's
 # meleeBladeColor) instead of the blade's white, both for the blade box itself and the swing's own
 # fading trail slabs. Ego (light, team 1) equips the shock lance in its melee slot (`--weapons
 # shock_lance`); agent 1 (light, team 2, a valid melee target -- damageLands needs a different

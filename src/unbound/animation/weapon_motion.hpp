@@ -19,12 +19,14 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
@@ -213,24 +215,27 @@ struct WeaponPartPoses {
 ///   now)` is `k_pistol_magazine` with progress `p < k_pistol_magazine_seated_from` (0.8);
 ///   `nullopt` otherwise (no pistol reload, a switch in progress, `p >= 0.8`: seated, part of the
 ///   gun). Placeholder (the draft lets the magazine appear out of thin air and vanish into the
-///   grip), placed so it is never hidden inside a hand sphere: no point of the box lies within
-///   `h` (the suit's hand radius, `detail::handRadius`) of the left wrist while it rides in the
-///   left hand, nor within `h` of the right wrist (the fist on the grip) when it has slid out.
+///   grip), placed so it is never hidden inside a hand: it rides just ahead of the left fist, and
+///   when it slides out of the grip it goes below the right hand closed on that grip.
 ///   With `G = heldWeaponPose(state, aim)`, `L = humanArmPoses(state, aim, now).left`, `R` the
 ///   suit's `upper_arm_length + forearm_length`, `e = |k_pistol_magazine_half_extents|` (the box's
-///   half diagonal), `S = triggerGripPoint(G, k_pistol)` and `O =
+///   half diagonal), `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's digit half thickness,
+///   `grip_span = suitHand(suit).grip_span`, `S = triggerGripPoint(G, k_pistol)` and `O =
 ///   detail::pistolMagazineCenter(G, 0.2)` (the plan's out point):
 ///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
-///     max(k_pistol_magazine_out_mm, 2h - k_weapon_trigger_half_extents.up + e)` (sliding out of
-///     the grip to a point whose box clears the right fist below it); otherwise `nullopt` (the
-///     magazine appears in the hand at 0.2);
-///   - for `0.2 <= p < 0.8`: `L.wrist + d * (h + e)` with `d = unit(L.wrist - L.elbow)` (in the
-///     left hand, sticking out of the fist along the forearm; the hand holds `k_reload` on the
-///     plan's target where reachable, else at the arm's reach toward it, and the magazine vanishes
-///     into the grip at 0.8).
-///   So in the hand phase `|centre - L.wrist| == h + e` exactly. Axes `G`'s
-///   `forward`/`right`/`up`, `half_extents = weaponFrameVec(k_pistol_magazine_half_extents)`.
-///   Pure.
+///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
+///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
+///     gun's bottom face, where the right hand gripping the pistol no longer reaches); otherwise
+///     `nullopt` (the magazine appears in the hand at 0.2);
+///   - for `0.2 <= p < 0.8`: `palmCenter(suit, L) + L.hand_forward * (b + t + e)` (just ahead of
+///     the closed left hand; the hand holds `k_reload` on the plan's target where reachable, else
+///     at the arm's reach toward it, and the magazine vanishes into the grip at 0.8).
+///   Promise: while it rides in the left hand (`0.2 <= p < 0.8`) no point of the magazine box
+///   lies strictly inside a box of the left hand (`humanHandPoses`): the hand is `k_fist` (the
+///   reload's hold, or a melee swing's), whose every point lies at or behind `b + t` along
+///   `hand_forward` from the palm centre, and every point of the magazine lies at or ahead of it.
+///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
+///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
 ///   `now >= *state.slots.switched_at` when set.
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(PlayerState const& state,
@@ -242,7 +247,7 @@ struct WeaponPartPoses {
     if (p >= k_pistol_magazine_seated_from) return std::nullopt;
     WeaponBoxPose const held = heldWeaponPose(state, aim);
     HumanArmPose const left = humanArmPoses(state, aim, now).left;
-    Length const hand = detail::handRadius(state.suit_type);
+    HandGeometry const& hand = suitHand(state.suit_type);
     Vec3<Length> const half_extents = weaponFrameVec(k_pistol_magazine_half_extents);
     Length const half_diagonal = magnitude(half_extents);
     Vec3<Length> center{};
@@ -253,12 +258,13 @@ struct WeaponPartPoses {
         if (magnitude(out - left.shoulder) > reach) return std::nullopt;
         Length const travel = std::max<Length>(
             k_pistol_magazine_out_mm,
-            (2.0 * hand) - MilliMeterF64{k_weapon_trigger_half_extents.up} + half_diagonal);
+            MilliMeterF64{(2 * hand.grip_span) - k_weapon_trigger_half_extents.up} + half_diagonal);
         center = triggerGripPoint(held, weapon::WeaponType::k_pistol) -
                  held.up * (travel * (p / k_reload_hand_in));
     } else {
-        Vec3<double> const outward = normalized(left.wrist - left.elbow);
-        center = left.wrist + outward * (hand + half_diagonal);
+        Length const ahead = MilliMeterF64{
+            hand.palm_half.forward + hand.digits[toUnderlying(Digit::k_index)].half_thickness};
+        center = palmCenter(state.suit_type, left) + left.hand_forward * (ahead + half_diagonal);
     }
     return WeaponBoxPose{center, held.forward, held.right, held.up, half_extents};
 }
@@ -422,10 +428,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///
 ///   Clearance contract of the forearm rests (orchestrator decision 2026-09-28): at view pitches
 ///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
-///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and hand, and except every
-///   part that the own posed forearm capsule itself enters at that pose; the own upper arm is not
-///   excluded. The small, medium and large rests depend on `aim.frame` only through its heading;
-///   the forearm rests follow the posed forearm (a switch that moves the arm moves them).
+///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and wrist joint, and
+///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
+///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
+///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot) {
     using Category = weapon::WeaponCategoryType;

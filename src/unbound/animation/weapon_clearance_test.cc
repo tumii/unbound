@@ -164,7 +164,7 @@ std::pair<P3, double> bound(BodyPartPose const& part) {
 /// clearance contract).
 bool holdsTheWeapon(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_wrist_joint;
 }
 
 enum class ArmParts : std::uint8_t { k_included, k_excluded };

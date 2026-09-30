@@ -40,6 +40,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -120,26 +121,89 @@ BodyPartPose const& partOf(BodyPartPoses const& poses, BodyPartKind kind, BodySi
     return poses.parts[0];
 }
 
-// The hand sphere's radius as the body table (`suitBody`, the left `k_hand`) has it.
-Length handRadius(suit::SuitType suit) {
-    for (BodyPart const& part : suitBody(suit)) {
-        if (part.kind == BodyPartKind::k_hand && part.side == BodySide::k_left) {
-            return MilliMeterF64{part.radius};
-        }
-    }
-    ADD_FAILURE() << "no left hand in " << suit::name(suit);
-    return 0.0 * mm;
+// The suit's `wrist_to_palm` as a length.
+Length toPalm(suit::SuitType suit) { return MilliMeterF64{suitHand(suit).wrist_to_palm}; }
+
+// A hand target of humanArmPoses' \detail: palm point, the hand's forward and up, the grip.
+struct Hand {
+    Vec3<Length> palm;
+    Vec3<double> forward;
+    Vec3<double> up;
+    HandGrip grip = HandGrip::k_relaxed;
+};
+
+// World up made orthogonal to `forward` and normalised (every aim here is well off vertical).
+Vec3<double> levelUpOf(Vec3<double> const& forward) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    return normalized(world_up - forward * dot(world_up, forward));
+}
+
+// The `k_grip` target on the gun pose `box` of `w` for the hand on `side`.
+Hand gripHand(suit::SuitType suit, WeaponBoxPose const& box, weapon::WeaponType w, BodySide side) {
+    bool const left = side == BodySide::k_left;
+    return Hand{.palm = gripPalmPoint(box, w, suit, side),
+                .forward = box.forward,
+                .up = left ? box.right * -1.0 : box.right,
+                .grip = left ? HandGrip::k_fist : HandGrip::k_trigger};
+}
+
+// A fist whose wrist is `wrist`, pointing along `forward` with the back of the hand level-up.
+Hand fistFromWrist(suit::SuitType suit, Vec3<Length> const& wrist, Vec3<double> const& forward) {
+    return Hand{.palm = wrist + forward * toPalm(suit),
+                .forward = forward,
+                .up = levelUpOf(forward),
+                .grip = HandGrip::k_fist};
+}
+
+// The `k_ready` target of `side` from the static body: palm on the rest wrist plus the forearm's
+// direction times `wrist_to_palm`, back of the hand up, relaxed.
+Hand readyHand(suit::SuitType suit, BodyPartPoses const& body, BodySide side);
+
+// The blend rule of humanArmPoses' \detail (no degenerate case arises in these tests).
+Hand blendHand(Hand const& a, Hand const& b, double s) {
+    Vec3<double> const forward = normalized(a.forward + (b.forward - a.forward) * s);
+    Vec3<double> const mixed_up = a.up + (b.up - a.up) * s;
+    return Hand{.palm = a.palm + (b.palm - a.palm) * s,
+                .forward = forward,
+                .up = normalized(mixed_up - forward * dot(mixed_up, forward)),
+                .grip = s >= 0.5 ? b.grip : a.grip};
 }
 
 bool isArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_wrist_joint;
+}
+
+Hand readyHand(suit::SuitType suit, BodyPartPoses const& body, BodySide side) {
+    Vec3<Length> const wrist = partOf(body, BodyPartKind::k_wrist_joint, side).a;
+    Vec3<double> const forward =
+        normalized(wrist - partOf(body, BodyPartKind::k_elbow_joint, side).a);
+    return Hand{.palm = wrist + forward * toPalm(suit),
+                .forward = forward,
+                .up = levelUpOf(forward),
+                .grip = HandGrip::k_relaxed};
+}
+
+void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual, double tolerance) {
+    EXPECT_NEAR(expected.x, actual.x, tolerance);
+    EXPECT_NEAR(expected.y, actual.y, tolerance);
+    EXPECT_NEAR(expected.z, actual.z, tolerance);
+}
+
+// Every arm's hand axes are unit and orthogonal.
+void expectHandAxesOrthonormal(HumanArmPose const& arm) {
+    EXPECT_NEAR(dot(arm.hand_forward, arm.hand_forward), 1.0, 1e-9);
+    EXPECT_NEAR(dot(arm.hand_up, arm.hand_up), 1.0, 1e-9);
+    EXPECT_NEAR(dot(arm.hand_forward, arm.hand_up), 0.0, 1e-9);
 }
 
 void expectReadyArm(HumanArmPose const& arm, BodyPartPoses const& body, BodySide side) {
     EXPECT_EQ(arm.hold, HandHold::k_ready);
+    EXPECT_EQ(arm.grip, HandGrip::k_relaxed);
     expectVecNear(partOf(body, BodyPartKind::k_elbow_joint, side).a, arm.elbow, k_tol);
-    expectVecNear(partOf(body, BodyPartKind::k_hand, side).a, arm.wrist, k_tol);
+    expectVecNear(partOf(body, BodyPartKind::k_wrist_joint, side).a, arm.wrist, k_tol);
+    expectDirNear(normalized(arm.wrist - arm.elbow), arm.hand_forward, 1e-9);
+    expectHandAxesOrthonormal(arm);
 }
 
 void expectSegmentLengths(suit::SuitType suit, HumanArmPose const& arm) {
@@ -151,10 +215,31 @@ void expectSegmentLengths(suit::SuitType suit, HumanArmPose const& arm) {
         1e-6);
 }
 
-// An arm reaching for `target`: segment lengths kept, the wrist on it whenever it is reachable.
-void expectReachingFor(suit::SuitType suit, HumanArmPose const& arm, Vec3<Length> const& target) {
+// An arm reaching for the hand target `target`: segment lengths kept, the target's hand axes and
+// grip, and the wrist on `palm - forward * wrist_to_palm` (so the palm on `palm`) whenever that
+// wrist is reachable.
+// At the arm's inner reach (humanArmPoses' "Inner reach" paragraph) the hand turns about the palm
+// instead: the palm stays on the target, the wrist lands on `r_in`, and the turn stays in the plane
+// of the target's forward and `palm - shoulder`.
+void expectReachingFor(suit::SuitType suit, HumanArmPose const& arm, Hand const& target) {
     expectSegmentLengths(suit, arm);
-    if (reachable(suit, arm.shoulder, target)) expectVecNear(target, arm.wrist, k_on_target);
+    expectHandAxesOrthonormal(arm);
+    EXPECT_EQ(target.grip, arm.grip);
+    Length const r_in = abs(upperArm(suit) - forearm(suit));
+    if (magnitude(target.palm - target.forward * toPalm(suit) - arm.shoulder) < r_in) {
+        expectVecNear(target.palm, palmCenter(suit, arm), k_on_target);
+        EXPECT_QUANTITY_NEAR(r_in, magnitude(arm.wrist - arm.shoulder), k_on_target);
+        Vec3<double> const normal = cross(target.forward, normalized(target.palm - arm.shoulder));
+        EXPECT_NEAR(dot(arm.hand_forward, normal), 0.0, 1e-9);
+        return;
+    }
+    expectDirNear(target.forward, arm.hand_forward, 1e-9);
+    expectDirNear(target.up, arm.hand_up, 1e-9);
+    expectVecNear(arm.wrist + arm.hand_forward * toPalm(suit), palmCenter(suit, arm), k_tol);
+    Vec3<Length> const wrist = target.palm - target.forward * toPalm(suit);
+    if (!reachable(suit, arm.shoulder, wrist)) return;
+    expectVecNear(wrist, arm.wrist, k_on_target);
+    expectVecNear(target.palm, palmCenter(suit, arm), k_on_target);
 }
 
 // --- leftSteadyPoint ---
@@ -235,16 +320,19 @@ Vec3<Length> swingLeftShoulder(PlayerState const& state) {
            Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{p.shoulder_up}};
 }
 
-Vec3<Length> meleeHandTarget(PlayerState const& state, double progress) {
+// The swing direction at `progress` of `state`'s latched melee swing.
+Vec3<double> meleeSwingDirAt(PlayerState const& state, double progress) {
     weapon::Melee const& spec =
         meleeOf(state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     double const h = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    return meleeSwingDirection(yawFromQuantum(state.melee.swing_yaw),
+                               pitchFromQuantum(state.melee.swing_pitch), h - (2.0 * h * progress));
+}
+
+Vec3<Length> meleeHandTarget(PlayerState const& state, double progress) {
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    return pivot + meleeSwingDirection(yawFromQuantum(state.melee.swing_yaw),
-                                       pitchFromQuantum(state.melee.swing_pitch),
-                                       h - (2.0 * h * progress)) *
-                       forearm(state.suit_type);
+    return pivot + meleeSwingDirAt(state, progress) * forearm(state.suit_type);
 }
 
 TEST(MeleeHandPointTest, StaysWithinTheArmsReachOfTheSwingFramesLeftShoulder) {
@@ -318,14 +406,67 @@ std::vector<HoldCase> holdCases() {
     return cases;
 }
 
-// The held box of `slot` lowered along its own -up by the suit's hand-sphere radius: the box
-// humanArmPoses' \detail takes the steady point from (`B_h`).
-WeaponBoxPose handHeldBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
+// The held grip box `B` of `slot` (the firing pose with the grip half extents).
+WeaponBoxPose gripBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
     WeaponBoxPose box = firingWeaponPose(state, aim, slot);
-    Length const hand_radius =
-        partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_hand, BodySide::k_right).radius;
-    box.center = box.center - box.up * hand_radius;
+    box.half_extents = weaponFrameVec(
+        weaponGripHalfExtents(state.loadout.weapons[static_cast<std::size_t>(slot)]));
     return box;
+}
+
+// The open fingers' reach ahead of the palm centre: palm half length plus the mitt's two lengths.
+Length fingerReach(suit::SuitType suit) {
+    HandGeometry const& g = suitHand(suit);
+    DigitGeometry const& mitt = g.digits[static_cast<std::size_t>(Digit::k_mitt)];
+    return MilliMeterF64{g.palm_half.forward + mitt.proximal_length + mitt.distal_length};
+}
+
+// The steadying palm centre's largest distance ahead of `b`'s centre (humanArmPoses' `k_steady`
+// row, `m`): behind the muzzle, but never overlapping the settled right hand.
+Length steadyAhead(suit::SuitType suit, WeaponBoxPose const& b, weapon::WeaponType w) {
+    Length const z = b.half_extents.z;
+    Length const before_muzzle = std::min(z * (2.0 / 3.0), z - fingerReach(suit));
+    Length const after_right = MilliMeterF64{weaponTriggerBox(w)->offset.forward} +
+                               detail::handForwardReach(suit, HandGrip::k_trigger) +
+                               MilliMeterF64{suitHand(suit).palm_half.forward};
+    return std::max(before_muzzle, after_right);
+}
+
+// How far inward of `B`'s bottom-left edge line the steadying palm centre sits: `a - t`.
+Length steadyInward(suit::SuitType suit) {
+    HandGeometry const& g = suitHand(suit);
+    return MilliMeterF64{g.palm_half.right -
+                         g.digits[static_cast<std::size_t>(Digit::k_thumb)].half_thickness};
+}
+
+// The steady target of humanArmPoses' \detail for the left shoulder `shoulder` (fix round 1): the
+// wrist `leftSteadyPoint` gives on `B` moved down by the palm's half thickness, back by
+// `wrist_to_palm + 2/3 z - m` and inward by `a - t`, the palm `wrist_to_palm` ahead of it,
+// cradling, back of the hand down; nullopt when the edge is out of reach. (`behind` is `2/3 z -
+// m`.)
+std::optional<Hand> steadyHand(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
+                               Vec3<Length> const& shoulder) {
+    suit::SuitType const suit = state.suit_type;
+    WeaponBoxPose const b = gripBox(state, aim, slot);
+    WeaponBoxPose shifted = b;
+    Length const behind =
+        b.half_extents.z * (2.0 / 3.0) -
+        steadyAhead(suit, b, state.loadout.weapons[static_cast<std::size_t>(slot)]);
+    shifted.center = b.center - b.up * MilliMeterF64{suitHand(suit).palm_half.up} -
+                     b.forward * (toPalm(suit) + behind) + b.right * steadyInward(suit);
+    std::optional<Vec3<Length>> const wrist =
+        leftSteadyPoint(shifted, shoulder, reachOf(suit) * k_steady_reach_fraction);
+    if (!wrist.has_value()) return std::nullopt;
+    return Hand{.palm = *wrist + b.forward * toPalm(suit),
+                .forward = b.forward,
+                .up = b.up * -1.0,
+                .grip = HandGrip::k_cradle};
+}
+
+// The laser target of humanArmPoses' \detail for the left shoulder `shoulder`.
+Hand laserHand(suit::SuitType suit, Vec3<Length> const& shoulder, WeaponAim const& aim) {
+    return fistFromWrist(suit, shoulder + aim.frame * (reachOf(suit) * k_laser_reach_fraction),
+                         aim.frame);
 }
 
 // The hold table of humanArmPoses' \detail after the switch completed and with no swing.
@@ -342,18 +483,16 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
-            WeaponBoxPose const box = handHeldBox(state, aim, slot);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            expectReachingFor(suit, arms.right,
-                              fistGripPoint(firingWeaponPose(state, aim, slot),
-                                            state.loadout.weapons[static_cast<std::size_t>(slot)],
-                                            handRadius(suit)));
+            expectReachingFor(
+                suit, arms.right,
+                gripHand(suit, firingWeaponPose(state, aim, slot),
+                         state.loadout.weapons[static_cast<std::size_t>(slot)], BodySide::k_right));
             if (c == Category::k_side_arm) {
                 expectReadyArm(arms.left, body, BodySide::k_left);
                 break;
             }
-            std::optional<Vec3<Length>> const steady =
-                leftSteadyPoint(box, arms.left.shoulder, reachOf(suit) * k_steady_reach_fraction);
+            std::optional<Hand> const steady = steadyHand(state, aim, slot, arms.left.shoulder);
             if (steady.has_value()) {
                 EXPECT_EQ(arms.left.hold, HandHold::k_steady);
                 expectReachingFor(suit, arms.left, *steady);
@@ -366,9 +505,7 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         case Category::k_arm:
             expectReadyArm(arms.right, body, BodySide::k_right);
             EXPECT_EQ(arms.left.hold, HandHold::k_laser);
-            expectReachingFor(
-                suit, arms.left,
-                arms.left.shoulder + aim.frame * (reachOf(suit) * k_laser_reach_fraction));
+            expectReachingFor(suit, arms.left, laserHand(suit, arms.left.shoulder, aim));
             break;
         default:
             expectReadyArm(arms.left, body, BodySide::k_left);
@@ -427,7 +564,9 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
             WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(arms.left.hold, HandHold::k_melee) << suit::name(suit) << " slot " << i;
-            expectReachingFor(suit, arms.left, meleeHandPoint(state, *q));
+            expectReachingFor(
+                suit, arms.left,
+                fistFromWrist(suit, meleeHandPoint(state, *q), meleeSwingDirAt(state, *q)));
 
             // Faded (progress 1): the table again.
             state.melee.cooldown_remaining = 1 * ns;
@@ -500,8 +639,8 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
             EXPECT_EQ(arms.left.hold, HandHold::k_grip);
             expectReachingFor(
                 hc.suit, arms.left,
-                fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
-                              hc.weapons[static_cast<std::size_t>(hc.slot)], handRadius(hc.suit)));
+                gripHand(hc.suit, swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                         hc.weapons[static_cast<std::size_t>(hc.slot)], BodySide::k_left));
             EXPECT_EQ(arms.right.hold, HandHold::k_ready);
             expectReadyArm(arms.right, body, BodySide::k_right);
             continue;
@@ -514,20 +653,16 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 expectReadyArm(arm, body, side);
                 continue;
             }
-            // The settled target: the settled wrist when that one sits on its target.
-            Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, side).a;
-            Vec3<Length> full_target{};
+            // The settled hand target.
+            Hand const ready = readyHand(hc.suit, body, side);
+            Hand full_target{};
             if (done.hold == HandHold::k_grip) {
-                full_target = fistGripPoint(firingWeaponPose(state, aim, hc.slot),
-                                            hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                            handRadius(hc.suit));
+                full_target = gripHand(hc.suit, firingWeaponPose(state, aim, hc.slot),
+                                       hc.weapons[static_cast<std::size_t>(hc.slot)], side);
             } else if (done.hold == HandHold::k_laser) {
-                full_target =
-                    done.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
+                full_target = laserHand(hc.suit, done.shoulder, aim);
             } else {
-                std::optional<Vec3<Length>> const steady =
-                    leftSteadyPoint(handHeldBox(state, aim, hc.slot), done.shoulder,
-                                    reachOf(hc.suit) * k_steady_reach_fraction);
+                std::optional<Hand> const steady = steadyHand(state, aim, hc.slot, done.shoulder);
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
             }
@@ -538,15 +673,14 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 if (done.hold == HandHold::k_grip) {
                     expectReachingFor(
                         hc.suit, arm,
-                        fistGripPoint(swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
-                                      hc.weapons[static_cast<std::size_t>(hc.slot)],
-                                      handRadius(hc.suit)));
+                        gripHand(hc.suit, swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                                 hc.weapons[static_cast<std::size_t>(hc.slot)], side));
                 } else {
-                    expectReachingFor(hc.suit, arm, ready_wrist);
+                    expectReachingFor(hc.suit, arm, ready);
                 }
                 continue;
             }
-            expectReachingFor(hc.suit, arm, ready_wrist + (full_target - ready_wrist) * 0.5);
+            expectReachingFor(hc.suit, arm, blendHand(ready, full_target, 0.5));
         }
     }
 }
@@ -576,21 +710,15 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration * ns);
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-            Vec3<Length> const ready_right =
-                partOf(body, BodyPartKind::k_hand, BodySide::k_right).a;
-            Vec3<Length> const ready_left = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
-            Length const hand_radius = handRadius(hc.suit);
+            Hand const ready_right = readyHand(hc.suit, body, BodySide::k_right);
+            Hand const ready_left = readyHand(hc.suit, body, BodySide::k_left);
             WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
-            Vec3<Length> const caught = fistGripPoint(h, w, hand_radius);
-            Vec3<Length> const carried = fistGripPoint(
-                blendWeaponPose(h, firingWeaponPose(state, aim, hc.slot), 2.0 * t - 1.0), w,
-                hand_radius);
-            // The left hand's own settled target: the steady point, else the ready wrist.
-            std::optional<Vec3<Length>> left_final;
+            WeaponBoxPose const carried_box =
+                blendWeaponPose(h, gripBox(state, aim, hc.slot), 2.0 * t - 1.0);
+            // The left hand's own settled target: the steady target, else the ready target.
+            std::optional<Hand> left_final;
             if (settled.left.hold == HandHold::k_steady) {
-                left_final =
-                    leftSteadyPoint(handHeldBox(state, aim, hc.slot), settled.left.shoulder,
-                                    reachOf(hc.suit) * k_steady_reach_fraction);
+                left_final = steadyHand(state, aim, hc.slot, settled.left.shoulder);
             } else if (settled.left.hold == HandHold::k_ready) {
                 left_final = ready_left;
             }
@@ -599,37 +727,41 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
                 EXPECT_EQ(arms.right.hold, HandHold::k_grip);
                 expectReachingFor(
                     hc.suit, arms.right,
-                    t <= 0.5 ? ready_right + (caught - ready_right) * (2.0 * t) : carried);
+                    t <= 0.5 ? blendHand(ready_right, gripHand(hc.suit, h, w, BodySide::k_right),
+                                         2.0 * t)
+                             : gripHand(hc.suit, carried_box, w, BodySide::k_right));
                 if (settled.left.hold == HandHold::k_steady) {
                     ASSERT_TRUE(left_final.has_value());
                     expectReachingFor(
                         hc.suit, arms.left,
-                        t <= 0.5 ? ready_left
-                                 : ready_left + (*left_final - ready_left) * (2.0 * t - 1.0));
+                        t <= 0.5 ? ready_left : blendHand(ready_left, *left_final, 2.0 * t - 1.0));
                 }
                 continue;
             }
             ++medium_seen;
+            Hand const left_carried = gripHand(hc.suit, carried_box, w, BodySide::k_left);
+            Hand const right_carried = gripHand(hc.suit, carried_box, w, BodySide::k_right);
             if (t <= 0.5) {
                 EXPECT_EQ(arms.left.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.left,
-                                  ready_left + (caught - ready_left) * (2.0 * t));
+                expectReachingFor(
+                    hc.suit, arms.left,
+                    blendHand(ready_left, gripHand(hc.suit, h, w, BodySide::k_left), 2.0 * t));
                 expectReadyArm(arms.right, body, BodySide::k_right);
             } else if (t <= 0.75) {
                 EXPECT_EQ(arms.left.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.left, carried);
+                expectReachingFor(hc.suit, arms.left, left_carried);
                 EXPECT_EQ(arms.right.hold, HandHold::k_grip);
                 expectReachingFor(hc.suit, arms.right,
-                                  ready_right + (carried - ready_right) * (4.0 * t - 2.0));
+                                  blendHand(ready_right, right_carried, 4.0 * t - 2.0));
             } else {
                 EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.right, carried);
+                expectReachingFor(hc.suit, arms.right, right_carried);
                 if (!left_final.has_value()) continue;  // a laser: not part of the catch clause
                 EXPECT_EQ(arms.left.hold, settled.left.hold == HandHold::k_steady
                                               ? HandHold::k_steady
                                               : HandHold::k_grip);
                 expectReachingFor(hc.suit, arms.left,
-                                  carried + (*left_final - carried) * (4.0 * t - 3.0));
+                                  blendHand(left_carried, *left_final, 4.0 * t - 3.0));
             }
         }
     }
@@ -637,23 +769,11 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
     EXPECT_GT(medium_seen, 0);
 }
 
-// Distance from `p` to the solid `box` (0 inside).
-Length distanceToBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
-    Vec3<Length> const d = p - box.center;
-    auto outside = [](Length along, Length half) {
-        Length const excess = abs(along) - half;
-        return excess > 0.0 * mm ? excess : Length{0.0 * mm};
-    };
-    Length const x = outside(dot(d, box.right), box.half_extents.x);
-    Length const y = outside(dot(d, box.up), box.half_extents.y);
-    Length const z = outside(dot(d, box.forward), box.half_extents.z);
-    return sqrt(x * x + y * y + z * z);
-}
-
-// humanArmPoses' \detail: a steadying hand sphere centred on its target (B_h's face) touches the
-// held box B from below and never shows through it. (The gripping hand closes around the trigger
-// box under B since PLAN-weapon-models, so it is not checked here.)
-TEST(HumanArmPosesTest, ASteadyingHandOnItsTargetStaysOutsideTheHeldBox) {
+// humanArmPoses' \detail: a steadying hand on its steady target has the palm's face toward the gun
+// (the face through `palm - hand_up * palm_half.up`) in the held grip box's bottom face plane,
+// `a - t` inward of the box's left face, and its palm centre no more than `m` ahead of the box's
+// centre (the fingertips behind the front face unless the right hand's reach forbids it).
+TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
     int checked = 0;
     for (HoldCase const& hc : holdCases()) {
         PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
@@ -661,29 +781,27 @@ TEST(HumanArmPosesTest, ASteadyingHandOnItsTargetStaysOutsideTheHeldBox) {
             for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
                 WeaponAim const aim =
                     aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
-                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-                WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
-                WeaponBoxPose const lowered = handHeldBox(state, aim, hc.slot);
-                for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
-                                                std::pair{arms.right, BodySide::k_right}}) {
-                    Vec3<Length> target{};
-                    if (arm.hold == HandHold::k_steady) {
-                        std::optional<Vec3<Length>> const steady = leftSteadyPoint(
-                            lowered, arm.shoulder, reachOf(hc.suit) * k_steady_reach_fraction);
-                        ASSERT_TRUE(steady.has_value());
-                        target = *steady;
-                    } else {
-                        continue;
-                    }
-                    if (!reachable(hc.suit, arm.shoulder, target)) continue;
-                    ++checked;
-                    Length const radius = partOf(body, BodyPartKind::k_hand, side).radius;
-                    EXPECT_GE(distanceToBox(held, arm.wrist), radius - 1e-3 * mm)
-                        << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " yaw "
-                        << yaw_deg << " pitch " << pitch_deg << " hold "
-                        << static_cast<int>(arm.hold);
+                HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                if (left.hold != HandHold::k_steady) continue;
+                std::optional<Hand> const steady = steadyHand(state, aim, hc.slot, left.shoulder);
+                ASSERT_TRUE(steady.has_value());
+                if (!reachable(hc.suit, left.shoulder,
+                               steady->palm - steady->forward * toPalm(hc.suit))) {
+                    continue;
                 }
+                ++checked;
+                WeaponBoxPose const b = gripBox(state, aim, hc.slot);
+                Vec3<Length> const face =
+                    palmCenter(hc.suit, left) -
+                    left.hand_up * MilliMeterF64{suitHand(hc.suit).palm_half.up};
+                EXPECT_QUANTITY_NEAR(dot(face - b.center, b.up), -b.half_extents.y, 1e-3 * mm)
+                    << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " yaw "
+                    << yaw_deg << " pitch " << pitch_deg;
+                EXPECT_QUANTITY_NEAR(dot(face - b.center, b.right),
+                                     -b.half_extents.x + steadyInward(hc.suit), 1e-3 * mm);
+                EXPECT_LE(dot(face - b.center, b.forward),
+                          steadyAhead(hc.suit, b, hc.weapons[static_cast<std::size_t>(hc.slot)]) +
+                              1e-3 * mm);
             }
         }
     }
@@ -770,9 +888,9 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                             partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
                                    BodySide::k_right)
                                 .a;
-                        EXPECT_LE(magnitude(fistGripPoint(firingWeaponPose(state, aim, hc.slot), w,
-                                                          handRadius(suit)) -
-                                            shoulder),
+                        WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
+                        EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
+                                            b.forward * toPalm(suit) - shoulder),
                                   reachOf(suit))
                             << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
                             << " carrier " << static_cast<int>(carrier) << " yaw " << yaw_deg
@@ -844,7 +962,7 @@ TEST(PosedBodyPartPosesTest, OnlyTheArmPartsMoveAndTheyFollowTheHumanArmPoints) 
                     expectVecNear(arm.elbow, p.a, k_tol);
                     expectVecNear(arm.wrist, p.b, k_tol);
                     break;
-                default:  // k_hand
+                default:  // k_wrist_joint
                     expectVecNear(arm.wrist, p.a, k_tol);
                     break;
             }
@@ -995,10 +1113,11 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
             EXPECT_NEAR(slotSwitchProgress(*author, world.tick), 1.0, 1e-12);
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            Vec3<Length> const grip =
-                fistGripPoint(firingWeaponPose(*author, aim, InventorySlot::k_weapon_2),
-                              weapon::WeaponType::k_chaingun_s, handRadius(author->suit_type));
-            ASSERT_TRUE(reachable(author->suit_type, arms.right.shoulder, grip));
+            Hand const grip = gripHand(author->suit_type,
+                                       firingWeaponPose(*author, aim, InventorySlot::k_weapon_2),
+                                       weapon::WeaponType::k_chaingun_s, BodySide::k_right);
+            ASSERT_TRUE(reachable(author->suit_type, arms.right.shoulder,
+                                  grip.palm - grip.forward * toPalm(author->suit_type)));
             expectReachingFor(author->suit_type, arms.right, grip);
         }
     }
@@ -1048,9 +1167,11 @@ TEST(HumanArmPosesTest, TheRightHandGripsTheImpalersSpine) {
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(type));
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-            Vec3<Length> const wrist = fistGripPoint(spine, type, handRadius(suit));
-            expectReachingFor(suit, arms.right, wrist);
-            if (reachable(suit, arms.right.shoulder, wrist)) ++checked;
+            Hand const grip = gripHand(suit, spine, type, BodySide::k_right);
+            expectReachingFor(suit, arms.right, grip);
+            if (reachable(suit, arms.right.shoulder, grip.palm - grip.forward * toPalm(suit))) {
+                ++checked;
+            }
         }
     }
     EXPECT_GT(checked, 0);
@@ -1172,8 +1293,9 @@ std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType sui
 }
 
 // Every gun `carrierClass` can put on the small carrier (side arm and small, the ball launcher
-// included when it is one) has its fist grip at the hand-over key within the right arm's reach of
-// the right shoulder joint, on every suit, at level aim and a turned heading.
+// included when it is one) has the right wrist of its grip at the hand-over key (the palm on
+// `gripPalmPoint`, the wrist `wrist_to_palm` behind it along the gun) within the right arm's reach
+// of the right shoulder joint, on every suit, at level aim and a turned heading.
 TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1193,10 +1315,11 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                 Vec3<Length> const shoulder =
                     partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a;
-                Vec3<Length> const fist =
-                    fistGripPoint(swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
-                                  w, handRadius(suit));
-                EXPECT_LE(magnitude(fist - shoulder).numerical_value_in(mm),
+                Hand const grip =
+                    gripHand(suit, swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
+                             w, BodySide::k_right);
+                Vec3<Length> const wrist = grip.palm - grip.forward * toPalm(suit);
+                EXPECT_LE(magnitude(wrist - shoulder).numerical_value_in(mm),
                           reachOf(suit).numerical_value_in(mm))
                     << suit::name(suit) << " " << weapon::name(w) << " yaw " << yaw;
                 ++checked;
@@ -1259,9 +1382,7 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
                 HumanArmPoses const with = humanArmPoses(lasering, aim, k_now);
                 HumanArmPoses const without = humanArmPoses(plain, aim, k_now);
                 EXPECT_EQ(with.left.hold, HandHold::k_laser);
-                expectReachingFor(
-                    hc.suit, with.left,
-                    with.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction));
+                expectReachingFor(hc.suit, with.left, laserHand(hc.suit, with.left.shoulder, aim));
                 EXPECT_EQ(with.right.hold, without.right.hold);
                 expectVecNear(without.right.shoulder, with.right.shoulder, k_tol);
                 expectVecNear(without.right.elbow, with.right.elbow, k_tol);
@@ -1272,9 +1393,9 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
 }
 
 // Halfway through a switch to a carrier that is not pair-carried, the laser arm's target is the
-// midpoint from the ready wrist; a small gun's laser arm rests at the ready wrist for the first
-// half and is halfway to the laser point at t = 3/4; a medium gun's left hand is back on the laser
-// after t = 3/4.
+// blend halfway from the ready target; a small gun's laser arm rests at the ready target for the
+// first half and is halfway to the laser target at t = 3/4; a medium gun's left hand is back on
+// the laser after t = 3/4.
 TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
     int blended = 0;
     int medium = 0;
@@ -1296,30 +1417,30 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
             ++medium;
             continue;
         }
-        Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+        Hand const ready = readyHand(hc.suit, body, BodySide::k_left);
         if (c == Category::k_small) {
             state.slots.switched_at = k_now - (duration / 4);
             ASSERT_LT(slotSwitchProgress(state, k_now), 0.5);
             HumanArmPoses const early = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(early.left.hold, HandHold::k_laser);
-            expectReachingFor(hc.suit, early.left, ready_wrist);
+            Hand resting = ready;
+            resting.grip = HandGrip::k_relaxed;
+            expectReachingFor(hc.suit, early.left, resting);
             state.slots.switched_at = k_now - (duration * 3 / 4);
             ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.75, 1e-9);
             HumanArmPoses const late = humanArmPoses(state, aim, k_now);
-            Vec3<Length> const point =
-                late.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
             EXPECT_EQ(late.left.hold, HandHold::k_laser);
-            expectReachingFor(hc.suit, late.left, ready_wrist + (point - ready_wrist) * 0.5);
+            expectReachingFor(hc.suit, late.left,
+                              blendHand(ready, laserHand(hc.suit, late.left.shoulder, aim), 0.5));
             ++small;
             continue;
         }
         state.slots.switched_at = k_now - (duration / 2);
         ASSERT_NEAR(slotSwitchProgress(state, k_now), 0.5, 1e-12);
         HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-        Vec3<Length> const full =
-            arms.left.shoulder + aim.frame * (reachOf(hc.suit) * k_laser_reach_fraction);
         EXPECT_EQ(arms.left.hold, HandHold::k_laser);
-        expectReachingFor(hc.suit, arms.left, ready_wrist + (full - ready_wrist) * 0.5);
+        expectReachingFor(hc.suit, arms.left,
+                          blendHand(ready, laserHand(hc.suit, arms.left.shoulder, aim), 0.5));
         ++blended;
     }
     EXPECT_GT(blended, 0);
@@ -1328,13 +1449,19 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
 }
 
 // The box's frame and placement relations of wristLaserBox's \detail and the beam point on its
-// front face, for every suit, carrier, laser state and aim.
-TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFrontFace) {
+// front face, for every suit, carrier, laser state and aim; with the laser pointed, the beam keeps
+// out of the region the closed left hand occupies (at or below `palm_half.up` along the hand's up
+// and at or behind `palm_half.forward + t` along its forward, about the palm centre).
+TEST(WristLaserBoxTest, SitsOnTheBackOfTheLeftHandWithTheBeamOnItsFrontFace) {
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
             state.look.laser_on = on;
-            Length const hand_radius = handRadius(hc.suit);
+            HandGeometry const& hand = suitHand(hc.suit);
+            Length const palm_top = MilliMeterF64{hand.palm_half.up};
+            Length const front =
+                MilliMeterF64{hand.palm_half.forward +
+                              hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness};
             for (double const yaw_deg : {0.0, 125.0}) {
                 for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
                     WeaponAim const aim =
@@ -1343,8 +1470,9 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                                  << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
                                  << " on " << on << " yaw " << yaw_deg << " pitch " << pitch_deg);
                     HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                    Vec3<Length> const palm = palmCenter(hc.suit, left);
                     WeaponBoxPose const box = wristLaserBox(state, aim, k_now);
-                    // Axes: unit, orthogonal, right-handed, forward along the forearm.
+                    // Axes: unit, orthogonal, right-handed, the hand's.
                     EXPECT_NEAR(magnitude(box.forward), 1.0, 1e-9);
                     EXPECT_NEAR(magnitude(box.right), 1.0, 1e-9);
                     EXPECT_NEAR(magnitude(box.up), 1.0, 1e-9);
@@ -1355,13 +1483,11 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                     EXPECT_NEAR(rh.x, box.up.x, 1e-9);
                     EXPECT_NEAR(rh.y, box.up.y, 1e-9);
                     EXPECT_NEAR(rh.z, box.up.z, 1e-9);
-                    EXPECT_NEAR(dot(box.forward, normalized(left.wrist - left.elbow)), 1.0, 1e-9);
-                    // Up is world up made orthogonal to the forearm, so it never points down.
-                    EXPECT_GE(box.up.z, 0.0);
-                    // Bottom face in the plane tangent to the hand sphere's top; every corner on
-                    // or above that plane, so none inside the fist.
+                    expectDirNear(left.hand_forward, box.forward, 1e-9);
+                    expectDirNear(left.hand_up, box.up, 1e-9);
+                    // Bottom face on the palm's top face; every corner on or above it.
                     Vec3<Length> const bottom = box.center - box.up * box.half_extents.y;
-                    EXPECT_QUANTITY_NEAR(hand_radius, dot(bottom - left.wrist, box.up), k_tol);
+                    EXPECT_QUANTITY_NEAR(palm_top, dot(bottom - palm, box.up), k_tol);
                     for (double const sx : {-1.0, 1.0}) {
                         for (double const sy : {-1.0, 1.0}) {
                             for (double const sz : {-1.0, 1.0}) {
@@ -1369,28 +1495,27 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                                                             box.right * (box.half_extents.x * sx) +
                                                             box.up * (box.half_extents.y * sy) +
                                                             box.forward * (box.half_extents.z * sz);
-                                EXPECT_GE(dot(corner - left.wrist, box.up), hand_radius - k_tol);
+                                EXPECT_GE(dot(corner - palm, box.up), palm_top - k_tol);
                             }
                         }
                     }
-                    // Centred over the forearm: no sideways offset from the wrist.
-                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(box.center - left.wrist, box.right), k_tol);
-                    // The beam point: the front face centre, straight above the wrist centre.
+                    // Centred over the hand: no sideways offset from the palm centre.
+                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(box.center - palm, box.right), k_tol);
+                    // The beam point: the front face centre, in the closed hand's foremost plane.
                     Vec3<Length> const point = wristLaserPoint(state, aim, k_now);
                     Vec3<Length> const from_center = point - box.center;
                     EXPECT_QUANTITY_NEAR(box.half_extents.z, dot(from_center, box.forward), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.right), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.up), k_tol);
-                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(left.wrist - point, box.forward), k_tol);
-                    // Clearance promise: with the laser shown, the left arm pointed (switch
-                    // settled, no melee swing) and the target at least 0.5 m from the eye, the
-                    // segment from the beam point to the target clears the hand sphere by r / 10.
+                    EXPECT_QUANTITY_NEAR(front, dot(point - palm, box.forward), k_tol);
+                    // Clearance: with the laser shown, the left arm pointed (switch settled, no
+                    // melee swing) and the target at least 0.5 m from the eye, no point of the
+                    // segment from the beam point to the target lies in the closed hand's region.
                     if (!laserShown(state)) continue;
                     if (slotSwitchProgress(state, k_now) != 1.0) continue;
                     std::optional<double> const swing = meleeSwingProgress(state);
                     if (swing.has_value() && *swing < 1.0) continue;
-                    Length const r =
-                        MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+                    EXPECT_EQ(left.grip, HandGrip::k_fist);
                     Vec3<double> const view =
                         aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
                     for (double const range_mm : {500.0, 10'000.0}) {
@@ -1398,16 +1523,14 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                         WeaponAim const ranged =
                             weaponAim(state, eyePoint(state) + view * (range_mm * mm), view);
                         HumanArmPose const arm = humanArmPoses(state, ranged, k_now).left;
+                        Vec3<Length> const p = palmCenter(hc.suit, arm);
                         Vec3<Length> const start = wristLaserPoint(state, ranged, k_now);
-                        Vec3<Length> const seg = ranged.target - start;
-                        Length const seg_len = magnitude(seg);
-                        Vec3<double> const beam_dir = normalized(seg);
-                        Vec3<Length> const to_wrist = arm.wrist - start;
-                        Length along = dot(to_wrist, beam_dir);
-                        if (along < 0.0 * mm) along = 0.0 * mm;
-                        if (along > seg_len) along = seg_len;
-                        Vec3<Length> const nearest = to_wrist - beam_dir * along;
-                        EXPECT_GE(magnitude(nearest), handRadius(hc.suit) + r / 10.0);
+                        for (int k = 0; k <= 200; ++k) {
+                            Vec3<Length> const q = start + (ranged.target - start) * (k / 200.0);
+                            bool const inside = dot(q - p, arm.hand_up) < palm_top - k_tol &&
+                                                dot(q - p, arm.hand_forward) < front - k_tol;
+                            EXPECT_FALSE(inside) << "sample " << k;
+                        }
                     }
                 }
             }
@@ -1500,6 +1623,215 @@ TEST(WristLaserBoxTest, MovingTheBodyTranslatesTheBox) {
                       1e-3 * mm);
         EXPECT_NEAR(dot(b0.forward, b1.forward), 1.0, 1e-9);
         EXPECT_NEAR(dot(b0.up, b1.up), 1.0, 1e-9);
+    }
+}
+
+// At switch progress 0 (from the melee slot, so no outgoing gun) every arm is the ready arm: its
+// palm on the ready target, the ready hand's axes and grip, laser on or off.
+TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
+    int checked = 0;
+    for (HoldCase const& hc : laserCases()) {
+        if (hc.slot == InventorySlot::k_melee) continue;
+        for (bool const on : {false, true}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.look.laser_on = on;
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.slots.switched_at = k_now;
+            ASSERT_EQ(slotSwitchProgress(state, k_now), 0.0);
+            for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+                WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.9, pitch_deg * k_deg));
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                             << " on " << on << " pitch " << pitch_deg);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
+                                                std::pair{arms.right, BodySide::k_right}}) {
+                    if (arm.hold == HandHold::k_ready) {
+                        expectReadyArm(arm, body, side);
+                    } else {
+                        // A solved arm on the ready target: its palm, axes and grip.
+                        expectReachingFor(hc.suit, arm, readyHand(hc.suit, body, side));
+                    }
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- humanArmPoses: the inner reach (orchestrator decision D10) ---
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::acos(std::clamp(dot(a, b), -1.0, 1.0));
+}
+
+// The promise of humanArmPoses' "Inner reach" paragraph for an arm whose unturned hand forward is
+// `f`: the turn is at most 15.5 degrees, and a turned hand keeps its wrist on `r_in` with the turn
+// in the plane of `f` and `palm - shoulder` (the palm stays on its target).
+void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
+                                   Vec3<double> const& f) {
+    double const turn = angleBetween(f, arm.hand_forward);
+    EXPECT_LE(turn, (15.5 * k_deg) + 1e-9);
+    if (turn <= 1e-6) return;  // floating-point rounding of the unit axes, not a turn
+    EXPECT_QUANTITY_NEAR(abs(upperArm(suit) - forearm(suit)), magnitude(arm.wrist - arm.shoulder),
+                         k_on_target);
+    Vec3<double> const normal = cross(f, normalized(palmCenter(suit, arm) - arm.shoulder));
+    EXPECT_NEAR(dot(arm.hand_forward, normal), 0.0, 1e-9);
+}
+
+// At a settled hold, at any pitch in -45..45 and laser on or off, each hand points along its
+// table forward (the right grip and a steadying left hand along the held gun, a pointing left hand
+// along the aim) or is turned from it at the inner reach within the promised bound.
+TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
+    for (HoldCase const& hc : laserCases()) {
+        for (bool const on : {false, true}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.look.laser_on = on;
+            for (double const yaw_deg : {0.0, 125.0}) {
+                for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                    WeaponAim const aim =
+                        aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                                 << " on " << on << " yaw " << yaw_deg << " pitch " << pitch_deg);
+                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                    if (arms.right.hold == HandHold::k_grip) {
+                        expectAtMostTheInnerReachTurn(
+                            hc.suit, arms.right, firingWeaponPose(state, aim, hc.slot).forward);
+                    }
+                    if (arms.left.hold == HandHold::k_steady) {
+                        expectAtMostTheInnerReachTurn(
+                            hc.suit, arms.left, firingWeaponPose(state, aim, hc.slot).forward);
+                    }
+                    if (arms.left.hold == HandHold::k_laser) {
+                        expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// In a melee swing the left hand points along the swing direction of its progress or is turned from
+// it at the inner reach within the promised bound, for every swing pitch in -45..45.
+TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
+    int swings = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+            for (int const tenth : {1, 3, 5, 7, 9}) {
+                PlayerState state =
+                    holding(suit, defaultLoadout(suit).weapons, InventorySlot::k_weapon_1);
+                double const yaw = -40.0 * k_deg;
+                state.melee.swing_yaw = yawToQuantum(yaw);
+                state.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
+                weapon::WeaponType const blade =
+                    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+                state.melee.cooldown_remaining =
+                    meleeCooldown(blade) - (meleeOf(blade).swing * tenth / 10);
+                std::optional<double> const q = meleeSwingProgress(state);
+                if (!q.has_value() || *q >= 1.0) continue;
+                WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
+                HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                ASSERT_EQ(left.hold, HandHold::k_melee);
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " pitch " << pitch_deg << " q " << *q);
+                expectAtMostTheInnerReachTurn(suit, left, meleeSwingDirAt(state, *q));
+                ++swings;
+            }
+        }
+    }
+    EXPECT_GT(swings, 0);
+}
+
+// A hand holding an outgoing pair-carried gun during a switch has its palm on the gun's grip; where
+// the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
+// stays within the promised 15.5 degrees, on every suit at every pitch in -45..45.
+TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
+    int held_samples = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<SlotWeapons> loadouts{defaultLoadout(suit).weapons};
+        if (suit == suit::SuitType::k_heavy) {
+            SlotWeapons two_mediums = emptyWeapons();
+            two_mediums[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+                weapon::WeaponType::k_chaingun_m;
+            two_mediums[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+                weapon::WeaponType::k_disc_launcher_m;
+            loadouts.push_back(two_mediums);
+        }
+        for (SlotWeapons const& weapons : loadouts) {
+            for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+                auto const previous = static_cast<InventorySlot>(from);
+                if (!suitHasSlot(suit, previous)) continue;
+                Category const outgoing = carrierClass(suit, weapons, previous);
+                if (outgoing != Category::k_small && outgoing != Category::k_medium) continue;
+                for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
+                    auto const current = static_cast<InventorySlot>(to);
+                    if (to == from || !suitHasSlot(suit, current)) continue;
+                    PlayerState state = holding(suit, weapons, current);
+                    state.slots.previous = static_cast<std::uint8_t>(from);
+                    std::int64_t const duration =
+                        toNanos(slotSwitchDuration(suit, weapons, current));
+                    for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                        for (int k = 1; k < 48; ++k) {
+                            state.slots.switched_at = k_now - (duration * k / 96) * ns;
+                            double const t = slotSwitchProgress(state, k_now);
+                            if (t <= 0.0 || t >= 0.5) continue;
+                            WeaponAim const aim =
+                                aimAlong(state, aimDirFromYawPitch(0.0, pitch_deg * k_deg));
+                            WeaponBoxPose const out = unequipSwingPose(state, aim, previous, t);
+                            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                            for (auto const& [arm, side] :
+                                 {std::pair{arms.left, BodySide::k_left},
+                                  std::pair{arms.right, BodySide::k_right}}) {
+                                if (arm.hold != HandHold::k_grip) continue;
+                                Vec3<Length> const grip =
+                                    gripPalmPoint(out, weapons[from], suit, side);
+                                if (magnitude(palmCenter(suit, arm) - grip) > k_on_target) continue;
+                                ++held_samples;
+                                SCOPED_TRACE(::testing::Message()
+                                             << suit::name(suit) << " from " << from << " to " << to
+                                             << " pitch " << pitch_deg << " t " << t);
+                                expectAtMostTheInnerReachTurn(suit, arm, out.forward);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(held_samples, 0);
+}
+
+// Every arm's wrist stays out of the inner reach wherever some direction allows it (the palm on
+// its target and `|palm - shoulder| + wrist_to_palm >= r_in`), through switches at every pitch.
+TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
+    for (HoldCase const& hc : holdCases()) {
+        suit::SuitType const suit = hc.suit;
+        Length const r_in = abs(upperArm(suit) - forearm(suit));
+        for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+            if (!suitHasSlot(suit, static_cast<InventorySlot>(from))) continue;
+            PlayerState state = holding(suit, hc.weapons, hc.slot);
+            state.slots.previous = static_cast<std::uint8_t>(from);
+            std::int64_t const duration = toNanos(slotSwitchDuration(suit, hc.weapons, hc.slot));
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                for (int k = 0; k <= 24; ++k) {
+                    state.slots.switched_at = k_now - (duration * k / 24) * ns;
+                    WeaponAim const aim =
+                        aimAlong(state, aimDirFromYawPitch(0.3, pitch_deg * k_deg));
+                    HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                    for (HumanArmPose const& arm : {arms.left, arms.right}) {
+                        if (magnitude(palmCenter(suit, arm) - arm.shoulder) + toPalm(suit) < r_in) {
+                            continue;
+                        }
+                        EXPECT_GE(magnitude(arm.wrist - arm.shoulder), r_in - k_on_target)
+                            << suit::name(suit) << " slot " << static_cast<int>(hc.slot) << " from "
+                            << from << " pitch " << pitch_deg << " k " << k;
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -17,7 +17,9 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -38,6 +40,40 @@ bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+// --- opaqueSdlColor ---
+
+TEST(OpaqueSdlColorTest, AlphaIsOneWhateverTheInputAlpha) {
+    EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 0}).a, 1.0f);
+    EXPECT_EQ(opaqueSdlColor(Color{10, 20, 30, 255}).a, 1.0f);
+}
+
+TEST(OpaqueSdlColorTest, ChannelsEqualToFloatsAtZeroFullAndBetween) {
+    for (Color const c : {Color{0, 0, 0, 255}, Color{255, 255, 255, 255}, Color{0, 128, 255, 7},
+                          Color{77, 200, 1, 128}}) {
+        SDL_FColor const sdl = opaqueSdlColor(c);
+        ColorF32 const f = toFloat(c);
+        EXPECT_EQ(sdl.r, f.r);
+        EXPECT_EQ(sdl.g, f.g);
+        EXPECT_EQ(sdl.b, f.b);
+    }
+}
+
+TEST(ColorForProjectileKindTest, EveryKindIsItsPaletteHueMadeOpaque) {
+    for (std::uint8_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_TRUE(sameColor(colorForProjectileKind(kind), opaqueSdlColor(projectileHue(kind))))
+            << "kind " << static_cast<int>(i);
+    }
+}
+
+TEST(ColorForProjectileTest, EveryWeaponIsItsWeaponHueMadeOpaque) {
+    for (std::uint8_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        EXPECT_TRUE(sameColor(colorForProjectile(w), opaqueSdlColor(weaponHue(w))))
+            << "weapon " << static_cast<int>(i);
+    }
+}
+
 TEST(WeaponColorTest, MeleeIsWhite) {
     SDL_FColor const c = weaponColor(weapon::WeaponType::k_melee);
     EXPECT_EQ(c.r, 1.0f);
@@ -49,8 +85,6 @@ TEST(WeaponColorTest, MeleeIsWhite) {
 // --- colorForProjectile / weaponColor / mineCoreColor: behavior of the color rule
 // (unbound/common/weapon/weapons.hpp's weapon::color), not the RGB values. ---
 
-SDL_FColor hueToColor(ProjectileHue const& hue) { return SDL_FColor{hue.r, hue.g, hue.b, 1.0f}; }
-
 TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
@@ -60,7 +94,8 @@ TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
 }
 
 TEST(WeaponColorTest, ShockLanceIsTheSharedShockHue) {
-    EXPECT_TRUE(sameColor(weaponColor(weapon::WeaponType::k_shock_lance), hueToColor(k_shock_hue)));
+    EXPECT_TRUE(
+        sameColor(weaponColor(weapon::WeaponType::k_shock_lance), opaqueSdlColor(k_shock_hue)));
 }
 
 TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {
@@ -91,13 +126,14 @@ TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
     for (weapon::PayloadType const payload : armThrowPayloads()) {
-        EXPECT_TRUE(sameColor(mineCoreColor(payload), hueToColor(payloadHue(payload))))
+        EXPECT_TRUE(sameColor(mineCoreColor(payload), opaqueSdlColor(payloadHue(payload))))
             << "payload " << static_cast<int>(payload);
     }
 }
 
 TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
-    EXPECT_TRUE(sameColor(mineCoreColor(weapon::PayloadType::k_shock), hueToColor(k_shock_hue)));
+    EXPECT_TRUE(
+        sameColor(mineCoreColor(weapon::PayloadType::k_shock), opaqueSdlColor(k_shock_hue)));
 }
 
 // teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the

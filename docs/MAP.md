@@ -72,7 +72,7 @@ modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, e
 - **`unbound/common`** (`//unbound/common`, one Bazel package; a leaf, depends on nothing in
   `src/`): pure types and definitions shared by every layer. `fundamental_types.hpp`,
   `units.hpp` (mp-units quantities, incl. `NewtonF64`), `enum.hpp`, `extension.hpp` (per-row optional
-  extensions), `color.hpp`; `weapon/` (`:weapon`): `weapon_type.hpp`,
+  extensions), `color.hpp`; `weapon/projectile_palette.hpp` (`:projectile_palette`, since PLAN-move-projectile-palette-narrow-overcharge `687613d`: the projectile colour per payload, kind and weapon as `Color`; `render/visuals.hpp`, the HUD feed and the browser table read it); `weapon/` (`:weapon`): `weapon_type.hpp`,
   `projectile_type.hpp`, `payload_type.hpp`, `impact_behavior.hpp`, the category and
   description headers, the tables `weapons.hpp` (`weapon::describe`, arm predicates
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
@@ -113,8 +113,7 @@ Dependency-free value types and helpers. `types.hpp` (Vec2/3 doubles),
 
 ### world
 `team_palette.hpp` (`:team_palette`, the team hue table — one source for
-capsules, zones, minimap, browser); `projectile_palette.hpp` (`:projectile_palette`, the
-projectile hue table — `render/visuals.hpp` and the browser JS derive from it); `overview_terrain.hpp`
+capsules, zones, minimap, browser); `overview_terrain.hpp`
 (`:overview_terrain`, the map's grey height-shade grid for minimap and spawn
 screen);
 The map and everything derived from it, physics-free. `map_data.hpp`
@@ -308,7 +307,7 @@ longer exist):
   `skybox_renderer.hpp` (`:skybox_renderer`, the baked cubemap as the 3D
   background; `buildFaceUploadBuffer` pure);
   `melee_trail.hpp` (`:melee_trail`, pure: the swing's fading slab trail
-  from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc-like projectile) and `bolt_pose.hpp` (same target: the cylinder-along-velocity pose of a bolt); `overcharge_visual.hpp` (`:overcharge_visual`, pure, since night2 also on `world:projectile_palette`: `k_overcharge_color` and the `overchargeBlinkOn` gate, PLAN-overcharge-visuals) and `hurt_ring.hpp` (`:hurt_ring`, pure: the hurt ring's fade, radii, radial falloff, arc angle and weight, PLAN-hurt-ring), both on `physics:types` only besides `render:visuals`; `shield_flash.hpp` (`:shield_flash`, pure, `core` and `physics:types`: `shieldFlashAlpha`, the fade of a suit's shield shell after a block, PLAN-night9); `hover_mine_pose.hpp` (`:hover_mine_pose`, pure, no deps: the two disc angles of a hover mine from time and id, PLAN-night6); `weapon_pips.hpp` (`:weapon_pips`, pure, `physics:types` only: `weaponRowPipFills`, one fill per round for a weapon row, PLAN-night4); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
+  from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc-like projectile) and `bolt_pose.hpp` (same target: the cylinder-along-velocity pose of a bolt); `overcharge_visual.hpp` (`:overcharge_visual`, pure: `k_overcharge_color` (= `k_shock_hue`) and `overchargeBlinkOn(bool overcharged, TickPoint now)`, PLAN-overcharge-visuals; on `:visuals`, core and `//unbound/common` only since PLAN-move-projectile-palette-narrow-overcharge) and `hurt_ring.hpp` (`:hurt_ring`, pure: the hurt ring's fade, radii, radial falloff, arc angle and weight from values (`hurtRingAlpha(last_damage, alive, now)`, `overchargeRingAlpha(overcharged, alive)`), PLAN-hurt-ring; core only); `shield_flash.hpp` (`:shield_flash`, pure, `core` and `physics:types`: `shieldFlashAlpha`, the fade of a suit's shield shell after a block, PLAN-night9); `hover_mine_pose.hpp` (`:hover_mine_pose`, pure, no deps: the two disc angles of a hover mine from time and id, PLAN-night6); `weapon_pips.hpp` (`:weapon_pips`, pure, `physics:types` only: `weaponRowPipFills`, one fill per round for a weapon row, PLAN-night4); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
   `score_clock.hpp` (`:score_clock`, pure: `scoreClockText`, `scorePhaseText`, the score
   element's phase text incl. `overtime m:ss`; read by `:hud`, PLAN-ctf-overtime);

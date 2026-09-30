@@ -4,6 +4,8 @@
 
 #include <cstddef>
 
+#include "src/unbound/render/overcharge_visual.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 // PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
@@ -59,9 +61,9 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
 // blend read as a muddy olive/brown over a coloured body). Asserted as relations, not either
 // colour's own component literals.
 TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, static_cast<float>(k_overcharge_color[0]) / 255.0f);
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, static_cast<float>(k_overcharge_color[1]) / 255.0f);
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, static_cast<float>(k_overcharge_color[2]) / 255.0f);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, toFloat(k_overcharge_color).r);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, toFloat(k_overcharge_color).g);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, toFloat(k_overcharge_color).b);
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_overcharge_outline_alpha);
 }
 
@@ -78,7 +80,7 @@ TEST(BodyPartToneTest, VisorTakesTheEffectColour) {
     expectColorEq(effect, bodyPartTone(BodyPartKind::k_visor, body, effect), "visor");
 }
 
-TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
+TEST(BodyPartToneTest, JointsWristJointsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
     SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
     SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
     SDL_FColor const darkened{static_cast<float>(body.r * k_arm_darken_scale),
@@ -86,7 +88,7 @@ TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKe
                               static_cast<float>(body.b * k_arm_darken_scale), body.a};
     for (BodyPartKind const kind :
          {BodyPartKind::k_shoulder_joint, BodyPartKind::k_elbow_joint, BodyPartKind::k_hip_joint,
-          BodyPartKind::k_knee_joint, BodyPartKind::k_hand, BodyPartKind::k_backpack}) {
+          BodyPartKind::k_knee_joint, BodyPartKind::k_wrist_joint, BodyPartKind::k_backpack}) {
         SDL_FColor const tone = bodyPartTone(kind, body, effect);
         expectColorEq(darkened, tone, "darkened kind");
         EXPECT_LE(tone.r, body.r);

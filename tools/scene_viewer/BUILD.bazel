@@ -149,7 +149,7 @@ cc_binary(
         "//src/unbound/ui:join_prompt",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
-        "//src/unbound/world:projectile_palette",
+        "//unbound/common:projectile_palette",
         "//third_party/sdl3",
         "@imgui",
     ],

@@ -255,17 +255,6 @@ Vec3<Length> worldToLocal(WeaponBoxPose const& p, Vec3<Length> const& w) {
     return Vec3<Length>{dot(d, p.right), dot(d, p.up), dot(d, p.forward)};
 }
 
-// Distance from `w` to the nearest point of the oriented box `b` (0 when inside).
-Length boxDistance(WeaponBoxPose const& b, Vec3<Length> const& w) {
-    Vec3<Length> const q = worldToLocal(b, w);
-    auto excess = [](Length v, Length half) {
-        Length const a = v < Length{0.0 * mm} ? Length{-v} : v;
-        return a > half ? Length{a - half} : Length{0.0 * mm};
-    };
-    return magnitude(Vec3<Length>{excess(q.x, b.half_extents.x), excess(q.y, b.half_extents.y),
-                                  excess(q.z, b.half_extents.z)});
-}
-
 TEST(WeaponPartPosesBreakTest, TheShotgunsTwoBarrelsAreItsBreakingParts) {
     std::size_t breaking = 0;
     for (WeaponPart const& part : weaponParts(WeaponType::k_shotgun)) {
@@ -388,9 +377,10 @@ TEST(PistolMagazinePoseTest, IsAbsentOutsideARunningPistolReloadAndOnceSeated) {
     EXPECT_FALSE(pistolMagazinePose(switching, levelAim(switching, 0.0), k_now).has_value());
 }
 
-// Criterion 3 (with D32, D34): from 0.2 to 0.8 the magazine sticks out of the left fist (outside
-// the hand sphere, along the forearm), and the hand is on the named point where that is within the
-// arm's reach, else at full reach toward it.
+// Criterion 3 (with D32, D34): from 0.2 to 0.8 the magazine rides just ahead of the closed left
+// hand (PLAN-human-hands: `b + t + e` along the hand's forward from the palm centre), and the palm
+// is on the named point where its wrist is within the arm's reach, else the wrist is at full reach
+// toward the point's wrist.
 TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : {0.0, 125.0}) {
@@ -404,15 +394,19 @@ TEST(PistolMagazinePoseTest, RidesInTheLeftHandOnTheScheduleClampedToReachOnEver
                 ASSERT_TRUE(magazine.has_value());
                 HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
                 EXPECT_EQ(left.hold, HandHold::k_reload);
-                Length const clear = detail::handRadius(suit) +
-                                     magnitude(weaponFrameVec(k_pistol_magazine_half_extents));
-                EXPECT_QUANTITY_NEAR(clear, magnitude(magazine->center - left.wrist), k_tol);
-                expectVecNear(left.wrist + normalized(left.wrist - left.elbow) * clear,
-                              magazine->center, k_tol);
-                EXPECT_GE(boxDistance(*magazine, left.wrist), detail::handRadius(suit) - k_tol);
-                Vec3<Length> const named =
-                    *detail::pistolMagazineCenter(heldWeaponPose(state, aim), p);
-                expectVecNear(detail::clampedToReach(left.shoulder, named, reachOf(suit)),
+                HandGeometry const& hand = suitHand(suit);
+                Length const ahead =
+                    MilliMeterF64{
+                        hand.palm_half.forward +
+                        hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness} +
+                    magnitude(weaponFrameVec(k_pistol_magazine_half_extents));
+                expectVecNear(palmCenter(suit, left) + left.hand_forward * ahead, magazine->center,
+                              k_tol);
+                WeaponBoxPose const held = heldWeaponPose(state, aim);
+                Vec3<Length> const named = *detail::pistolMagazineCenter(held, p);
+                Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
+                expectVecNear(detail::clampedToReach(left.shoulder, named - held.forward * to_palm,
+                                                     reachOf(suit)),
                               left.wrist, k_tol);
                 EXPECT_LE(magnitude(left.wrist - left.shoulder), reachOf(suit) + k_tol);
             }
@@ -524,8 +518,9 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
     }
 }
 
-// Criteria 3 and 5 (with D32): in [0.2, 0.8) the left wrist is on the magazine / breech where that
-// is within reach, else at full reach toward it, on every suit at level aim.
+// Criteria 3 and 5 (with D32): in [0.2, 0.8) the left palm is on the magazine / breech where its
+// wrist (`wrist_to_palm` behind it along the gun's forward) is within reach, else that wrist is at
+// full reach toward it, on every suit at level aim; the hand points along the gun, back up.
 TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedToReach) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
@@ -538,9 +533,50 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
                     SCOPED_TRACE(std::string(weapon::name(type)) + " suit " +
                                  std::to_string(static_cast<int>(suit)) + " p " +
                                  std::to_string(p));
-                    expectVecNear(detail::clampedToReach(left.shoulder, reloadTarget(state, aim, p),
-                                                         reachOf(suit)),
-                                  left.wrist, k_tol);
+                    WeaponBoxPose const held = heldWeaponPose(state, aim);
+                    Length const to_palm = MilliMeterF64{suitHand(suit).wrist_to_palm};
+                    expectVecNear(
+                        detail::clampedToReach(left.shoulder,
+                                               reloadTarget(state, aim, p) - held.forward * to_palm,
+                                               reachOf(suit)),
+                        left.wrist, k_tol);
+                    expectDirNear(held.forward, left.hand_forward);
+                    expectDirNear(-held.up, left.hand_up);
+                    EXPECT_EQ(left.grip, HandGrip::k_fist);
+                }
+            }
+        }
+    }
+}
+
+// humanArmPoses' "Inner reach" promise: in the middle window the reloading hand points along the
+// gun, or is turned from it by at most 15.5 degrees with its wrist on the inner reach, at every
+// pitch in -45..45.
+TEST(HumanArmPosesReloadTest, TheReloadingHandTurnsAtMostThePromisedAngleFromTheGun) {
+    for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                for (double const p : {0.25, 0.4, 0.55, 0.7}) {
+                    PlayerState const state = reloadAt(type, suit, p);
+                    double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                    Vec3<double> const view = aimDirFromYawPitch(0.5, pitch);
+                    WeaponAim const aim =
+                        weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+                    HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                    SCOPED_TRACE(std::string(weapon::name(type)) + " suit " +
+                                 std::to_string(static_cast<int>(suit)) + " pitch " +
+                                 std::to_string(pitch_deg) + " p " + std::to_string(p));
+                    ASSERT_EQ(left.hold, HandHold::k_reload);
+                    double const turn = std::acos(std::clamp(
+                        dot(heldWeaponPose(state, aim).forward, left.hand_forward), -1.0, 1.0));
+                    EXPECT_LE(turn, (15.5 * std::numbers::pi / 180.0) + 1e-9);
+                    if (turn > 1e-6) {
+                        BodyProportions const& body = suitGeometry(suit).body_proportions;
+                        Length const r_in =
+                            abs(MilliMeterF64{body.upper_arm_length - body.forearm_length});
+                        EXPECT_QUANTITY_NEAR(r_in, magnitude(left.wrist - left.shoulder),
+                                             0.01 * mm);
+                    }
                 }
             }
         }

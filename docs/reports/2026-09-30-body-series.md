@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D10, O4
+Next: D14, O4
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -27,6 +27,10 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D7. human-proportions (developer's decision on O3, recorded here for the follow-up plans): heavy chest depth 215 instead of 190 (abdomen 180, left-shoulder forward 305), medium arm split 360/305 instead of 365/295, the clamped two-bone rounding fixed in animation code, criterion 9 widened for that file and the kernel hash. PLAN-human-hands, PLAN-robot-grippers and PLAN-movable-rig quote the old table; their coders get the final numbers in the brief.
 - D8. human-proportions: reviewer_high's two Doxygen must-fixes went back to the coder as a text-only round with criterion 9 widened to `arm_pose.hpp` for Doxygen; the art critic ran in parallel on the unchanged build; the text round was not re-reviewed.
 - D9. Developer's decision on O2 (2026-09-30, quoted: "Re measure, ball launcher shall never block; if re measure did not fix things and if the body movement comes anyway, a temporary degradation (weapon out of hand) is accepted if the follow up plan has the fix as blocking again."). So: (a) the steep-aim step 2 is re-measured on main with the human-proportions arms; (b) the ball launcher leaves the reach contract, it never blocks a merge; (c) if a miss remains, PLAN-steep-aim-standoff may land with the right hand leaving the grip where it cannot reach, provided PLAN-body-motion carries restoring the grip as a blocking acceptance criterion (the planner adds it to that plan; the orchestrator does not merge steep-aim in degraded form before that line exists).
+- D10. human-hands (orchestrator): the plan's palm-on-grip hand targets put the right wrist inside the arm's inner reach during an unequip swing past the shoulder (medium and heavy, pitch 30-45; palm miss up to 33.1 mm, `CarrierArmHandOverTest.EveryFrameOfAnUnequipTheOutgoingGunHasAHolder`). Taken: in exactly those frames the hand's forward tilts away from the shoulder by the least angle that puts the wrist back on the inner reach, palm stays on the grip (coder prototype: up to 14.5 degrees); the table's `f = X.forward` holds everywhere else. Not put to the developer: transient, a few frames of an unequip, no rule loosened.
+- D11. PLAN-move-projectile-palette-narrow-overcharge (added by the developer mid-run, committed as `92e330d`) runs in parallel with human-hands; the only shared file is `scripts/dependency_rules.txt`. Acceptance 8 by byte-identical scene renders (21 PNGs, viewer deterministic across two runs on main), no art critic, as the plan says.
+- D12. human-hands: reviewer_high's must-fix (the grip-plane sentence named the wrong bottom face) and six header nits went back as a headers-only round (not counted against the budget); D10's per-suit numbers and pitch threshold were turned from promise into dated measurement, and the tests pin only the 15.5-degree bound and the rule.
+- D13. human-hands fix round 1 (functional, from the art critic, no blockers): the open steadying hand reaches past the muzzle and its thumb sticks out sideways, against the plan's "palm flat under the fore-end"; and the heavy's elbow flares to shoulder height for ~50 ms while unequipping the disc launcher M at 45 degrees up (D10 frames; main keeps it low). Sent to the coder before merge rather than filed, because the plan covers both.
 
 ## Open points (O)
 
@@ -100,7 +104,24 @@ MERGED `511f321`, 282 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: `.handover/human-proportions.md` folded into ISSUES, removed with the worktree
+### PLAN-move-projectile-palette-narrow-overcharge
+
+The projectile palette lives in `//unbound/common` as `Color`, the overcharge and hurt-ring leaves take values instead of a `PlayerState`, and the three temporary render rules lines are gone; nothing drawn changes (21 scene renders byte-identical, also after the fix round). One fix round (hud.cpp palette round trips, a dead Doxygen clause, nits).
+
+MERGED `687613d`, 283 tests + smoke green on main, dependency check clean (406 edges).
+
+- STATUS: touched: the palette path and `overchargeBlinkOn` shape in the colour entries
+- ISSUES: touched: new "Palette-move leftovers"; closed "Disallowed edge `render:overcharge_visual -> world`" and Night2 leftover (f)
+- PLAYTEST: touched: §FX step 944 (optional)
+- KEYS: unchanged: no binding
+- MAP: touched: `unbound/common` (`weapon/projectile_palette.hpp`), world (palette clause dropped), render (`overcharge_visual`, `hurt_ring`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
-(filled at the close)
+- Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
+- Three High-pair plans in a row stopped on their own fallback (steep-aim, human-proportions) or on an unlisted rule (human-hands): relation tests written by earlier plans (reach, inner reach, clearance) bind later plans' numbers. A planner pass that lists every relation test a plan's values must satisfy, and their current margins, would have predicted all three stops.
+- Thin margins accumulate: after human-proportions three rules hold by 1-6 mm; later body plans should get the margin table in their brief.
