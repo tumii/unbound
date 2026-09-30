@@ -697,6 +697,17 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
 - Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
   `top` is the steepest pitch third person allows (~69°), not straight down.
 
+**Spectator HUD** (R4 PLAN-spectator-hud merged 2026-09-30 `04000a0`; run log D5-D8): spectators and
+replay viewers see a second layout, `spectator_element_1..64` in the `hud` domain (defaults 1-12):
+per-team player lists (`player_list team=N`: suit glyph, name, health/shield/energy bars, weapon
+badge from `weaponBadge`, speed, skull or carried flag; "+N" when rows overflow, the followed row
+kept visible), the score, and in replays a `timeline` (click/drag seeks), a `transport` bar
+(-30/-5/play-pause/+5/+30) and a `speed_dial`. Clicking a row glides the camera to that player
+(R3 `flyToAgent`). Geometry and hit test are pure (`render/spectator_hud_geometry.hpp`); rows come
+from `ui::buildSpectatorRows`; `PlaybackView` now lives in `render/view_state.hpp`. The browser HUD
+tab edits both layouts; a hud save reports grammar errors of both. Scene viewer: `--spectator-hud`,
+`--spectator-rows N`, `--playback pos/end`, `--playback-speed`, `--playback-paused`.
+
 **HUD as data** (`render/hud_layout`, `config` `hud` domain, browser + in-game
 HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
 `1bf5071`, PLAN-hud-editor; not yet playtested — PLAYTEST §W and §AC)
