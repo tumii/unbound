@@ -52,6 +52,10 @@ inline constexpr FrameOffsetMm k_weapon_grip_min_half_section{
 inline constexpr FrameOffsetMm k_weapon_side_arm_grip_min_half_section{
     .right = 24 * mm, .forward = 0 * mm, .up = 24 * mm};
 
+/// \brief The thumper's half length, kept at its length before the side arms grew by a fifth
+///   (PLAN-sidearm-models; see `weaponBoxHalfExtents`).
+inline constexpr MilliMeterI32 k_thumper_half_length = 130 * mm;
+
 /// \brief The ball launcher's cone: radius at the muzzle (10 mm under its ball's 150 mm, "almost
 ///   fit the ball"), radius at the rear, and half length. Engineering choices, developer
 ///   2026-09-30.
@@ -176,9 +180,11 @@ inline namespace modelling {
     return radius * mm;
 }
 
-/// \brief The smallest `(right, up)` half cross-section (`forward` is 0) that holds `type`'s drawn
-///   round (`r = drawnRoundRadius(type)`) with `k_weapon_bore_wall` (`w`) around it, by the
-///   constructions of this header:
+/// \brief The `(right, up)` half cross-section (`forward` is 0) of `type`'s bore: for every type
+/// but
+///   the ball launcher the smallest that holds its drawn round (`r = drawnRoundRadius(type)`) with
+///   `k_weapon_bore_wall` (`w`) around it; for the ball launcher its muzzle, narrower than its
+///   ball. By the constructions of this header:
 ///   - a single bore on the axis (pistol, thumper, grenade launchers s/m/l, mortar, railgun):
 ///     `(r + w, r + w)`;
 ///   - the ball launcher: its muzzle, `(k_ball_launcher_muzzle_radius, 0,
@@ -237,7 +243,7 @@ namespace detail {
 ///   `right`/`up` the larger of `weaponBoreHalfExtents(type)`'s and the grip floor's: the grip
 ///   floor is `k_weapon_side_arm_grip_min_half_section` for a side arm,
 ///   `k_weapon_grip_min_half_section` for small, medium and large. The envelope of every such gun
-///   except the impalers and the ball launcher, and the impalers' spine.
+///   except the impalers, the thumper (shorter) and the ball launcher, and the impalers' spine.
 [[nodiscard]] constexpr FrameOffsetMm classRuleHalfExtents(weapon::WeaponType type) {
     weapon::WeaponCategoryType const category = weapon::describe(type).category;
     FrameOffsetMm const target = weaponClassTarget(category);
@@ -295,8 +301,8 @@ inline namespace modelling {
 
 /// \brief The weapon's box envelope as half extents in the weapon frame (`right` = half width,
 ///   `up` = half height, `forward` = half length).
-/// \detail For every weapon of category side arm, small, medium or large except the impalers
-///   (`c = weapon::describe(type).category`) and the ball launcher: `forward ==
+/// \detail For every weapon of category side arm, small, medium or large except the impalers, the
+///   thumper and the ball launcher (`c = weapon::describe(type).category`): `forward ==
 ///   weaponClassTarget(c).forward` (the class length) and per cross axis the larger of
 ///   `weaponBoreHalfExtents(type)` and the grip floor, `k_weapon_side_arm_grip_min_half_section`
 ///   for a side arm and `k_weapon_grip_min_half_section` for small, medium and large (just big
@@ -304,15 +310,15 @@ inline namespace modelling {
 ///   2026-09-29). So pistol (24, 156, 24), shotgun (36, 156, 24). The class target is a maximum:
 ///   the cross-section stays within `weaponClassTarget(c)` wherever the bore does; the wider bores
 ///   set their own (the thumper, mortar, chaingun L and the disc and shuriken launchers' width).
-///   Exception: `k_thumper` keeps `forward = 130` mm, its length before the side arms grew by a
-///   fifth (PLAN-sidearm-models: at 156 mm its rest on the light suit's forearm cuts into the left
-///   hand and the medium and heavy carrier pairs would no longer be the shortest that hold it), so
-///   (75, 130, 75). `k_ball_launcher`: `(k_ball_launcher_muzzle_radius,
-///   k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)` = (140, 100, 140), shorter than
-///   its class length and narrower than its ball (a development tool the developer exempts). So a
-///   disc or
-///   shuriken launcher is a flat slot around its disc's bore (`up` 20, 20, 24 mm for the disc
-///   launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
+///   So a disc or shuriken launcher is a flat slot around its disc's bore (`up` 20, 20, 24 mm for
+///   the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
+///   `k_thumper`: the class rule's cross-section with `forward = k_thumper_half_length` (130 mm),
+///   its length before the side arms grew by a fifth (PLAN-sidearm-models: at 156 mm its rest on
+///   the light suit's forearm cuts into the left hand and the medium and heavy carrier pairs would
+///   no longer be the shortest that hold it), so (75, 130, 75). `k_ball_launcher`:
+///   `(k_ball_launcher_muzzle_radius, k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)`
+///   = (140, 100, 140), shorter than its class length and narrower than its ball (a development
+///   tool the developer exempts).
 ///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
 ///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
 ///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 550, 60).
@@ -337,7 +343,7 @@ inline namespace modelling {
                     .up = k_ball_launcher_muzzle_radius};
         case weapon::WeaponType::k_thumper: {
             FrameOffsetMm envelope = detail::classRuleHalfExtents(type);
-            envelope.forward = 130 * mm;
+            envelope.forward = k_thumper_half_length;
             return envelope;
         }
         default:

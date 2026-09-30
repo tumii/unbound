@@ -80,6 +80,10 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderDir(box.up), color);
 }
 
+/// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
+///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
+///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
+///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
 void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::WeaponPartPose const& part, SDL_FColor color) {
     switch (part.shape) {
