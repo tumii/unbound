@@ -82,6 +82,22 @@ cc_library(
     ],
 )
 
+# A suit's human hands in world space: the palm and the digit boxes on the posed hand bone
+# (handPose, humanHandPoses, PLAN-human-hands). Must not be included by :human_arm or :skeleton.
+cc_library(
+    name = "hand",
+    hdrs = ["hand_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":human_arm",
+        ":skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
 cc_library(
     name = "body",
