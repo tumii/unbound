@@ -511,6 +511,26 @@ cc_test(
     ],
 )
 
+# PLAN-body-motion: crouchDrop, bodyMotionTarget, approachBodyMotion and the per-agent hold.
+cc_test(
+    name = "body_motion_drive_test",
+    srcs = ["body_motion_drive_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-movable-rig: torsoSkeletonPose.
 cc_test(
     name = "body_motion_test",
