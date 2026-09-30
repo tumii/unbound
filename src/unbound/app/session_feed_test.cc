@@ -4,11 +4,24 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
+#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 
@@ -166,6 +179,351 @@ TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThro
     chat.resize(chat.size() - 2);
     EXPECT_NO_THROW(f.apply(chat));
     expectUntouched(f);
+}
+
+// --- nextSpoolState (PLAN-live-spooling "Live and spooled") -------------------------------------
+
+constexpr std::int64_t k_s = 1'000'000'000;
+constexpr std::int64_t k_start = 1 * k_s;
+constexpr std::int64_t k_head = 61 * k_s;
+
+NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
+
+std::optional<PlaybackCommand> cmd(PlaybackCommandKind kind, std::int64_t ns_arg = 0) {
+    return PlaybackCommand{/*request_id=*/1, kind, ns_arg};
+}
+
+// One iteration at a fixed start, watching.
+SpoolState step(SpoolState state, std::optional<PlaybackCommand> const& command,
+                std::int64_t head = k_head, std::int64_t wall = 0, bool watching = true) {
+    return nextSpoolState(std::move(state), command, watching, at(k_start), at(head), at(wall));
+}
+
+// Spooled at `position` (behind the head), playing at 100 %.
+SpoolState spooledAt(std::int64_t position) {
+    SpoolState s = step({}, cmd(PlaybackCommandKind::k_jump_to, position));
+    EXPECT_TRUE(s.clock.has_value());
+    return s;
+}
+
+void setPercent(replay::PlaybackClock* clock, int percent) {
+    while (clock->percent() < percent) clock->faster();
+    while (clock->percent() > percent) clock->slower();
+}
+
+TEST(NextSpoolStateTest, LiveWithoutACommandStaysLive) {
+    EXPECT_FALSE(step({}, std::nullopt, k_head, k_s).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, NotWatchingIsLiveAndIgnoresCommands) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_toggle_pause), k_head, 0, /*watching=*/false)
+                     .clock.has_value());
+    SpoolState const spooled = spooledAt(30 * k_s);
+    EXPECT_FALSE(step(spooled, std::nullopt, k_head, 0, /*watching=*/false).clock.has_value());
+    EXPECT_FALSE(step(spooled, cmd(PlaybackCommandKind::k_jump_by, -k_s), k_head, 0,
+                      /*watching=*/false)
+                     .clock.has_value());
+}
+
+TEST(NextSpoolStateTest, PauseFromLiveSpoolsPausedAtTheHead) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_start), s.clock->start());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->end());
+    EXPECT_TRUE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_GE(s.clock->jumps(), 1u);
+}
+
+TEST(NextSpoolStateTest, SlowerFromLiveSpoolsPlayingOneStepBelowFullSpeed) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_slower));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100 - replay::k_speed_step_percent);
+}
+
+TEST(NextSpoolStateTest, FasterAndResetFromLiveAreIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_faster)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_reset)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpBackFromLiveSpoolsThereClampedToTheStart) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_jump_by, -10 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head - (10 * k_s)), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_GE(s.clock->jumps(), 1u);
+
+    SpoolState const far = step({}, cmd(PlaybackCommandKind::k_jump_by, -1000 * k_s));
+    ASSERT_TRUE(far.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), far.clock->position());
+}
+
+TEST(NextSpoolStateTest, AForwardOrZeroJumpFromLiveIsIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_by, 0)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_by, k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpToBeforeTheHeadFromLiveSpoolsThereClampedToTheStart) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_jump_to, 20 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(20 * k_s), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+
+    SpoolState const early = step({}, cmd(PlaybackCommandKind::k_jump_to, 0));
+    ASSERT_TRUE(early.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), early.clock->position());
+}
+
+TEST(NextSpoolStateTest, AJumpToTheHeadOrLaterFromLiveIsIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, SpooledTheEndFollowsAGrowingHead) {
+    SpoolState s = spooledAt(30 * k_s);
+    s.clock->togglePause();
+    s = step(s, std::nullopt, k_head + (5 * k_s), k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head + (5 * k_s)), s.clock->end());
+    EXPECT_QUANTITY_EQ(at(30 * k_s), s.clock->position()) << "paused: the position holds";
+}
+
+TEST(NextSpoolStateTest, AHeadBelowTheClocksEndReturnsToLive) {
+    SpoolState const s = spooledAt(30 * k_s);
+    EXPECT_FALSE(step(s, std::nullopt, k_head - k_s).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, SpooledPlayingAdvancesByTheWallTime) {
+    SpoolState const s = step(spooledAt(30 * k_s), std::nullopt, k_head + k_s, 2 * k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(32 * k_s), s.clock->position());
+}
+
+TEST(NextSpoolStateTest, BelowFullSpeedTheBufferFallsBehindTheGrowingHead) {
+    SpoolState s = step({}, cmd(PlaybackCommandKind::k_slower));
+    std::int64_t head = k_head;
+    for (int i = 0; i < 10; ++i) {
+        head += k_s;
+        s = step(s, std::nullopt, head, k_s);
+        ASSERT_TRUE(s.clock.has_value()) << i;
+    }
+    EXPECT_LT(s.clock->position(), at(head));
+    EXPECT_GT(s.clock->position(), at(k_head));
+}
+
+TEST(NextSpoolStateTest, ForwardPlayReachingTheHeadReturnsToLive) {
+    SpoolState s = spooledAt(k_head - (2 * k_s));
+    setPercent(&*s.clock, 200);
+    // The head moves 1 s per iteration, the clock 2 s: 2 s behind, it catches up in two.
+    s = step(s, std::nullopt, k_head + k_s, k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    s = step(s, std::nullopt, k_head + (2 * k_s), k_s);
+    EXPECT_FALSE(s.clock.has_value());
+}
+
+TEST(NextSpoolStateTest, BackwardPlayReachingTheStartStaysSpooledAndPauses) {
+    SpoolState s = spooledAt(k_start + k_s);
+    setPercent(&*s.clock, -100);
+    s = step(s, std::nullopt, k_head, 5 * k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), s.clock->position());
+    EXPECT_TRUE(s.clock->paused());
+}
+
+TEST(NextSpoolStateTest, PlayingForwardAtTheHeadIsLiveBeforeTheCommand) {
+    // Spooled by `slower` at the head: with the head unmoved, the next iteration is at the head
+    // with a positive speed, so it is live and the command acts from live.
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_slower));
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_faster)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, UnpausingAtTheHeadWithAPositiveSpeedReturnsToLive) {
+    SpoolState const paused = step({}, cmd(PlaybackCommandKind::k_toggle_pause));
+    EXPECT_FALSE(step(paused, cmd(PlaybackCommandKind::k_toggle_pause)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, UnpausingBehindTheHeadPlaysSpooled) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_TRUE(s.clock->paused());
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_QUANTITY_EQ(at(30 * k_s), s.clock->position());
+}
+
+TEST(NextSpoolStateTest, UnpausingAtTheStartInReverseMovesToTheHead) {
+    SpoolState s = spooledAt(k_start);
+    setPercent(&*s.clock, -100);
+    s.clock->togglePause();
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_LT(s.clock->percent(), 0);
+}
+
+TEST(NextSpoolStateTest, SpeedKeysWhileSpooledStaySpooled) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_slower));
+    s = step(s, cmd(PlaybackCommandKind::k_faster));
+    ASSERT_TRUE(s.clock.has_value()) << "spooled at 100 % is still spooled";
+    EXPECT_EQ(s.clock->percent(), 100);
+    s = step(s, cmd(PlaybackCommandKind::k_slower));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_EQ(s.clock->percent(), 100 - replay::k_speed_step_percent);
+    s = step(s, cmd(PlaybackCommandKind::k_reset));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_FALSE(s.clock->paused());
+}
+
+TEST(NextSpoolStateTest, AJumpBySpooledMovesTheClockAndLandingOnTheHeadIsLive) {
+    SpoolState s = spooledAt(30 * k_s);
+    std::uint64_t const jumps = s.clock->jumps();
+    s = step(s, cmd(PlaybackCommandKind::k_jump_by, 5 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(35 * k_s), s.clock->position());
+    EXPECT_EQ(s.clock->jumps(), jumps + 1);
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_by, 1000 * k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpToSpooledMovesTheClockAndTheHeadOrLaterIsLive) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_jump_to, 10 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(10 * k_s), s.clock->position());
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+// --- SpoolPublisher's first publish (PLAN-live-spooling fix round) ---------------------------
+
+constexpr std::int64_t k_sec = 1'000'000'000;
+constexpr std::int64_t k_t0 = k_sec;
+constexpr std::uint64_t k_shooter = 1;
+
+replay::Record record(replay::RecordKind kind, std::int64_t t, std::vector<std::byte> payload) {
+    return replay::Record{kind, NanosecondI64{t * ns}, std::move(payload)};
+}
+
+// World keys at k_t0 and k_t0 + 1 s, and a k_fire by agent 1 every 100 ms at k_t0 + 50 ms + n *
+// 100 ms in between: (k_t0, k_t0 + 500 ms] holds exactly five fires.
+replay::ReplayReader fireReader() {
+    WorldState world;
+    world.agents = {makeAgent(0.0, 5000.0, k_shooter)};
+    std::vector<replay::Record> records;
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0,
+                             serializeWorldState(world, SnapshotSections::k_full)));
+    for (std::int64_t n = 0; n < 10; ++n) {
+        std::int64_t const t = k_t0 + (k_sec / 20) + (n * k_sec / 10);
+        NetGameEvent e;
+        e.kind = NetEventKind::k_fire;
+        e.tick = tickFromNanos(t - k_t0);
+        e.owner = k_shooter;
+        e.projectile_id = static_cast<std::uint64_t>(n + 1);
+        records.push_back(record(replay::RecordKind::k_message, t, encodeGameEvents({e})));
+    }
+    world.tick = tickFromNanos(k_sec);
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0 + k_sec,
+                             serializeWorldState(world, SnapshotSections::k_full)));
+    replay::ReplayReader reader(replay::Header{});
+    reader.append(std::move(records));
+    return reader;
+}
+
+struct SpoolFixture {
+    replay::ReplayReader reader = fireReader();
+    replay::PlaybackClock clock{NanosecondI64{k_t0 * ns}, NanosecondI64{(k_t0 + k_sec) * ns}};
+    SessionViewBuilder view;
+    SoundQueue sounds;
+    LoopQueue loops;
+
+    SpoolFixture() { clock.advance(NanosecondI64{(k_sec / 2) * ns}); }
+
+    std::vector<SoundEvent> publish(SpoolPublisher& publisher, bool jumped) {
+        publisher.publish(reader, clock, jumped, false, false, "t", 0, &view, &sounds, &loops);
+        return sounds.drain();
+    }
+};
+
+TEST(SpoolPublisherTest, ASeededFirstPublishPlaysTheFiresSinceTheSeed) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    std::vector<SoundEvent> const played = f.publish(publisher, false);
+    ASSERT_EQ(played.size(), 5u);
+    for (SoundEvent const& e : played) EXPECT_EQ(e.kind, SoundKind::k_fire);
+}
+
+TEST(SpoolPublisherTest, ASeedLaterThanTheStartPlaysOnlyWhatFollowsIt) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{(k_t0 + (k_sec / 5)) * ns});
+    EXPECT_EQ(f.publish(publisher, false).size(), 3u);
+}
+
+TEST(SpoolPublisherTest, ASeededFirstPublishThatJumpedPlaysNothing) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    EXPECT_TRUE(f.publish(publisher, true).empty());
+}
+
+TEST(SpoolPublisherTest, ADefaultConstructedFirstPublishPlaysNothing) {
+    SpoolFixture f;
+    SpoolPublisher publisher;
+    EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+TEST(SpoolPublisherTest, ResetForgetsTheSeedAsIfDefaultConstructed) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    publisher.reset();
+    EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+// --- SessionViewBuilder::resetRoundsAbove -------------------------------------------------------
+
+TEST(SessionViewBuilderResetRoundsAboveTest, AHigherEpochIsExceededByOne) {
+    SessionViewBuilder builder;
+    std::uint64_t const own = builder.current().round_epoch;
+    builder.resetRoundsAbove(own + 7);
+    EXPECT_EQ(builder.current().round_epoch, own + 8);
+}
+
+TEST(SessionViewBuilderResetRoundsAboveTest, ALowerOrEqualEpochBumpsTheOwnByOne) {
+    SessionViewBuilder builder;
+    builder.resetRounds();
+    builder.resetRounds();
+    std::uint64_t const own = builder.current().round_epoch;
+    builder.resetRoundsAbove(own - 1);
+    EXPECT_EQ(builder.current().round_epoch, own + 1);
+    builder.resetRoundsAbove(own + 1);
+    EXPECT_EQ(builder.current().round_epoch, own + 2);
+}
+
+TEST(SessionViewBuilderResetRoundsAboveTest, ClearsTheEndedRoundsLikeResetRounds) {
+    ProjectileState p;
+    p.id = 11;
+    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    WorldState with_round;
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    ASSERT_FALSE(buffer.read().ended_rounds->empty());
+    builder.resetRoundsAbove(0);
+    builder.publish(&buffer);
+    EXPECT_TRUE(buffer.read().ended_rounds->empty());
 }
 
 }  // namespace

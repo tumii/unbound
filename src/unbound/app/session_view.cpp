@@ -1,5 +1,6 @@
 #include "src/unbound/app/session_view.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "src/unbound/core/units.hpp"
@@ -111,6 +112,11 @@ void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger
 void SessionViewBuilder::resetRounds() {
     m_round_ledger.reset();
     ++m_view.round_epoch;
+}
+
+void SessionViewBuilder::resetRoundsAbove(std::uint64_t epoch) {
+    m_round_ledger.reset();
+    m_view.round_epoch = std::max(m_view.round_epoch, epoch) + 1;
 }
 
 void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) {

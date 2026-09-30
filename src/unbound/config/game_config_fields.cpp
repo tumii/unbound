@@ -345,6 +345,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"client_replay_fidelity", ConfigSection::k_player,
          EnumField{&GameConfig::client_replay_fidelity, {"low", "high"}}},
         {"replay_ring", ConfigSection::k_player, BoolField{&GameConfig::replay_ring}},
+        {"spectator_rewind_buffer", ConfigSection::k_player,
+         BoolField{&GameConfig::spectator_rewind_buffer}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
