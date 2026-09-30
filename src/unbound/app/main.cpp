@@ -918,6 +918,12 @@ int main(int argc, char** argv) {
     // a replay plays, read by the replay thread, or while a live spectator watches with a rewind
     // buffer, read by the host or client thread (PLAN-live-spooling).
     unbound::SnapshotBuffer<unbound::PlaybackCommand> playback_command_buffer;
+    // SPAWN NOW channel (session.hpp's SpawnReleaseRequest, PLAN-kill-cam): releases the local
+    // body's hold-until-release through whichever session thread owns it.
+    unbound::SnapshotBuffer<unbound::SpawnReleaseRequest> spawn_release_buffer;
+    // Kill-cam input channel (session.hpp's KillCamRequest): the camera/look/HUD interactions and
+    // the skip the host or client thread cannot see as playback commands.
+    unbound::SnapshotBuffer<unbound::KillCamRequest> killcam_request_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
     // its live `bots` row -- which disappears the moment the bot is pruned
@@ -1008,7 +1014,8 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &loop_queue, &map, current_map_name, initial_state, active_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-                effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer);
+                effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
+                &spawn_release_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -1020,7 +1027,8 @@ int main(int argc, char** argv) {
                                        host_replay_settings},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-                config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer);
+                config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -1029,7 +1037,8 @@ int main(int argc, char** argv) {
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity,
-                &replay_buffer, client_replay_settings, &playback_command_buffer);
+                &replay_buffer, client_replay_settings, &playback_command_buffer,
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
