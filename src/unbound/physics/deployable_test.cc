@@ -6,6 +6,7 @@
 #include <numbers>
 #include <vector>
 
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
@@ -192,6 +193,62 @@ TEST(LivePlacedCountForArmTest, AMineArmCountsMinesAMarkerArmCountsMarkersOthers
     EXPECT_EQ(livePlacedCountForArm(deployables, 2, ArmItem::k_marker_turret,
                                     weapon::WeaponType::k_marker),
               0u);
+}
+
+// --- deployableHalfExtents / markerEmitterPoint, marker case (PLAN-marker-compact) ---
+
+// \brief: marker {150, 150, 100} mm, "a flat 30 x 30 x 20 cm box" -- the documented extents.
+TEST(DeployableHalfExtentsTest, MarkerIsTheDocumentedThirtyByThirtyByTwentyCentimetreBox) {
+    Vec3<ExactLength> const h = deployableHalfExtents(DeployableKind::k_marker_turret);
+    EXPECT_QUANTITY_EQ(150 * mm, h.x);
+    EXPECT_QUANTITY_EQ(150 * mm, h.y);
+    EXPECT_QUANTITY_EQ(100 * mm, h.z);
+}
+
+TEST(DeployableHalfExtentsTest, MarkerIsWiderThanTallAndSmallerThanTheProtectorOnEveryAxis) {
+    Vec3<ExactLength> const m = deployableHalfExtents(DeployableKind::k_marker_turret);
+    Vec3<ExactLength> const p = deployableHalfExtents(DeployableKind::k_protector_turret);
+    EXPECT_GT(m.x, m.z);
+    EXPECT_GT(m.y, m.z);
+    EXPECT_LT(m.x, p.x);
+    EXPECT_LT(m.y, p.y);
+    EXPECT_LT(m.z, p.z);
+}
+
+DeployableState markerAt(Vec3Point<ExactLength> center, ExactLength half_z) {
+    DeployableState d;
+    d.kind = DeployableKind::k_marker_turret;
+    d.center = center;
+    d.half_extents = Vec3<ExactLength>{150 * mm, 150 * mm, half_z};
+    return d;
+}
+
+TEST(MarkerEmitterPointTest, IsTheTopFaceCentreRaisedByTheEmitterRadius) {
+    DeployableState const d =
+        markerAt(Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm}, 321 * mm);
+    Vec3<Length> const e = markerEmitterPoint(d);
+    EXPECT_QUANTITY_EQ(1234 * mm, e.x);
+    EXPECT_QUANTITY_EQ(-567 * mm, e.y);
+    EXPECT_QUANTITY_NEAR(8901 * mm + 321 * mm + k_marker_emitter_radius_mm, e.z, 1e-9 * mm);
+}
+
+TEST(MarkerEmitterPointTest, SitsStrictlyAboveTheTopFace) {
+    DeployableState const d = markerAt(Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm},
+                                       deployableHalfExtents(DeployableKind::k_marker_turret).z);
+    Vec3<Length> const e = markerEmitterPoint(d);
+    EXPECT_GT(e.z, Length{d.center.z + d.half_extents.z});
+}
+
+TEST(MarkerEmitterPointTest, IsTranslationInvariant) {
+    ExactLength const hz = deployableHalfExtents(DeployableKind::k_marker_turret).z;
+    DeployableState const a = markerAt(Vec3Point<ExactLength>{10 * mm, 20 * mm, 30 * mm}, hz);
+    DeployableState const b =
+        markerAt(Vec3Point<ExactLength>{-40'010 * mm, 7'020 * mm, 12'030 * mm}, hz);
+    Vec3<Length> const ea = markerEmitterPoint(a);
+    Vec3<Length> const eb = markerEmitterPoint(b);
+    EXPECT_QUANTITY_NEAR(Length{b.center.x - a.center.x}, eb.x - ea.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.center.y - a.center.y}, eb.y - ea.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(Length{b.center.z - a.center.z}, eb.z - ea.z, 1e-9 * mm);
 }
 
 }  // namespace

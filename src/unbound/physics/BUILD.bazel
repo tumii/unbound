@@ -138,6 +138,7 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         ":types",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
