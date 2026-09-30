@@ -98,6 +98,21 @@ struct BoundsPointMm {
 /// \pre A well-formed `bounds` (see PlayBoundsMm).
 [[nodiscard]] BoundsPointMm clampToBounds(PlayBoundsMm const& bounds, double x_mm, double y_mm);
 
+/// \brief A whole-millimetre point of `bounds` near (x, y) that boundsContain always accepts --
+///   the form an authoritative (integer-mm) position must take after a play-area clamp.
+/// \detail Both coordinates of the result are whole numbers (std::llround rounding, halves away
+///   from zero). Rectangle: each coordinate of clampToBounds is rounded and then clamped into
+///   [ceil(min), floor(max)] of its axis. Circle: when (llround(x), llround(y)) lies inside, that
+///   point is returned; otherwise clampToBounds is rounded the same way and, while the result is
+///   still outside, each coordinate steps one millimetre toward the centre's coordinate on its
+///   axis (an axis already equal to it stays), so the result is the rounded clamp point moved
+///   inward by the fewest such steps. For a point outside the circle the result lies within
+///   about 1.5 mm of the circle.
+/// \pre A well-formed `bounds` with a whole mm inside it: rectangle `ceil(min) <= floor(max)` on
+///   both axes; circle `radius_mm >= 1`.
+[[nodiscard]] BoundsPointMm clampToBoundsWholeMm(PlayBoundsMm const& bounds, double x_mm,
+                                                 double y_mm);
+
 /// \brief Where the line `slice.origin + s * slice.direction` (x/y only, z ignored) enters and
 ///   leaves `bounds`: {s_enter, s_exit} with s_enter <= s_exit, or {nullopt, nullopt} when the
 ///   line misses.
