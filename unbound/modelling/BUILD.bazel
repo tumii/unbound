@@ -36,6 +36,7 @@ cc_library(
     name = "suit",
     hdrs = [
         "suit/body.hpp",
+        "suit/body_proportions.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
     ],
