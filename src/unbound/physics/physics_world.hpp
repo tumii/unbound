@@ -274,7 +274,12 @@ struct AgentStep {
 ///   the circle, the stored x/y become clampToBoundsWholeMm of the unrounded point instead, so a
 ///   body the play-area clamp confined ends the tick inside the circle exactly, at whole mm. A
 ///   rectangle ends inside up to rounding of its own bounds (exactly inside for whole-mm
-///   bounds). A structure push-out resolved after the clamp in the same tick is not re-clamped.
+///   bounds). A structure push-out resolved after the clamp in the same tick is not re-clamped:
+///   the body can end that tick outside the play area by that push-out's horizontal correction
+///   (on a circle, the whole-mm settle above still pulls in any overshoot within 1 mm). No bound
+///   on that correction is part of this contract: a single contact pushes along its normal by
+///   its penetration (the capsule radius minus the gap, or the capsule radius plus the depth when
+///   the capsule axis is already inside the solid), and several contacts in one tick add up.
 ///   A slice through a point inside the play area always crosses it, with that point on the
 ///   chord. A caller-supplied clamped line that misses the play area entirely first gets the
 ///   free-heading clamp above, but the end-of-tick slice projection then wins: the body ends on
