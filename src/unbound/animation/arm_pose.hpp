@@ -225,17 +225,21 @@ struct FlagReach {
 ///   frame drawn just before the grab tick shows the flag where it stood). With `s =
 ///   clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
-///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe of the upright body (`armForward`
-///   from the arm root on the chest of `restSkeletonPose(state, aim.frame)`, `armPose`'s
-///   `FK(k_flag_carry)[3]` with the zero motion), the result is the point at arc-length fraction
-///   `s` of the polyline `G0 -> W1 -> W2 -> G1` (constant speed along its length): the flag swings
-///   around a side of the body instead of through it. So `s = 0` gives `G0` and `s = 1` gives `G1`.
-///   Pure.
-/// \pre `aim.frame` unit.
+///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe on the body moved by `motion`
+///   (`armForward` from the arm root `restPointOn(suit, T, k_chest, arm.root)` on the chest of `T =
+///   torsoSkeletonPose(state, aim.frame, motion)`, `armPose`'s `FK(k_flag_carry)[3]` for that
+///   motion; with the zero motion exactly the upright carry hand, `armForward` from
+///   `detail::bodyPoint(state, h, arm.root)` on the chest of `restSkeletonPose(state, aim.frame)`,
+///   which that point equals within 1e-6 mm), the result is the point at arc-length fraction `s` of
+///   the polyline `G0 -> W1 -> W2 -> G1` (constant speed along its length): the flag swings around
+///   a side of the body instead of through it. So `s = 0` gives `G0` and `s = 1` gives `G1`, where
+///   the carry pose of `armPose` takes over. Pure.
+/// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)`, `feet = state.body.position`, `P =
 ///   detail::bodyPoint(state, h, .)`, `R_c = suit::describe(suit).radius + k_flag_pole_radius_mm +
-///   k_flag_swing_clearance_mm`, `z_c` the height of `G1` above the feet, `u = dot(G0 - feet,
-///   h.right)` and `v = dot(G0 - feet, h.horizontal)`:
+///   k_flag_swing_clearance_mm`, `z_c` the height above the feet of `G1` with the zero motion (the
+///   hand of the upright body's carry keyframe, so the waypoints do not move with `motion`), `u =
+///   dot(G0 - feet, h.right)` and `v = dot(G0 - feet, h.horizontal)`:
 ///   - side `σ = clamp(1 + 2 u / k_flag_swing_side_blend_mm, -1, 1)`: `+1` (right) for a flag on
 ///     the right, straight ahead or straight behind (`u >= 0`), `-1` (left) for `u <=
 ///     -k_flag_swing_side_blend_mm`, linear in between;
@@ -257,10 +261,14 @@ struct FlagReach {
 ///   heavy, with the PLAN-human-proportions bodies); for a pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
-///   World-referenced: a path around the capsule, so it takes no body motion.
+///   `motion` (PLAN-body-motion): `G0`, `W1` and `W2` are world-referenced (a path around the
+///   capsule) and do not depend on it; only the end `G1` is body-attached, so the pull-in ends on
+///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
+///   the upright carry hand and every statement above holds as written.
 [[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                                 WeaponAim const& aim, TickPoint now,
-                                                                FlagState const& flag) {
+                                                                FlagState const& flag,
+                                                                BodyMotion const& motion = {}) {
     if (flag.phase != FlagPhase::k_carried || flag.holder != state.agent_id) return std::nullopt;
     if (state.arm.item != ArmItem::k_flag || !flag.grabbed_at.has_value()) return std::nullopt;
     if (armMotion(state).phase != ArmPhase::k_idle) return std::nullopt;
@@ -270,12 +278,20 @@ struct FlagReach {
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
         0.0, 1.0);
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    Vec3<Length> const root =
-        detail::bodyPoint(state, heading, suitGeometry(state.suit_type).arm.root);
-    Vec3<Length> const carry_hand =
-        armForward(root, restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)],
-                   armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
-                   detail::armSegmentLengths(state.suit_type), 3)[3];
+    FrameOffsetMm const arm_root = suitGeometry(state.suit_type).arm.root;
+    auto const carry_hand_from = [&](Vec3<Length> const& root, SkeletonPose const& torso) {
+        return armForward(root, torso.bones[toUnderlying(Bone::k_chest)],
+                          armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
+                          detail::armSegmentLengths(state.suit_type), 3)[3];
+    };
+    Vec3<Length> const upright_carry_hand = carry_hand_from(
+        detail::bodyPoint(state, heading, arm_root), restSkeletonPose(state, aim.frame));
+    Vec3<Length> carry_hand = upright_carry_hand;
+    if (motion != BodyMotion{}) {
+        SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+        carry_hand =
+            carry_hand_from(restPointOn(state.suit_type, torso, Bone::k_chest, arm_root), torso);
+    }
     Vec3<Length> const start = detail::standingFlagGrip(flag.grabbed_from);
     Vec3<Length> const feet = toLength(state.body.position);
     Vec3<Length> const from_feet = start - feet;
@@ -286,7 +302,7 @@ struct FlagReach {
     double const side = std::clamp(
         1.0 + (2.0 * lateral_mm / toMillimetersF64(k_flag_swing_side_blend_mm)), -1.0, 1.0);
     double const front = std::clamp(ahead_mm / clear_mm, -1.0, 1.0);
-    Vec3<Length> const lift = Vec3<Length>{0.0 * mm, 0.0 * mm, carry_hand.z - feet.z};
+    Vec3<Length> const lift = Vec3<Length>{0.0 * mm, 0.0 * mm, upright_carry_hand.z - feet.z};
     auto const beside = [&](double forward_share) {
         return feet + heading.right * ((side * clear_mm) * mm) +
                heading.horizontal * ((forward_share * clear_mm) * mm) + lift;
@@ -448,8 +464,9 @@ struct FlagReach {
 ///   arm), every joint is `C` of its zero-motion point, `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
 ///   (unchanged by `motion`) for every `motion` whose root is within reach (`|throwOrigin - R| <=
-///   l1 + l2 + l3`). The flag pull-in grip (`flagPullInGrip`), `throwOrigin` and the follow-through
-///   direction are world-referenced.
+///   l1 + l2 + l3`). `throwOrigin` and the follow-through direction are world-referenced; the flag
+///   pull-in grip is `flagPullInGrip(state, aim, now, flag, motion)` (its path world-referenced,
+///   its end on the moved carry hand).
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {}) {
@@ -528,7 +545,8 @@ struct FlagReach {
                 joints = forward_pose(ArmKeyframe::k_flag_carry);
                 FlagState const* const carried = detail::carriedFlag(state, flags);
                 if (carried == nullptr) break;
-                std::optional<Vec3<Length>> const grip = flagPullInGrip(state, aim, now, *carried);
+                std::optional<Vec3<Length>> const grip =
+                    flagPullInGrip(state, aim, now, *carried, motion);
                 if (grip.has_value()) {
                     joints = detail::armReachJoints(root, *grip, lengths, chest.up);
                 }
