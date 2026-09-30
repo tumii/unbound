@@ -118,6 +118,36 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
     EXPECT_TRUE(got.reserve_only);
 }
 
+// PLAN-kill-cam: hold_until_release rides the request, both values, and defaults to false.
+TEST(MessagesTest, SpawnRequestRoundTripsHoldUntilRelease) {
+    EXPECT_FALSE(SpawnRequestData{}.hold_until_release);
+    for (bool const hold : {false, true}) {
+        SpawnRequestData request{defaultLoadout(suit::SuitType::k_medium), 100, 200};
+        request.reserve_only = !hold;
+        request.hold_until_release = hold;
+        SpawnRequestData const got = decodeSpawnRequest(encodeSpawnRequest(request));
+        EXPECT_EQ(got.hold_until_release, hold);
+        EXPECT_EQ(got.reserve_only, !hold);
+        EXPECT_EQ(got.x_mm, 100);
+        EXPECT_EQ(got.y_mm, 200);
+    }
+}
+
+// PLAN-kill-cam: the hold_until_release byte (the layout's last) is 0 or 1; anything else throws,
+// and so does a datagram cut short of it.
+TEST(MessagesTest, SpawnRequestDecodeRejectsABadHoldByteAndAShortDatagram) {
+    std::vector<std::byte> const good =
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
+    std::vector<std::byte> bad = good;
+    bad.back() = std::byte{2};
+    EXPECT_THROW((void)decodeSpawnRequest(bad), std::runtime_error);
+    bad.back() = std::byte{0xff};
+    EXPECT_THROW((void)decodeSpawnRequest(bad), std::runtime_error);
+    std::vector<std::byte> short_one = good;
+    short_one.pop_back();
+    EXPECT_THROW((void)decodeSpawnRequest(short_one), std::runtime_error);
+}
+
 // PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
@@ -959,6 +989,14 @@ TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {
     std::vector<std::byte> const datagram = encodeSuicideRequest();
     ASSERT_EQ(messageType(datagram), MessageType::k_suicide_request);
     EXPECT_EQ(datagram.size(), 1u);
+}
+
+// PLAN-kill-cam: SPAWN NOW's release carries nothing but its type (the wire tag 40).
+TEST(MessagesTest, SpawnReleaseIsATypeByteOnly) {
+    std::vector<std::byte> const datagram = encodeSpawnRelease();
+    ASSERT_EQ(messageType(datagram), MessageType::k_spawn_release);
+    EXPECT_EQ(datagram.size(), 1u);
+    EXPECT_EQ(static_cast<int>(MessageType::k_spawn_release), 40);
 }
 
 // -- k_overview / k_overview_terrain -----------------------------------------------------
