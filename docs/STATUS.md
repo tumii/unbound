@@ -737,7 +737,14 @@ large carrier too) in free heading and the wrist laser's eye ray ends on a solid
 entry point), or the candidate that comes nearest when out of reach. Laser on the sky, clamped sessions, the disc/shuriken
 launchers, other carriers and (admitted) light/medium loadouts are unchanged. The solver steps the round's own gravity and drag
 (`ballisticFlight`) but ignores fuse and lifetime; the drawn weapon is not tilted. `k_marker_laser_range_mm` moved to
-`physics/laser_ray.hpp`; `LaserRayHit::solid`. The kernel hash is unchanged; the solve runs once per fire, authored fires replay it.
+`physics/laser_ray.hpp`; `LaserRayHit::solid`. The solve runs once per fire, authored fires replay it.
+Playtest fixup (merged 2026-09-30 `cb66e03`; PLAYTEST §FT): the drawn large weapon pitches to the solved launch
+(`ballisticLaunch`; presentation cache `app::BallisticTiltCache`, at most one solve per agent per tick, reused while mark,
+muzzle and velocity move less than `k_tilt_reuse_*`, so viewers may differ by ~70 mm / D rad), shifted with the sub-tick
+blend; the crosshair moves vertically to the launch elevation (`render::crosshairOffsetYPx`, owner `app::crosshairOwner`).
+V on the large carrier toggles dumb fire: `AgentLook::large_laser_off` (`nextLargeLaserOff`, snapshot format 56; survives
+slot switches, resets on respawn) hides the beam and the pointed arm for everyone and skips the solve; the weapon panel row
+reads "(dumb fire)" (`render::weaponRowName`). Kernel hash `0x29e9d7fc33027ae7`.
 
 **Running-target prediction** (PLAN-ground-target-prediction merged 2026-09-30 `5e7433c`): `inferHeldControls(agent, constraint)` gives a grounded, non-skiing agent moving at >= 1 m/s the one or two move keys nearest its horizontal velocity (free heading: 8 sectors around the view yaw; clamped: right/left by the slice direction), so a lasered or marked runner shows a tube along its path; standing, slow and skiing targets still show none, airborne ones the old arc.
 

@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D26, O2
+Next: D28, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -31,6 +31,8 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D23. laser-beam-glow: the wrist box on top of the fist is accepted against the plan's "on the forearm" (the critic's should-fix); the mount is left to the developer's playtest (PLAYTEST 915).
 - D24. sidearm-models: the orchestrator judged the critic's follow-up batch (rest pose with melee current, front views) itself instead of resuming the critic; no clipping seen.
 - D25. laser-ballistic-aim: merged after the contract-only round without a second reviewer_high pass (headers, includes and tests only; reviewer_high had found no defect).
+- D26. laser-tilt fixup: `app:main -> pose` accepted as a direct edge (already allowed by `dependency_rules.txt`; MAP's "only through render" wording is superseded); the scene viewer's `-> pose` edge was removed instead.
+- D27. laser-tilt fixup: the tilt cache's reuse tolerance is accepted, so viewers may draw an idle heavy's barrel up to ~70 mm / D apart from each other and from the fired solve.
 
 ## Open points for the developer (O)
 
@@ -200,6 +202,17 @@ The heavy's large-carrier gravity weapons now solve their elevation onto the las
 - KEYS: unchanged: no bindings.
 - MAP: touched: physics `ballistic_aim.hpp` added, `laser_ray.hpp` entry extended.
 - Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### Laser tilt, dumb fire, crosshair (attended playtest fixup, no plan)
+The large weapon tilts to its solved launch, V toggles dumb fire on the large carrier (beam off for everyone, shots along the crosshair, panel label), and the crosshair moves to the launch height. Two fix rounds (doc, blend, reuse cache, reset, owner function, panel cue; then a disallowed tools->pose edge); the critic's blocker (mortar slab in first person) proved pre-existing. MERGED `cb66e03`, 280/280 + smoke, unused_deps clean (526), kernel hash `0x29e9d7fc33027ae7`.
+- STATUS: touched: "Laser ballistic aim" (fixup paragraph).
+- ISSUES: touched: new "Laser-tilt fixup leftovers".
+- PLAYTEST: touched: 929 superseded; §FT steps 931-934; 915 and 923 struck as confirmed earlier.
+- KEYS: touched: V row (dumb fire on the large weapon).
+- MAP: touched: app `ballistic_tilt`, `smallLaserPreviewOn`; physics `ballisticMark`/`ballisticLaunch`.
+- Plan file: none (direct fixup).
 - Worktree and branch: removed.
 - Journals: none.
 
