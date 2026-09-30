@@ -84,4 +84,13 @@ double verticalFovRad(double horizontal_deg, double aspect) {
     return 2.0 * std::atan(std::tan(horizontal_rad * 0.5) / aspect);
 }
 
+double crosshairOffsetYPx(double elevation_rad, double camera_pitch_rad, double vertical_fov_rad,
+                          double viewport_h_px) {
+    double const limit = std::numbers::pi / 2.0 - 1e-3;
+    double const delta = std::clamp(elevation_rad - camera_pitch_rad, -limit, limit);
+    double const half = viewport_h_px / 2.0;
+    double const offset = -half * std::tan(delta) / std::tan(vertical_fov_rad / 2.0);
+    return std::clamp(offset, -half, half);
+}
+
 }  // namespace unbound::render

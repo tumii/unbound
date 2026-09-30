@@ -1013,7 +1013,8 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
-///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself.
+///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself,
+///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
 ///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
 ///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
 ///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
@@ -1038,7 +1039,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
         shifted.offset_x += rect.x - viewport_w / 2.0f;
-        shifted.offset_y += rect.y - viewport_h / 2.0f;
+        shifted.offset_y += rect.y - viewport_h / 2.0f + hud_state.crosshair_offset_y_px;
         ImVec2 const content = contentSizeFor(shifted);
         render::HudRect const shifted_rect =
             resolveHudRect(shifted, viewport_w, viewport_h, content.x, content.y);
