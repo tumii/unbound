@@ -324,5 +324,56 @@ TEST(LoopVoiceTest, ReviveAfterBriefReleaseStaysContinuous) {
     EXPECT_LT(std::abs(resumed[0] - dip[8]), 0.02F);  // continuous phase across the seam
 }
 
+// --- retimeTone (PLAN-replay-playback) ----------------------------------------------------------
+
+std::vector<float> ramp(std::size_t n) {
+    std::vector<float> out(n);
+    for (std::size_t i = 0; i < n; ++i) out[i] = static_cast<float>(i) * 0.1F - 0.3F;
+    return out;
+}
+
+TEST(RetimeToneTest, RateOneIsTheIdentity) {
+    std::vector<float> const pcm = ramp(17);
+    EXPECT_EQ(retimeTone(pcm, 1.0), pcm);
+}
+
+TEST(RetimeToneTest, RateTwoKeepsEverySecondSample) {
+    std::vector<float> const pcm = ramp(10);
+    std::vector<float> const out = retimeTone(pcm, 2.0);
+    ASSERT_EQ(out.size(), 5u);
+    for (std::size_t i = 0; i < out.size(); ++i) EXPECT_FLOAT_EQ(out[i], pcm[2 * i]) << i;
+}
+
+TEST(RetimeToneTest, RateMinusOneIsTheExactReverse) {
+    std::vector<float> const pcm = ramp(13);
+    std::vector<float> const reversed(pcm.rbegin(), pcm.rend());
+    EXPECT_EQ(retimeTone(pcm, -1.0), reversed);
+}
+
+TEST(RetimeToneTest, RatesBeyondTheBandBehaveAsTheBandEdge) {
+    std::vector<float> const pcm = ramp(40);
+    EXPECT_EQ(retimeTone(pcm, 10.0), retimeTone(pcm, k_playback_rate_max));
+    EXPECT_EQ(retimeTone(pcm, -10.0), retimeTone(pcm, -k_playback_rate_max));
+    EXPECT_EQ(retimeTone(pcm, 0.01), retimeTone(pcm, k_playback_rate_min));
+    EXPECT_EQ(retimeTone(pcm, -0.01), retimeTone(pcm, -k_playback_rate_min));
+}
+
+TEST(RetimeToneTest, SlowerRatesLengthenAndFasterRatesShorten) {
+    std::vector<float> const pcm = ramp(40);
+    EXPECT_GT(retimeTone(pcm, 0.5).size(), pcm.size());
+    EXPECT_LT(retimeTone(pcm, 1.5).size(), pcm.size());
+    EXPECT_EQ(retimeTone(pcm, -0.5).size(), retimeTone(pcm, 0.5).size());
+}
+
+TEST(RetimeToneTest, EmptyInIsEmptyOut) {
+    EXPECT_TRUE(retimeTone({}, 2.0).empty());
+    EXPECT_TRUE(retimeTone({}, -1.0).empty());
+}
+
+TEST(SoundEventTest, LiveRatesDefaultToOne) {
+    EXPECT_EQ(SoundEvent{}.playback_rate, 1.0);
+    EXPECT_EQ(LoopSource{}.rate, 1.0);
+}
+
 }  // namespace
 }  // namespace unbound

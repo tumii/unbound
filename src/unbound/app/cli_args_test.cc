@@ -39,6 +39,21 @@ TEST(CliArgsTest, ConnectTakesTheAddressAndPortSeparately) {
     EXPECT_EQ(config.port, 7000);
 }
 
+TEST(CliArgsTest, ReplayTakesTheFileAndIsAnExplicitMode) {
+    unbound::app::NetConfig const config = parse({"--replay", "runs/a.ubreplay"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
+    EXPECT_EQ(config.replay_path, "runs/a.ubreplay");
+    EXPECT_TRUE(config.explicit_mode);
+    EXPECT_TRUE(parse({}).replay_path.empty());
+}
+
+TEST(CliArgsTest, ATrailingReplaySetsTheModeWithNoPath) {
+    unbound::app::NetConfig const config = parse({"--replay"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
+    EXPECT_TRUE(config.replay_path.empty());
+    EXPECT_TRUE(config.explicit_mode);
+}
+
 // Both binaries read these off the same parse, so they must survive it intact.
 TEST(CliArgsTest, ConfigSelectionFlagsAreCarriedThrough) {
     unbound::app::NetConfig const config =
