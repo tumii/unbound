@@ -100,6 +100,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "spectator_hud_geometry_test",
+    srcs = ["spectator_hud_geometry_test.cc"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        ":spectator_hud_geometry",
+        ":spectator_row",
+        ":speed_unit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The display unit a speed reading is drawn in (PLAN-hud-polish): SpeedUnit plus its config-token
 # and km/h conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
 cc_library(
