@@ -1,0 +1,494 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "src/unbound/app/replay_thread.hpp"
+#include "src/unbound/app/session_view.hpp"
+#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/net/game_events.hpp"
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+
+// PLAN-replay-playback smoke: a low server file recorded from a GameHost with two bots, played by
+// runReplayThread under commands. Wall-time assertions are loose: order and direction only.
+namespace unbound {
+namespace {
+
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+constexpr std::int64_t k_now = 1'700'000'000;
+
+std::vector<std::byte> readFile(fs::path const& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                  std::istreambuf_iterator<char>()};
+    std::vector<std::byte> bytes(chars.size());
+    for (std::size_t i = 0; i < chars.size(); ++i) bytes[i] = static_cast<std::byte>(chars[i]);
+    return bytes;
+}
+
+replay::DecodedReplay recordLowServerFile() {
+    fs::path const dir = fs::path(::testing::TempDir()) / "replay_thread_smoke_test";
+    fs::remove_all(dir);
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), WorldState{}, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    (void)host.addBot(makeAgent(-1500.0, 5000.0, 0, suit::SuitType::k_heavy));
+    (void)host.addBot(makeAgent(1500.0, 5000.0, 0, suit::SuitType::k_light));
+
+    replay::Settings settings;
+    settings.fidelity = replay::Fidelity::k_low;
+    settings.record_on_start = true;
+    settings.directory = dir;
+    replay::RecordingSession session(replay::Role::k_server, settings);
+    host.setRecordFeed(true);
+    session.beginMap("flat", k_now);
+    for (std::int64_t n = 0; n < 3 * replay::k_keyframe_period_ticks; ++n) {
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> const feed = host.takeRecordFeed();
+        session.serverTick(host.state(), host.lastAppliedInput(), feed);
+    }
+    std::optional<std::string> const name = session.stop();
+    EXPECT_TRUE(name.has_value());
+    return replay::decodeReplay(readFile(dir / name.value_or("")));
+}
+
+struct Player {
+    SnapshotBuffer<SessionView> views;
+    SnapshotBuffer<PlaybackCommand> commands;
+    SoundQueue sounds;
+    LoopQueue loops;
+    std::uint64_t next_request = 1;
+
+    [[nodiscard]] PlaybackView playback() const { return views.readShared()->replay_playback; }
+
+    void send(PlaybackCommandKind kind, std::int64_t ns = 0) {
+        commands.publish(PlaybackCommand{next_request++, kind, ns});
+    }
+
+    // Polls the published playback until `done` holds (generous timeout for loaded CI).
+    [[nodiscard]] bool waitFor(std::function<bool(PlaybackView const&)> const& done) const {
+        auto const deadline = std::chrono::steady_clock::now() + 20s;
+        while (std::chrono::steady_clock::now() < deadline) {
+            PlaybackView const p = playback();
+            if (p.active && done(p)) return true;
+            std::this_thread::sleep_for(2ms);
+        }
+        return false;
+    }
+};
+
+std::vector<std::int64_t> agentPositions(std::vector<PlayerState> const& agents) {
+    std::vector<std::int64_t> out;
+    for (PlayerState const& a : agents) {
+        out.push_back(static_cast<std::int64_t>(a.agent_id));
+        out.push_back(toMillimeters(a.body.position.x));
+        out.push_back(toMillimeters(a.body.position.y));
+        out.push_back(toMillimeters(a.body.position.z));
+    }
+    return out;
+}
+
+// The published others (a spectator view: every agent) match the reader's world at the published
+// position.
+void expectWorldMatchesReader(SessionView const& view, replay::ReplayReader* reader) {
+    WorldState const world = reader->worldAt(NanosecondI64{view.replay_playback.position_ns * ns});
+    std::vector<PlayerState> expected = world.agents;
+    EXPECT_EQ(agentPositions(*view.others), agentPositions(expected));
+}
+
+TEST(ReplayThreadSmokeTest, PlaysPausesJumpsAndRunsBackward) {
+    replay::DecodedReplay const file = recordLowServerFile();
+    ASSERT_FALSE(file.records.empty());
+    replay::ReplayReader check(file);
+    std::int64_t const start = toNanos(check.start());
+    std::int64_t const end = toNanos(check.end());
+    ASSERT_LT(start, end);
+
+    Player player;
+    std::jthread thread([&](std::stop_token stop) {
+        runReplayThread(std::move(stop), replay::ReplayReader(file), "smoke.ubreplay",
+                        &player.views, &player.commands, &player.sounds, &player.loops);
+    });
+
+    // Plays forward from start at 100 %.
+    ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.position_ns > p.start_ns; }));
+    {
+        PlaybackView const p = player.playback();
+        EXPECT_EQ(p.file_name, "smoke.ubreplay");
+        EXPECT_EQ(p.start_ns, start);
+        EXPECT_EQ(p.end_ns, end);
+        EXPECT_EQ(p.percent, 100);
+        EXPECT_FALSE(p.paused);
+    }
+    expectWorldMatchesReader(*player.views.readShared(), &check);
+
+    // Pause holds the position.
+    player.send(PlaybackCommandKind::k_toggle_pause);
+    ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.paused; }));
+    std::int64_t const held = player.playback().position_ns;
+    std::this_thread::sleep_for(200ms);
+    EXPECT_EQ(player.playback().position_ns, held);
+    EXPECT_TRUE(player.playback().paused);
+
+    // Jump to the end keeps the pause.
+    player.send(PlaybackCommandKind::k_jump_to, end);
+    ASSERT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.position_ns == end; }));
+    EXPECT_TRUE(player.playback().paused);
+    expectWorldMatchesReader(*player.views.readShared(), &check);
+
+    // Slower until the speed is negative: from 100 that is 100 / k_speed_step_percent presses.
+    for (int i = 0; i < 100 / replay::k_speed_step_percent; ++i) {
+        int const before = player.playback().percent;
+        player.send(PlaybackCommandKind::k_slower);
+        ASSERT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.percent < before; }));
+    }
+    EXPECT_LT(player.playback().percent, 0);
+    EXPECT_EQ(player.playback().position_ns, end);
+
+    // Unpaused at the end with a negative speed, it runs backward.
+    player.send(PlaybackCommandKind::k_toggle_pause);
+    ASSERT_TRUE(
+        player.waitFor([&](PlaybackView const& p) { return !p.paused && p.position_ns < end; }));
+    std::int64_t const first = player.playback().position_ns;
+    ASSERT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.position_ns < first; }));
+    expectWorldMatchesReader(*player.views.readShared(), &check);
+
+    thread.request_stop();
+}
+
+// A file built record by record (steps 3 to 5 in isolation from GameHost): 61 keys a second apart
+// over [k_t0, k_t0 + 60 s] with agent 1 jetting along +x (1 m/s) and agent 2 still, the viewer
+// agent 1 in every keyframe group, a fire every 100 ms alternating owners 1 and 2, roster, stats,
+// spawn markers and session info first at 20 s, chat lines at 5 s, 35 s and 40 s and a match event
+// at 45 s.
+constexpr std::int64_t k_s = 1'000'000'000;
+constexpr std::int64_t k_t0 = 1 * k_s;
+constexpr std::int64_t k_file_s = 60;
+constexpr std::int64_t k_fire_period_ns = 100'000'000;
+constexpr std::uint64_t k_viewer_id = 1;
+constexpr std::uint64_t k_other_id = 2;
+
+replay::Record rec(replay::RecordKind kind, std::int64_t time_ns, std::vector<std::byte> payload) {
+    return replay::Record{kind, NanosecondI64{time_ns * ns}, std::move(payload)};
+}
+
+WorldState syntheticWorld(std::int64_t second) {
+    WorldState w;
+    w.tick = tickFromNanos(second * k_s);
+    PlayerState mover = makeAgent(static_cast<double>(second) * 1000.0, 5000.0, k_viewer_id);
+    mover.body.jetting = true;
+    w.agents = {mover, makeAgent(-3000.0, 5000.0, k_other_id)};
+    return w;
+}
+
+std::vector<std::byte> fireAt(std::int64_t time_ns, std::uint64_t owner) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tickFromNanos(time_ns - k_t0);
+    e.owner = owner;
+    e.projectile_id = static_cast<std::uint64_t>(time_ns);
+    return encodeGameEvents({e});
+}
+
+replay::DecodedReplay syntheticFile() {
+    constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n <= k_file_s; ++n) {
+        std::int64_t const t = k_t0 + (n * k_s);
+        records.push_back(rec(replay::RecordKind::k_world_key, t,
+                              serializeWorldState(syntheticWorld(n), k_sections)));
+        std::vector<std::byte> viewer(8);
+        viewer[0] = static_cast<std::byte>(k_viewer_id);
+        records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
+        if (n == 20) {
+            records.push_back(rec(replay::RecordKind::k_message, t,
+                                  encodeRoster({RosterEntryData{k_viewer_id, {"ada"}}})));
+            records.push_back(
+                rec(replay::RecordKind::k_message, t, encodeStats({ScoreEntryData{k_viewer_id}})));
+            records.push_back(rec(replay::RecordKind::k_message, t,
+                                  encodeSpawnMarkers({SpawnMarkerEntryData{k_viewer_id}})));
+            SessionInfoData info;
+            info.map_name = "arena";
+            records.push_back(rec(replay::RecordKind::k_message, t, encodeSessionInfo(info)));
+        }
+        if (n == 5 || n == 35 || n == 40) {
+            std::string const text = "line " + std::to_string(n);
+            records.push_back(rec(replay::RecordKind::k_message, t,
+                                  encodeChatLine(ChatLine{k_other_id, ChatScope::k_all, text})));
+        }
+        if (n == 45) {
+            MatchEventData event;
+            event.subject_agent = k_other_id;
+            records.push_back(rec(replay::RecordKind::k_message, t, encodeMatchEvent(event)));
+        }
+        if (n == k_file_s) break;
+        for (std::int64_t f = 0; f < k_s / k_fire_period_ns; ++f) {
+            std::int64_t const ft = t + (f * k_fire_period_ns) + (k_fire_period_ns / 2);
+            records.push_back(rec(replay::RecordKind::k_message, ft,
+                                  fireAt(ft, f % 2 == 0 ? k_viewer_id : k_other_id)));
+        }
+    }
+    std::vector<std::byte> bytes = replay::encodeHeader(
+        replay::Header{replay::Role::k_server, replay::Fidelity::k_low, "flat", 0});
+    for (replay::Record const& r : records) {
+        std::vector<std::byte> const one = replay::encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    return replay::decodeReplay(bytes);
+}
+
+// A replay thread over the synthetic file, stopped and joined on destruction.
+struct SyntheticPlayer {
+    Player player;
+    std::jthread thread;
+
+    SyntheticPlayer()
+        : thread([this](std::stop_token stop) {
+              runReplayThread(std::move(stop), replay::ReplayReader(syntheticFile()),
+                              "synthetic.ubreplay", &player.views, &player.commands, &player.sounds,
+                              &player.loops);
+          }) {}
+
+    // Toggles pause (from playing) and jumps to `seconds` into the file.
+    void pauseAt(std::int64_t seconds) {
+        player.send(PlaybackCommandKind::k_toggle_pause);
+        EXPECT_TRUE(player.waitFor([](PlaybackView const& p) { return p.paused; }));
+        jumpTo(seconds);
+    }
+
+    // Jumps to `seconds` into the file; returns once a view at or past it is published.
+    void jumpTo(std::int64_t seconds) {
+        std::int64_t const target = k_t0 + (seconds * k_s);
+        player.send(PlaybackCommandKind::k_jump_to, target);
+        EXPECT_TRUE(player.waitFor([&](PlaybackView const& p) {
+            return p.paused ? p.position_ns == target
+                            : (p.percent > 0 ? p.position_ns >= target : p.position_ns <= target);
+        }));
+    }
+
+    void setPercent(int percent) {
+        while (player.playback().percent != percent) {
+            int const before = player.playback().percent;
+            player.send(before < percent ? PlaybackCommandKind::k_faster
+                                         : PlaybackCommandKind::k_slower);
+            EXPECT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.percent != before; }));
+        }
+    }
+
+    [[nodiscard]] std::shared_ptr<SessionView const> view() const {
+        return player.views.readShared();
+    }
+};
+
+std::vector<std::string> chatTexts(SessionView const& view) {
+    std::vector<std::string> out;
+    for (ChatLineTag const& line : *view.chat) out.push_back(line.text);
+    return out;
+}
+
+PlayerState const* agentIn(SessionView const& view, std::uint64_t id) {
+    for (PlayerState const& a : *view.others) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+TEST(ReplayThreadSmokeTest, SoundsCarryTheSpeedAndTheViewersOrigin) {
+    SyntheticPlayer s;
+    ASSERT_TRUE(s.player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0 + k_s; }));
+    std::vector<SoundEvent> const forward = s.player.sounds.drain();
+    ASSERT_FALSE(forward.empty());
+    bool local = false;
+    bool remote = false;
+    for (SoundEvent const& e : forward) {
+        EXPECT_EQ(e.kind, SoundKind::k_fire);
+        EXPECT_DOUBLE_EQ(e.playback_rate, 1.0);
+        local = local || e.origin == SoundOrigin::k_local;
+        remote = remote || e.origin == SoundOrigin::k_remote;
+    }
+    EXPECT_TRUE(local);
+    EXPECT_TRUE(remote);
+
+    // A negative speed: every sound carries percent / 100, negative.
+    s.jumpTo(40);
+    int const backward = -4 * replay::k_speed_step_percent;
+    s.setPercent(backward);
+    std::this_thread::sleep_for(50ms);
+    (void)s.player.sounds.drain();
+    std::this_thread::sleep_for(1500ms);
+    std::vector<SoundEvent> const reversed = s.player.sounds.drain();
+    ASSERT_FALSE(reversed.empty());
+    for (SoundEvent const& e : reversed) {
+        EXPECT_DOUBLE_EQ(e.playback_rate, backward / 100.0);
+    }
+}
+
+TEST(ReplayThreadSmokeTest, NoSoundsWhilePausedOrForWhatAJumpSkips) {
+    SyntheticPlayer s;
+    s.pauseAt(10);
+    std::this_thread::sleep_for(50ms);
+    (void)s.player.sounds.drain();
+    std::this_thread::sleep_for(200ms);
+    EXPECT_TRUE(s.player.sounds.drain().empty());
+
+    // A paused jump over 30 s of fires pushes none of them.
+    s.jumpTo(40);
+    std::this_thread::sleep_for(100ms);
+    EXPECT_TRUE(s.player.sounds.drain().empty());
+
+    // A playing jump back over 30 s (300 fires) pushes only what normal play crosses around it.
+    s.player.send(PlaybackCommandKind::k_toggle_pause);
+    ASSERT_TRUE(s.player.waitFor([](PlaybackView const& p) { return !p.paused; }));
+    (void)s.player.sounds.drain();
+    s.jumpTo(10);
+    EXPECT_LT(s.player.sounds.drain().size(), 100u);
+}
+
+TEST(ReplayThreadSmokeTest, LoopsCarryTheRateWhilePlayingAndAreEmptyWhilePaused) {
+    SyntheticPlayer s;
+    int const faster = 100 + replay::k_speed_step_percent;
+    s.setPercent(faster);
+    std::this_thread::sleep_for(100ms);
+    std::vector<LoopSource> const playing = s.player.loops.read();
+    ASSERT_FALSE(playing.empty());
+    for (LoopSource const& loop : playing) {
+        EXPECT_EQ(loop.agent_id, k_viewer_id);
+        EXPECT_DOUBLE_EQ(loop.rate, faster / 100.0);
+    }
+    s.pauseAt(10);
+    std::this_thread::sleep_for(100ms);
+    EXPECT_TRUE(s.player.loops.read().empty());
+}
+
+TEST(ReplayThreadSmokeTest, RoundEpochResetsOnAJumpAndAtNegativeSpeedOnly) {
+    SyntheticPlayer s;
+    ASSERT_TRUE(s.player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0; }));
+    std::this_thread::sleep_for(50ms);
+    std::uint64_t const steady = s.view()->round_epoch;
+    std::this_thread::sleep_for(200ms);
+    EXPECT_EQ(s.view()->round_epoch, steady);
+
+    s.jumpTo(30);
+    std::this_thread::sleep_for(50ms);
+    std::uint64_t const jumped = s.view()->round_epoch;
+    EXPECT_GT(jumped, steady);
+    std::this_thread::sleep_for(200ms);
+    EXPECT_EQ(s.view()->round_epoch, jumped);
+
+    // Playing backward resets every iteration.
+    s.setPercent(-replay::k_speed_step_percent);
+    std::uint64_t const backward = s.view()->round_epoch;
+    std::this_thread::sleep_for(200ms);
+    EXPECT_GT(s.view()->round_epoch, backward);
+}
+
+TEST(ReplayThreadSmokeTest, PrevPositionIsThePreviouslyPublishedPositionOrItsOwnAfterAJump) {
+    SyntheticPlayer s;
+    ASSERT_TRUE(s.player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0; }));
+    // Forward play moves agent 1 along +x, so its prev_position lies at or after the last position
+    // this test saw and before the current one.
+    std::optional<std::int64_t> seen_x;
+    int checked = 0;
+    auto const deadline = std::chrono::steady_clock::now() + 500ms;
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::shared_ptr<SessionView const> const view = s.view();
+        PlayerState const* mover = agentIn(*view, k_viewer_id);
+        ASSERT_NE(mover, nullptr);
+        std::int64_t const x = toMillimeters(mover->body.position.x);
+        std::int64_t const prev_x = toMillimeters(mover->body.prev_position.x);
+        if (seen_x.has_value() && x > *seen_x) {
+            EXPECT_GE(prev_x, *seen_x);
+            EXPECT_LT(prev_x, x);
+            ++checked;
+        }
+        seen_x = x;
+        std::this_thread::sleep_for(1ms);
+    }
+    EXPECT_GT(checked, 0);
+
+    // After a jump, and while paused after it, prev_position is the position itself.
+    s.pauseAt(30);
+    std::this_thread::sleep_for(50ms);
+    for (PlayerState const& a : *s.view()->others) {
+        EXPECT_QUANTITY_EQ(a.body.position.x, a.body.prev_position.x);
+        EXPECT_QUANTITY_EQ(a.body.position.z, a.body.prev_position.z);
+    }
+}
+
+TEST(ReplayThreadSmokeTest, ChatAndEventLogAreRebuiltFromTheWindowBeforeThePosition) {
+    static_assert(k_one_shot_window_ns > 15 * k_s && k_one_shot_window_ns < 45 * k_s,
+                  "the fixture's lines straddle the window");
+    SyntheticPlayer s;
+    s.pauseAt(50);
+    std::this_thread::sleep_for(50ms);
+    {
+        std::shared_ptr<SessionView const> const view = s.view();
+        // The 5 s line is outside the window; the 35 s and 40 s lines are inside it, stamped
+        // their recording-time distance apart.
+        ASSERT_EQ(chatTexts(*view), (std::vector<std::string>{"line 35", "line 40"}));
+        EXPECT_EQ((*view->chat)[1].received_at_ns - (*view->chat)[0].received_at_ns, 5 * k_s);
+        EXPECT_EQ(view->match.events.size(), 1u);
+    }
+    // Back before the later lines: only the early line, no match event.
+    s.jumpTo(10);
+    std::this_thread::sleep_for(50ms);
+    std::shared_ptr<SessionView const> const view = s.view();
+    EXPECT_EQ(chatTexts(*view), (std::vector<std::string>{"line 5"}));
+    EXPECT_TRUE(view->match.events.empty());
+}
+
+TEST(ReplayThreadSmokeTest, AJumpBeforeATypesFirstRecordShowsItsDefault) {
+    SyntheticPlayer s;
+    s.pauseAt(30);
+    std::this_thread::sleep_for(50ms);
+    {
+        std::shared_ptr<SessionView const> const view = s.view();
+        EXPECT_EQ(view->roster->size(), 1u);
+        EXPECT_EQ(view->stats->size(), 1u);
+        EXPECT_EQ(view->spawn_markers->size(), 1u);
+        EXPECT_EQ(view->session.map_name, "arena");
+    }
+    s.jumpTo(10);
+    std::this_thread::sleep_for(50ms);
+    std::shared_ptr<SessionView const> const view = s.view();
+    EXPECT_TRUE(view->roster->empty());
+    EXPECT_TRUE(view->stats->empty());
+    EXPECT_TRUE(view->spawn_markers->empty());
+    SessionInfo const fresh{};
+    EXPECT_EQ(view->session.map_name, fresh.map_name);
+    EXPECT_EQ(view->session.unclamped, fresh.unclamped);
+    EXPECT_EQ(view->session.slice_view_allowed, fresh.slice_view_allowed);
+    EXPECT_DOUBLE_EQ(view->session.respawn_delay_s, fresh.respawn_delay_s);
+    EXPECT_EQ(view->team_count, 0);
+}
+
+}  // namespace
+}  // namespace unbound

@@ -1,0 +1,166 @@
+#include "src/unbound/replay/reader.hpp"
+
+#include <algorithm>
+#include <exception>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
+#include "src/unbound/replay/interpolate.hpp"
+#include "src/unbound/replay/stream_memory.hpp"
+#include "src/unbound/sync/serialization.hpp"
+
+namespace unbound::replay {
+
+namespace {
+
+constexpr std::size_t k_cached_segments = 2;
+constexpr std::size_t k_viewer_payload_bytes = 8;
+
+std::optional<MessageType> typeOf(std::vector<std::byte> const& datagram) {
+    try {
+        return messageType(datagram);
+    } catch (std::exception const&) {
+        return std::nullopt;
+    }
+}
+
+std::uint64_t viewerFromPayload(std::vector<std::byte> const& payload) {
+    std::uint64_t agent_id = 0;
+    for (std::size_t i = 0; i < k_viewer_payload_bytes; ++i) {
+        agent_id |= static_cast<std::uint64_t>(payload[i]) << (8 * i);
+    }
+    return agent_id;
+}
+
+template <typename Entry>
+auto afterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
+    return std::upper_bound(
+        entries.begin(), entries.end(), t,
+        [](NanosecondI64 time, Entry const& entry) { return time < entry.time; });
+}
+
+template <typename Entry>
+auto atOrAfterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
+    return std::lower_bound(
+        entries.begin(), entries.end(), t,
+        [](Entry const& entry, NanosecondI64 time) { return entry.time < time; });
+}
+
+}  // namespace
+
+ReplayReader::ReplayReader(DecodedReplay replay) : m_replay(std::move(replay)) {
+    for (std::size_t i = 0; i < m_replay.records.size(); ++i) {
+        Record const& record = m_replay.records[i];
+        switch (record.kind) {
+            case RecordKind::k_world_key:
+                m_segments.push_back({i});
+                m_worlds.push_back(WorldEntry{record.time, m_segments.size() - 1, 0});
+                m_viewer_events.push_back(ViewerEntry{record.time, std::nullopt});
+                break;
+            case RecordKind::k_world_delta:
+                if (m_segments.empty()) break;
+                m_segments.back().push_back(i);
+                m_worlds.push_back(
+                    WorldEntry{record.time, m_segments.size() - 1, m_segments.back().size() - 1});
+                break;
+            case RecordKind::k_viewer:
+                if (record.payload.size() != k_viewer_payload_bytes) break;
+                m_viewer_events.push_back(
+                    ViewerEntry{record.time, viewerFromPayload(record.payload)});
+                break;
+            case RecordKind::k_message: {
+                std::optional<MessageType> const type = typeOf(record.payload);
+                if (!type) break;
+                if (isConvergentMessage(*type)) {
+                    m_convergent[*type].push_back(MessageEntry{record.time, i});
+                } else {
+                    m_one_shots.push_back(MessageEntry{record.time, i});
+                }
+                break;
+            }
+            case RecordKind::k_input_key:
+            case RecordKind::k_input_delta:
+            case RecordKind::k_own_controls:
+                break;
+        }
+    }
+    if (m_worlds.empty()) throw std::runtime_error("replay has no world");
+}
+
+std::shared_ptr<std::vector<WorldState> const> ReplayReader::segmentWorlds(std::size_t segment) {
+    auto const cached =
+        std::find_if(m_cache.begin(), m_cache.end(),
+                     [segment](CachedSegment const& c) { return c.segment == segment; });
+    if (cached != m_cache.end()) {
+        CachedSegment hit = *cached;
+        m_cache.erase(cached);
+        m_cache.push_back(hit);
+        return hit.worlds;
+    }
+    ChainDecoder chains;
+    auto worlds = std::make_shared<std::vector<WorldState>>();
+    worlds->reserve(m_segments[segment].size());
+    for (std::size_t const record_index : m_segments[segment]) {
+        std::optional<std::vector<std::byte>> const full =
+            chains.feed(m_replay.records[record_index]);
+        worlds->push_back(deserializeWorldState(*full));
+    }
+    if (m_cache.size() >= k_cached_segments) m_cache.erase(m_cache.begin());
+    m_cache.push_back(CachedSegment{segment, worlds});
+    return worlds;
+}
+
+WorldState ReplayReader::worldOf(std::size_t index) {
+    WorldEntry const& entry = m_worlds[index];
+    return (*segmentWorlds(entry.segment))[entry.index_in_segment];
+}
+
+WorldState ReplayReader::worldAt(NanosecondI64 t) {
+    NanosecondI64 const clamped = std::clamp(t, start(), end());
+    auto const after = afterTime(m_worlds, clamped);
+    auto const a_index = static_cast<std::size_t>(after - m_worlds.begin()) - 1;
+    WorldEntry const& a = m_worlds[a_index];
+    if (a.time == clamped || after == m_worlds.end()) return worldOf(a_index);
+    WorldState const a_world = worldOf(a_index);
+    WorldState const b_world = worldOf(a_index + 1);
+    double const fraction = static_cast<double>((clamped - a.time).numerical_value_in(ns)) /
+                            static_cast<double>((after->time - a.time).numerical_value_in(ns));
+    return interpolateWorld(a_world, b_world, fraction);
+}
+
+std::vector<std::vector<std::byte>> ReplayReader::convergentAt(NanosecondI64 t) const {
+    std::vector<std::vector<std::byte>> out;
+    for (auto const& [type, entries] : m_convergent) {
+        auto const after = afterTime(entries, t);
+        if (after == entries.begin()) continue;
+        out.push_back(m_replay.records[std::prev(after)->record].payload);
+    }
+    return out;
+}
+
+std::vector<TimedMessage> ReplayReader::oneShotsBetween(NanosecondI64 from,
+                                                        NanosecondI64 to) const {
+    std::vector<TimedMessage> out;
+    if (from < to) {
+        auto const last = afterTime(m_one_shots, to);
+        for (auto it = afterTime(m_one_shots, from); it != last; ++it) {
+            out.push_back(TimedMessage{it->time, m_replay.records[it->record].payload});
+        }
+    } else if (to < from) {
+        auto const first = atOrAfterTime(m_one_shots, to);
+        for (auto it = atOrAfterTime(m_one_shots, from); it != first;) {
+            --it;
+            out.push_back(TimedMessage{it->time, m_replay.records[it->record].payload});
+        }
+    }
+    return out;
+}
+
+std::optional<std::uint64_t> ReplayReader::viewerAt(NanosecondI64 t) const {
+    auto const after = afterTime(m_viewer_events, t);
+    if (after == m_viewer_events.begin()) return std::nullopt;
+    return std::prev(after)->viewer;
+}
+
+}  // namespace unbound::replay

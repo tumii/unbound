@@ -13,11 +13,13 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -45,8 +47,10 @@
 #include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_label.hpp"
+#include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
@@ -62,6 +66,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
@@ -87,7 +92,9 @@
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/server/slice_wars.hpp"
@@ -253,6 +260,19 @@ void drawTimeScaleLabel(std::string const& label) {
 
 constexpr std::int64_t k_saved_label_ms = 3000;
 constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
+
+/// \brief The whole file at `path`.
+/// \throws std::runtime_error "cannot open the file" when it cannot be opened for reading.
+std::vector<std::byte> readReplayFile(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open the file");
+    std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                  std::istreambuf_iterator<char>()};
+    std::vector<std::byte> bytes(chars.size());
+    std::transform(chars.begin(), chars.end(), bytes.begin(),
+                   [](char c) { return static_cast<std::byte>(c); });
+    return bytes;
+}
 
 /// \brief Draws the replay label (PLAN-replay-recording's REC/SAVED, app/replay_label.hpp) on
 ///   ImGui's foreground draw list, horizontally centred on the main viewport, one ImGui text line
@@ -423,6 +443,10 @@ int main(int argc, char** argv) {
     SDL_Scancode time_pause_keys[2];
     SDL_Scancode replay_record_keys[2];
     SDL_Scancode replay_save_ring_keys[2];
+    SDL_Scancode replay_back_keys[2];
+    SDL_Scancode replay_forward_keys[2];
+    SDL_Scancode replay_start_keys[2];
+    SDL_Scancode replay_end_keys[2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -499,6 +523,10 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_time_pause, time_pause_keys);
         resolveBinding(config.bind_replay_record, replay_record_keys);
         resolveBinding(config.bind_replay_save_ring, replay_save_ring_keys);
+        resolveBinding(config.bind_replay_back, replay_back_keys);
+        resolveBinding(config.bind_replay_forward, replay_forward_keys);
+        resolveBinding(config.bind_replay_start, replay_start_keys);
+        resolveBinding(config.bind_replay_end, replay_end_keys);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -543,14 +571,43 @@ int main(int argc, char** argv) {
         std::printf("[tutorial] --tutorial needs local play -- ignored\n");
     }
     if (tutorial_active) render3d = false;
-    std::string const map_path = tutorial_active
-                                     ? unbound::platform::resolveRuntimePath("maps/tutorial.fpsmap")
-                                     : unbound::platform::resolveRuntimePath(config.map_path);
-    std::string current_map_name = tutorial_active ? "maps/tutorial.fpsmap" : config.map_path;
+    // --replay FILE (PLAN-replay-playback): the whole file is read and indexed before the window
+    // opens, and the map comes from its header. A replay is watched with the spectator cameras,
+    // which only the 3D backend has, so it launches in 3D whenever this build links it.
+    bool const replay_mode = net.mode == NetMode::k_replay;
+    std::optional<unbound::replay::ReplayReader> replay_reader;
+    if (replay_mode) {
+        try {
+            replay_reader.emplace(unbound::replay::decodeReplay(readReplayFile(net.replay_path)));
+        } catch (std::exception const& e) {
+            std::printf("replay: %s: %s\n", net.replay_path.c_str(), e.what());
+            return 1;
+        }
+        render3d = true;
+    }
+    // A replay's recording times, for the start/end jumps (the replay thread takes the reader).
+    std::int64_t const replay_start_ns =
+        replay_reader ? replay_reader->start().numerical_value_in(unbound::ns) : 0;
+    std::int64_t const replay_end_ns =
+        replay_reader ? replay_reader->end().numerical_value_in(unbound::ns) : 0;
+    std::string const replay_map_stem = replay_reader ? replay_reader->header().map_stem : "";
+    std::string const replay_map_name =
+        replay_mode ? unbound::mapPathForStem(replay_map_stem) : std::string{};
+    std::string const map_path =
+        tutorial_active ? unbound::platform::resolveRuntimePath("maps/tutorial.fpsmap")
+        : replay_mode   ? unbound::platform::resolveRuntimePath(replay_map_name)
+                        : unbound::platform::resolveRuntimePath(config.map_path);
+    std::string current_map_name = tutorial_active ? "maps/tutorial.fpsmap"
+                                   : replay_mode   ? replay_map_name
+                                                   : config.map_path;
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
     } catch (std::exception const& e) {
+        if (replay_mode) {
+            std::printf("replay: map '%s' not found\n", replay_map_stem.c_str());
+            return 1;
+        }
         std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
         std::printf(
             "Run `bazel build //...` (the maps are baked into the binary's runfiles) and check "
@@ -760,6 +817,9 @@ int main(int argc, char** argv) {
     // threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
     unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
+    // Playback key channel (replay_thread.hpp's PlaybackCommand): the speed and jump keys while a
+    // replay plays, read by the replay thread.
+    unbound::SnapshotBuffer<unbound::PlaybackCommand> playback_command_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
     // its live `bots` row -- which disappears the moment the bot is pruned
@@ -875,6 +935,12 @@ int main(int argc, char** argv) {
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
+        case NetMode::k_replay:
+            physics_thread = std::jthread(
+                unbound::runReplayThread, std::move(*replay_reader),
+                std::filesystem::path(net.replay_path).filename().string(), &session_view_buffer,
+                &playback_command_buffer, &sound_queue, &loop_queue);
+            break;
     }
 
     // This frame's published SessionView -- read ONCE per frame (at the top of the main loop
@@ -907,7 +973,7 @@ int main(int argc, char** argv) {
 
     // A joiner waits for the server's session announcement before showing the
     // map; every other mode starts in the bird's-eye picker directly.
-    unbound::AppMode app_mode = tutorial_active ? unbound::AppMode::k_playing
+    unbound::AppMode app_mode = tutorial_active || replay_mode ? unbound::AppMode::k_playing
                                 : net.mode == NetMode::k_client
                                     ? unbound::AppMode::k_connecting
                                     : unbound::AppMode::k_birds_eye_select_spawn;
@@ -941,6 +1007,9 @@ int main(int argc, char** argv) {
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     std::uint64_t next_chat_request_id = 1;
     std::uint64_t next_replay_request_id = 1;
+    std::uint64_t next_playback_request_id = 1;
+    // Whether the replay's first frame with a followable viewer has put the camera on it yet.
+    bool replay_follow_started = false;
     // The replay label's SAVED phase: the last Status::saves seen and until when SAVED shows.
     std::uint32_t seen_replay_saves = 0;
     std::chrono::steady_clock::time_point replay_saved_until{};
@@ -978,6 +1047,9 @@ int main(int argc, char** argv) {
     // the only local part is the ordering itself. A team pick is intent -- the
     // server validates it and the truth arrives as PlayerState::team_id.
     unbound::ui::JoinFunnel join_funnel;
+    // A replay watcher is bodiless by choice from the start: the spectator cameras, never the
+    // map/spawn screen.
+    if (replay_mode) unbound::ui::pickWatch(&join_funnel);
     std::uint32_t seen_forced_team_moves = 0;
     std::uint32_t seen_mode_changes = 0;
     // The team the server has this player on, refreshed from every snapshot --
@@ -1581,7 +1653,8 @@ int main(int argc, char** argv) {
             // Local play and a listen-host publish this too (PLAN-chat-commands' /map), not just
             // a joining client -- the reload/picker-drop below is generic across all three roles.
             bool map_changed = false;
-            if (!announced.map_name.empty() && announced.map_name != current_map_name) {
+            if (!replay_mode && !announced.map_name.empty() &&
+                announced.map_name != current_map_name) {
                 try {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
@@ -1773,7 +1846,7 @@ int main(int argc, char** argv) {
             }
             // bind_chat / bind_chat_team open that field (all-chat and
             // team-chat share one input, differing only in scope).
-            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 (matchesBinding(event.key.scancode, chat_keys) ||
                  matchesBinding(event.key.scancode, chat_team_keys))) {
@@ -1838,8 +1911,8 @@ int main(int argc, char** argv) {
             // bind_loadout_screen (default N): toggles the modal loadout screen. Opening seeds
             // its working copy from `config`; closing (here or via the window's X) restores
             // mouselook capture below. Blocked while the settings menu owns the modal.
-            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
+                !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, loadout_screen_keys)) {
                 loadout_screen.open = !loadout_screen.open;
                 if (loadout_screen.open) {
@@ -1867,8 +1940,9 @@ int main(int argc, char** argv) {
             // bind_replay_record / bind_replay_save_ring (PLAN-replay-recording): one request per
             // press for the session thread; never while a text field has the keyboard (the open
             // chat field already swallowed the event above).
-            if (!unbound::app::keyPickerOpen(key_picker) && !ImGui::GetIO().WantTextInput &&
-                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) &&
+                !ImGui::GetIO().WantTextInput && event.type == SDL_EVENT_KEY_DOWN &&
+                !event.key.repeat) {
                 if (matchesBinding(event.key.scancode, replay_record_keys)) {
                     replay_buffer.publish(unbound::ReplayRequest{
                         next_replay_request_id++, unbound::ReplayRequestKind::k_toggle_recording});
@@ -1895,6 +1969,46 @@ int main(int argc, char** argv) {
                         applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_toggle_pause);
                 }
                 set_time_scale(next);
+            }
+            // PLAN-replay-playback: while a replay plays, the four time-scale keys drive its speed
+            // and the four replay keys jump (5 s, 30 s with either Shift held; start; end). One
+            // command per press for the replay thread.
+            if (replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !ImGui::GetIO().WantTextInput && event.type == SDL_EVENT_KEY_DOWN &&
+                !event.key.repeat) {
+                auto const send_playback = [&](unbound::PlaybackCommandKind kind,
+                                               std::int64_t command_ns) {
+                    playback_command_buffer.publish(
+                        unbound::PlaybackCommand{next_playback_request_id++, kind, command_ns});
+                };
+                std::int64_t const jump_ns = (event.key.mod & SDL_KMOD_SHIFT) != 0
+                                                 ? unbound::k_jump_long_ns
+                                                 : unbound::k_jump_short_ns;
+                SDL_Scancode const key = event.key.scancode;
+                if (matchesBinding(key, time_faster_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_faster, 0);
+                }
+                if (matchesBinding(key, time_slower_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_slower, 0);
+                }
+                if (matchesBinding(key, time_reset_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_reset, 0);
+                }
+                if (matchesBinding(key, time_pause_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_toggle_pause, 0);
+                }
+                if (matchesBinding(key, replay_back_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_jump_by, -jump_ns);
+                }
+                if (matchesBinding(key, replay_forward_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_jump_by, jump_ns);
+                }
+                if (matchesBinding(key, replay_start_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_jump_to, replay_start_ns);
+                }
+                if (matchesBinding(key, replay_end_keys)) {
+                    send_playback(unbound::PlaybackCommandKind::k_jump_to, replay_end_ns);
+                }
             }
             // F11 and Alt+Enter cycle the window mode (borderless -> fullscreen -> windowed ->
             // borderless, config/window_mode.hpp's nextWindowMode) -- a shell-level key like F5/F8
@@ -1940,9 +2054,9 @@ int main(int argc, char** argv) {
                 // active phase's section start, so there is no funnel to reopen.
                 suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
             }
-            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
-                !loadout_screen.open && app_mode != unbound::AppMode::k_connecting &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
+                !config_menu.open && !loadout_screen.open &&
+                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 if (!join_funnel.has_body &&
                     unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
@@ -1966,8 +2080,8 @@ int main(int argc, char** argv) {
             // (the right-click cancel is the only other way back). Mirrors that
             // cancel: same app_mode tail, no map_edit_mode to
             // clear (it was never set).
-            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
-                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
+                !config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
                     reopen_funnel_screen(unbound::ui::mapKeyReopen(join_funnel.has_body));
@@ -2089,9 +2203,9 @@ int main(int argc, char** argv) {
             // loadout screen is open: there, 1-9 select a ROW (below) instead
             // -- the screen's own Select does the exact same choose_loadout
             // call once the player commits to it.
-            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
-                !loadout_screen.open && app_mode != unbound::AppMode::k_connecting &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+            if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !tutorial_active &&
+                !config_menu.open && !loadout_screen.open &&
+                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 unbound::ui::funnelInputLive(join_funnel,
                                              app_mode != unbound::AppMode::k_playing)) {
                 for (int i = 1; i <= 9; ++i) {
@@ -2457,6 +2571,17 @@ int main(int argc, char** argv) {
                 app_mode = unbound::AppMode::k_playing;
             }
         }
+        // A replay starts on its recorded viewer, in first person, the first frame that viewer is
+        // a followable agent (PLAN-replay-playback); F6/F7 take over from there as for any watcher.
+        if (replay_mode && !replay_follow_started && spectating && renderer->supportsMouselook() &&
+            view->replay_playback.viewer.has_value()) {
+            unbound::ui::SpectateState const on_viewer{true, view->replay_playback.viewer};
+            if (unbound::ui::followedAgent(bots, on_viewer) != nullptr) {
+                spectate = on_viewer;
+                spectate_view = 0;
+                replay_follow_started = true;
+            }
+        }
         // Spectator camera: F6 attaches/detaches, F7 steps to the next live
         // agent, and a target that died or left is replaced by the next one --
         // dropping back to free fly when nobody is left to watch. Free fly and
@@ -2582,7 +2707,9 @@ int main(int argc, char** argv) {
         }
         set_time_scale(menu_time_scale);
         // The loadouts section's "Open loadout screen" button (PLAN-loadout-screen-v2): close
-        // this menu and open the loadout screen the same way bind_loadout_screen (N) does.
+        // this menu and open the loadout screen the same way bind_loadout_screen (N) does. Inert
+        // while a replay plays, like N.
+        if (replay_mode) open_loadout_screen_from_menu = false;
         if (open_loadout_screen_from_menu) config_menu.open = false;
         if (open_loadout_screen_from_menu) {
             loadout_screen.open = true;
@@ -2912,6 +3039,12 @@ int main(int argc, char** argv) {
         // the source of every per-player HUD panel this frame.
         unbound::PlayerState const* const followed =
             spectating ? unbound::ui::followedAgent(bots, spectate) : nullptr;
+        // In a replay, first-person follow looks where the followed agent recorded looking (its
+        // replicated look), not where the mouse points; third person keeps the mouse orbit.
+        if (replay_mode && followed != nullptr && spectate_view == 0) {
+            look_heading_yaw = unbound::yawFromQuantum(followed->look.view_yaw);
+            look_view_pitch = unbound::pitchFromQuantum(followed->look.view_pitch);
+        }
 
         // Display name for any agent id (roster name, or a locally-derived bot name) -- shared by
         // the scoreboard, the score element's flag carrier name and the flag announcement feed
@@ -3310,8 +3443,10 @@ int main(int argc, char** argv) {
         // FrameScene::match is simply that value copied through.
         scene.match = match_view;
 
-        if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
-            !time_label.empty()) {
+        if (replay_mode) {
+            drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
+        } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
+                   !time_label.empty()) {
             drawTimeScaleLabel(time_label);
         }
         {

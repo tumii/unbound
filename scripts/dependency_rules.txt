@@ -525,4 +525,6 @@ replay -> common
 replay -> sync
 replay -> net
 replay -> physics
+# PLAN-replay-playback: replay:playback interpolates recorded worlds with core/interp.hpp.
+replay -> core
 server -> replay
