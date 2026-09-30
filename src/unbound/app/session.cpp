@@ -229,6 +229,16 @@ std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind
     return sanitizeChatText(line);
 }
 
+/// \brief Points the client recording's viewer at `local_id`, or clears it for the unspawned
+///   sentinel (a bodiless joiner has no view to follow; the recording shows a free camera).
+void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local_id) {
+    if (local_id == k_unspawned_agent_id) {
+        replay.clearClientViewer();
+    } else {
+        replay.clientViewer(local_id);
+    }
+}
+
 /// \brief `replay.beginMap(stem, now)`, logging an auto-record file that cannot be created as
 ///   "[<log_tag>] recording failed: <what>" instead of throwing.
 void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
@@ -1367,8 +1377,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         watching_by_choice = false;
                         force_local_move("you were moved to team " + std::to_string(command.team));
                     }
-                } else if constexpr (std::is_same_v<Command, RecordCommand>) {
-                    local_server_line("local play does not record");
                 }
             },
             server_command);
@@ -1506,6 +1514,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             if (auto* line = std::get_if<ChatLine>(&result)) {
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
+                if (reply->command && std::holds_alternative<RecordCommand>(*reply->command)) {
+                    reply->lines = {"local play does not record"};
+                    reply->command.reset();
+                }
                 for (std::string const& text : reply->lines) {
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
                                     nowNs(), &chat_ring, &session_view);
@@ -2217,12 +2229,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     while (!client && !stop_token.stop_requested()) {
-        replay.clientTick();
         for (auto const& [from, datagram] : link.receive()) {
             try {
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
+                    setClientReplayViewer(replay, local_id);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity, next_action_seq);
                     session_view.resetRounds();
@@ -2497,7 +2509,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const first_real_id = local_id == k_unspawned_agent_id &&
                                                    new_local_id != k_unspawned_agent_id;
                         local_id = new_local_id;
-                        replay.clientViewer(new_local_id);
+                        setClientReplayViewer(replay, new_local_id);
                         // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
                         // and this Welcome are sent the same host tick, in that order); this is
                         // the defensive fallback for the rare reorder where the Welcome is

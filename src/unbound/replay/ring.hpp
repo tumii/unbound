@@ -11,6 +11,7 @@ namespace unbound::replay {
 ///   always start with a keyframe group once the span is exceeded.
 class Ring {
    public:
+    /// \brief An empty ring keeping `span` of recording time (see push).
     /// \pre `span > 0`.
     explicit Ring(NanosecondI64 span) : m_span(span) {}
 

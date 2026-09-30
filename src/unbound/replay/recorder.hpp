@@ -28,6 +28,8 @@ namespace unbound::replay {
 ///   The world payload is always `serializeWorldState(world, k_full | k_loadouts)`.
 class Recorder {
    public:
+    /// \brief A recorder for `role` at `fidelity`, at recording time 0 with no tick call yet and
+    ///   no chain started.
     Recorder(Role role, Fidelity fidelity);
 
     /// \brief Server role, once per host tick after `GameHost::tick`: advances the clock, then

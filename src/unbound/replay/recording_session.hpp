@@ -62,6 +62,9 @@ struct Status {
 ///   ".ubreplay". Written files are left in `directory`; nothing is ever deleted.
 class RecordingSession {
    public:
+    /// \brief A session for `role` with no map begun, no file open, "wanted" =
+    ///   `settings.record_on_start`, an empty ring when `settings.ring`, and no viewer. Touches no
+    ///   file (the directory is created on the first file open).
     RecordingSession(Role role, Settings settings);
     /// \brief Closes the open file (whatever was written so far stays on disk; not a save).
     ~RecordingSession() = default;
@@ -89,8 +92,7 @@ class RecordingSession {
     ///   and `now_unix_s`, named with `-ring`, and returns the name (Status::saves rises,
     ///   last_saved is it). The ring keeps its records.
     /// \throws std::runtime_error when `settings.ring` is false ("replay ring is off"), when the
-    /// ring
-    ///   holds no world key yet ("replay ring is empty"), or on an I/O failure.
+    ///   ring holds no world key yet ("replay ring is empty"), or on an I/O failure.
     std::string saveRing(std::int64_t now_unix_s);
 
     /// \brief Server role: the memory observes every datagram of `messages`, then
@@ -104,10 +106,16 @@ class RecordingSession {
     void clientTick();
     /// \brief Client role: Recorder::recordPresentedWorld on each recorder.
     void clientWorld(WorldState const& world);
-    /// \brief Client role: the memory observes it, then Recorder::recordReceivedMessage.
+    /// \brief Client role: the memory observes it, then Recorder::recordReceivedMessage. Valid
+    ///   before any clientTick (a file or ring opened by then has already begun its first tick;
+    ///   the records carry recording time 0 until the first clientTick).
     void clientMessage(std::vector<std::byte> const& datagram);
     /// \brief Client role: sets the memory's viewer, then Recorder::recordViewer.
+    /// \pre `agent_id != k_unspawned_agent_id` (use clearClientViewer for "no body").
     void clientViewer(std::uint64_t agent_id);
+    /// \brief Client role: clears the memory's viewer and writes no record, so the next keyframe
+    ///   group carries no k_viewer (free camera from there on; see RecordKind's \detail).
+    void clearClientViewer();
     /// \brief Client role: Recorder::recordOwnTick on each recorder.
     void clientOwnTick(std::span<PlayerControls const> controls,
                        std::span<AgentAction const> actions);
