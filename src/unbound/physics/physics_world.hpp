@@ -266,10 +266,18 @@ struct AgentStep {
 ///   instead clamps the body's along-line coordinate into [s_enter, s_exit], places it on the line
 ///   at the chord end it crossed, and gives the wall response once along the line's own
 ///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
-///   rectangles and circles alike; a clamped session whose line misses the play area falls back
-///   to the free-heading clamp above. Vertical velocity is never touched. The body centre ends
-///   the tick inside the play area up to whole-mm rounding (the result is rounded to integer mm
-///   by toExactLengthPoint), not merely floating-point rounding.
+///   rectangles and circles alike. A clamped session whose line misses the play area entirely
+///   first gets the free-heading clamp above, but the end-of-tick slice projection then wins: the
+///   body ends on the line, outside the play area (a slice at y = 30 m over a 20 m circle leaves
+///   it at y = 30000 mm), so containment is NOT guaranteed for such a line. Nothing here prevents
+///   that; it is unreachable in play because every clamped line the game uses crosses the play
+///   area: local play publishes slices through the ego's own position (app/main.cpp's respawn
+///   path uses the picked spawn point, `leave_mouselook` the ego's last position), which
+///   selectSpawn and this clamp keep inside, and a networked session keeps the host's world slice
+///   (app/session.cpp, `Slice{}` through the map origin unless the host passes its own).
+///   Vertical velocity is never touched. For every other case the body centre ends the tick
+///   inside the play area up to whole-mm rounding (the result is rounded to integer mm by
+///   toExactLengthPoint), not merely floating-point rounding.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
