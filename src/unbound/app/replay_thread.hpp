@@ -4,6 +4,8 @@
 #include <stop_token>
 #include <string>
 
+#include "src/unbound/app/playback_command.hpp"
+#include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -14,37 +16,16 @@
 // spectator's.
 namespace unbound {
 
-/// \brief What one playback key press asks for (PlaybackClock's operations).
-enum class PlaybackCommandKind : std::uint8_t {
-    k_faster,
-    k_slower,
-    k_reset,
-    k_toggle_pause,
-    k_jump_by,
-    k_jump_to,
-};
-
-/// \brief One playback key press; acted on once per new `request_id` (0 = none), the same
-///   request-id pattern as ReplayRequest. `ns` is the delta for k_jump_by and the recording time
-///   for k_jump_to; unused otherwise.
-struct PlaybackCommand {
-    std::uint64_t request_id = 0;
-    PlaybackCommandKind kind = PlaybackCommandKind::k_toggle_pause;
-    std::int64_t ns = 0;
-};
-
 /// \brief Left/Right jump by this much recording time.
 inline constexpr std::int64_t k_jump_short_ns = 5'000'000'000;
 /// \brief Shift+Left/Right jump by this much recording time.
 inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
-/// \brief How much scene time before the position the chat overlay and the event log are rebuilt
-///   from (longer than either one's on-screen life).
-inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 
 /// \brief The replay thread main: publishes one SessionView per k_physics_tick_ns of wall time
 ///   from `reader` under a replay::PlaybackClock over [reader.start(), reader.end()] (starting at
 ///   start, 100 %, playing), until `stop_token` is stopped.
-/// \detail Each iteration, in order:
+/// \detail Each iteration, in order (steps 2 to 6 are one `SpoolPublisher::publish` with `live`
+///   and `at_live` false, followed by the publish):
 ///   1. The command in `commands`, when its request_id is non-zero and differs from the last one
 ///      acted on, is applied to the clock (faster, slower, reset, togglePause, jumpBy(ns),
 ///      jumpTo(ns)); then the clock advances by the wall time elapsed since the last iteration.
