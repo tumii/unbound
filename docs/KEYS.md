@@ -55,6 +55,7 @@ Two mechanisms exist:
 | Time scale reset to 100 % and running (local only) | `bind_time_reset` | Keypad * |
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
+| SPAWN NOW: release your held re-spawn once ready (kill-cam, spawn screen or in play while held; swallowed until ready) | `bind_spawn_now` | Return |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`, PLAN-live-spooling): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
 | Replay playback: jump forward 5 s (Shift: 30 s) | `bind_replay_forward` | Right |
@@ -177,3 +178,5 @@ reaches gameplay, **Enter** sends and **Escape** cancels (it does not open the
 settings menu).
 
 Chat command `/record [start [low|high] | stop]` (PLAN-replay-recording): status, start or stop a recording on the host; in local play it answers "local play does not record".
+
+During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button (Escape included) skips to the spawn screen; Escape does not open the menu there.
