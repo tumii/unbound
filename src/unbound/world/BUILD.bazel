@@ -470,3 +470,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "play_bounds_test",
+    srcs = ["play_bounds_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
