@@ -1110,5 +1110,30 @@ TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
     expectRgb(color.r, color.g, color.b, out.tubes[0].color);
 }
 
+// --- smallLaserPreviewOn ---
+
+TEST(SmallLaserPreviewOnTest, OnTheLargeCarrierTheKeyNeverLightsThePreview) {
+    PlayerState const heavy = heavyOnItsLargeWeapon(agentAt(1, 0));
+    ASSERT_TRUE(largeCarrierCurrent(heavy));
+    for (bool const latched : {false, true}) {
+        PlayerState p = heavy;
+        p.look.large_laser_off = latched;
+        EXPECT_FALSE(smallLaserPreviewOn(p, true)) << latched;
+        EXPECT_FALSE(smallLaserPreviewOn(p, false)) << latched;
+    }
+}
+
+TEST(SmallLaserPreviewOnTest, OnAnyOtherCarrierItFollowsTheKey) {
+    PlayerState p = heavyOnItsLargeWeapon(agentAt(1, 0));
+    p.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    ASSERT_FALSE(largeCarrierCurrent(p));
+    EXPECT_TRUE(smallLaserPreviewOn(p, true));
+    EXPECT_FALSE(smallLaserPreviewOn(p, false));
+    PlayerState const light = agentAt(2, 0);
+    ASSERT_FALSE(largeCarrierCurrent(light));
+    EXPECT_TRUE(smallLaserPreviewOn(light, true));
+    EXPECT_FALSE(smallLaserPreviewOn(light, false));
+}
+
 }  // namespace
 }  // namespace unbound::app
