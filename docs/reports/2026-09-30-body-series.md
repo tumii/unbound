@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D15, O4
+Next: D15, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -38,6 +38,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - O1. (settled: the developer committed them as `add4082`) Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
 - O2. (answered 2026-09-30, see D9) PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then. Update: human-proportions landed (`511f321`); worst right-hand margin without a standoff 39.7 / 79.1 / 106.1 mm over -45..45 (ISSUES entry updated); the re-measure with the standoff is the planner's next step.
 - O3. (answered 2026-09-30: the developer chose the tested remedies; the same coder continues) PLAN-human-proportions stopped at its fallback 5 (ISSUES "Human-proportions stopped"): the table breaks the heavy flag pull-in (15 mm), the heavy large draw head gap (3 mm), the medium unequip hand-over (10.8 mm) and exposes a pre-existing rounding fragility in the clamped two-bone solve. Tested remedies: heavy chest depth 215 (abdomen 180, left-shoulder forward 305) for the first two, medium arm split 360/305 for the third, an animation fix for the fourth, criterion 9 widened for the kernel hash and that animation file. Recommendation: take those remedies and continue on the same branch. Every remaining plan waits on this.
+- O4. PLAN-body-motion stopped at fallback 3 before any code (ISSUES "Body-motion stopped"): its torso rule (lean back looking up, upright looking down) makes the right hand's reach worse and cannot help downward; the left steadying hand fails on many heavy and medium guns at steep pitch; the held gun rolls up to ~90 degrees below -87 in physics. Decisions wanted: the torso rule (lean toward the look both ways, share searched), the steady check from the posed shoulder, a further lever for the heavy's steadying hand, the -89 gun roll (physics in or out of scope), side view with the target behind in or out of criterion 12. Every remaining plan of the series depends on this one.
 
 ## Plans
 
@@ -180,6 +181,15 @@ MERGED `07ef98a`, 291 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+### PLAN-body-motion
+
+Not merged. coder_high measured before coding and stopped at fallback 3: the plan's torso rule cannot meet criterion 12 (see O4). No tester, reviewer or critic ran.
+
+- STATUS, PLAYTEST, KEYS, MAP: unchanged: nothing landed
+- ISSUES: touched: "Body-motion stopped"
+- plan file: status set to in-progress (stopped)
+- worktree and branch: kept for the probes (O4)
+- journals: `.handover/body-motion.md` stays in the kept worktree; its numbers are in the ISSUES entry
 
 ## Points of attention
 

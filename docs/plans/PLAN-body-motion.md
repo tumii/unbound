@@ -1,6 +1,6 @@
 # PLAN-body-motion: the head follows the look, the body leans in the air and crouches on skis
 
-Status: ready (start only after PLAN-movable-rig and PLAN-steep-aim-standoff are merged)
+Status: in-progress (STOPPED 2026-09-30 at the plan's fallback 3 before any code: the torso rule cannot meet blocking criterion 12, see ISSUES "Body-motion stopped" and run log 2026-09-30-body-series O4; worktree `agent-af1333a541be4fb52` kept for its probes. Before the stop: ready, start only after PLAN-movable-rig and PLAN-steep-aim-standoff are merged)
 High pair: yes (three values are found by search against clearance and reach tests; the tempting shortcut is loosening a test)
 Backlog source: none. The developer decided on 2026-09-30 that the planning conversation is the draft. His words, quoted:
 - "we shall add better looking-animations (looking straight up and down are core gameplay mechanics and in the current rigid setup are not possible without clipping), walking, ski-crouch, jet-lean, ski-attached to surface (walls etc.)"
