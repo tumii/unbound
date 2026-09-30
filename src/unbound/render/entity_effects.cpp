@@ -80,18 +80,35 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderDir(box.up), color);
 }
 
+/// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
+///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
+///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
+///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
 void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::WeaponPartPose const& part, SDL_FColor color) {
-    if (part.shape == unbound::WeaponPartShape::k_box) {
-        entity_renderer.addOrientedBox(toRenderVec3(part.pose.center),
-                                       toRenderVec3(part.pose.half_extents),
-                                       toRenderDir(part.pose.forward), toRenderDir(part.pose.right),
-                                       toRenderDir(part.pose.up), color);
-    } else {
-        entity_renderer.addOrientedCylinder(
-            toRenderVec3(part.pose.center), toRenderDir(part.pose.forward),
-            part.pose.half_extents.x.numerical_value_in(unbound::mm),
-            part.pose.half_extents.z.numerical_value_in(unbound::mm), color);
+    switch (part.shape) {
+        case unbound::WeaponPartShape::k_box:
+            entity_renderer.addOrientedBox(
+                toRenderVec3(part.pose.center), toRenderVec3(part.pose.half_extents),
+                toRenderDir(part.pose.forward), toRenderDir(part.pose.right),
+                toRenderDir(part.pose.up), color);
+            return;
+        case unbound::WeaponPartShape::k_cylinder:
+            entity_renderer.addOrientedCylinder(
+                toRenderVec3(part.pose.center), toRenderDir(part.pose.forward),
+                part.pose.half_extents.x.numerical_value_in(unbound::mm),
+                part.pose.half_extents.z.numerical_value_in(unbound::mm), color);
+            return;
+        case unbound::WeaponPartShape::k_frustum: {
+            unbound::render3d::Vec3 const center = toRenderVec3(part.pose.center);
+            unbound::render3d::Vec3 const forward = toRenderDir(part.pose.forward);
+            double const half_length_mm = part.pose.half_extents.z.numerical_value_in(unbound::mm);
+            entity_renderer.addOrientedFrustum(
+                center - (forward * half_length_mm), center + (forward * half_length_mm),
+                part.pose.half_extents.y.numerical_value_in(unbound::mm),
+                part.pose.half_extents.x.numerical_value_in(unbound::mm), color);
+            return;
+        }
     }
 }
 
