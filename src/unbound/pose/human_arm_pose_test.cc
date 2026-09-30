@@ -130,17 +130,6 @@ Length handRadius(suit::SuitType suit) {
     return 0.0 * mm;
 }
 
-// The forearm capsule's radius as the body table (`suitBody`, the left `k_forearm`) has it.
-Length forearmCapsuleRadius(suit::SuitType suit) {
-    for (BodyPart const& part : suitBody(suit)) {
-        if (part.kind == BodyPartKind::k_forearm && part.side == BodySide::k_left) {
-            return MilliMeterF64{part.radius};
-        }
-    }
-    ADD_FAILURE() << "no left forearm in " << suit::name(suit);
-    return 0.0 * mm;
-}
-
 bool isArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
            kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
@@ -1244,15 +1233,14 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
 
 // The box's frame and placement relations of wristLaserBox's \detail and the beam point on its
 // front face, for every suit, carrier, laser state and aim.
-TEST(WristLaserBoxTest, SitsOnTopOfThePosedForearmWithOrthonormalAxesAndTheBeamOnItsFrontFace) {
+TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFrontFace) {
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
             state.look.laser_on = on;
-            Length const capsule = forearmCapsuleRadius(hc.suit);
             Length const hand_radius = handRadius(hc.suit);
             for (double const yaw_deg : {0.0, 125.0}) {
-                for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+                for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
                     WeaponAim const aim =
                         aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                     SCOPED_TRACE(::testing::Message()
@@ -1272,10 +1260,12 @@ TEST(WristLaserBoxTest, SitsOnTopOfThePosedForearmWithOrthonormalAxesAndTheBeamO
                     EXPECT_NEAR(rh.y, box.up.y, 1e-9);
                     EXPECT_NEAR(rh.z, box.up.z, 1e-9);
                     EXPECT_NEAR(dot(box.forward, normalized(left.wrist - left.elbow)), 1.0, 1e-9);
-                    // Bottom face within 1 mm of the forearm capsule's surface along up; every
-                    // corner on the far side of that tangent plane, so none inside the capsule.
+                    // Up is world up made orthogonal to the forearm, so it never points down.
+                    EXPECT_GE(box.up.z, 0.0);
+                    // Bottom face in the plane tangent to the hand sphere's top; every corner on
+                    // or above that plane, so none inside the fist.
                     Vec3<Length> const bottom = box.center - box.up * box.half_extents.y;
-                    EXPECT_QUANTITY_NEAR(capsule, dot(bottom - left.wrist, box.up), 1.0 * mm);
+                    EXPECT_QUANTITY_NEAR(hand_radius, dot(bottom - left.wrist, box.up), k_tol);
                     for (double const sx : {-1.0, 1.0}) {
                         for (double const sy : {-1.0, 1.0}) {
                             for (double const sz : {-1.0, 1.0}) {
@@ -1283,20 +1273,68 @@ TEST(WristLaserBoxTest, SitsOnTopOfThePosedForearmWithOrthonormalAxesAndTheBeamO
                                                             box.right * (box.half_extents.x * sx) +
                                                             box.up * (box.half_extents.y * sy) +
                                                             box.forward * (box.half_extents.z * sz);
-                                EXPECT_GE(dot(corner - left.wrist, box.up), capsule - 1.0 * mm);
+                                EXPECT_GE(dot(corner - left.wrist, box.up), hand_radius - k_tol);
                             }
                         }
                     }
                     // Centred over the forearm: no sideways offset from the wrist.
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(box.center - left.wrist, box.right), k_tol);
-                    // The beam point: the front face centre, one hand radius behind the wrist.
+                    // The beam point: the front face centre, straight above the wrist centre.
                     Vec3<Length> const point = wristLaserPoint(state, aim, k_now);
                     Vec3<Length> const from_center = point - box.center;
                     EXPECT_QUANTITY_NEAR(box.half_extents.z, dot(from_center, box.forward), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.right), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.up), k_tol);
-                    EXPECT_QUANTITY_NEAR(hand_radius, dot(left.wrist - point, box.forward), k_tol);
+                    EXPECT_QUANTITY_NEAR(0.0 * mm, dot(left.wrist - point, box.forward), k_tol);
+                    // Clearance promise: with the laser shown, the left arm pointed (switch
+                    // settled, no melee swing) and the target at least 0.5 m from the eye, the
+                    // segment from the beam point to the target clears the hand sphere by r / 10.
+                    if (!laserShown(state)) continue;
+                    if (slotSwitchProgress(state, k_now) != 1.0) continue;
+                    std::optional<double> const swing = meleeSwingProgress(state);
+                    if (swing.has_value() && *swing < 1.0) continue;
+                    Length const r =
+                        MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+                    Vec3<double> const view =
+                        aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
+                    for (double const range_mm : {500.0, 10'000.0}) {
+                        SCOPED_TRACE(::testing::Message() << "target range mm " << range_mm);
+                        WeaponAim const ranged =
+                            weaponAim(state, eyePoint(state) + view * (range_mm * mm), view);
+                        HumanArmPose const arm = humanArmPoses(state, ranged, k_now).left;
+                        Vec3<Length> const start = wristLaserPoint(state, ranged, k_now);
+                        Vec3<Length> const seg = ranged.target - start;
+                        Length const seg_len = magnitude(seg);
+                        Vec3<double> const beam_dir = normalized(seg);
+                        Vec3<Length> const to_wrist = arm.wrist - start;
+                        Length along = dot(to_wrist, beam_dir);
+                        if (along < 0.0 * mm) along = 0.0 * mm;
+                        if (along > seg_len) along = seg_len;
+                        Vec3<Length> const nearest = to_wrist - beam_dir * along;
+                        EXPECT_GE(magnitude(nearest), handRadius(hc.suit) + r / 10.0);
+                    }
                 }
+            }
+        }
+    }
+}
+
+// The box's size is the documented ratio of the suit's arm radius, (3/10, 1/5, 1/2) along
+// (right, up, forward), for every suit, carrier and aim.
+TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheArmRadius) {
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        Length const r = MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+        for (double const yaw_deg : {0.0, 125.0}) {
+            for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+                WeaponAim const aim =
+                    aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " yaw " << yaw_deg
+                                                  << " pitch " << pitch_deg);
+                WeaponBoxPose const box = wristLaserBox(state, aim, k_now);
+                EXPECT_QUANTITY_NEAR(r * (3.0 / 10.0), box.half_extents.x, k_tol);
+                EXPECT_QUANTITY_NEAR(r / 5.0, box.half_extents.y, k_tol);
+                EXPECT_QUANTITY_NEAR(r / 2.0, box.half_extents.z, k_tol);
             }
         }
     }

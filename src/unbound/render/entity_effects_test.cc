@@ -12,6 +12,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
@@ -162,6 +163,69 @@ TEST(WristAnchoredBeamTest, AnIdMatchingNoDrawnAgentKeepsTheFallbackStart) {
     MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
     expectSameStart(beam, out);
     expectEndAndColorKept(beam, out);
+}
+
+// markerBeamStartOffsetMm: a beam along +x from `start`, `length` long, `wrist_agent` as given.
+MarkerBeam straightBeam(double length, std::optional<std::uint64_t> wrist_agent) {
+    return MarkerBeam{.start_mm = {100.0, 200.0, 300.0},
+                      .end_mm = {100.0 + length, 200.0, 300.0},
+                      .color = {1.0f, 0.0f, 0.0f, 1.0f},
+                      .wrist_agent = wrist_agent};
+}
+
+// A camera `d` mm from the beam's start, behind it (off the beam's line).
+render3d::Vec3 cameraAt(MarkerBeam const& beam, double d) {
+    return render3d::Vec3{beam.start_mm.x, beam.start_mm.y - d, beam.start_mm.z};
+}
+
+constexpr double k_min_mm = k_grapple_line_min_camera_distance_mm;
+
+TEST(MarkerBeamStartOffsetTest, AWristBeamStartsAtItsStartAtAnyCameraDistance) {
+    MarkerBeam const beam = straightBeam(50'000.0, 7);
+    for (double const d : {0.0, 1.0, k_min_mm / 2.0, k_min_mm, 10.0 * k_min_mm}) {
+        EXPECT_EQ(0.0, markerBeamStartOffsetMm(beam, cameraAt(beam, d))) << d;
+    }
+}
+
+TEST(MarkerBeamStartOffsetTest, ALongTurretBeamNearTheCameraStartsTheMinimumDistanceAlong) {
+    MarkerBeam const beam = straightBeam(10.0 * k_min_mm, std::nullopt);
+    for (double const d : {0.0, 1.0, k_min_mm / 2.0, k_min_mm - 1.0}) {
+        EXPECT_NEAR(k_min_mm, markerBeamStartOffsetMm(beam, cameraAt(beam, d)), k_tol_mm) << d;
+    }
+}
+
+TEST(MarkerBeamStartOffsetTest, AShortTurretBeamNearTheCameraStartsHalfwayAlong) {
+    double const length = k_min_mm;  // shorter than twice the minimum distance
+    MarkerBeam const beam = straightBeam(length, std::nullopt);
+    EXPECT_NEAR(length / 2.0, markerBeamStartOffsetMm(beam, cameraAt(beam, 10.0)), k_tol_mm);
+}
+
+TEST(MarkerBeamStartOffsetTest, ATurretBeamFarFromTheCameraIsNotPushedOut) {
+    MarkerBeam const beam = straightBeam(10.0 * k_min_mm, std::nullopt);
+    EXPECT_EQ(0.0, markerBeamStartOffsetMm(beam, cameraAt(beam, 5.0 * k_min_mm)));
+}
+
+TEST(MarkerBeamStartOffsetTest, AStartExactlyAtTheMinimumDistanceIsNotPushedOut) {
+    MarkerBeam const beam = straightBeam(10.0 * k_min_mm, std::nullopt);
+    EXPECT_EQ(0.0, markerBeamStartOffsetMm(beam, cameraAt(beam, k_min_mm)));
+}
+
+TEST(MarkerBeamStartOffsetTest, AZeroLengthBeamGivesZero) {
+    MarkerBeam const beam = straightBeam(0.0, std::nullopt);
+    EXPECT_EQ(0.0, markerBeamStartOffsetMm(beam, cameraAt(beam, 0.0)));
+    EXPECT_EQ(0.0, markerBeamStartOffsetMm(beam, cameraAt(beam, 10.0)));
+}
+
+// Smoke: the ego's wrist beam in a first-person camera (at its eye) starts on its wrist box.
+TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoint) {
+    FrameScene const scene = laserScene();
+    WeaponAim const aim = egoAim(scene.ego);
+    MarkerBeam const out = wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, aim);
+    Vec3<Length> const eye = eyePoint(scene.ego);
+    render3d::Vec3 const camera{eye.x.numerical_value_in(mm), eye.y.numerical_value_in(mm),
+                                eye.z.numerical_value_in(mm)};
+    EXPECT_EQ(0.0, markerBeamStartOffsetMm(out, camera));
+    expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
 }
 
 // --- deployableShieldShellBox (PLAN-marker-compact) ---
