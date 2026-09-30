@@ -759,6 +759,74 @@ TEST(StepDebrisTest, ASidewaysHitIntoAWallDoesNotRestThePiece) {
     EXPECT_TRUE(rested);
 }
 
+// Steps a sphere of radius 50 mm starting 5 mm short of the halfHeightDivider wall's -y face with
+// `velocity` until its first hit (its y velocity turns negative); expects it not resting then,
+// never on the wall's far side, and resting on the floor by the end of a life.
+void expectWallHitFallsOn(Vec3<double> const& velocity) {
+    GameMap const map = halfHeightDivider();
+    double const r = 50.0;
+    double const cast = k_debris_cast_step_mm.numerical_value_in(mm);
+    std::vector<DebrisPiece> pieces{spherePiece({0.0, -200.0 - r - 5.0, 1500.0}, r, velocity)};
+    bool hit = false;
+    for (std::int64_t t = 0; t < k_debris_life_ns; t += k_debris_max_step_ns) {
+        bool const before = pieces[0].velocity.y < 0.0;
+        stepDebris(pieces, map, k_debris_max_step_ns);
+        if (!before && pieces[0].velocity.y < 0.0) {
+            hit = true;
+            EXPECT_FALSE(pieces[0].resting) << "rested on the wall";
+        }
+        if (pieces[0].resting) EXPECT_LE(center(pieces[0]).z, r + cast);
+        EXPECT_LT(center(pieces[0]).y, -200.0);
+    }
+    EXPECT_TRUE(hit);
+    EXPECT_TRUE(pieces[0].resting);
+}
+
+// Fix round 2 (D26): a slow level sideways hit (vertical speed about zero) does not rest the
+// piece on the wall, although its speed after the hit is below the rest speed.
+TEST(StepDebrisTest, ASlowLevelHitIntoAWallDoesNotRestThePiece) {
+    double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
+                        static_cast<double>(k_debris_max_step_ns) * 1e-9;
+    double const across = 2.0 * mmPerS(k_debris_rest_speed);
+    ASSERT_LT(g_dt, across);
+    ASSERT_LT(std::hypot(across, 2.0 * g_dt) * k_debris_restitution, mmPerS(k_debris_rest_speed));
+    expectWallHitFallsOn({0.0, across, 0.0});
+}
+
+// Fix round 2 (D26): a slow falling slanted hit (downward speed below the horizontal speed) does
+// not rest the piece on the wall.
+TEST(StepDebrisTest, ASlowSlantedFallingHitIntoAWallDoesNotRestThePiece) {
+    double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
+                        static_cast<double>(k_debris_max_step_ns) * 1e-9;
+    double const rest = mmPerS(k_debris_rest_speed);
+    double const across = 3.0 * rest;
+    double const down = rest;
+    ASSERT_LT(down + 2.0 * g_dt, across);
+    ASSERT_LT(std::hypot(across, down + 2.0 * g_dt) * k_debris_restitution, rest);
+    expectWallHitFallsOn({0.0, across, -down});
+}
+
+// Fix round 2 (D26): a slow mostly-downward hit on the floor rests the piece at that hit.
+TEST(StepDebrisTest, ASlowMostlyDownwardHitRests) {
+    GameMap const map = flatFloor();
+    double const g_dt = k_gravity.numerical_value_in(mm / (s * s)) *
+                        static_cast<double>(k_debris_max_step_ns) * 1e-9;
+    double const rest = mmPerS(k_debris_rest_speed);
+    double const r = 50.0;
+    double const cast = k_debris_cast_step_mm.numerical_value_in(mm);
+    Vec3<double> const v{0.1 * rest, 0.0, -rest};
+    ASSERT_LT(std::hypot(v.x, rest + 4.0 * g_dt) * k_debris_restitution, rest);
+    std::vector<DebrisPiece> pieces{spherePiece({0.0, 0.0, r + 5.0}, r, v)};
+    bool rested = false;
+    for (int i = 0; i < 4 && !rested; ++i) {
+        stepDebris(pieces, map, k_debris_max_step_ns);
+        rested = pieces[0].resting;
+    }
+    EXPECT_TRUE(rested);
+    EXPECT_GT(center(pieces[0]).z, 0.0);
+    EXPECT_LE(center(pieces[0]).z, r + cast);
+}
+
 // Fix round 1: a slow upward hit into the underside of a box structure reverses and damps the
 // velocity; the piece does not rest against the ceiling but falls on to the floor.
 TEST(StepDebrisTest, AnUpwardHitIntoACeilingDoesNotRestThePiece) {
