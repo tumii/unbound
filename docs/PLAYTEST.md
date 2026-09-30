@@ -820,3 +820,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 941. **Throw.** Throw a grenade on each suit. Correct: the round leaves from the utility arm's hand.
 942. **Hits beside the body.** Duel a bot as heavy. Hits beside the visible body, inside the capsule, still count; this is expected. Judge whether it feels wrong and note the suit and distance.
 943. **First person.** Each suit. Correct: forearm and hand on the gun; the viewmodel does not block more of the screen than before (the heavy's left arm now sits further toward the centre, same area).
+
+## FX. Palette move (PLAN-move-projectile-palette-narrow-overcharge merged 2026-09-30 `687613d`; nothing drawn changes, 21 scene renders byte-identical; optional sanity check)
+
+944. **Overcharge and hurt rings.** `./play`, light suit, dash (double-tap jet with a direction held). Correct: for 0.6 s the crosshair shows the cyan overcharge ring inside the border and the arm row pulses cyan; the suit border blinks cyan in the 2D view. Then take a hit: the red hurt ring flashes outside the border, brighter toward the attacker. Wrong: any of these in another colour (yellow, white) or missing.

@@ -1415,7 +1415,7 @@ history of `docs/plans/PLAN-keymapping.md`)
 - **Payload colour language** (PLAN-night2-color-redesign, merged 2026-09-20
   `924850c`; design in the plan's git history; PLAYTEST §CT; scenes
   `tools/scene_viewer/scenes/color_{a,b,c,d}_*.sh`). One hue per grenade
-  payload in `world/projectile_palette.hpp` (`payloadHue`: explosive red,
+  payload in `unbound/common/weapon/projectile_palette.hpp` (moved from `world/` by PLAN-move-projectile-palette-narrow-overcharge, `687613d`; the hues are `Color` now) (`payloadHue`: explosive red,
   kinetic orange, shock cyan = `k_shock_hue`; draw sites go through
   `projectileDisplayHue` / `render/visuals.hpp` `colorForProjectile`): grenade
   body, trail and blast in both backends, a flat payload plate on a mine's top
@@ -1464,7 +1464,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   swallows the dash while the arm holds the flag; the sim has no such rule.
   Seen since PLAN-overcharge-visuals (merged 2026-09-20 `d567eee`, PLAYTEST
   §CP): `render/overcharge_visual.hpp` `k_overcharge_color` and
-  `overchargeBlinkOn(state)` (the odd half-periods of
+  `overchargeBlinkOn(overcharged, now)` (the odd half-periods of
   `k_shield_blink_half_period_ns`, opposite to the shield-regen blink); 3D: a
   yellow silhouette ring via `EntityRenderer::addOutlineCapsule` (a fourth,
   front-face-culled pipeline, alpha `k_overcharge_outline_alpha`, body and team
