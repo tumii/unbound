@@ -474,6 +474,44 @@ cc_test(
     ],
 )
 
+# PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
+cc_test(
+    name = "skeleton_frame_test",
+    srcs = ["skeleton_frame_test.cc"],
+    deps = [
+        ":body_frame",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: torsoSkeletonPose.
+cc_test(
+    name = "body_motion_test",
+    srcs = ["body_motion_test.cc"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-skeleton-joint-tree: bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
 # stepWorld smoke of a weapon switch and one shot per suit.
 cc_test(
