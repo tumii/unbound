@@ -3,23 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <numbers>
+#include <optional>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/state.hpp"
-#include "unbound/game/shock.hpp"
 
 namespace unbound::render {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.vitals.energy = suit::describe(state.suit_type).energy;
-    state.vitals.armor = suit::describe(state.suit_type).armor;
-    state.arm.items_ready = suit::describe(state.suit_type).grenades;
-    return state;
-}
 
 // The tick every sample below is evaluated at.
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
@@ -27,26 +16,20 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 // --- hurtRingAlpha ---
 
 TEST(HurtRingAlphaTest, UnsetLastDamageIsZero) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = std::nullopt;
-    EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
+    EXPECT_EQ(hurtRingAlpha(std::nullopt, true, k_now), 0.0f);
+    EXPECT_EQ(hurtRingAlpha(std::nullopt, false, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, AgeZeroIsPeak) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = k_now;
-    EXPECT_FLOAT_EQ(hurtRingAlpha(state, k_now), k_hurt_ring_peak_alpha);
+    EXPECT_FLOAT_EQ(hurtRingAlpha(k_now, true, k_now), k_hurt_ring_peak_alpha);
 }
 
 TEST(HurtRingAlphaTest, MidAgeStrictlyDecreasesOverTwoSamples) {
-    PlayerState early = freshAgent();
-    early.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
+    TickPoint const early = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
+    TickPoint const late = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 2);
 
-    PlayerState late = early;
-    late.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 2);
-
-    float const early_alpha = hurtRingAlpha(early, k_now);
-    float const late_alpha = hurtRingAlpha(late, k_now);
+    float const early_alpha = hurtRingAlpha(early, true, k_now);
+    float const late_alpha = hurtRingAlpha(late, true, k_now);
     EXPECT_GT(early_alpha, 0.0f);
     EXPECT_LT(early_alpha, k_hurt_ring_peak_alpha);
     EXPECT_GT(late_alpha, 0.0f);
@@ -54,28 +37,20 @@ TEST(HurtRingAlphaTest, MidAgeStrictlyDecreasesOverTwoSamples) {
 }
 
 TEST(HurtRingAlphaTest, ExactlyDurationIsZero) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns));
-    EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
+    TickPoint const last = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns));
+    EXPECT_EQ(hurtRingAlpha(last, true, k_now), 0.0f);
 }
 
 TEST(HurtRingAlphaTest, BeyondDurationIsZero) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) * 2);
-    EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
+    TickPoint const last = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) * 2);
+    EXPECT_EQ(hurtRingAlpha(last, true, k_now), 0.0f);
 }
 
-TEST(HurtRingAlphaTest, DeadAgentIsZero) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = k_now;
-    state.vitals.armor = 0;
-    EXPECT_EQ(hurtRingAlpha(state, k_now), 0.0f);
-}
+TEST(HurtRingAlphaTest, DeadAgentIsZero) { EXPECT_EQ(hurtRingAlpha(k_now, false, k_now), 0.0f); }
 
 TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = tickFromNanos(1'000'000'000 + 50'000'000);
-    EXPECT_FLOAT_EQ(hurtRingAlpha(state, k_now), k_hurt_ring_peak_alpha);
+    TickPoint const last = tickFromNanos(1'000'000'000 + 50'000'000);
+    EXPECT_FLOAT_EQ(hurtRingAlpha(last, true, k_now), k_hurt_ring_peak_alpha);
 }
 
 // The ease-out is quadratic, not linear (hurtRingAlpha's own \detail): at a quarter of the
@@ -83,9 +58,8 @@ TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
 // what keeps sustained fire (repeated hits well under the duration apart) visibly pulsing instead
 // of sitting near-solid.
 TEST(HurtRingAlphaTest, DropsFasterThanALinearFadeEarlyOn) {
-    PlayerState state = freshAgent();
-    state.vitals.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
-    EXPECT_LT(hurtRingAlpha(state, k_now), 0.75f * k_hurt_ring_peak_alpha);
+    TickPoint const last = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
+    EXPECT_LT(hurtRingAlpha(last, true, k_now), 0.75f * k_hurt_ring_peak_alpha);
 }
 
 // --- hurtArcScreenAngle ---
@@ -176,44 +150,19 @@ TEST(HurtArcWeightTest, SymmetricLeftAndRightOfCentre) {
 
 // --- overchargeRingAlpha ---
 
-PlayerState overchargedState(NanosecondI64 remaining) {
-    PlayerState state = freshAgent();
-    state.vitals.armor = 100;
-    state.vitals.overcharge_remaining_ns = remaining;
-    return state;
+TEST(OverchargeRingAlphaTest, TruthTable) {
+    EXPECT_EQ(overchargeRingAlpha(true, true), k_overcharge_ring_alpha);
+    EXPECT_EQ(overchargeRingAlpha(false, true), 0.0f);
+    EXPECT_EQ(overchargeRingAlpha(true, false), 0.0f);
+    EXPECT_EQ(overchargeRingAlpha(false, false), 0.0f);
 }
 
-TEST(OverchargeRingAlphaTest, NotOverchargedIsZero) {
-    EXPECT_EQ(overchargeRingAlpha(overchargedState(0 * ns)), 0.0f);
-}
-
-TEST(OverchargeRingAlphaTest, SteadyForTheWholeOvercharge) {
-    EXPECT_EQ(overchargeRingAlpha(overchargedState(k_overcharge_ns)), k_overcharge_ring_alpha);
-    EXPECT_EQ(overchargeRingAlpha(overchargedState(k_overcharge_ns / 2)), k_overcharge_ring_alpha);
-    EXPECT_EQ(overchargeRingAlpha(overchargedState(1 * ns)), k_overcharge_ring_alpha);
-}
-
-TEST(OverchargeRingAlphaTest, BoundaryBetweenZeroAndOneNanosecondRemaining) {
-    EXPECT_EQ(overchargeRingAlpha(overchargedState(0 * ns)), 0.0f);
-    EXPECT_GT(overchargeRingAlpha(overchargedState(1 * ns)), 0.0f);
-}
-
-TEST(OverchargeRingAlphaTest, DeadAgentIsZero) {
-    PlayerState state = overchargedState(k_overcharge_ns);
-    state.vitals.armor = 0;
-    EXPECT_EQ(overchargeRingAlpha(state), 0.0f);
-}
-
-TEST(OverchargeRingAlphaTest, IndependentOfLastDamage) {
-    PlayerState unset = overchargedState(k_overcharge_ns / 2);
-    unset.vitals.last_damage = std::nullopt;
-    PlayerState fresh = unset;
-    fresh.vitals.last_damage = k_now;
-    PlayerState old = unset;
-    old.vitals.last_damage = tickFromNanos(1'000'000'000 - 4 * toNanos(k_hurt_ring_duration_ns));
-    EXPECT_GT(overchargeRingAlpha(unset), 0.0f);
-    EXPECT_EQ(overchargeRingAlpha(fresh), overchargeRingAlpha(unset));
-    EXPECT_EQ(overchargeRingAlpha(old), overchargeRingAlpha(unset));
+TEST(OverchargeRingAlphaTest, SymmetricInItsArguments) {
+    for (bool const a : {false, true}) {
+        for (bool const b : {false, true}) {
+            EXPECT_EQ(overchargeRingAlpha(a, b), overchargeRingAlpha(b, a));
+        }
+    }
 }
 
 // --- ringLayout ---
@@ -245,40 +194,33 @@ TEST(RingLayoutTest, OverchargeInnerEdgeStaysOutsideTheCentre) {
 
 // --- overchargeRingVertexAlpha ---
 
+constexpr float k_ring_alpha = overchargeRingAlpha(true, true);
+
 TEST(OverchargeRingVertexAlphaTest, ZeroAtTheInnerEdge) {
-    EXPECT_NEAR(overchargeRingVertexAlpha(overchargedState(k_overcharge_ns), 0.0f), 0.0f, 1e-6f);
+    EXPECT_NEAR(overchargeRingVertexAlpha(k_ring_alpha, 0.0f), 0.0f, 1e-6f);
 }
 
-TEST(OverchargeRingVertexAlphaTest, PeaksAtTheBorderWithTheSteadyAlpha) {
-    PlayerState const state = overchargedState(k_overcharge_ns);
-    EXPECT_FLOAT_EQ(overchargeRingVertexAlpha(state, 1.0f), overchargeRingAlpha(state));
+TEST(OverchargeRingVertexAlphaTest, PeaksAtTheBorderWithTheRingAlpha) {
+    EXPECT_FLOAT_EQ(overchargeRingVertexAlpha(k_ring_alpha, 1.0f), k_ring_alpha);
 }
 
 TEST(OverchargeRingVertexAlphaTest, StrictlyIncreasingTowardTheBorder) {
-    PlayerState const state = overchargedState(k_overcharge_ns);
-    float previous = overchargeRingVertexAlpha(state, 0.0f);
+    float previous = overchargeRingVertexAlpha(k_ring_alpha, 0.0f);
     for (int i = 1; i <= 10; ++i) {
-        float const current = overchargeRingVertexAlpha(state, static_cast<float>(i) / 10.0f);
+        float const current =
+            overchargeRingVertexAlpha(k_ring_alpha, static_cast<float>(i) / 10.0f);
         EXPECT_GT(current, previous) << "t = " << i / 10.0;
         previous = current;
     }
 }
 
 TEST(OverchargeRingVertexAlphaTest, ZeroOutsideItsSpan) {
-    PlayerState const state = overchargedState(k_overcharge_ns);
-    EXPECT_EQ(overchargeRingVertexAlpha(state, -0.01f), 0.0f);
-    EXPECT_EQ(overchargeRingVertexAlpha(state, 1.01f), 0.0f);
+    EXPECT_EQ(overchargeRingVertexAlpha(k_ring_alpha, -0.01f), 0.0f);
+    EXPECT_EQ(overchargeRingVertexAlpha(k_ring_alpha, 1.01f), 0.0f);
 }
 
-TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenNotOvercharged) {
-    PlayerState const state = overchargedState(0 * ns);
-    for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(state, t), 0.0f);
-}
-
-TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereForADeadAgent) {
-    PlayerState state = overchargedState(k_overcharge_ns);
-    state.vitals.armor = 0;
-    for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(state, t), 0.0f);
+TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenTheRingAlphaIsZero) {
+    for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(0.0f, t), 0.0f);
 }
 
 // --- hurtRingOuterPx ---

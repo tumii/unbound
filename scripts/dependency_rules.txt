@@ -527,10 +527,8 @@ render:hud -> render:spectator_hud_geometry
 ui -> render:spectator_row
 
 # The overcharge blink and the HUD rings (PLAN-overcharge-visuals, PLAN-hurt-ring, both
-# 2026-09-20; rules added 2026-09-30). The last three are TEMPORARY, so the later --check stages run again:
-# docs/backlog/move-projectile-palette-narrow-overcharge.md removes -> world (the palette moves
-# to //unbound/common) and both -> physics edges (the functions take values, not a PlayerState).
-# Delete these three lines with that change.
+# 2026-09-20). Both leaves take values, not a PlayerState, and read the shock colour from
+# //unbound/common:projectile_palette (PLAN-move-projectile-palette-narrow-overcharge).
 render:hud -> render:hud_overlay_tuning
 render:hud -> render:hurt_ring
 render:hud -> render:overcharge_visual
@@ -540,4 +538,3 @@ render:overcharge_visual -> render:visuals
 render:overcharge_visual -> common
 render:hud_overlay_tuning -> common
 render:entity_visual_tuning -> common
-render:hurt_ring -> physics

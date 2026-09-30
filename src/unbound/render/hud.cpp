@@ -475,25 +475,31 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerF
 ///   `center`, sized off `render::ringLayout(viewport_h)`, as two separate meshes on either side
 ///   of the shared border.
 /// \detail The overcharge ring (colour `render::k_overcharge_color`) spans [border - width,
-///   border] with alpha `render::overchargeRingVertexAlpha(snap, t)`; it draws on every frame of
-///   an overcharge and not at all while `render::overchargeRingAlpha(snap)` is 0. The hurt ring
-///   (always `render::k_hurt_ring_color`, also while overcharged) spans [border,
-///   `render::hurtRingOuterPx`] with alpha `render::hurtRingVertexAlpha(hurtRingAlpha(snap, now),
-///   weight, t)`, `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle`
-///   derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view
-///   yaw (the 2D slice view) the weight is 1 and the outer radius `border + width` uniformly. It
-///   draws nothing while `hurtRingAlpha` is 0.
+///   border] with alpha `render::overchargeRingVertexAlpha(overcharge_alpha, t)`,
+///   `overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive)` and `alive =
+///   snap.vitals.armor > 0`; it draws on every frame of an overcharge and not at all while
+///   `overcharge_alpha` is 0. The hurt ring (always `render::k_hurt_ring_color`, also while
+///   overcharged) spans [border, `render::hurtRingOuterPx`] with alpha
+///   `render::hurtRingVertexAlpha(hurtRingAlpha(snap.vitals.last_damage, alive, now), weight, t)`,
+///   `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle` derives from
+///   `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
+///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
+///   while `hurtRingAlpha` is 0.
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
                   float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
-    if (render::overchargeRingAlpha(snap) > 0.0f) {
+    bool const alive = snap.vitals.armor > 0;
+    float const overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive);
+    if (overcharge_alpha > 0.0f) {
         drawRingMesh(
             draw_list, center, render::k_overcharge_color,
             [&](double) { return layout.border_px - layout.width_px; },
             [&](double) { return layout.border_px; },
-            [&](float t, double) { return render::overchargeRingVertexAlpha(snap, t); });
+            [&](float t, double) {
+                return render::overchargeRingVertexAlpha(overcharge_alpha, t);
+            });
     }
-    float const ring_alpha = render::hurtRingAlpha(snap, now);
+    float const ring_alpha = render::hurtRingAlpha(snap.vitals.last_damage, alive, now);
     if (ring_alpha <= 0.0f) return;
     double const arc_center_rad =
         view_yaw_rad.has_value()
