@@ -3753,7 +3753,7 @@ free for spectators; RMB looks.
   burst). The settings menu has a closed "development (this session only, not saved)" section
   (slider, paused, reset), disabled outside local play. An amber `TIME <p>%` / `TIME PAUSED (<p>%)`
   label shows while not at 100 %. Poses now advance between ticks: `FrameScene::pose_ns` and
-  `pose/sub_tick.hpp` `subTickPoseState` advance the arm, switch, melee, throw and charge timers by
+  `animation/sub_tick.hpp` `subTickPoseState` advance the arm, switch, melee, throw and charge timers by
   the (monotone per snapshot) sub-tick fraction, so slow motion is smooth; scene_viewer keeps
   `pose_frac = 0` and its pictures are unchanged. Not a config field, never saved.
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
