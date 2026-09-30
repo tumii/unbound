@@ -121,7 +121,10 @@ struct WorldStepTiming {
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit, except for a
 ///   `k_landing` round -- the flag -- which deals none), resolves
 ///   projectile/agent and agent/agent collisions, spawns+applies explosions (splash damage reaches
-///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
+///   deployables too, no impulse), advances every deployable's shield regen, culls every live
+///   deployable whose centre x/y fails `boundsContain(effectivePlayBounds(map), ...)` on that
+///   same tick (the circle itself for a circle play area; hitpoints to 0, no blast, a
+///   `DeployableDestroyedEvent` with killer 0, never chain-detonated), and prunes despawned
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
 ///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
 ///   `PlayerState::vitals.last_damage_yaw` toward the hit's own origin -- see
