@@ -56,7 +56,7 @@ Two mechanisms exist:
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Pick saved loadout 1..9 for the next spawn (amber notice once it takes effect); alive or on the map screen; inert while spectating/watching, in a replay or live rewind, and in the kill-cam, where the spectator/playback keys own the keypad (PLAN-numpad-loadouts-and-flag-unearth) | `bind_loadout_1` .. `bind_loadout_9` | Keypad 1 .. Keypad 9 |
-| SPAWN NOW: release your held re-spawn once ready (kill-cam, spawn screen or in play while held; swallowed until ready) | `bind_spawn_now` | Return |
+| SPAWN NOW: release your held re-spawn once ready (kill-cam, spawn screen or in play while held); in play any key except view, playback, screen, screenshot and window keys also releases it, and a press before ready is latched (playtest fixups 2026-09-30) | `bind_spawn_now` | Return |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`, PLAN-live-spooling): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
 | Replay playback: jump forward 5 s (Shift: 30 s) | `bind_replay_forward` | Right |
@@ -181,3 +181,5 @@ settings menu).
 Chat command `/record [start [low|high] | stop]` (PLAN-replay-recording): status, start or stop a recording on the host; in local play it answers "local play does not record".
 
 During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button (Escape included) skips to the spawn screen; Escape does not open the menu there.
+
+Spectator HUD speed dial (playtest fixups 2026-09-30): besides −/label/+, drag the bar under it to set the playback speed directly (−400..+400 % in 5 % steps, 0 skipped; live watching ignores ≥ 100 %).

@@ -727,3 +727,21 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 887. **Numpad pick.** In play and alive, Keypad 2: "Loadout <row 2 name> selected" in amber, ~2 s, gone by ~3 s; your current body unchanged. K and spawn: row 2. On the map screen (team picked), Keypad 5 selects row 5 and its row lights up. Before a team is picked: no notice.
 888. **Keypad owners.** While watching (F8) Keypad 1/2/4/5 step the spectator camera and no notice appears (Keypad 7-9 do nothing); in a replay and in the kill-cam likewise. With chat (Y) open, numpad digits select nothing. NumLock on and off both work.
 889. **Layout.** 1280×720 and 1920×1080: the notice is centred and overlaps neither the score box, the time-scale label (Keypad + in local play), nor the REC label.
+
+## FK. Playtest fixups 2026-09-30 (merged `33a6adf`; arm root, speed snap/bar, set-speed spool rows, release classification and the flag launch tested; heavy arm and speed bar photographed in `/tmp/unbound_sv/fixups/`)
+
+890. **Heavy arm.** Heavy suit from behind: the utility arm sits as far out as the large-weapon arm, mirrored. Throw a grenade: it leaves the hand without clipping.
+891. **Any-key release.** Die (host with bots), let the held body count down; press W (or any movement key) before it is ready: you are released the moment it is ready. With no input you stay held. During the kill-cam a letter key skips into play on the held body. The spawn screen keeps its own keys.
+892. **Spectator crosshair.** First copy `spectator_element_13` from `configs/default.hud.cfg` into your personal hud config. Spectate (F8), follow a player in first person: the crosshair shows; also in a replay.
+893. **Speed bar.** In a replay or while rewinding live, drag the bar under the speed dial: the speed follows in 5 % steps (0 skipped); live, speeds of 100 % or more are ignored.
+894. **Flag unearth.** Drop your flag, disc the floor ~1 m beside it: it lifts moderately (push minus threshold); a weak blast does nothing; a strong one lifts it higher but not out of sight.
+
+## FL. Drop map (PLAN-drop-map merged 2026-09-30 `64cc07e`; circle bounds, whole-mm clamp, chord clamp, frustum/sphere collision and meshes, manifest/bake, spawn and the baked map tested; photographed in `/tmp/unbound_sv/drop-map/` (+ `r1/`, `r2/`))
+
+895. **Round wall.** `./play --map drop`, roam, 3D. Ski and jet into the wall at shallow and steep angles all around, including due west (x < 0). Correct: you stop at the yellow grid wall and glide along it; square cells, no seam. Wrong: bumps at intervals, a visible inward push, a seam. Over-corrected: sticky wall.
+896. **2D view.** `render_mode = 2d`: two vertical yellow crossing lines with ticks where the slice meets the circle, and you stop there; frustum sections are trapezoids (triangles above the top radius), spheres circles. Also switch to side view while skiing along the wall looking along it: you stay inside.
+897. **Towers.** Stand on a 1 m narrow tower top with each suit, then on a corner tower top; ski down a corner tower's side and grab it with ski held. Correct: solid flat tops, skiable sides. Wrong: falling through, jitter, stuck.
+898. **Spheres.** Jet onto the 3 m sphere over the peak, stand at the pole, walk outward: you slide off where the flank gets steep; no sinking, no catching on facets. Bump the small spheres.
+899. **Look.** Blue ripples, towers (grey rather than bone from the ground — known), red rims; towers plunge into the terrain; outer ring rises toward E/W, inner toward N/S; the wall cutting the corner tower tops — does it read right?
+900. **Spawns.** `./play --host --map drop`, `game_mode = tdm`, `bots = 5`: team 1 on the south corner tower tops, team 2 on the north ones, never at the foot; light and heavy.
+901. **Editor.** `./run_map_editor`, open drop: dashed circle bounds, circles for towers and spheres; the frustum/sphere inspector shows their own fields; move a small sphere, save, undo: `python3 maps/tools/map_pack.py check` clean, `play_bounds` and structure keys unchanged. Revert the source afterwards.
