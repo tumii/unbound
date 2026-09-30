@@ -58,8 +58,9 @@ inline constexpr MilliMeterF64 k_on_target = 0.01 * mm;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<HandGrip, 4> k_grips = {HandGrip::k_open, HandGrip::k_relaxed,
-                                             HandGrip::k_fist, HandGrip::k_trigger};
+constexpr std::array<HandGrip, 5> k_grips = {HandGrip::k_open, HandGrip::k_relaxed,
+                                             HandGrip::k_fist, HandGrip::k_trigger,
+                                             HandGrip::k_cradle};
 constexpr std::array<BodySide, 2> k_sides = {BodySide::k_left, BodySide::k_right};
 constexpr std::array<Digit, 3> k_digits = {Digit::k_thumb, Digit::k_index, Digit::k_mitt};
 
@@ -268,6 +269,16 @@ TEST(DigitCurlTest, ARelaxedHandCurlsEveryDigitStrictlyBetweenFlatAndClosed) {
         EXPECT_LT(c.proximal, k_half_pi);
         EXPECT_GT(c.distal, 0.0);
         EXPECT_LT(c.distal, k_half_pi);
+    }
+}
+
+TEST(DigitCurlTest, ACradleRaisesTheThumbAtARightAngleAndLeavesTheFingersFlat) {
+    DigitCurl const thumb = digitCurl(HandGrip::k_cradle, Digit::k_thumb);
+    EXPECT_DOUBLE_EQ(thumb.proximal, k_half_pi);
+    EXPECT_EQ(thumb.distal, 0.0);
+    for (Digit const d : {Digit::k_index, Digit::k_mitt}) {
+        EXPECT_EQ(digitCurl(HandGrip::k_cradle, d).proximal, 0.0);
+        EXPECT_EQ(digitCurl(HandGrip::k_cradle, d).distal, 0.0);
     }
 }
 
@@ -765,6 +776,113 @@ TEST(WristLaserClearanceTest, TheBeamEntersNoBoxOfThePointingHand) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- the cradle and the steadying hand ---
+
+TEST(HandPoseTest, ACradleLaysTheFingersFlatAndRaisesTheThumbTowardThePalmSide) {
+    for (suit::SuitType const suit : k_suits) {
+        HandGeometry const& g = suitHand(suit);
+        DigitGeometry const& thumb = g.digits[toUnderlying(Digit::k_thumb)];
+        Length const a = MilliMeterF64{g.palm_half.right};
+        Length const l1 = MilliMeterF64{thumb.proximal_length};
+        Length const l2 = MilliMeterF64{thumb.distal_length};
+        Length const t = MilliMeterF64{g.digits[toUnderlying(Digit::k_index)].half_thickness};
+        for (BoneFrame const& f : frames()) {
+            Vec3<Length> const palm = palmOf(suit, f);
+            for (BodySide const side : k_sides) {
+                double const s = sideSign(side);
+                HandPose const h = handPose(suit, side, f, HandGrip::k_cradle);
+                for (HandPart const p : {HandPart::k_index_proximal, HandPart::k_index_distal,
+                                         HandPart::k_mitt_proximal, HandPart::k_mitt_distal}) {
+                    expectDirNear(f.forward, part(h, p).forward, 1e-12);
+                    expectDirNear(f.right, part(h, p).right, 1e-12);
+                    for (Vec3<Length> const& k : corners(part(h, p))) {
+                        EXPECT_LE(abs(dot(k - palm, f.up)), t + k_tol);
+                    }
+                }
+                for (auto const& [p, up] :
+                     {std::pair{HandPart::k_thumb_proximal, -(l1 / 2.0)},
+                      std::pair{HandPart::k_thumb_distal, -(l1 + l2 / 2.0)}}) {
+                    WeaponBoxPose const& b = part(h, p);
+                    expectDirNear(f.up * -1.0, b.forward, 1e-12);
+                    expectDirNear(f.forward, b.right, 1e-12);
+                    EXPECT_QUANTITY_NEAR(-a * s, dot(b.center - palm, f.right), k_tol);
+                    EXPECT_QUANTITY_NEAR(up, dot(b.center - palm, f.up), k_tol);
+                }
+            }
+        }
+    }
+}
+
+// humanArmPoses' `k_steady` consequences for a settled steadying hand on its target (not turned,
+// wrist inside the reach): no point strictly inside `B`, the raised thumb's inner face in `B`'s
+// left face plane; at the edge's front end the hand does not overlap the settled right hand, and
+// when the muzzle limit decides the placement the fingertips are at or behind `B`'s front face.
+TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightHand) {
+    int checked = 0;
+    int front_end = 0;
+    for (HoldCase const& hc : holdCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
+        HandGeometry const& g = suitHand(hc.suit);
+        DigitGeometry const& mitt = g.digits[toUnderlying(Digit::k_mitt)];
+        BodyProportions const& p = suitGeometry(hc.suit).body_proportions;
+        Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+        for (double const yaw_deg : {0.0, 125.0}) {
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                WeaponAim const aim =
+                    aimAt(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg), 10'000.0);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                if (arms.left.hold != HandHold::k_steady) continue;
+                WeaponBoxPose const b = gripBox(state, aim, hc.slot);
+                if (dot(arms.left.hand_forward, b.forward) < 1.0 - 1e-12) continue;
+                if (magnitude(arms.left.wrist - arms.left.shoulder) > reach - 1e-3 * mm) continue;
+                ++checked;
+                SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " " << weapon::name(w)
+                                                  << " yaw " << yaw_deg << " pitch " << pitch_deg);
+                EXPECT_EQ(arms.left.grip, HandGrip::k_cradle);
+                HumanHandPoses const hands = humanHandPoses(state, aim, k_now);
+                for (WeaponBoxPose const& box : hands.left.parts) {
+                    EXPECT_FALSE(boxesOverlap(box, b));
+                }
+                Length thumb_inner = -1e9 * mm;
+                for (HandPart const tp : {HandPart::k_thumb_proximal, HandPart::k_thumb_distal}) {
+                    for (Vec3<Length> const& k : corners(part(hands.left, tp))) {
+                        thumb_inner = std::max(thumb_inner, dot(k - b.center, b.right));
+                    }
+                }
+                EXPECT_QUANTITY_NEAR(-b.half_extents.x, thumb_inner, 1e-3 * mm);
+
+                // The edge's front end: the palm centre `m` ahead of B's centre.
+                Length const z = b.half_extents.z;
+                Length const e =
+                    MilliMeterF64{g.palm_half.forward + mitt.proximal_length + mitt.distal_length};
+                Length const before_muzzle = std::min(z * (2.0 / 3.0), z - e);
+                Length const after_right = MilliMeterF64{weaponTriggerBox(w)->offset.forward} +
+                                           detail::handForwardReach(hc.suit, HandGrip::k_trigger) +
+                                           MilliMeterF64{g.palm_half.forward};
+                Length const m = std::max(before_muzzle, after_right);
+                Length const ahead = dot(palmCenter(hc.suit, arms.left) - b.center, b.forward);
+                if (abs(ahead - m) > 1e-3 * mm) continue;
+                ++front_end;
+                for (WeaponBoxPose const& l : hands.left.parts) {
+                    for (WeaponBoxPose const& r : hands.right.parts) {
+                        EXPECT_FALSE(boxesOverlap(l, r));
+                    }
+                }
+                if (before_muzzle >= after_right) {
+                    for (WeaponBoxPose const& box : hands.left.parts) {
+                        for (Vec3<Length> const& k : corners(box)) {
+                            EXPECT_LE(dot(k - b.center, b.forward), z + 1e-3 * mm);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+    EXPECT_GT(front_end, 0);
 }
 
 // --- pistolMagazinePose against the left hand ---
