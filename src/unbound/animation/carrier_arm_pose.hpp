@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -49,10 +50,13 @@ struct CarrierArmPoses {
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
 ///   `suitGeometry(state.suit_type).carriers`) skipped.
 /// \pre `aim.frame` unit; `state.suit_type` valid; `state.slots.current`, `state.slots.previous`
-///   < `k_inventory_slot_count`.
-/// \detail With `h = detail::headingBasis(aim.frame)`, `world_up = (0, 0, 1)`, `P =
-///   detail::bodyPoint(state, h, .)`, `t = slotSwitchProgress(state, now)` and `boxes =
-///   weaponBoxPoses(state, aim, now)`. A carrier's slot `s` is the first numbered slot
+///   < `k_inventory_slot_count`; every field of `motion` finite.
+/// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone:
+///   `h.right = Q.right`, `h.horizontal = Q.forward`, `world_up = Q.up` (with the zero motion
+///   exactly the heading basis `detail::headingBasis(aim.frame)` and world up), `P =
+///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion `detail::bodyPoint(state,
+///   headingBasis(aim.frame), .)` within 1e-6 mm), `t = slotSwitchProgress(state, now)` and `boxes
+///   = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered slot
 ///   (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
 ///   carrier`; `B = boxes[s]`, `(x, y, z) = B.half_extents`.
 ///
@@ -99,9 +103,10 @@ struct CarrierArmPoses {
 ///     to the waypoints the former hint, all three inner joints stood off, folded a joint forward
 ///     into the pack). A candidate clears when no sample of its
 ///     segments `joint[1..5]` (41 per segment) lies inside the `k_chest`, `k_abdomen` or
-///     `k_backpack` box of `suitBody` (placed like `bodyPartPoses`), when at rest (the pair's slot
-///     neither current nor the just-left previous slot) every `joint[1..5]` lies within `max(
-///     backpack_half.right, z) + 2 * segment_radius` of the mirror plane (a stowed gun longer
+///     `k_backpack` box of `suitBody` (placed like `bodyPartPosesOn(state, Sk)`), when at rest
+///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
+///     within `max(backpack_half.right, z) + 2 * segment_radius` of the mirror plane (the plane
+///     through `Q.origin` normal to `Q.right`; a stowed gun longer
 ///     than the pack is wide reaches past its side), and no sample lies within
 ///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box (the other pair's
 ///     stow, or its gun mid-switch). Otherwise the
@@ -130,8 +135,9 @@ struct CarrierArmPoses {
 ///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2; draft "heavy slot
 ///   assumes a rail attached to the weapons bottom"): the joints of `weaponArmPoseAt(state,
-///   aim.frame, -1, T)` with `T = A + (K - A) * τ`, `A = armGripPoint(B, +z)` the front of the
-///   rail (the bottom face), `K = triggerGripPoint(B, weapon)` and `τ = t` while `s` is current
+///   aim.frame, -1, G, motion)` with `G = A + (J - A) * τ`, `A = armGripPoint(B, +z)` the front
+///   of the rail (the bottom face), `J = triggerGripPoint(B, weapon)` and `τ = t` while `s` is
+///   current
 ///   (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t < 1`), 0
 ///   otherwise. So at rest the effector holds the hanging gun at the front of its rail
 ///   (`hangingWeaponPose`), and as the gun blends to the firing pose it slides along its rail past
@@ -143,12 +149,22 @@ struct CarrierArmPoses {
 ///   161 mm at -45, the arm stretched straight toward the trigger); every large weapon reaches at
 ///   level aim, and a smaller gun on the large carrier (shorter, so its trigger lies further
 ///   forward of the mount) only at upward pitches. It never hands over. Without a large weapon:
-///   `armForward(weaponArmRoot(state, aim.frame, -1), aim.frame, armKeyframeDirections(
+///   `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q, armKeyframeDirections(
 ///   k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
 ///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.
+///
+///   Motion. `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. For every `motion`, with `C` the rigid map that takes the rest chest frame onto the
+///   posed one: `joint[0]` and `joint[1]` of every arm, and every joint of a folded member, are `C`
+///   of their zero-motion points; a holding member's effector is on its target within
+///   `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the target is still
+///   within `4L` of `joint[1]`.
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
-                                              TickPoint now);
+                                              TickPoint now, BodyMotion const& motion = {});
 
 }  // namespace unbound
