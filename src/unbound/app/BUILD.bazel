@@ -428,6 +428,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/world",
+        "//unbound/common:weapon",
     ],
 )
 

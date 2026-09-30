@@ -1463,6 +1463,7 @@ int main(int argc, char** argv) {
     unbound::app::HoldOrToggle marker_laser_key;
     unbound::app::PreviewOverlayCache preview_cache;
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
+    std::uint64_t ballistic_tilt_epoch = 0;
     std::uint64_t next_constraint_request_id = 1;
     // Which camera is actually on screen: a following spectator's IS the
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
@@ -4496,20 +4497,23 @@ int main(int argc, char** argv) {
             scene.marker_beams.insert(scene.marker_beams.end(), previews.agent_beams.begin(),
                                       previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
-            std::vector<unbound::PlayerState> tilt_agents;
-            if (ego_in_world) tilt_agents.push_back(snapshot);
-            tilt_agents.insert(tilt_agents.end(), bots.begin(), bots.end());
-            scene.ballistic_tilts =
-                ballistic_tilt_cache.update(view->world_tick, tilt_agents, map, view->constraint);
-            std::optional<std::uint64_t> const crosshair_owner =
-                scene.follow_active
-                    ? (scene.follow_first_person ? std::optional{scene.follow_state.agent_id}
-                                                 : std::nullopt)
-                    : (scene.ego_has_body ? std::optional{snapshot.agent_id} : std::nullopt);
-            scene.crosshair_launch_elevation_rad =
-                unbound::app::crosshairLaunchElevation(scene.ballistic_tilts, crosshair_owner);
+            if (view->round_epoch != ballistic_tilt_epoch) {
+                ballistic_tilt_cache.reset();
+                ballistic_tilt_epoch = view->round_epoch;
+            }
+            if (!ballistic_tilt_cache.current(view->world_tick)) {
+                std::vector<unbound::PlayerState> tilt_agents;
+                if (ego_in_world) tilt_agents.push_back(snapshot);
+                tilt_agents.insert(tilt_agents.end(), bots.begin(), bots.end());
+                static_cast<void>(ballistic_tilt_cache.update(view->world_tick, tilt_agents, map,
+                                                              view->constraint));
+            }
+            scene.ballistic_tilts = ballistic_tilt_cache.tilts();
+            scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
+                scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         } else {
             preview_cache.reset();
+            ballistic_tilt_cache.reset();
         }
 
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for

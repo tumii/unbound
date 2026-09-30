@@ -100,7 +100,24 @@ struct BallisticLaunch {
     Vec3Point<ExactLength> aim_point;
     /// `asin(d2.z)`, radians in (-pi/2, pi/2): the solved launch elevation above the horizontal.
     double elevation_rad = 0.0;
+    /// The mark `Q` the launch aims onto (`ballisticMark`).
+    Vec3Point<ExactLength> mark;
+    /// The second-pass muzzle `O2`, whole mm.
+    Vec3Point<ExactLength> muzzle;
 };
+
+/// \brief The mark `Q` a ballistic launch of `author`'s shot from `slot` aims onto, or `nullopt`
+///   when `ballisticAimApplies(author, slot, constraint)` is false or the laser ray ends on
+///   neither an agent nor a solid.
+/// \pre as `ballisticAimApplies`.
+/// \detail The ray is `castLaserRay(agents, map, author.agent_id, eyePoint(author),
+///   aimDirFromViewAngles(author), k_marker_laser_range_mm, k_marker_laser_solid_step_mm)`; `Q`
+///   is its `end`, raised by the radius of the weapon's projectile body when it ended on a solid
+///   (not on an agent), each component rounded to whole mm. No flight is simulated, so this is
+///   cheap next to `ballisticLaunch`. Pure.
+[[nodiscard]] std::optional<Vec3Point<ExactLength>> ballisticMark(
+    std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
+    PlayerState const& author, std::uint8_t slot);
 
 /// \brief The ballistic launch of `author`'s shot from `slot` onto the wrist laser's mark, or
 ///   `nullopt` when the ballistic aim does not apply.
@@ -120,10 +137,8 @@ struct BallisticLaunch {
 ///   mm, `elevation_rad = asin(d2.z)`. (Two passes because the muzzle moves with the aim.) So a
 ///   shot launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes
 ///   through `Q` on the low arc, or comes nearest to it when `Q` is out of reach. The laser ray is
-///   the one the drawn beam uses, so the mark is where the player sees the beam end. The
-///   presentation draws the large weapon of an agent whose launch this is pointing at
-///   `aim_point` with `slot` the current slot and `first_projectile_id = (agent_id << 32) |
-///   projectiles_spawned`, the id its next shot gets. Pure; costs up to two full solves.
+///   the one the drawn beam uses, so the mark is where the player sees the beam end. `mark` is
+///   `Q` (`ballisticMark`) and `muzzle` is `O2`. Pure; costs up to two full solves.
 [[nodiscard]] std::optional<BallisticLaunch> ballisticLaunch(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, std::uint64_t first_projectile_id);

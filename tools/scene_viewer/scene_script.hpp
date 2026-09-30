@@ -88,7 +88,9 @@ struct SceneAction {
         /// The wrist laser (`PlayerControls::laser_held`, PLAN-wrist-laser), token
         /// `laser:<ms>`, the same form as `jet:<ms>`: held for `duration_ms`. The real game sets
         /// it from V; the sim copies it into `AgentLook::laser_on`, so the acting agent's left
-        /// arm points and its beam is drawn.
+        /// arm points and its beam is drawn. With the large carrier current the laser is always
+        /// on and the press instead flips the dumb-fire latch (`AgentLook::large_laser_off`,
+        /// `nextLargeLaserOff`): a `laser:<ms>` tap switches it off, a second tap back on.
         k_laser,
     };
     Kind kind = Kind::k_fire;

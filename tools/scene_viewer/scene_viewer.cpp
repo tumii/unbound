@@ -37,6 +37,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -751,7 +752,8 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.laser_on = script.laser;
+            preview_inputs.laser_on =
+                script.laser && !unbound::largeCarrierCurrent(scene_input.ego);
             preview_inputs.viewer_id = scene_input.ego.agent_id;
             preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
@@ -789,13 +791,8 @@ int main(int argc, char** argv) {
         }
         scene.ballistic_tilts =
             unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
-        std::optional<std::uint64_t> const crosshair_owner =
-            scene.follow_active
-                ? (scene.follow_first_person ? std::optional{scene.follow_state.agent_id}
-                                             : std::nullopt)
-                : (scene.ego_has_body ? std::optional{scene.ego.agent_id} : std::nullopt);
-        scene.crosshair_launch_elevation_rad =
-            unbound::app::crosshairLaunchElevation(scene.ballistic_tilts, crosshair_owner);
+        scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
+            scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;

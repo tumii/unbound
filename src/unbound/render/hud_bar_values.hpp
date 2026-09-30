@@ -54,6 +54,15 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   caption>", "Arm". Pure.
 [[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
+/// \brief The name a weapon row of `snap`'s `slot` starts with: `weapon::displayName` of the
+///   slot's weapon, followed by " (dumb fire)" when the slot is carried by the large carrier
+///   (`carrierClass(snap.suit_type, snap.loadout.weapons, slot) == k_large`) and
+///   `snap.look.large_laser_off` is set -- the persistent, colour-independent cue that the large
+///   weapon's laser and ballistic aim are switched off. The cue shows whether or not that slot
+///   is current (the latch survives switches). Pure.
+/// \pre `slot < k_inventory_slot_count`; `snap.suit_type` valid.
+[[nodiscard]] std::string weaponRowName(PlayerState const& snap, std::uint8_t slot);
+
 /// \brief The arm slot's bar fill in [0, 1].
 /// \detail While charging (`arm.charge_ns > 0`): `arm.charge_ns / armSpinupNs(snap.arm_item)`
 ///   (weapon.hpp; 1 once the spin-up is reached, and immediately 1 when `armSpinupNs` is 0 --

@@ -230,6 +230,7 @@ cc_library(
         "//unbound/game:shield",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         ":hud_layout",
         ":speed_unit",
         "//src/unbound/physics:types",

@@ -82,7 +82,7 @@ struct PreviewOverlays {
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
 ///   Let `L = laser_on || laserShown(ego)` (pose/human_arm_pose.hpp: V, or the large weapon
-///   held).
+///   held and not latched off).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with

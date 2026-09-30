@@ -498,19 +498,25 @@ class Renderer3d final : public Renderer {
                              aimDirFromViewAngles(s.ego));
         }
         return withBallisticTilt(
-            s, s.ego.agent_id,
+            s, s.ego,
             weaponAimForLook(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_ego_look_aim)),
                              s.look_heading_yaw, s.look_view_pitch));
     }
 
-    /// \brief `aim` with its `target` replaced by the `aim_point_mm` of `agent_id`'s entry in
-    ///   `s.ballistic_tilts` (whole mm, `roundedAimPoint`), `aim` unchanged when it has none. The
-    ///   frame is kept, so only the held weapons' barrels (which point at the target) tilt.
-    [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s, std::uint64_t agent_id,
+    /// \brief `aim` with its `target` replaced by the `aim_point_mm` of `agent`'s entry in
+    ///   `s.ballistic_tilts`, moved by `agent.body.position - agent_position_mm` (the drawn
+    ///   sub-tick blend), rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
+    ///   none. The frame is kept, so only the held weapons' barrels (which point at the target)
+    ///   tilt.
+    [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s, PlayerState const& agent,
                                                      WeaponAim aim) {
         for (BallisticTilt const& tilt : s.ballistic_tilts) {
-            if (tilt.agent_id != agent_id) continue;
-            aim.target = roundedAimPoint(tilt.aim_point_mm);
+            if (tilt.agent_id != agent.agent_id) continue;
+            unbound::Vec3<Length> const feet = toLength(agent.body.position);
+            aim.target = roundedAimPoint(Vec3d{
+                tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
+                tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
+                tilt.aim_point_mm.z + feet.z.numerical_value_in(mm) - tilt.agent_position_mm.z});
             break;
         }
         return aim;
@@ -535,7 +541,7 @@ class Renderer3d final : public Renderer {
     ///   `withBallisticTilt`.
     [[nodiscard]] WeaponAim agentAim(FrameScene const& s, PlayerState const& agent) const {
         if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoAim(s);
-        return withBallisticTilt(s, agent.agent_id, weaponAimOf(agent));
+        return withBallisticTilt(s, agent, weaponAimOf(agent));
     }
 
     // The camera sits inside this agent's head: a spectator following it in
@@ -1104,7 +1110,7 @@ class Renderer3d final : public Renderer {
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 WeaponAim const remote_aim =
-                    withBallisticTilt(s, agent.state.agent_id, weaponAimOf(agent.state));
+                    withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
                                     color, effect);
                 if (std::optional<SDL_FColor> const shell_color =
