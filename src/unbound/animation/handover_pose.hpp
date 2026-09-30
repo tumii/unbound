@@ -215,10 +215,10 @@ namespace detail {
 ///   torsoSkeletonPose(state, aim.frame, motion)` and `b` the key's bone (`k_pelvis` for
 ///   `k_hip_down` and `k_hip_up`, `k_chest` for every other key): `R`, `F`, `U` the `right`,
 ///   `forward`, `up` of `T.bones[b]`, `P(o) = restPointOn(suit, T, b, o)`; with the zero motion
-///   that is `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)` exactly and `P(o) =
-///   detail::bodyPoint(state, h, o)` within 1e-6 mm (`h = detail::headingBasis(aim.frame)`).
-///   With `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)` and a box written `{forward, up,
-///   right; center}`, the small carrier's keys are:
+///   that is `R = h.right`, `F = h.horizontal`, `U = (0, 0, 1)` exactly and `P(o)` the
+///   point `detail::bodyPoint` places at `h` for `o`, within 1e-6 mm (`h =
+///   detail::headingBasis(aim.frame)`). With `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)`
+///   and a box written `{forward, up, right; center}`, the small carrier's keys are:
 ///   - `k_stow`: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_bottom + s) - F*y +
 ///     U*x}` with `s = G.carriers.small_pair.segment_radius + k_stow_gap`: lying across the lower
 ///     pack pointing left, rolled so its top face lies on the plane `k_stow_gap` behind the pack's

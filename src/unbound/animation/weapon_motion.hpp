@@ -633,8 +633,9 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   switch blend is computed in its own frame and the blend is unchanged. For a settled state (no
 ///   switch in progress) the box of every pair-carried or large-carried slot that is not the
 ///   current slot is `C` of its zero-motion box (centre and axes), `C` the rigid map that takes
-///   the rest chest frame onto the posed one; the current slot's held box is unchanged by
-///   `motion`.
+///   the rest chest frame onto the posed one; the current slot's held box (a numbered slot) does
+///   not depend on `motion`: its axes exactly, its centre within 1e-9 mm (a pair-carried slot's
+///   settled box is the blend `blendWeaponPose(H, G, 1)`, whose centre rounds through `H`).
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
 weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                BodyMotion const& motion = {}) {

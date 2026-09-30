@@ -366,8 +366,8 @@ struct FlagReach {
 /// \detail With `h = detail::headingBasis(aim.frame)`, `Q` the chest bone of
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (the heading's axes with the zero motion), the
 ///   root `R = restPointOn(suit, torsoSkeletonPose(state, aim.frame, motion), k_chest,
-///   suitGeometry(suit).arm.root)` (`detail::bodyPoint(state, h, suitGeometry(suit).arm.root)`
-///   within 1e-6 mm with the zero motion), `segment_radius =
+///   suitGeometry(suit).arm.root)` (the root `detail::bodyPoint` places at
+///   `h`, within 1e-6 mm with the zero motion), `segment_radius =
 ///   suitGeometry(suit).arm.segment_radius`, lengths `(l1, l2, l3) =
 ///   suitGeometry(suit).arm.segment_lengths` (200, 200, 400 mm), `world(d) = boneDirection(Q, d)`,
 ///   `up = Q.up` (world up with the zero motion) and `FK(k) = armForward(R, Q,

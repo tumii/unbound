@@ -108,7 +108,7 @@ namespace detail {
 /// \pre `aim_dir` unit; `state.suit_type` valid.
 /// \detail For each `suitBody(state.suit_type)` part, with `heading =
 ///   detail::headingBasis(aim_dir)`: every point (`a`, and `b` of a capsule or cylinder) is
-///   `detail::bodyPoint(state, heading, offset)` of the part's body-frame offset (`part.a` /
+///   the point `detail::bodyPoint` places at `heading` for the part's body-frame offset (`part.a` /
 ///   `part.b`), within 1e-6 mm; for a sphere or box `b` is the feet (`bodyPoint` of the zero
 ///   offset, `state.body.position`, exactly). `radius` is the part's own, `kind`/`side`/`shape`
 ///   are copied. A box gets `box.center = a`, `box.forward = heading.horizontal`, `box.right =
