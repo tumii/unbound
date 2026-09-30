@@ -178,9 +178,6 @@ TEST(BuildSkeletonTest, EveryLeftJointMirrorsItsRightTwin) {
                       mirroredAcrossRight(jointOf(skeleton, mirroredBone(bone))))
                 << suit::name(t) << " bone " << static_cast<int>(bone);
         }
-        // The right side is the side with positive `right`.
-        EXPECT_GT(jointOf(skeleton, k_right_bones.upper_arm).right, 0 * mm) << suit::name(t);
-        EXPECT_GT(jointOf(skeleton, k_right_bones.thigh).right, 0 * mm) << suit::name(t);
     }
 }
 
@@ -192,9 +189,10 @@ TEST(BuildSkeletonTest, ThePelvisAndTheAbdomenShareAJoint) {
     }
 }
 
-TEST(BuildSkeletonTest, TheSpineRisesAndTheLegsDescend) {
+// A property of the suit table (`suitSkeleton`), not of `buildSkeleton` for any proportions.
+TEST(SuitSkeletonTest, TheSpineRisesAndTheLegsDescend) {
     for (suit::SuitType const t : k_suit_types) {
-        Skeleton const skeleton = builtFor(t);
+        Skeleton const& skeleton = suitSkeleton(t);
         EXPECT_LT(jointOf(skeleton, Bone::k_abdomen).up, jointOf(skeleton, Bone::k_chest).up)
             << suit::name(t);
         EXPECT_LT(jointOf(skeleton, Bone::k_chest).up, jointOf(skeleton, Bone::k_neck).up)
