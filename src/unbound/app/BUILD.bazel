@@ -8,14 +8,19 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 # build one, so a session <-> session_view split at the BUILD-target level would cycle.
 # SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
 # SDL-free header), so a session could be driven headlessly.
+# session_feed.hpp (PLAN-replay-playback) holds the view helpers the thread mains and the replay
+# thread share; it lives in this target because its helpers need SessionViewBuilder and
+# session.cpp needs them, so a separate target would cycle.
 cc_library(
     name = "session",
     srcs = [
         "session.cpp",
+        "session_feed.cpp",
         "session_view.cpp",
     ],
     hdrs = [
         "session.hpp",
+        "session_feed.hpp",
         "session_view.hpp",
     ],
     visibility = ["//visibility:public"],

@@ -23,6 +23,7 @@
 
 #include "src/unbound/app/host_port_mapping.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
+#include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
@@ -304,11 +305,6 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
 }
 
 namespace {
-/// \brief The catalogue path for a /map command's resolved stem (map_catalog.hpp's own
-///   vocabulary), e.g. "cave" -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/
-///   ServeSettings::map_name already carry.
-std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".fpsmap"; }
-
 /// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
 ///   (PLAN-win1-net-connect-diagnostics), for both host paths (--host and --serve).
 /// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
@@ -735,64 +731,9 @@ NanosecondI64 spawnHoldFromDelay(double respawn_delay_s) {
     return static_cast<std::int64_t>(std::llround(respawn_delay_s * 1e9)) * ns;
 }
 
-// Now-ns on the process-monotonic steady_clock -- the wall-clock a sound event
-// is stamped with (shared with the sound thread, which schedules against the
-// same clock).
-std::int64_t nowNs() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
-// Appends one delivered chat line to the client-side ring and republishes the
-// whole ring -- a latest-wins buffer carries the overlay's entire content, so
-// the render thread needs no queue of its own.
-void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
-                     SessionViewBuilder* session_view) {
-    ring->push_back(ChatLineTag{line.from_agent, line.scope, line.text, now_ns});
-    while (ring->size() > k_max_chat_backlog) ring->pop_front();
-    session_view->setChat(std::vector<ChatLineTag>(ring->begin(), ring->end()));
-}
-
-// Recent match announcements kept for the render thread. Banners age out far inside this; the
-// ring only bounds memory -- raised from 8 to 32 (PLAN-scoreboard-event-log) so the new
-// `eventlog` element's kill feed has enough backlog to fill k_event_log_max_visible (8) lines
-// even with the round/flag announcements also riding this same ring.
-constexpr std::size_t k_max_match_event_backlog = 32;
-
-void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
-                    std::deque<MatchEventTag>* ring) {
-    ring->push_back(MatchEventTag{event, now_ns});
-    while (ring->size() > k_max_match_event_backlog) ring->pop_front();
-}
-
 bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
     return std::any_of(world.agents.begin(), world.agents.end(),
                        [&](PlayerState const& a) { return a.agent_id == agent_id; });
-}
-
-// The render-side match view, assembled from the server's own broadcast shape
-// so every session path publishes exactly what a remote client receives. Only
-// the phase deadline is re-expressed -- as a remaining duration against the
-// world clock the caller is at.
-MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
-                             std::uint64_t local_agent_id, std::uint8_t local_team,
-                             std::deque<MatchEventTag> const& events) {
-    MatchViewState view;
-    view.mode = state.mode;
-    view.phase = state.phase;
-    view.round_based = rulesFor(state.mode).life == LifeKind::k_round_based;
-    view.phase_remaining_ns = state.phase_ends_ns > world_ns ? state.phase_ends_ns - world_ns : 0;
-    view.team_scores = state.team_scores;
-    view.round_index = state.round_index;
-    view.team_count = state.team_count;
-    view.overtime = state.overtime;
-    view.queue = state.queue;
-    view.zone_owners = state.zone_owners;
-    view.events.assign(events.begin(), events.end());
-    view.local_agent_id = local_agent_id;
-    view.local_team = local_team;
-    return view;
 }
 
 // The k_match_state payload for an in-process server -- the local path's
@@ -824,68 +765,6 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
                               state.phase,
                               state.round_index,
                               has_confirmed_spawn};
-}
-
-// Typed authoritative position -> the audio layer's raw-mm point (untyped, like
-// render), so a sound carries where it happened without the audio leaf naming
-// mp-units.
-SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p) {
-    return SoundVec3{static_cast<double>(toMillimeters(p.x)),
-                     static_cast<double>(toMillimeters(p.y)),
-                     static_cast<double>(toMillimeters(p.z))};
-}
-
-Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
-    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
-                 static_cast<double>(v.y.numerical_value_in(mm / s)),
-                 static_cast<double>(v.z.numerical_value_in(mm / s))};
-}
-
-// Normalized [0,1] "carve work" rate from two consecutive tick velocities: the
-// per-tick speed dissipation (a wall bite / hard brake) plus the direction
-// change scaled by speed (a real carve/turn) -- either lifts the attach hum's
-// pitch. Purely audio-side: derived from PlayerState velocities the producer
-// already sees, never a physics telemetry field.
-double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
-    // Audio tuning (hand-editable): the mm/s-equivalent work rate that maps to
-    // full pitch lift; smaller => more sensitive.
-    constexpr double k_carve_work_reference_mm_s = 8'000.0;
-    double const speed_prev = std::sqrt(dot(prev_vel, prev_vel));
-    double const speed_curr = std::sqrt(dot(curr_vel, curr_vel));
-    double const dissipation = std::max(0.0, speed_prev - speed_curr);
-    double turn = 0.0;
-    if (speed_prev > 1.0 && speed_curr > 1.0) {
-        double const cos_ang =
-            std::clamp(dot(prev_vel, curr_vel) / (speed_prev * speed_curr), -1.0, 1.0);
-        turn = std::acos(cos_ang) * speed_curr;  // radians turned this tick * speed
-    }
-    return std::min(1.0, (dissipation + turn) / k_carve_work_reference_mm_s);
-}
-
-// This frame's continuous-loop replace-set: one jet loop per jetting agent and
-// one attach loop per agent whose structure/wall attach latch is actually
-// bearing grip load (ui::isFaceGripLoaded), each at that agent's position.
-// The attach loop carries this agent's carve-work (from its velocity delta vs
-// last frame, kept in `prev_velocity`). Sampled from the rendered world's
-// agents (ego + remotes/bots) so remote loops ride the same snapshot flags +
-// interpolated velocity with no wire change.
-std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
-                                     std::map<std::uint64_t, Vec3d>* prev_velocity) {
-    std::vector<LoopSource> loops;
-    std::map<std::uint64_t, Vec3d> next_velocity;  // rebuilt so departed agents prune themselves
-    for (PlayerState const& a : agents) {
-        SoundVec3 const pos = toSoundVec3(a.body.position);
-        Vec3d const vel = velocityMmPerS(a.body.velocity);
-        next_velocity[a.agent_id] = vel;
-        if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
-        if (ui::isFaceGripLoaded(a)) {
-            auto const prev = prev_velocity->find(a.agent_id);
-            double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
-            loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});
-        }
-    }
-    *prev_velocity = std::move(next_velocity);
-    return loops;
 }
 
 // The PREDICTED-path sound producer: turns observed world changes into sound
@@ -1076,15 +955,6 @@ static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
                           static_cast<std::uint8_t>(identity.effect_g),
                           static_cast<std::uint8_t>(identity.effect_b),
                           identity.uid};
-}
-
-// SpawnMarkerEntryData (wire: int mm, direction as milli-units) -> the render-side tag
-// (double mm/unit-dir). Shared by the host and client wiring.
-static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
-    return SpawnMarkerTag{
-        e.agent_id, e.team_id,
-        Vec3d{static_cast<double>(e.marker.x_mm), static_cast<double>(e.marker.y_mm), 0.0},
-        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit};
 }
 
 // Render-side scoreboard rows from the authoritative server's stats map. Every
@@ -2017,9 +1887,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // own identity + the joiner's, once announced).
         std::vector<PlayerTag> tags;
         for (RosterEntryData const& entry : host.roster()) {
-            tags.push_back(PlayerTag{entry.agent_id, entry.info.name, entry.info.color_r,
-                                     entry.info.color_g, entry.info.color_b, entry.info.effect_r,
-                                     entry.info.effect_g, entry.info.effect_b});
+            tags.push_back(toPlayerTag(entry));
         }
         session_view.setRoster(std::move(tags));
         // Every known spawn marker for the render overlay, own included -- the
@@ -2031,9 +1899,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         session_view.setSpawnMarkers(std::move(marker_tags));
         std::vector<PlayerScore> scores;
         for (ScoreEntryData const& e : host.scores()) {
-            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
-                                         e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
-                                         e.score, e.team_id, e.name, e.present});
+            scores.push_back(toPlayerScore(e));
         }
         session_view.setStats(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
@@ -2598,10 +2464,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // entry are bots (named render-side).
                         std::vector<PlayerTag> tags;
                         for (RosterEntryData const& entry : decodeRoster(datagram)) {
-                            tags.push_back(PlayerTag{entry.agent_id, entry.info.name,
-                                                     entry.info.color_r, entry.info.color_g,
-                                                     entry.info.color_b, entry.info.effect_r,
-                                                     entry.info.effect_g, entry.info.effect_b});
+                            tags.push_back(toPlayerTag(entry));
                         }
                         session_view.setRoster(std::move(tags));
                         break;
@@ -2621,10 +2484,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::vector<PlayerScore> scores;
                         for (ScoreEntryData const& e : decodeStats(datagram)) {
                             if (e.agent_id == local_id) session_team = e.team_id;
-                            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths,
-                                                         e.damage_dealt, e.damage_taken,
-                                                         e.top_speed_mm_s, e.captures, e.returns,
-                                                         e.score, e.team_id, e.name, e.present});
+                            scores.push_back(toPlayerScore(e));
                         }
                         session_view.setStats(std::move(scores));
                         break;
