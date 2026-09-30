@@ -155,7 +155,8 @@ class SessionViewBuilder {
     void setConnectProgress(ConnectProgress progress);
     /// \brief Replaces `SessionView::replay_status`.
     void setReplayStatus(replay::Status status);
-    /// \brief Replaces `SessionView::replay_playback`.
+    /// \brief Replaces `SessionView::replay_playback` by `playback` with its `speed_fraction`
+    ///   set to `playbackFractionOfPercent(playback.percent)` (unbound/common/playback_speed.hpp).
     void setReplayPlayback(PlaybackView playback);
     /// \brief Sets `SessionView::local.forced_team_moves` now and on every later `setWorld`
     ///   (which otherwise rebuilds `local` from the world alone).

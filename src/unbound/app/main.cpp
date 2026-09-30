@@ -122,6 +122,7 @@
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_name.hpp"
 
@@ -3268,11 +3269,14 @@ int main(int argc, char** argv) {
                         case unbound::render::SpectatorHudActionKind::k_reset_speed:
                             send_hud_playback(unbound::PlaybackCommandKind::k_reset, 0);
                             break;
-                        case unbound::render::SpectatorHudActionKind::k_set_speed:
-                            send_hud_speed(action->percent);
+                        case unbound::render::SpectatorHudActionKind::k_set_speed: {
+                            int const percent =
+                                unbound::playbackPercentAtFraction(action->fraction);
+                            send_hud_speed(percent);
                             scrub_speed_index = action->element_index;
-                            scrub_last_percent = action->percent;
+                            scrub_last_percent = percent;
                             break;
+                        }
                     }
                 }
             }
@@ -3301,8 +3305,9 @@ int main(int argc, char** argv) {
                     float mouse_x = 0.0f;
                     float mouse_y = 0.0f;
                     (void)SDL_GetMouseState(&mouse_x, &mouse_y);
-                    int const percent = unbound::render::speedBarPercent(
-                        active_hud_layout.elements[*scrub_speed_index], hud_w, hud_h, mouse_x);
+                    int const percent =
+                        unbound::playbackPercentAtFraction(unbound::render::speedBarFraction(
+                            active_hud_layout.elements[*scrub_speed_index], hud_w, hud_h, mouse_x));
                     if (percent != scrub_last_percent) {
                         scrub_last_percent = percent;
                         send_hud_speed(percent);
