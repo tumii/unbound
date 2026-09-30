@@ -67,10 +67,11 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
 ///   each element positioned as if the viewport centre were the crosshair element's own resolved
 ///   anchor point (its `offset` is relative to that point), through the same text/line/circle
-///   drawers an ordinary element uses. `score` requires `hud_state.gameplay_hud &&
-///   hud_state.match != nullptr && hud_state.match->show` and draws the team scores (each in its
-///   team colour, `:`-separated), the phase clock (`scorePhaseText`), and, per
-///   `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
+///   drawers an ordinary element uses. `score` requires `(hud_state.gameplay_hud ||
+///   (hud_state.world_hud && hud_state.spectator_layout)) && hud_state.match != nullptr &&
+///   hud_state.match->show` (a free-flying spectator sees it in the spectator layout) and draws the
+///   team scores (each in its team colour, `:`-separated), the phase clock (`scorePhaseText`), and,
+///   per `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
 ///   carrier name + "has the &lt;colour&gt; flag" while carried, "dropped" + "back in N s" while
 ///   free, nothing while home. `compass` requires `hud_state.world_hud &&
 ///   hud_state.has_player_state
@@ -92,8 +93,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
-///   A
-///   `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
+///   A `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
 ///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).

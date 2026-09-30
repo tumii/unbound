@@ -45,6 +45,7 @@
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
@@ -116,6 +117,70 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::platform::resolveRuntimePath("configs");
 }
 
+// PLAN-spectator-hud: the `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2
+// with long roster names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a
+// present stats row without a body) and team 2's first carries team 1's flag -- run through
+// ui::buildSpectatorRows like the game's own rows. Agent ids start at 1000.
+[[nodiscard]] std::vector<unbound::render::SpectatorRow> spectatorRowsFixture(int per_team) {
+    using unbound::mm;
+    using unbound::s;
+    std::array<unbound::weapon::WeaponType, 6> const weapons = {
+        unbound::weapon::WeaponType::k_disc_launcher_m,
+        unbound::weapon::WeaponType::k_chaingun_l,
+        unbound::weapon::WeaponType::k_pistol,
+        unbound::weapon::WeaponType::k_shuriken_launcher_s,
+        unbound::weapon::WeaponType::k_railgun,
+        unbound::weapon::WeaponType::k_mortar};
+    std::array<unbound::suit::SuitType, 3> const suits = {unbound::suit::SuitType::k_light,
+                                                          unbound::suit::SuitType::k_medium,
+                                                          unbound::suit::SuitType::k_heavy};
+    std::vector<unbound::PlayerState> agents;
+    std::vector<unbound::PlayerTag> roster;
+    std::vector<unbound::PlayerScore> stats;
+    std::vector<unbound::FlagState> flags;
+    for (int team = 1; team <= 2; ++team) {
+        for (int i = 0; i < per_team; ++i) {
+            std::uint64_t const id = 1000 + static_cast<std::uint64_t>(team * 100 + i);
+            unbound::PlayerTag tag;
+            tag.agent_id = id;
+            tag.name = std::string(team == 1 ? "Red" : "Blue") + "Player_With_A_Long_Name_" +
+                       std::to_string(i + 1);
+            roster.push_back(tag);
+            unbound::PlayerScore score;
+            score.agent_id = id;
+            score.team_id = static_cast<std::uint8_t>(team);
+            stats.push_back(score);
+            if (team == 1 && i == per_team - 1) continue;
+            unbound::PlayerState agent;
+            agent.agent_id = id;
+            agent.team_id = static_cast<std::uint8_t>(team);
+            agent.suit_type = suits[static_cast<std::size_t>(i) % suits.size()];
+            unbound::suit::SuitDescription const& suit_desc =
+                unbound::suit::describe(agent.suit_type);
+            agent.vitals.armor = suit_desc.armor * (per_team - i) / per_team;
+            agent.vitals.shield = unbound::k_shield_max_hitpoints * ((i * 3) % per_team) / per_team;
+            agent.vitals.energy =
+                suit_desc.energy * ((i * 5 + 2) % (per_team + 1)) / (per_team + 1);
+            agent.loadout.weapons[agent.slots.current] =
+                weapons[static_cast<std::size_t>(i + team) % weapons.size()];
+            std::int32_t const speed_mm_s = 3'000 * i * i + 1'500 * team;
+            agent.body.velocity =
+                unbound::Vec3<unbound::ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 500 * mm / s};
+            agents.push_back(agent);
+            if (team == 2 && i == 0) {
+                unbound::FlagState flag;
+                flag.team_id = 1;
+                flag.phase = unbound::FlagPhase::k_carried;
+                flag.holder = id;
+                flags.push_back(flag);
+            }
+        }
+    }
+    std::optional<std::uint64_t> const followed =
+        agents.empty() ? std::nullopt : std::optional<std::uint64_t>(agents.front().agent_id);
+    return unbound::ui::buildSpectatorRows(agents, roster, stats, flags, followed, {});
+}
+
 // The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
 // before this option existed).
 struct HudLayoutResolution {
@@ -132,6 +197,12 @@ struct HudLayoutResolution {
 [[nodiscard]] std::variant<HudLayoutResolution, std::string> resolveHudLayout(
     SceneScript const& script) {
     HudLayoutResolution resolution;
+    if (script.spectator_hud) {
+        resolution.present = true;
+        resolution.layout = unbound::render::parseHudLayout(
+            unbound::app::spectatorHudLinesFromConfig(unbound::GameConfig{}));
+        return resolution;
+    }
     if (script.hud_source.empty()) return resolution;
     unbound::GameConfig hud_config;
     if (script.hud_source == "default") {
@@ -732,6 +803,18 @@ int main(int argc, char** argv) {
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
         session_view_builder.setAgentDebug(agent_debug);
+        if (script.playback_s.has_value()) {
+            constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+            unbound::PlaybackView playback;
+            playback.active = true;
+            playback.file_name = "scene_viewer";
+            playback.start_ns = 0;
+            playback.end_ns = script.playback_s->second * k_ns_per_s;
+            playback.position_ns = script.playback_s->first * k_ns_per_s;
+            playback.percent = script.playback_percent;
+            playback.paused = script.playback_paused;
+            session_view_builder.setReplayPlayback(playback);
+        }
         unbound::SessionView const& session_view = session_view_builder.current();
 
         unbound::app::ShellHudInputs shell_hud_inputs;
@@ -768,6 +851,28 @@ int main(int argc, char** argv) {
         shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
         shell_hud_inputs.announcements = scripted_announcements;
         shell_hud_inputs.event_log = scripted_event_log;
+        std::vector<unbound::render::SpectatorRow> spectator_rows;
+        if (script.spectator_hud) {
+            if (script.spectator_rows.has_value()) {
+                spectator_rows = spectatorRowsFixture(*script.spectator_rows);
+            } else {
+                std::vector<unbound::PlayerScore> stats;
+                for (unbound::PlayerState const& agent : world.agents) {
+                    unbound::PlayerScore score;
+                    score.agent_id = agent.agent_id;
+                    score.team_id = agent.team_id;
+                    stats.push_back(score);
+                }
+                std::optional<std::uint64_t> const followed =
+                    world.agents.empty()
+                        ? std::nullopt
+                        : std::optional<std::uint64_t>(world.agents.front().agent_id);
+                spectator_rows = unbound::ui::buildSpectatorRows(world.agents, {}, stats,
+                                                                 world.flags, followed, {});
+            }
+            shell_hud_inputs.spectator_layout = true;
+            shell_hud_inputs.spectator_rows = &spectator_rows;
+        }
         unbound::HudState const hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
 

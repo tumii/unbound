@@ -327,8 +327,9 @@ bool isValidHudGroupValue(std::string const& s) {
     });
 }
 
-/// \brief A `team=` value: a non-empty run of decimal digits whose value is at most
-///   k_hud_max_team; nullopt otherwise.
+/// \brief A `team=` value: a non-empty run of at most 3 decimal digits (leading zeros allowed,
+///   e.g. "02") whose value is at most k_hud_max_team; nullopt otherwise (the length cap only
+///   keeps std::stoi in range; any longer run is out of range anyway).
 std::optional<std::uint8_t> parseHudTeam(std::string const& s) {
     if (s.empty() || s.size() > 3) return std::nullopt;
     if (!std::all_of(s.begin(), s.end(),

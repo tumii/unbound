@@ -74,7 +74,7 @@ struct RowLayout {
 ///   (`k_speed_cells * monospaceCellWidth(font_px)` wide); `status` (square, side `row_h`), its
 ///   right edge on the row's. `name`, `weapon` and `speed` span the row's full height. When the
 ///   row is narrower than the fixed parts plus gaps, `name` has width 0 and the parts right of it
-///   extend past the row's right edge. Pure.
+///   extend past the row's right edge. Empty when `font_px <= 0` or `row_count == 0`. Pure.
 [[nodiscard]] std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px,
                                                     std::size_t row_count);
 
@@ -133,6 +133,9 @@ struct SpectatorHudAction {
 /// \brief The recording time under screen x on a `timeline` element `e` of a `w` x `h` viewport:
 ///   `playback.start_ns + llround(timelineLayout(rect, 0).fractionAt(x) * (end_ns - start_ns))`
 ///   with `rect = resolveHudRect(e, w, h, 0, 0)`; x outside the rect clamps to the start or end.
+///   When `end_ns < start_ns` the same formula runs unclamped, so the result lies in
+///   [end_ns, start_ns], moving backwards as x grows (the timeline drawer then shows the handle at
+///   the start, fraction 0).
 ///   Does not look at `e.type` or `playback.active`. Pure.
 /// \pre w > 0 && h > 0.
 [[nodiscard]] std::int64_t timelineSeekNs(HudElement const& e, PlaybackView const& playback, int w,
@@ -154,14 +157,14 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///   - `timeline`: a point anywhere in the element's rect gives `k_seek` with `ns =
 ///     timelineSeekNs(e, *playback, w, h, x)`, i.e. `start_ns + llround(timelineLayout(rect,
 ///     0).fractionAt(x) * (end_ns - start_ns))`.
-///   Every action carries `element_index`, the hit element's index in `layout.elements`.
 ///   - `transport`: a point in button i of `transportButtons(rect)` gives `k_toggle_pause` for the
 ///     middle button, else `k_jump_by` with `ns = k_transport_jump_ns[i]`.
 ///   - `speed_dial`: `speedDialParts(rect)` minus -> `k_slower`, label -> `k_reset_speed`, plus ->
 ///     `k_faster`.
 ///   `timeline`, `transport` and `speed_dial` hit only while `hud_state.playback` is non-null and
-///   `active`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback` of
-///   `hud_state`.
+///   `active`. Every action carries `element_index`, the hit element's index in
+///   `layout.elements`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback`
+///   of `hud_state`.
 /// \pre w > 0 && h > 0.
 [[nodiscard]] std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
                                                                 HudState const& hud_state, int w,

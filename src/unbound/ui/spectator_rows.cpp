@@ -15,11 +15,13 @@ namespace unbound::ui {
 
 namespace {
 
+/// \brief `value / max_value` clamped to [0, 1]; 0 when `max_value <= 0`.
 float clampedFraction(std::int32_t value, std::int32_t max_value) {
     if (max_value <= 0) return 0.0f;
     return std::clamp(static_cast<float>(value) / static_cast<float>(max_value), 0.0f, 1.0f);
 }
 
+/// \brief The magnitude of the agent's 3D body velocity in mm/s.
 double speedMagnitudeMmS(PlayerState const& agent) {
     double const vx = static_cast<double>(agent.body.velocity.x.numerical_value_in(mm / s));
     double const vy = static_cast<double>(agent.body.velocity.y.numerical_value_in(mm / s));
@@ -27,11 +29,13 @@ double speedMagnitudeMmS(PlayerState const& agent) {
     return std::sqrt(vx * vx + vy * vy + vz * vz);
 }
 
+/// \brief The agent with `id` in `agents`, or null.
 PlayerState const* findAgent(std::vector<PlayerState> const& agents, std::uint64_t id) {
     auto const it = std::ranges::find(agents, id, &PlayerState::agent_id);
     return it == agents.end() ? nullptr : &*it;
 }
 
+/// \brief The stats row with `id` in `stats`, or null.
 PlayerScore const* findStats(std::vector<PlayerScore> const& stats, std::uint64_t id) {
     auto const it = std::ranges::find(stats, id, &PlayerScore::agent_id);
     return it == stats.end() ? nullptr : &*it;

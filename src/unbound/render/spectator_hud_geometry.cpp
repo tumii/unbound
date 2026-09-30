@@ -9,10 +9,13 @@ namespace unbound::render {
 
 namespace {
 
+/// \brief Whether (x, y) lies in `r`: x in [r.x, r.x + r.w) and y in [r.y, r.y + r.h).
 bool contains(HudRect const& r, float x, float y) {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
+/// \brief The `k_follow` of the laid-out row of `e` containing (x, y); nullopt when
+///   `hud_state.spectator_rows` is null or no row contains the point.
 std::optional<SpectatorHudAction> playerListHit(HudElement const& e, HudRect const& rect,
                                                 HudState const& hud_state, float x, float y) {
     if (hud_state.spectator_rows == nullptr) return std::nullopt;
@@ -26,12 +29,15 @@ std::optional<SpectatorHudAction> playerListHit(HudElement const& e, HudRect con
     return std::nullopt;
 }
 
+/// \brief `start_ns + llround(timelineLayout(rect, 0).fractionAt(x) * (end_ns - start_ns))`.
 std::int64_t seekAt(HudRect const& rect, PlaybackView const& playback, float x) {
     double const fraction = timelineLayout(rect, 0.0).fractionAt(x);
     double const span = static_cast<double>(playback.end_ns - playback.start_ns);
     return playback.start_ns + std::llround(fraction * span);
 }
 
+/// \brief The timeline/transport/speed-dial action of `e` at (x, y) (see spectatorHudHit);
+///   nullopt for any other type or a point on no part.
 std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const& rect,
                                               PlaybackView const& playback, float x, float y) {
     switch (e.type) {

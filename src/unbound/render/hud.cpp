@@ -38,6 +38,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render/weapon_pips.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -1925,13 +1926,13 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
-///   `bar_stat_visible[element.stat]`; `score` requires `gameplay_hud && hud_state.match !=
-///   nullptr && hud_state.match->show`; `compass` requires `world_hud && has_player_state &&
-///   compass_yaw_rad && flags != nullptr`; `announce` requires `gameplay_hud` and draws nothing
-///   with an empty `announcements` (drawAnnounceElement's own check); `eventlog` requires
-///   `gameplay_hud || world_hud` (a spectator watches the combat log too) and likewise draws
-///   nothing with an empty `event_log`; every other type (panel/weapons/debug_vectors) needs
-///   gameplay_hud; drawHudLayout skips chat before asking.
+///   `bar_stat_visible[element.stat]`; `score` requires `(gameplay_hud || (world_hud &&
+///   spectator_layout)) && hud_state.match != nullptr && hud_state.match->show`; `compass` requires
+///   `world_hud && has_player_state && compass_yaw_rad && flags != nullptr`; `announce` requires
+///   `gameplay_hud` and draws nothing with an empty `announcements` (drawAnnounceElement's own
+///   check); `eventlog` requires `gameplay_hud || world_hud` (a spectator watches the combat log
+///   too) and likewise draws nothing with an empty `event_log`; every other type
+///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -1949,7 +1950,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
         case render::HudElementType::k_score:
-            return hud_state.gameplay_hud && hud_state.match != nullptr && hud_state.match->show;
+            return (hud_state.gameplay_hud ||
+                    (hud_state.world_hud && hud_state.spectator_layout)) &&
+                   hud_state.match != nullptr && hud_state.match->show;
         case render::HudElementType::k_compass:
             return hud_state.world_hud && hud_state.has_player_state &&
                    hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
