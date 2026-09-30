@@ -83,11 +83,15 @@ inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
 /// \brief The magnitude the summed blast push of one tick must exceed to unearth a planted
 ///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`), and which the push then
-///   spends: the unearthed flag leaves with the push's magnitude minus this value (developer
-///   playtest 2026-09-30, "use the threshold as real force that needs to be exceeded"). --
-///   PLAN-flag-physics-2, developer decision 2026-09-19, kept by PLAN-flag-as-projectile.
-///   Engineering value.
-inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
+///   spends: the unearthed flag leaves with `k_flag_unearth_excess_scale` of the push's magnitude
+///   minus this value. A weapon whose peak push on the flag is at or below this value never
+///   unearths a flag with a single blast. Developer decision 2026-09-30
+///   (PLAN-flag-unearth-cost, 15 m/s: a disc beside the pole unearths, a single grenade does not).
+inline constexpr Speed k_flag_unearth_min_delta_mm_s = 15000.0 * mm / s;
+/// \brief The fraction of the push's excess over `k_flag_unearth_min_delta_mm_s` an unearthed flag
+///   leaves with (`unearthPlantedFlags`). In (0, 1]. Developer decision 2026-09-30
+///   (PLAN-flag-unearth-cost, "launch at 25% excess").
+inline constexpr double k_flag_unearth_excess_scale = 0.25;
 /// \brief Minimum upward component the summed blast push of one tick (before the
 ///   `k_flag_unearth_min_delta_mm_s` deduction) must have to unearth a planted flag
 ///   (`unearthPlantedFlags`): a gate on the push's direction, so a sideways blast does not unearth
