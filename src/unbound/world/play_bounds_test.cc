@@ -252,5 +252,78 @@ TEST(BoundsLineCrossingsTest, CircleNonUnitDirectionScalesTheParameterInversely)
     EXPECT_NEAR(*x2, *x1 / 4.0, 1e-6);
 }
 
+// ---- clampToBoundsWholeMm ----
+
+bool isWholeMm(BoundsPointMm const& p) {
+    return p.x_mm == std::round(p.x_mm) && p.y_mm == std::round(p.y_mm);
+}
+
+TEST(ClampToBoundsWholeMmTest, CircleResultIsWholeMmAndContainedAtEveryAzimuthAndDistance) {
+    for (PlayBoundsMm const& c :
+         {circleBounds(0.0, 0.0, 20000.0), circleBounds(3000.3, -2000.7, 40000.5),
+          circleBounds(0.0, 0.0, 1.0)}) {
+        for (int i = 0; i < 360; ++i) {
+            double const a = 2.0 * std::numbers::pi * i / 360.0;
+            for (double const f : {0.0, 0.5, 0.99999, 1.0, 1.00001, 1.3, 50.0}) {
+                double const x = c.center_x_mm + f * c.radius_mm * std::cos(a);
+                double const y = c.center_y_mm + f * c.radius_mm * std::sin(a);
+                BoundsPointMm const p = clampToBoundsWholeMm(c, x, y);
+                EXPECT_TRUE(isWholeMm(p)) << i << " " << f;
+                EXPECT_TRUE(boundsContain(c, p.x_mm, p.y_mm)) << i << " " << f;
+            }
+        }
+    }
+}
+
+TEST(ClampToBoundsWholeMmTest, CircleKeepsTheRoundedInputWhenThatIsInside) {
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, 20000.0);
+    EXPECT_EQ(clampToBoundsWholeMm(c, 1234.4, -987.6), (BoundsPointMm{1234.0, -988.0}));
+    EXPECT_EQ(clampToBoundsWholeMm(c, 2.5, -2.5), (BoundsPointMm{3.0, -3.0}));  // halves away
+    EXPECT_EQ(clampToBoundsWholeMm(c, 12000.0, 16000.0), (BoundsPointMm{12000.0, 16000.0}));
+    // Outside by a fraction, but its rounding lands on the circle: kept.
+    EXPECT_EQ(clampToBoundsWholeMm(c, 20000.4, 0.0), (BoundsPointMm{20000.0, 0.0}));
+}
+
+TEST(ClampToBoundsWholeMmTest, CircleOutsidePointLandsWithinAboutOneAndAHalfMmOfTheCircle) {
+    PlayBoundsMm const c = circleBounds(500.0, -300.0, 6000.0);
+    for (int i = 0; i < 720; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 720.0;
+        double const x = c.center_x_mm + 9000.0 * std::cos(a);
+        double const y = c.center_y_mm + 9000.0 * std::sin(a);
+        BoundsPointMm const p = clampToBoundsWholeMm(c, x, y);
+        BoundsPointMm const exact = clampToBounds(c, x, y);
+        EXPECT_GE(radialDistance(c, p), c.radius_mm - 1.5) << i;
+        // Moved inward from the clampToBounds point, not somewhere else on the circle.
+        EXPECT_LE(std::hypot(p.x_mm - exact.x_mm, p.y_mm - exact.y_mm), 2.5) << i;
+    }
+}
+
+TEST(ClampToBoundsWholeMmTest, CircleClampIsIdempotent) {
+    PlayBoundsMm const c = circleBounds(3000.3, -2000.7, 40000.5);
+    for (int i = 0; i < 90; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 90.0 + 0.01;
+        BoundsPointMm const once = clampToBoundsWholeMm(c, c.center_x_mm + 1e5 * std::cos(a),
+                                                        c.center_y_mm + 1e5 * std::sin(a));
+        EXPECT_EQ(clampToBoundsWholeMm(c, once.x_mm, once.y_mm), once) << i;
+    }
+}
+
+TEST(ClampToBoundsWholeMmTest, RectangleRoundsThenClampsIntoTheWholeMmInterior) {
+    PlayBoundsMm const r{-1000.4, 2000.6, -3000.5, 4000.5};
+    // Whole-mm interior: x in [-1000, 2000], y in [-3000, 4000].
+    EXPECT_EQ(clampToBoundsWholeMm(r, 9000.0, -9000.0), (BoundsPointMm{2000.0, -3000.0}));
+    EXPECT_EQ(clampToBoundsWholeMm(r, -9000.0, 9000.0), (BoundsPointMm{-1000.0, 4000.0}));
+    EXPECT_EQ(clampToBoundsWholeMm(r, 12.4, -7.5), (BoundsPointMm{12.0, -8.0}));
+    for (double x = -2000.0; x <= 3000.0; x += 137.3) {
+        for (double y = -4000.0; y <= 5000.0; y += 211.9) {
+            BoundsPointMm const p = clampToBoundsWholeMm(r, x, y);
+            EXPECT_TRUE(isWholeMm(p)) << x << "," << y;
+            EXPECT_TRUE(boundsContain(r, p.x_mm, p.y_mm)) << x << "," << y;
+        }
+    }
+    // Whole-mm bounds: the result is the rounded per-axis clamp.
+    EXPECT_EQ(clampToBoundsWholeMm(k_rect, 2000.4, 4000.6), (BoundsPointMm{2000.0, 4000.0}));
+}
+
 }  // namespace
 }  // namespace unbound
