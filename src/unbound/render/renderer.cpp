@@ -1205,6 +1205,22 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
+/// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box` or `k_cylinder` part as its
+///   own pose; a `k_frustum` part as its bounding box, the pose with `half_extents.x` and `.y` both
+///   set to the larger of its two radii (front `x`, rear `y`).
+void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                        WeaponPartPose const& part, SDL_FColor color) {
+    if (part.shape != WeaponPartShape::k_frustum) {
+        drawWeaponBoxRect(renderer, camera, slice, part.pose, color);
+        return;
+    }
+    WeaponBoxPose bounds = part.pose;
+    Length const radius = std::max(bounds.half_extents.x, bounds.half_extents.y);
+    bounds.half_extents.x = radius;
+    bounds.half_extents.y = radius;
+    drawWeaponBoxRect(renderer, camera, slice, bounds, color);
+}
+
 // Every part of every box of pose/weapon_motion.hpp's weaponBoxPoses(state, aim, now) -- the 2D
 // counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's own
 // weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc comment).
@@ -1212,7 +1228,8 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
 // crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot), shotgunBreakRad(state,
 // slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a pistol reload in the
 // pistol's colour; every part (cylinders included) draws through the same drawWeaponBoxRect
-// projection, using its own half_extents.y/.z as the rect's bounding box. Colour is `weaponColor`
+// projection (drawWeaponPartRect: a frustum as its bounding box), using its own half_extents.y/.z
+// as the rect's bounding box. Colour is `weaponColor`
 // (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for every weapon but
 // `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
 // fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
@@ -1232,7 +1249,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now));
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
-            drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
+            drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
         }
     }
     std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, now);
@@ -1352,7 +1369,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
-        drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, color);
+        drawWeaponPartRect(renderer, camera, slice, parts.parts[i], color);
     }
 }
 
