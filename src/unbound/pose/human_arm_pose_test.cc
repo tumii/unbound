@@ -1302,6 +1302,27 @@ TEST(WristLaserBoxTest, SitsOnTopOfThePosedForearmWithOrthonormalAxesAndTheBeamO
     }
 }
 
+// The box's size is the documented ratio of the suit's arm radius, (3/10, 1/5, 1/2) along
+// (right, up, forward), for every suit, carrier and aim.
+TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheArmRadius) {
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
+        Length const r = MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+        for (double const yaw_deg : {0.0, 125.0}) {
+            for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+                WeaponAim const aim =
+                    aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " yaw " << yaw_deg
+                                                  << " pitch " << pitch_deg);
+                WeaponBoxPose const box = wristLaserBox(state, aim, k_now);
+                EXPECT_QUANTITY_NEAR(r * (3.0 / 10.0), box.half_extents.x, k_tol);
+                EXPECT_QUANTITY_NEAR(r / 5.0, box.half_extents.y, k_tol);
+                EXPECT_QUANTITY_NEAR(r / 2.0, box.half_extents.z, k_tol);
+            }
+        }
+    }
+}
+
 // Turning the aim's heading turns the box and the beam point about the vertical through the body
 // by the same angle. `holding` starts no melee swing, the one case the promise excludes.
 TEST(WristLaserBoxTest, TurningTheHeadingTurnsTheBoxAboutTheBody) {
