@@ -689,10 +689,12 @@ TEST(SpawnSelectCircle, AnyRequestLandsWithinAMillimetreOfTheDisc) {
             double const x = c.center_x_mm + dist * std::cos(a);
             double const y = c.center_y_mm + dist * std::sin(a);
             SpawnPoint const p = selectSpawn(map, 1, {}, x, y, {}, k_separation_mm, std::nullopt);
-            EXPECT_TRUE(boundsContain(c, std::round(p.x_mm), std::round(p.y_mm)))
-                << i << " " << dist;
-            if (!boundsContain(c, static_cast<double>(std::llround(x)),
-                               static_cast<double>(std::llround(y)))) {
+            if (boundsContain(c, static_cast<double>(std::llround(x)),
+                              static_cast<double>(std::llround(y)))) {
+                // Documented: otherwise the request goes through clampToBounds.
+                EXPECT_EQ(p.x_mm, clampToBounds(c, x, y).x_mm) << i << " " << dist;
+                EXPECT_EQ(p.y_mm, clampToBounds(c, x, y).y_mm) << i << " " << dist;
+            } else {
                 // Documented: any request whose whole-mm rounding is outside becomes
                 // clampToBoundsWholeMm (no zones, nobody else to relocate for).
                 EXPECT_EQ(p.x_mm, clampToBoundsWholeMm(c, x, y).x_mm) << i << " " << dist;
@@ -707,18 +709,21 @@ TEST(SpawnSelectCircle, AnyRequestLandsWithinAMillimetreOfTheDisc) {
     }
 }
 
-// Documented: a request a fraction of a mm outside the circle whose per-axis llround lies inside
-// is kept as given (not moved onto the circle).
-TEST(SpawnSelectCircle, ARequestWhoseRoundingIsInsideIsKeptAsGiven) {
+// Documented: a request just outside the circle whose per-axis llround lies inside goes through
+// clampToBounds, onto the circle along its ray ((6000.3, 0) becomes (6000, 0)); a contained
+// fractional request is kept as given.
+TEST(SpawnSelectCircle, ARequestWhoseRoundingIsInsideGoesThroughClampToBounds) {
     GameMap map = flatSlabWithShaft();
     map.play_bounds = circleBounds(0.0, 0.0, 6000.0);
     PlayBoundsMm const c = *map.play_bounds;
-    double const x = 6000.3;  // outside the circle, rounds to 6000 on it
-    ASSERT_FALSE(boundsContain(c, x, 0.0));
+    ASSERT_FALSE(boundsContain(c, 6000.3, 0.0));
     ASSERT_TRUE(boundsContain(c, 6000.0, 0.0));
-    SpawnPoint const p = selectSpawn(map, 1, {}, x, 0.0, {}, k_separation_mm, std::nullopt);
-    EXPECT_DOUBLE_EQ(p.x_mm, x);
-    EXPECT_DOUBLE_EQ(p.y_mm, 0.0);
+    SpawnPoint const out = selectSpawn(map, 1, {}, 6000.3, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(out.x_mm, 6000.0);
+    EXPECT_DOUBLE_EQ(out.y_mm, 0.0);
+    SpawnPoint const in = selectSpawn(map, 1, {}, 5999.6, -0.4, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(in.x_mm, 5999.6);
+    EXPECT_DOUBLE_EQ(in.y_mm, -0.4);
 }
 
 TEST(SpawnPickRefusalTest, CircleJustOutsideIsOutsideBoundsAndJustInsideIsNot) {

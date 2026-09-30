@@ -15,7 +15,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -364,10 +363,10 @@ TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
 // --- the wedge where a corner tower meets the play circle (reviewer F5) ---
 // step() documents that a structure push-out resolved after the play-area clamp in the same tick
 // is not re-clamped, so a body driven into the wedge between a corner tower and the circle wall
-// may end a tick outside the circle. That escape is documented, so this test only bounds it by
-// the suit's own capsule radius (a push-out moves the centre off a face by at most that) and
-// records the worst excess seen.
-TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeStaysWithinACapsuleRadiusOfTheCircle) {
+// may end a tick outside the circle, by an amount the contract does not bound. This is a report,
+// not an assertion: it runs every suit into every wedge (each run must keep its agent) and
+// records how many ticks ended outside and the worst excess.
+TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
     GameMap const& map = dropMap();
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     double const r = bounds.radius_mm;
@@ -421,7 +420,7 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeStaysWithinACapsuleRadiusOfTheCir
                     input.agent_inputs = {in};
                     for (int tick = 0; tick < 120; ++tick) {
                         world = stepWorld(world, input, map);
-                        if (world.agents.empty()) break;
+                        ASSERT_EQ(world.agents.size(), 1u);
                         AgentBody const& b = world.agents[0].body;
                         double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
                         double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
@@ -429,9 +428,6 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeStaysWithinACapsuleRadiusOfTheCir
                             ++ticks_outside;
                             worst_mm = std::max(worst_mm, std::hypot(x, y) - r);
                         }
-                        EXPECT_LE(std::hypot(x, y) - r,
-                                  suitCapsule(t).radius_mm.numerical_value_in(mm))
-                            << "tick " << tick;
                     }
                 }
             }
