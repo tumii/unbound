@@ -52,8 +52,11 @@ enum class AppMode {
 
 /// \brief A replay's playback state for the playback label and the spectator HUD's timeline,
 ///   transport and speed dial (PLAN-replay-playback, PLAN-spectator-hud); `active` false outside
-///   replays. Times are recording times in ns; `percent` is the playback speed (never 0 while
-///   active); `viewer` the recording's viewer at `position_ns` (ReplayReader::viewerAt).
+///   replays and live spooling. Times are recording times in ns; `percent` is the playback speed
+///   (never 0 while active); `viewer` the recording's viewer at `position_ns`
+///   (ReplayReader::viewerAt). A live spectator's rewind buffer (PLAN-live-spooling) publishes it
+///   with `live` set: `end_ns` is then the buffer's head (the live "now"), and `at_live` says the
+///   live world itself is shown (`position_ns == end_ns`, 100 %, not paused).
 struct PlaybackView {
     bool active = false;
     std::string file_name;
@@ -63,6 +66,8 @@ struct PlaybackView {
     int percent = 100;
     bool paused = false;
     std::optional<std::uint64_t> viewer;
+    bool live = false;     ///< the playback runs over a live match's buffer
+    bool at_live = false;  ///< showing the live world itself (position == head)
 };
 
 // Per-tick wall-clock cost of each phase of the physics tick, published by
