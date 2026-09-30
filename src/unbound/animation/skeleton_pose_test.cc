@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -237,10 +238,10 @@ TEST(RestSkeletonPoseTest, PitchDoesNotMoveTheSkeleton) {
                     restSkeletonPose(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                 for (std::size_t i = 0; i < k_bone_count; ++i) {
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
-                    expectVecNear(level.bones[i].origin, pitched.bones[i].origin, 1e-6 * mm);
-                    expectDirNear(level.bones[i].right, pitched.bones[i].right, 1e-9);
-                    expectDirNear(level.bones[i].forward, pitched.bones[i].forward, 1e-9);
-                    expectDirNear(level.bones[i].up, pitched.bones[i].up, 1e-9);
+                    expectVecNear(level.bones[i].origin, pitched.bones[i].origin, 1e-9 * mm);
+                    expectDirNear(level.bones[i].right, pitched.bones[i].right, 1e-12);
+                    expectDirNear(level.bones[i].forward, pitched.bones[i].forward, 1e-12);
+                    expectDirNear(level.bones[i].up, pitched.bones[i].up, 1e-12);
                 }
             }
         }
@@ -392,15 +393,15 @@ void forEveryPosedCase(Check const& check) {
 }
 
 TEST(PosedSkeletonTest, TheCasesCoverEveryHandHold) {
-    std::array<int, 6> seen{};
+    std::set<HandHold> seen;
     forEveryPosedCase([&](PlayerState const& state, WeaponAim const& aim) {
         HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-        ++seen[static_cast<std::size_t>(arms.left.hold)];
-        ++seen[static_cast<std::size_t>(arms.right.hold)];
+        seen.insert(arms.left.hold);
+        seen.insert(arms.right.hold);
     });
     for (HandHold const hold : {HandHold::k_ready, HandHold::k_grip, HandHold::k_steady,
                                 HandHold::k_laser, HandHold::k_melee, HandHold::k_reload}) {
-        EXPECT_GT(seen[static_cast<std::size_t>(hold)], 0) << static_cast<int>(hold);
+        EXPECT_TRUE(seen.contains(hold)) << static_cast<int>(hold);
     }
 }
 
@@ -511,6 +512,48 @@ TEST(PosedSkeletonTest, MovingTheFeetTranslatesEveryOriginAndNoAxisTurns) {
             expectDirNear(a.bones[i].right, b.bones[i].right, 1e-9);
             expectDirNear(a.bones[i].forward, b.bones[i].forward, 1e-9);
             expectDirNear(a.bones[i].up, b.bones[i].up, 1e-9);
+        }
+    }
+}
+
+// posedSkeleton's heading clause: turning the aim, its target (about the vertical through the
+// feet), the view yaw and the latched swing yaw by one angle turns the whole skeleton by it.
+TEST(PosedSkeletonTest, TurningAimViewAndSwingYawTogetherRotatesTheSkeletonAboutTheFeet) {
+    auto const base_yaw = yawToQuantum(0.0);
+    auto const turned_yaw = yawToQuantum(90.0 * k_deg);
+    double const turn = yawFromQuantum(turned_yaw) - yawFromQuantum(base_yaw);
+    double const c = std::cos(turn);
+    double const s = std::sin(turn);
+    double const pitch = 20.0 * k_deg;
+    for (PosedCase const& pc : posedCases()) {
+        SCOPED_TRACE(pc.name);
+        PlayerState base = pc.state;
+        base.look.view_yaw = base_yaw;
+        base.melee.swing_yaw = base_yaw;
+        PlayerState turned = pc.state;
+        turned.look.view_yaw = turned_yaw;
+        turned.melee.swing_yaw = turned_yaw;
+        Vec3<Length> const feet = feetOf(base);
+        auto const rotated_dir = [&](Vec3<double> const& v) {
+            return Vec3<double>{v.x * c - v.y * s, v.x * s + v.y * c, v.z};
+        };
+        auto const rotated_point = [&](Vec3<Length> const& p) {
+            Vec3<Length> const d = p - feet;
+            return feet + Vec3<Length>{d.x * c - d.y * s, d.x * s + d.y * c, d.z};
+        };
+        WeaponAim const base_aim =
+            aimAlong(base, aimDirFromYawPitch(yawFromQuantum(base_yaw), pitch));
+        Vec3<double> const turned_view = rotated_dir(base_aim.frame);
+        Vec3<Length> const base_target = eyePoint(base) + base_aim.frame * (10'000.0 * mm);
+        WeaponAim const turned_aim = weaponAim(turned, rotated_point(base_target), turned_view);
+        SkeletonPose const a = posedSkeleton(base, base_aim, k_now);
+        SkeletonPose const b = posedSkeleton(turned, turned_aim, k_now);
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << "bone " << i);
+            expectVecNear(rotated_point(a.bones[i].origin), b.bones[i].origin, 1e-6 * mm);
+            expectDirNear(rotated_dir(a.bones[i].right), b.bones[i].right, 1e-9);
+            expectDirNear(rotated_dir(a.bones[i].forward), b.bones[i].forward, 1e-9);
+            expectDirNear(rotated_dir(a.bones[i].up), b.bones[i].up, 1e-9);
         }
     }
 }
@@ -669,6 +712,40 @@ TEST(BodyPartPosesOnTest, ABoxOnATurnedBoneTakesThatBonesAxes) {
         }
         EXPECT_GT(boxes_on_chest, 0);
         EXPECT_GT(other_boxes, 0);
+    }
+}
+
+// bodyPartPosesOn uses frames as given: a scaled, sheared chest frame gives boxes with exactly
+// those axes and centres that follow them.
+TEST(BodyPartPosesOnTest, ANonOrthonormalFrameIsUsedAsGiven) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        std::span<BodyPart const> const body = suitBody(suit);
+        SkeletonPose pose = restSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0});
+        BoneFrame const chest{.origin = frameOf(pose, Bone::k_chest).origin,
+                              .right = Vec3<double>{0.0, -2.0, 0.0},
+                              .forward = Vec3<double>{1.0, 0.5, 0.0},
+                              .up = Vec3<double>{0.25, 0.0, 0.5}};
+        pose.bones[static_cast<std::size_t>(Bone::k_chest)] = chest;
+        BodyPartPoses const poses = bodyPartPosesOn(state, pose);
+        ASSERT_EQ(poses.count, k_body_part_max);
+        int on_chest = 0;
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            BodyPartBones const bones = bodyPartBones(body[i].kind, body[i].side);
+            if (bones.bone != Bone::k_chest) continue;
+            ++on_chest;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            FrameOffsetMm const joint = jointOf(suit, Bone::k_chest);
+            FrameOffsetMm const local{.right = body[i].a.right - joint.right,
+                                      .forward = body[i].a.forward - joint.forward,
+                                      .up = body[i].a.up - joint.up};
+            expectVecNear(bonePoint(chest, local), poses.parts[i].a, 1e-9 * mm);
+            if (body[i].shape != BodyPartShape::k_box) continue;
+            expectDirEq(chest.right, poses.parts[i].box.right);
+            expectDirEq(chest.forward, poses.parts[i].box.forward);
+            expectDirEq(chest.up, poses.parts[i].box.up);
+        }
+        EXPECT_GT(on_chest, 0);
     }
 }
 
