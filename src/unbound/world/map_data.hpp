@@ -175,7 +175,12 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   (x, y), the highest candidate overall. Box/wedge tops are exact; an arc uses its outer shell
 ///   as a full ring (sweep ignored -- a spawn over a missing top quarter starts at ring height and
 ///   drops in). Spawn-time only, never the hot path.
-/// \todo PLAN-drop-map step B2: k_frustum and k_sphere contribute no candidate until implemented.
+///   A frustum (yaw ignored) contributes its top height at (x, y), with rho the horizontal
+///   distance from its axis: the flat top (center_z + half_z) when rho <= top_radius_mm; the
+///   conical side's height `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) *
+///   2 half_z` when top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider
+///   end); nothing beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R,
+///   nothing beyond.
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound
