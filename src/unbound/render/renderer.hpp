@@ -7,6 +7,8 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
@@ -154,7 +156,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   aim frame, now)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id
 ///   matches), aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the
 ///   matching entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose
-///   holder is in neither is skipped.
+///   holder is in neither is skipped. The held pose takes the holder's body motion
+///   `heldBodyMotion(body_motion_hold, holder.agent_id)` (the motion its body is drawn with).
 /// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
@@ -164,7 +167,8 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
                     PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now);
+                    std::vector<RenderAgent> const& agents, TickPoint now,
+                    BodyMotionHold const& body_motion_hold);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
@@ -173,22 +177,23 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
 void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
                             std::vector<CourseMarker> const& markers, Slice const& slice);
-/// \brief The 2D utility arm: `armPose(state, aim, now, flags)` projected into the slice -- per
+/// \brief The 2D utility arm: `armPose(state, aim, now, flags, motion)` projected into the slice --
+/// per
 ///   segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
 ///   k_arm_root_joint_radius_scale` at the root, `segment_radius * k_arm_elbow_joint_radius_scale`
 ///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
 ///   (joint centre to joint centre), the last one ending at the gripper's `hub_center` instead;
-///   then the gripper `utilityGripperPose(state, aim, now, flags)` (animation/gripper_pose.hpp,
-///   PLAN-robot-grippers): a filled circle of `hub_radius` at `hub_center` and each of its `count`
-///   digit boxes through the weapon-box rect projection; no circle at the effector; colours as the
-///   3D `addArm` (`effect_color` is unused, kept for the same signature every other `draw*`
-///   function in this file shares).
+///   then the gripper `utilityGripperPose(state, aim, now, flags, motion)`
+///   (animation/gripper_pose.hpp, PLAN-robot-grippers): a filled circle of `hub_radius` at
+///   `hub_center` and each of its `count` digit boxes through the weapon-box rect projection; no
+///   circle at the effector; colours as the 3D `addArm` (`effect_color` is unused, kept for the
+///   same signature every other `draw*` function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color);
+             SDL_FColor const& effect_color, BodyMotion const& motion);
 
 /// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
 ///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
@@ -226,10 +231,14 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   wrist laser box (`wristLaserBox`, animation/human_arm_pose.hpp) as its forward x up face in
 ///   `effect_color` right after the left hand (darkened likewise when the left side is far).
 ///   `k_capsule` draws no hand. The shield, overcharge and spawn shells, the ski dish and the
-///   status bars are the same in both modes.
+///   status bars are the same in both modes. `motion` (PLAN-body-motion) is the body's motion,
+///   passed to every pose call above (body, hands, laser box, weapon boxes, arm-held box, held
+///   placeable, arm); the backend passes `heldBodyMotion` of the agent, the zero motion with the
+///   graphics setting `body_motion` off.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
+                BodyMotion const& motion,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
                 render::SuitModel suit_model = render::SuitModel::k_body);

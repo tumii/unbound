@@ -151,6 +151,7 @@ class Renderer2d final : public Renderer {
                                             roundedAimPoint(s.ego_aim_point.value_or(screenToWorld(
                                                 m_camera, s.slice, s.mouse_x, s.mouse_y))),
                                             aimDirFromViewAngles(snapshot));
+        resolveBodyMotions(s, ego_aim);
         bool const ego_aims = playing && s.ego_has_body && !s.follow_active;
 
         // --- ImGui HUD overlays (composited over the world below) ---
@@ -204,7 +205,7 @@ class Renderer2d final : public Renderer {
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns));
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
-                           s.ego, ego_aim, s.agents, tickFromNanos(s.pose_ns));
+                           s.ego, ego_aim, s.agents, tickFromNanos(s.pose_ns), m_body_motion_hold);
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
@@ -218,6 +219,7 @@ class Renderer2d final : public Renderer {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state,
                            weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
                            m_ski_dish_hold,
+                           heldBodyMotion(m_body_motion_hold, agent.state.agent_id),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color), s.suit_model);
             }
@@ -227,7 +229,8 @@ class Renderer2d final : public Renderer {
             // trailing the movement heading.
             if (s.ego_has_body) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, ego_aim,
-                           tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold, player_color,
+                           tickFromNanos(s.pose_ns), s.flags, m_ski_dish_hold,
+                           heldBodyMotion(m_body_motion_hold, snapshot.agent_id), player_color,
                            s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
@@ -264,9 +267,29 @@ class Renderer2d final : public Renderer {
             }
         }
         SDL_RenderPresent(m_renderer);
+        pruneBodyMotionHold(m_body_motion_hold);
     }
 
    private:
+    /// \brief Resolves this frame's body motion of every drawn suit into `m_body_motion_hold`
+    ///   (PLAN-body-motion): when `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the
+    ///   ego (when `s.ego_has_body`, with `ego_aim`) and once for every `s.agents` entry (with
+    ///   `weaponAimOf`, the aim it is drawn with); otherwise the hold is emptied, so every suit is
+    ///   drawn with the zero motion.
+    void resolveBodyMotions(FrameScene const& s, WeaponAim const& ego_aim) {
+        if (!s.body_motion) {
+            m_body_motion_hold.clear();
+            return;
+        }
+        if (s.ego_has_body) {
+            static_cast<void>(resolveBodyMotion(m_body_motion_hold, s.ego, ego_aim, s.pose_ns));
+        }
+        for (RenderAgent const& agent : s.agents) {
+            static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
+                                                weaponAimOf(agent.state), s.pose_ns));
+        }
+    }
+
     [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
         double const half_w = m_map->width_m * 1000.0 / 2.0;
         double const half_d = m_map->depth_m * 1000.0 / 2.0;
@@ -387,6 +410,7 @@ class Renderer2d final : public Renderer {
     SDL_Renderer* m_renderer = nullptr;
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
+    BodyMotionHold m_body_motion_hold;
     int m_width = 0;
     int m_height = 0;
     Camera m_camera;
