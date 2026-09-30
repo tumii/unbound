@@ -19,6 +19,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -241,6 +242,14 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
                 render::SuitModel suit_model = render::SuitModel::k_body);
+
+/// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) into the slice at
+///   pose time `pose_ns`: its `part` projected as `drawPlayer` projects a posed body part (sphere:
+///   filled circle; capsule: swept capsule; cylinder: segment rectangle; box: its forward x up
+///   face), in the piece's `color` with its alpha multiplied by `debrisAlpha(pose_ns - born_ns)`;
+///   a piece at alpha 0 draws nothing.
+void drawDebris(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                std::span<render::DebrisPiece const> pieces, std::int64_t pose_ns);
 
 // TrailEntry (one historical ego or projectile position) now lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile

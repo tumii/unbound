@@ -1122,6 +1122,7 @@ cc_library(
         "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",
+        ":debris",
         ":entity_visual_tuning",
         ":hover_mine_pose",
         ":hud",
@@ -1251,6 +1252,7 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         ":ski_dish",
+        ":debris",
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",
@@ -1642,6 +1644,7 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":debris",
         ":hover_mine_pose",
         "//unbound/common:extension",
         "//unbound/common:weapon",

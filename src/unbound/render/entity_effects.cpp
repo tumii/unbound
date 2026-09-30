@@ -839,6 +839,46 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
+void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
+               std::span<DebrisPiece const> pieces, std::int64_t pose_ns) {
+    for (DebrisPiece const& piece : pieces) {
+        float const alpha = debrisAlpha(pose_ns - piece.born_ns);
+        if (alpha <= 0.0f) continue;
+        SDL_FColor color{piece.color.r, piece.color.g, piece.color.b, piece.color.a};
+        unbound::BodyPartPose const& part = piece.part;
+        if (alpha >= 1.0f) {
+            addBodyPart(entity_renderer, part, color);
+            continue;
+        }
+        color.a *= alpha;
+        double const radius_mm = part.radius.numerical_value_in(unbound::mm);
+        unbound::render3d::Vec3 const a = toRenderVec3(part.a);
+        unbound::render3d::Vec3 const b = toRenderVec3(part.b);
+        switch (part.shape) {
+            case unbound::BodyPartShape::k_sphere:
+                entity_renderer.addTranslucentSphere(a, radius_mm, color);
+                continue;
+            case unbound::BodyPartShape::k_box:
+                entity_renderer.addTranslucentOrientedBox(
+                    toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
+                    toRenderDir(part.box.forward), toRenderDir(part.box.right),
+                    toRenderDir(part.box.up), color);
+                continue;
+            case unbound::BodyPartShape::k_capsule:
+                entity_renderer.addTranslucentSphere(a, radius_mm, color);
+                entity_renderer.addTranslucentSphere(b, radius_mm, color);
+                break;
+            case unbound::BodyPartShape::k_cylinder:
+                break;
+        }
+        unbound::render3d::Vec3 const delta = b - a;
+        double const length_mm = unbound::render3d::length(delta);
+        if (length_mm <= 1e-6) continue;
+        entity_renderer.addTranslucentOrientedCylinder(a + delta * 0.5, delta * (1.0 / length_mm),
+                                                       radius_mm, length_mm * 0.5, color);
+    }
+}
+
 unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam, unbound::FrameScene const& scene,
                                       unbound::WeaponAim const& ego_aim,
                                       unbound::BodyMotionHold const& hold) {
