@@ -1279,6 +1279,106 @@ TEST(CirclePlayBoundsTest, ABodyInsideIsUntouched) {
     EXPECT_QUANTITY_EQ(a.body.velocity.z, b.body.velocity.z);
 }
 
+// --- step(): a clamped session whose slice crosses the play area off-centre (PLAN-drop-map) ---
+// Documented: the along-line coordinate is clamped into the boundsLineCrossings chord, the body
+// stays on the line, and it ends every tick inside the play area up to whole-mm rounding.
+
+struct SliceRunResult {
+    double max_outside_mm = -1e18;     // largest signed excess over the play area (<= ~1 mm)
+    double max_off_line_mm = 0.0;      // largest perpendicular distance from the slice line
+    double closest_to_wall_mm = 1e18;  // how near the chord end the body ever got
+};
+
+// Skis `ticks` ticks from `start_s` along `slice` toward +direction (`toward_plus`) or
+// -direction, starting at speed along the line, holding the matching move key.
+SliceRunResult skiAlongSlice(GameMap const& map, Slice const& slice, double start_s,
+                             bool toward_plus, int ticks) {
+    double const len = std::hypot(slice.direction.x, slice.direction.y);
+    double const ux = slice.direction.x / len;
+    double const uy = slice.direction.y / len;
+    double const sign = toward_plus ? 1.0 : -1.0;
+    auto const [enter, exit] = boundsLineCrossings(*map.play_bounds, slice);
+    PlayerState state = freshAgent();
+    state.body.position = Vec3Point<ExactLength>{exactMm(slice.origin.x + start_s * ux),
+                                                 exactMm(slice.origin.y + start_s * uy), 0 * mm};
+    state.body.prev_position = state.body.position;
+    state.body.velocity =
+        Vec3<ExactSpeed>{exactMms(sign * 25000.0 * ux), exactMms(sign * 25000.0 * uy), 0 * mm / s};
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.move_right = toward_plus;
+    in.controls.move_left = !toward_plus;
+    SliceRunResult r;
+    for (int tick = 0; tick < ticks; ++tick) {
+        state = step(state, in, k_step_now, map, slice).state;
+        double const x = mmOf(state.body.position.x);
+        double const y = mmOf(state.body.position.y);
+        double const rx = x - slice.origin.x;
+        double const ry = y - slice.origin.y;
+        r.max_off_line_mm = std::max(r.max_off_line_mm, std::abs(rx * uy - ry * ux));
+        double const s = (rx * ux + ry * uy) * len;  // in slice.direction units
+        double const along_to_end = std::min(s - *enter, *exit - s) / len;
+        r.closest_to_wall_mm = std::min(r.closest_to_wall_mm, std::abs(along_to_end));
+        PlayBoundsMm const& b = *map.play_bounds;
+        double outside = 0.0;
+        if (b.shape == PlayBoundsShape::k_circle) {
+            outside = std::hypot(x - b.center_x_mm, y - b.center_y_mm) - b.radius_mm;
+        } else {
+            outside = std::max({b.min_x_mm - x, x - b.max_x_mm, b.min_y_mm - y, y - b.max_y_mm});
+        }
+        r.max_outside_mm = std::max(r.max_outside_mm, outside);
+    }
+    return r;
+}
+
+void expectSliceRunStaysInside(GameMap const& map, Slice const& slice, char const* what) {
+    auto const [enter, exit] = boundsLineCrossings(*map.play_bounds, slice);
+    ASSERT_TRUE(enter && exit) << what;
+    double const mid = (*enter + *exit) / 2.0;
+    for (bool const toward_plus : {true, false}) {
+        SliceRunResult const r = skiAlongSlice(map, slice, mid, toward_plus, 400);
+        EXPECT_LE(r.max_outside_mm, 1.0) << what << (toward_plus ? " +dir" : " -dir");
+        EXPECT_LE(r.max_off_line_mm, 1.0) << what << (toward_plus ? " +dir" : " -dir");
+        EXPECT_LE(r.closest_to_wall_mm, 100.0)
+            << what << (toward_plus ? " +dir" : " -dir") << ": never reached the wall";
+    }
+}
+
+TEST(SlicePlayBoundsTest, ClampedSliceAlongXOffTheCircleCentreStaysInsideTheCircle) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = circleBounds(0.0, 0.0, 80000.0);
+    expectSliceRunStaysInside(map, Slice{Vec3d{0.0, 68600.0, 0.0}, Vec3d{1.0, 0.0, 0.0}},
+                              "y = 68.6 m along x");
+}
+
+TEST(SlicePlayBoundsTest, ClampedDiagonalSliceOffAnOffCentreCircleStaysInsideTheCircle) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = circleBounds(3000.0, -2000.0, 40000.0);
+    double const k = std::numbers::sqrt2 / 2.0;
+    expectSliceRunStaysInside(map, Slice{Vec3d{-10000.0, 15000.0, 0.0}, Vec3d{k, k, 0.0}},
+                              "diagonal off the centre");
+    expectSliceRunStaysInside(map, Slice{Vec3d{5000.0, 20000.0, 0.0}, Vec3d{0.6, -0.8, 0.0}},
+                              "3-4-5 slope off the centre");
+}
+
+TEST(SlicePlayBoundsTest, ClampedSliceNotParallelToAnAxisStaysInsideTheRectangle) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = PlayBoundsMm{-30000.0, 20000.0, -15000.0, 25000.0};
+    double const k = std::numbers::sqrt2 / 2.0;
+    expectSliceRunStaysInside(map, Slice{Vec3d{0.0, 5000.0, 0.0}, Vec3d{k, k, 0.0}},
+                              "diagonal across the rectangle");
+    expectSliceRunStaysInside(map, Slice{Vec3d{-5000.0, 0.0, 0.0}, Vec3d{0.8, -0.6, 0.0}},
+                              "shallow slope across the rectangle");
+}
+
+// Documented on stepWorld / deployable_step: the play-bounds cull is on the same tick, tests
+// boundsContain (so a circle applies), and emits DeployableDestroyedEvent with killer 0.
 TEST(StepWorldDeployablesTest, MineOutsideACirclePlayAreaButInsideItsSquareIsCulled) {
     GameMap map = makeFlatTestMap();
     map.play_bounds = circleBounds(0.0, 0.0, 10000.0);
