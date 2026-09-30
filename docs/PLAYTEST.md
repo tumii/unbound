@@ -850,3 +850,12 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 ## GB. Movable rig (PLAN-movable-rig merged 2026-09-30 `07ef98a`; torso skeleton, body motion, the relations of every pose under motion and a smoke tested; 224 scene-viewer pictures byte-identical to before; nothing to see until PLAN-body-motion)
 
 958. **Nothing differs.** `./play`, each suit, third and first person: stand, turn, switch through every slot, throw, carry a flag, reload, jet. Correct: everything looks and moves exactly as before. Wrong: any attachment (thruster, stowed gun, carrier arm, utility arm) displaced, doubled or lagging.
+
+## GC. The body moves (PLAN-body-motion merged 2026-10-01 `37a7a34`; promises A-D, drop and leg rule, waist, target, smoothing, hold, reach and steadying ranges, config tested; photographed standing -89..+89, skiing, forward and sideways flight, at 20 m; with motion off pixel-identical to before)
+
+959. **Looking up and down.** `./play`, third person (Z), each suit. Look slowly from straight down to straight up. Correct: the head follows, further than the torso; the upper body bends at the waist toward the look both ways (a little); the gun never enters the body; the right hand stays on the grip at every pitch; the waist stays closed. Known: the heavy's left hand lets go at steep upward looks on several guns. Wrong: the head snapping, the visor pointing away from the look, a gap at the waist. Over-corrected: a stoop or a bow.
+960. **Flight.** Jet up and fly forward, then strafe in the air, then land. Correct: the body leans into the flight with the legs behind, rolls toward a strafe, returns upright within a moment of landing. Wrong: pack, stowed guns or thrusters left behind; the body pivoting about the feet; a pop on landing. Over-corrected: lying flat or swinging on every small velocity change (the light banks ~20 degrees on a strafe: is that noise?).
+961. **Ski.** Ski down a slope: knees bent, feet on the dish, gun level in the hands.
+962. **First person.** The view does not move with any of it; the arms shift slightly when the body crouches or leans. Note any shiver of the arms or the gun.
+963. **Setting and time.** Set `body_motion` to off in the graphics settings while playing: bodies go rigid at once; on again, they move. Slow time (numpad minus): the motion slows with it; stopped time freezes it.
+964. **Heavy large weapon.** Heavy with the mortar, skiing and flying: the large arm stays on the weapon's trigger; note the pitch and state if it visibly lets go.
