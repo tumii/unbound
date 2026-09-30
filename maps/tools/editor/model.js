@@ -219,6 +219,12 @@
       out.concave = s.concave === undefined ? true : !!s.concave;
       out.thickness_mm = s.thickness_mm === undefined ? 300 : s.thickness_mm;
       out.edge = s.edge || "straight";
+    } else if (s.kind === "frustum") {
+      out.bottom_radius_mm = s.bottom_radius_mm;
+      out.top_radius_mm = s.top_radius_mm;
+      out.half_height_mm = s.half_height_mm;
+    } else if (s.kind === "sphere") {
+      out.radius_mm = s.radius_mm;
     }
     out.fill_color = s.fill_color ? s.fill_color.slice() : null;
     out.grid_color = s.grid_color ? s.grid_color.slice() : null;
@@ -241,6 +247,12 @@
       if (s.concave === false) out.concave = false;
       if (s.thickness_mm !== undefined && s.thickness_mm !== 300) out.thickness_mm = s.thickness_mm;
       if (s.edge && s.edge !== "straight") out.edge = s.edge;
+    } else if (s.kind === "frustum") {
+      out.bottom_radius_mm = s.bottom_radius_mm;
+      out.top_radius_mm = s.top_radius_mm;
+      out.half_height_mm = s.half_height_mm;
+    } else if (s.kind === "sphere") {
+      out.radius_mm = s.radius_mm;
     }
     if (s.ground_relative) out.ground_relative = true;
     if (s.mirror === false) out.mirror = false;
@@ -594,6 +606,12 @@
         if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
         if (!(s.length_mm > 0)) findings.push(where + ": length_mm must be > 0");
         if (!(s.thickness_mm > 0)) findings.push(where + ": thickness_mm must be > 0");
+      } else if (s.kind === "frustum") {
+        if (!(s.bottom_radius_mm > 0)) findings.push(where + ": bottom_radius_mm must be > 0");
+        if (!(s.top_radius_mm >= 0)) findings.push(where + ": top_radius_mm must be >= 0");
+        if (!(s.half_height_mm > 0)) findings.push(where + ": half_height_mm must be > 0");
+      } else if (s.kind === "sphere") {
+        if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
       }
     });
 

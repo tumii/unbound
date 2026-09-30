@@ -91,7 +91,9 @@
   /** \brief The yawed-footprint + z-span AABB of a structure record. Box/wedge: the 4 rotated
    *   footprint corners of half_mm[0..1]; z = center_z +- half_mm[2]. Arc: footprint is the outer
    *   shell's axis-aligned box (local x in [-R, R], local y in [-length/2, length/2], R =
-   *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- R.
+   *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- R. Frustum: the
+   *   square of half extent max(bottom_radius_mm, top_radius_mm), z = center_z +- half_height_mm.
+   *   Sphere: the square of half extent radius_mm, z = center_z +- radius_mm. Both ignore yaw.
    *  \detail `terrainZAt(x, y)` supplies layer-0 terrain height; added to center_z when
    *   `ground_relative`. Pure. */
   function structureAabb(s, terrainZAt) {
@@ -105,6 +107,15 @@
       return {
         minX: footprint.minX, maxX: footprint.maxX, minY: footprint.minY, maxY: footprint.maxY,
         minZ: cz - s.half_mm[2], maxZ: cz + s.half_mm[2],
+      };
+    }
+
+    if (s.kind === "frustum" || s.kind === "sphere") {
+      var reach = s.kind === "frustum" ? Math.max(s.bottom_radius_mm, s.top_radius_mm) : s.radius_mm;
+      var halfHeight = s.kind === "frustum" ? s.half_height_mm : s.radius_mm;
+      return {
+        minX: cx - reach, maxX: cx + reach, minY: cy - reach, maxY: cy + reach,
+        minZ: cz - halfHeight, maxZ: cz + halfHeight,
       };
     }
 
