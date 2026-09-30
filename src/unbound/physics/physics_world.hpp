@@ -261,8 +261,15 @@ struct AgentStep {
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
 ///   is placed on the circle along its ray from the centre (clampToBounds) and its velocity gets
-///   the same wall response, once, along the inward radial normal at the clamped point; vertical
-///   velocity is never touched by either shape.
+///   the same wall response, once, along the inward radial normal at the clamped point. A clamped
+///   (slice) session whose line crosses the play area (boundsLineCrossings returns both ends)
+///   instead clamps the body's along-line coordinate into [s_enter, s_exit], places it on the line
+///   at the chord end it crossed, and gives the wall response once along the line's own
+///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
+///   rectangles and circles alike; a clamped session whose line misses the play area falls back
+///   to the free-heading clamp above. Vertical velocity is never touched. The body centre ends
+///   the tick inside the play area up to whole-mm rounding (the result is rounded to integer mm
+///   by toExactLengthPoint), not merely floating-point rounding.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
