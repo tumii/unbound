@@ -352,7 +352,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr KilogramF64 k_mass =
         10.0 * kg;  // a real artillery shell, heavier than a grenade
     static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;
-    static constexpr double k_restitution = 0.2;  // duller bounce than the grenade's 0.5
+    static constexpr double k_restitution = 0.15;  // 0.75x the earlier 0.2 (developer 2026-10-01)
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade -- developer's hand-tuning pass
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than both DiscProjectile's and
@@ -410,6 +410,7 @@ struct ContactRule {
     bool lands = false;  ///< a floor-facing contact (outward normal z >= k_walk_support_cos) brings
                          ///< it to rest (k_stuck, never despawned by countdown); other contacts
                          ///< bounce it
+    bool armed = true;   ///< false before the weapon's weapon::Fuse::arm_delay: nothing triggers it
 };
 
 /// \brief The contact rule of `p` at `now`, from `projectileBehavior(p)` and
@@ -424,7 +425,9 @@ struct ContactRule {
 ///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free`,
 ///   `p.armed_remaining_ns == 0` (a round that came loose from an agent with its countdown
 ///   running ends by that countdown, not by the hard fuse) and the behavior is not `k_hover`.
-///   Every other field keeps its default. Pure.
+///   `armed` is true iff `f` is absent or `age >= f->arm_delay`. While not armed:
+///   `proximity_radius` is 0, `hard_fuse_due` is false and a `k_bouncy` round bounces, whatever
+///   the other rules say. Every other field keeps its default. Pure.
 [[nodiscard]] ContactRule contactRule(ProjectileState const& p, TickPoint now);
 
 /// \brief Whether `p` ends at a contact with another projectile (true) or keeps flying (false):
@@ -657,6 +660,12 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   no `AttachEvent`. A `k_free` sticky round with `armed_remaining_ns > 0` (one that came loose
 ///   from a dead agent) passes through agents: no hit, no attach. The attach does not depend on
 ///   `friendly_fire` (a teammate still carries the round, only its damage is gated).
+/// \detail Unarmed rounds (`!contactRule(p, now).armed`, before the weapon's
+///   `weapon::Fuse::arm_delay`): a round that touches an agent deals its direct-hit damage exactly
+///   as an armed one would (same `damageLands` gate, `DamageEvent`), then bounces off the capsule
+///   like a `k_ball` (`resolveBodyCollision` with its own restitution and the agent's mass, which
+///   also changes the agent's velocity; pushed out along the contact normal by the penetration)
+///   and keeps flying; it is not despawned, does not stick and makes no explosion.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own

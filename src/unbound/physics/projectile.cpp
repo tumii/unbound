@@ -233,6 +233,12 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
     rule.hard_fuse_due = fuse != nullptr && fuse->hard_fuse > 0 * ns && age >= fuse->hard_fuse &&
                          p.motion == ProjectileMotion::k_free && p.armed_remaining_ns <= 0 * ns &&
                          behavior != weapon::ImpactBehavior::k_hover;
+    rule.armed = fuse == nullptr || age >= fuse->arm_delay;
+    if (!rule.armed) {
+        rule.proximity_radius = 0.0 * mm;
+        rule.hard_fuse_due = false;
+        if (behavior == weapon::ImpactBehavior::k_bouncy) rule.bounces = true;
+    }
     return rule;
 }
 
@@ -895,7 +901,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                 (*projectiles)[i].weapon, flag_drop});
             }
         }
-        if (kind == weapon::ProjectileType::k_ball) {
+        if (kind == weapon::ProjectileType::k_ball || !rule.armed) {
             resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
                                  agent_masses[best_agent], best_normal, properties[i].restitution);
             positions[i] = positions[i] + best_normal * best_penetration;
