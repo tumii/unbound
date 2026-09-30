@@ -646,6 +646,83 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
                               contact_point);
 }
 
+bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                           Length radius, StructurePrimitive const& frustum, Vec3<double>* normal,
+                           Length* penetration, Vec3<Length>* contact_point) {
+    double const axis_x_mm = capsule_bottom.x.numerical_value_in(mm);
+    double const axis_y_mm = capsule_bottom.y.numerical_value_in(mm);
+    double const offset_x = axis_x_mm - frustum.center_x_mm;
+    double const offset_y = axis_y_mm - frustum.center_y_mm;
+    double const d = std::sqrt(offset_x * offset_x + offset_y * offset_y);
+    double const dir_x = d > 0.0 ? offset_x / d : 1.0;
+    double const dir_y = d > 0.0 ? offset_y / d : 0.0;
+    double const bottom_z = capsule_bottom.z.numerical_value_in(mm) - frustum.center_z_mm;
+    double const top_z = capsule_top.z.numerical_value_in(mm) - frustum.center_z_mm;
+    double const bz = std::min(bottom_z, top_z);
+    double const tz = std::max(bottom_z, top_z);
+    double const radius_mm = radius.numerical_value_in(mm);
+
+    double const r_b = frustum.radius_mm;
+    double const r_t = frustum.top_radius_mm;
+    double const hz = frustum.half_z_mm;
+    V2 const trapezoid[4] = {{-r_b, -hz}, {r_b, -hz}, {r_t, hz}, {-r_t, hz}};
+    V2 const cone[3] = {{-r_b, -hz}, {r_b, -hz}, {0.0, hz}};
+    bool const apex = r_t <= 0.0;
+    PolyProbe const probe = apex ? probeVerticalSegVsPolygon(d, bz, tz, cone, 3)
+                                 : probeVerticalSegVsPolygon(d, bz, tz, trapezoid, 4);
+
+    V2 n_meridian;
+    V2 contact_meridian;
+    double pen_mm = 0.0;
+    if (probe.inside) {
+        n_meridian = probe.mtv_normal;
+        pen_mm = radius_mm + probe.mtv_depth;
+        contact_meridian = {d + n_meridian.x * probe.mtv_depth,
+                            probe.inside_z + n_meridian.z * probe.mtv_depth};
+    } else {
+        V2 const delta{d - probe.poly_point.x, probe.axis_z - probe.poly_point.z};
+        double const dist = len2(delta);
+        if (dist >= radius_mm) return false;
+        n_meridian = dist > 1e-9 ? V2{delta.x / dist, delta.z / dist} : V2{0.0, 1.0};
+        pen_mm = radius_mm - dist;
+        contact_meridian = probe.poly_point;
+    }
+    *normal = Vec3<double>{dir_x * n_meridian.x, dir_y * n_meridian.x, n_meridian.z};
+    *penetration = pen_mm * mm;
+    if (contact_point != nullptr) {
+        *contact_point = Vec3<Length>{(frustum.center_x_mm + dir_x * contact_meridian.x) * mm,
+                                      (frustum.center_y_mm + dir_y * contact_meridian.x) * mm,
+                                      (frustum.center_z_mm + contact_meridian.z) * mm};
+    }
+    return true;
+}
+
+bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                          Length radius, StructurePrimitive const& sphere, Vec3<double>* normal,
+                          Length* penetration, Vec3<Length>* contact_point) {
+    double const bottom_z = capsule_bottom.z.numerical_value_in(mm);
+    double const top_z = capsule_top.z.numerical_value_in(mm);
+    double const nearest_z =
+        std::clamp(sphere.center_z_mm, std::min(bottom_z, top_z), std::max(bottom_z, top_z));
+    Vec3<double> const delta{capsule_bottom.x.numerical_value_in(mm) - sphere.center_x_mm,
+                             capsule_bottom.y.numerical_value_in(mm) - sphere.center_y_mm,
+                             nearest_z - sphere.center_z_mm};
+    double const dist = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    double const reach_mm = sphere.radius_mm + radius.numerical_value_in(mm);
+    if (dist >= reach_mm) return false;
+    Vec3<double> const n = dist > 1e-9
+                               ? Vec3<double>{delta.x / dist, delta.y / dist, delta.z / dist}
+                               : Vec3<double>{0.0, 0.0, 1.0};
+    *normal = n;
+    *penetration = (reach_mm - dist) * mm;
+    if (contact_point != nullptr) {
+        *contact_point = Vec3<Length>{(sphere.center_x_mm + n.x * sphere.radius_mm) * mm,
+                                      (sphere.center_y_mm + n.y * sphere.radius_mm) * mm,
+                                      (sphere.center_z_mm + n.z * sphere.radius_mm) * mm};
+    }
+    return true;
+}
+
 bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                              Length radius, StructurePrimitive const& structure,
                              Vec3<double>* normal, Length* penetration,
@@ -661,8 +738,11 @@ bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> co
             return capsuleArcOverlap(capsule_bottom, capsule_top, radius, structure, normal,
                                      penetration, contact_point);
         case StructureKind::k_frustum:
+            return capsuleFrustumOverlap(capsule_bottom, capsule_top, radius, structure, normal,
+                                         penetration, contact_point);
         case StructureKind::k_sphere:
-            return false;
+            return capsuleSphereOverlap(capsule_bottom, capsule_top, radius, structure, normal,
+                                        penetration, contact_point);
     }
     return false;
 }

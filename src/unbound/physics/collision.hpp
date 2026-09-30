@@ -175,6 +175,9 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // capsule), `penetration`, and `*contact_point` (nullable) are filled only
 // on a true return.
 //
+// The frustum and the sphere are solids of revolution about a vertical axis and ignore yaw; their
+// tests work in world axes directly (see each test).
+//
 // The arc is a solid thick-walled pipe: the annular sector between its inner
 // and outer shells, extruded, finished with a straight or rounded lip at each
 // sweep end. The capsule is pushed out of whichever face it is nearest, so it
@@ -207,9 +210,43 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);
 
+/// \brief Whether the upright capsule overlaps `frustum` (a solid StructureKind::k_frustum).
+/// \detail Exact, yaw ignored: solved in the meridian plane through the frustum's axis and the
+///   capsule axis (a solid of revolution's nearest point to a vertical segment lies in that
+///   plane), where the frustum's section is the trapezoid z in [center_z - half_z, center_z +
+///   half_z], |s| <= r(z) with r linear from radius_mm (bottom) to top_radius_mm (top), and the
+///   capsule axis is the vertical segment at s = d, its horizontal distance from the frustum
+///   axis. Outside: true when the axis segment comes closer than `radius` to the solid;
+///   `penetration = radius - distance`, the normal points from the nearest solid point toward the
+///   axis (+z when the two coincide), `*contact_point` is that solid point. Axis segment inside
+///   the solid: true, pushed out through the nearest of side, top disc and bottom disc at the
+///   midpoint of the axis's overlap with the section, `penetration = radius + depth`, the normal
+///   that face's outward normal, `*contact_point` the exit point on that face. The meridian
+///   normal is lifted to 3D along the horizontal direction from the frustum axis to the capsule
+///   axis; on the frustum's own axis (d == 0) world +x stands in for it. So a capsule resting on
+///   the top disc gets normal +z, one under the bottom disc -z, and one against the side the
+///   side's outward normal (horizontal for a cylinder, tilted up by the taper for a narrowing
+///   top, down for a widening one). Outputs are written only on a true return.
+/// \pre `frustum.kind == k_frustum`, `frustum.radius_mm > 0`, `frustum.top_radius_mm >= 0`,
+///   `frustum.half_z_mm > 0`; capsule axis upright (bottom and top share x and y).
+bool capsuleFrustumOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                           Length radius, StructurePrimitive const& frustum, Vec3<double>* normal,
+                           Length* penetration, Vec3<Length>* contact_point);
+
+/// \brief Whether the upright capsule overlaps `sphere` (a solid StructureKind::k_sphere).
+/// \detail True when the axis segment's nearest point to the centre (the centre's z clamped into
+///   the segment's z span, at the axis's x/y) is closer than `sphere.radius_mm + radius`; the
+///   normal points from the centre toward that point (+z when they coincide), `penetration = R +
+///   radius - distance`, and `*contact_point` is the sphere's surface point along the normal.
+///   Yaw ignored. Outputs are written only on a true return.
+/// \pre `sphere.kind == k_sphere`, `sphere.radius_mm > 0`; capsule axis upright.
+bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                          Length radius, StructurePrimitive const& sphere, Vec3<double>* normal,
+                          Length* penetration, Vec3<Length>* contact_point);
+
 /// \brief Dispatches to the right per-kind test above from `structure`'s own kind tag -- the one
 ///   call surface_contact.hpp needs over a heterogeneous structure list.
-/// \todo PLAN-drop-map step B3: k_frustum and k_sphere return false until their tests land.
+/// \detail Returns exactly what the per-kind call returns, outputs included.
 bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                              Length radius, StructurePrimitive const& structure,
                              Vec3<double>* normal, Length* penetration,
