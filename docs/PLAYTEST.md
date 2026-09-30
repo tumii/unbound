@@ -734,7 +734,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 891. **Any-key release.** Die (host with bots), let the held body count down; press W (or any movement key) before it is ready: you are released the moment it is ready. With no input you stay held. During the kill-cam a letter key skips into play on the held body. The spawn screen keeps its own keys.
 892. **Spectator crosshair.** First copy `spectator_element_13` from `configs/default.hud.cfg` into your personal hud config. Spectate (F8), follow a player in first person: the crosshair shows; also in a replay.
 893. **Speed bar.** In a replay or while rewinding live, drag the bar under the speed dial: the speed follows in 5 % steps (0 skipped); live, speeds of 100 % or more are ignored.
-894. **Flag unearth.** Drop your flag, disc the floor ~1 m beside it: it lifts moderately (push minus threshold); a weak blast does nothing; a strong one lifts it higher but not out of sight.
+~~894.~~ (superseded by 903-905) **Flag unearth.** Drop your flag, disc the floor ~1 m beside it: it lifts moderately (push minus threshold); a weak blast does nothing; a strong one lifts it higher but not out of sight.
 
 ## FL. Drop map (PLAN-drop-map merged 2026-09-30 `64cc07e`; circle bounds, whole-mm clamp, chord clamp, frustum/sphere collision and meshes, manifest/bake, spawn and the baked map tested; photographed in `/tmp/unbound_sv/drop-map/` (+ `r1/`, `r2/`))
 
@@ -746,3 +746,9 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 900. **Spawns.** `./play --host --map drop`, `game_mode = tdm`, `bots = 5`: team 1 on the south corner tower tops, team 2 on the north ones, never at the foot; light and heavy.
 901. **Editor.** `./run_map_editor`, open drop: dashed circle bounds, circles for towers and spheres; the frustum/sphere inspector shows their own fields; move a small sphere, save, undo: `python3 maps/tools/map_pack.py check` clean, `play_bounds` and structure keys unchanged. Revert the source afterwards.
 902. **Drop rescale (`2252be2`).** `./play --map drop`: the 200 m circle — does the map feel too sparse with the same 45 structures (ring towers now ~47 m apart)? The muted ground: grid lines still readable? Ring heights now span 5..30 m above rest (the lowest ring tops sit 15 m below the corner tops) — right, or should the whole ring range rise by 10 m (15..30 m)?
+
+## FM. Flag unearth cost (PLAN-flag-unearth-cost merged 2026-09-30 `846b59e`; the scaled excess, the strict threshold incl. an exact-T blast, weak weapons alone vs in pairs, flying/held/home flags and a disc-hop smoke tested; supersedes step 894)
+
+903. **Disc.** ctf, drop the enemy flag on flat ground, step back 10 m, disc launcher S at the ground 1 m beside the pole. Correct: the flag hops less than a body height and lands within a few metres. Wrong: it flies above head height or does not move. Over-corrected: even a disc at the pole base does nothing.
+904. **Grenade and thumper.** One explosive arm grenade at the base: the flag stays planted. A thumper round touching the pole may make it twitch; anywhere else it stays planted.
+905. **Mortar.** Mortar beside the pole: thrown clearly farther than by a disc but not out of sight (about 26 m/s at the centre); report if still too much (a cap is the follow-up).
