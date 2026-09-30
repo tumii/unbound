@@ -324,5 +324,113 @@ TEST(ReplayReaderTest, AFileWithoutViewerRecordsHasNoViewer) {
     EXPECT_EQ(reader.viewerAt(at(timeOf(11))), std::nullopt);
 }
 
+// --- append (PLAN-live-spooling) ----------------------------------------------------------------
+
+// threeSegments with an orphan delta first, then messages and viewers interleaved: every index
+// the reader keeps has entries on both sides of any split point.
+std::vector<Record> richFile() {
+    std::vector<Record> out;
+    out.push_back(
+        rec(RecordKind::k_world_delta, 0, encodeByteDelta(bytesOf(worldN(1)), bytesOf(worldN(0)))));
+    out.push_back(rec(RecordKind::k_viewer, 0, viewerPayload(4)));
+    int i = 0;
+    for (Record const& r : threeSegments()) {
+        out.push_back(r);
+        std::int64_t const t = r.time.numerical_value_in(ns);
+        if (r.kind == RecordKind::k_world_key || r.kind == RecordKind::k_world_delta) {
+            ++i;
+            if (i % 3 == 0) out.push_back(rec(RecordKind::k_message, t, chat("c")));
+            if (i % 4 == 1) out.push_back(rec(RecordKind::k_message, t, stats(i)));
+            if (i % 5 == 2) out.push_back(rec(RecordKind::k_viewer, t, viewerPayload(10 + i)));
+        }
+    }
+    return out;
+}
+
+// Asserts every query of `got` equals the whole-file reader's over the file's time span.
+void expectSameAnswers(ReplayReader& got, ReplayReader& whole, std::string const& label) {
+    EXPECT_QUANTITY_EQ(whole.start(), got.start()) << label;
+    EXPECT_QUANTITY_EQ(whole.end(), got.end()) << label;
+    constexpr std::int64_t k_probe_step = 35 * k_ms;
+    for (std::int64_t t = 0; t <= timeOf(12); t += k_probe_step) {
+        EXPECT_EQ(bytesOf(got.worldAt(at(t))), bytesOf(whole.worldAt(at(t)))) << label << " " << t;
+        EXPECT_EQ(got.convergentAt(at(t)), whole.convergentAt(at(t))) << label << " " << t;
+        EXPECT_EQ(got.viewerAt(at(t)), whole.viewerAt(at(t))) << label << " " << t;
+        EXPECT_EQ(datagrams(got.oneShotsBetween(at(0), at(t))),
+                  datagrams(whole.oneShotsBetween(at(0), at(t))))
+            << label << " " << t;
+        EXPECT_EQ(datagrams(got.oneShotsBetween(at(t), at(0))),
+                  datagrams(whole.oneShotsBetween(at(t), at(0))))
+            << label << " " << t;
+    }
+}
+
+// Finds the index of the first record of `kind` at or after `from`.
+std::size_t indexOf(std::vector<Record> const& records, RecordKind kind, std::size_t from) {
+    for (std::size_t i = from; i < records.size(); ++i) {
+        if (records[i].kind == kind) return i;
+    }
+    return records.size();
+}
+
+TEST(ReplayReaderAppendTest, APrefixPlusAppendAnswersLikeTheWholeFile) {
+    std::vector<Record> const all = richFile();
+    std::size_t const first_key = indexOf(all, RecordKind::k_world_key, 0);
+    std::size_t const second_key = indexOf(all, RecordKind::k_world_key, first_key + 1);
+    ASSERT_LT(second_key, all.size());
+    // Right after the first key; inside the first segment; right before the second key (so the
+    // appended part starts at a key); right after it; all but the last record.
+    for (std::size_t const k :
+         {first_key + 1, first_key + 4, second_key, second_key + 1, all.size() - 1}) {
+        std::vector<Record> const head(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(k));
+        std::vector<Record> const tail(all.begin() + static_cast<std::ptrdiff_t>(k), all.end());
+        ReplayReader whole(decoded(all));
+        ReplayReader got(decoded(head));
+        // Warm the cache on the prefix, so a cached segment has to be extended.
+        (void)got.worldAt(got.end());
+        (void)got.worldAt(got.start());
+        got.append(tail);
+        expectSameAnswers(got, whole, "split " + std::to_string(k));
+    }
+}
+
+TEST(ReplayReaderAppendTest, AnEmptyReaderFedRecordByRecordAnswersLikeTheWholeFile) {
+    std::vector<Record> const all = richFile();
+    ReplayReader whole(decoded(all));
+    ReplayReader got(decoded(all).header);
+    for (Record const& r : all) {
+        got.append({r});
+        if (got.hasWorld()) (void)got.worldAt(got.end());  // keep the cache busy while growing
+    }
+    expectSameAnswers(got, whole, "record by record");
+}
+
+TEST(ReplayReaderAppendTest, AnEmptyReaderHasNoWorldUntilAKeyArrives) {
+    Header const header{Role::k_client, Fidelity::k_low, "flat", 7};
+    ReplayReader reader(header);
+    EXPECT_FALSE(reader.hasWorld());
+    EXPECT_EQ(reader.header().map_stem, "flat");
+    std::vector<std::byte> const w0 = bytesOf(worldN(0));
+    reader.append({rec(RecordKind::k_world_delta, 0, encodeByteDelta(bytesOf(worldN(1)), w0)),
+                   rec(RecordKind::k_message, 0, roster("early")),
+                   rec(RecordKind::k_viewer, 0, viewerPayload(3))});
+    EXPECT_FALSE(reader.hasWorld());
+    // Already answered before any world.
+    EXPECT_EQ(reader.convergentAt(at(0)), (std::vector<std::vector<std::byte>>{roster("early")}));
+    EXPECT_EQ(reader.viewerAt(at(0)), std::optional<std::uint64_t>{3});
+    reader.append({rec(RecordKind::k_world_key, timeOf(0), w0)});
+    ASSERT_TRUE(reader.hasWorld());
+    EXPECT_QUANTITY_EQ(at(timeOf(0)), reader.start());
+    EXPECT_QUANTITY_EQ(at(timeOf(0)), reader.end());
+    EXPECT_EQ(bytesOf(reader.worldAt(at(timeOf(0)))), w0);
+}
+
+TEST(ReplayReaderAppendTest, AppendingNothingChangesNothing) {
+    ReplayReader reader(decoded(threeSegments()));
+    reader.append({});
+    EXPECT_QUANTITY_EQ(at(timeOf(11)), reader.end());
+    EXPECT_EQ(bytesOf(reader.worldAt(at(timeOf(11)))), bytesOf(worldN(11)));
+}
+
 }  // namespace
 }  // namespace unbound::replay

@@ -251,6 +251,116 @@ void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
     }
 }
 
+/// \brief The file name a live buffer's PlaybackView and decode log carry.
+constexpr char const* k_live_buffer_name = "live";
+
+/// \brief A live thread's spooling (PLAN-live-spooling): the live/spooled state, the publisher
+///   and the builder of the spooled view, the last playback command acted on, the wall clock of
+///   the last step, and the sink the live code's sounds go to while spooled.
+struct LiveSpool {
+    SpoolState state;
+    SpoolPublisher publisher;
+    SessionViewBuilder view;
+    std::uint64_t last_request_id = 0;
+    std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
+    SoundQueue muted_sounds;
+
+    /// \brief Where the live code pushes its sounds this iteration: `sound_queue` while live, the
+    ///   discarded `muted_sounds` while spooled.
+    [[nodiscard]] SoundQueue* liveSounds(SoundQueue* sound_queue) {
+        return state.clock ? &muted_sounds : sound_queue;
+    }
+};
+
+/// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
+///   spool state and publishes either the live view or the spooled one.
+/// \detail "Watching" is what the render thread's spectator cameras key on: `live_view`'s local
+///   view has no body and is BodilessKind::k_watching (so call it after this iteration's
+///   `setWorld`). The newest `commands` entry (nullable buffer; a request_id of 0 or one already
+///   seen is no command) is consumed whether or not it is acted on. Without a live reader the state
+///   is live. Otherwise `nextSpoolState(state, command, watching, reader start, replay.liveHead(),
+///   wall time since the last call)`. Spooled: on entering, `spool->view` becomes a copy of
+///   `live_view` and the publisher is reset; the live view's forced team moves, mode changes,
+///   replay status, ping, connect progress and timing are copied onto `spool->view`; then
+///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
+///   not at live), after which the live session info and team count replace the recorded ones
+///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
+///   published; `live_loops` are dropped. Live: on returning,
+///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
+///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
+///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
+///   `watching` with a reader, inactive otherwise; `live_loops` are published and `live_view` is
+///   published. The muted sound sink is drained every call.
+void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
+                          SnapshotBuffer<PlaybackCommand> const* commands,
+                          SessionViewBuilder* live_view, std::vector<LoopSource> live_loops,
+                          SnapshotBuffer<SessionView>* session_view_buffer, SoundQueue* sound_queue,
+                          LoopQueue* loop_queue) {
+    (void)spool->muted_sounds.drain();
+    LocalPlayerView const& local = live_view->current().local;
+    bool const watching = !local.has_body && local.bodiless_kind == ui::BodilessKind::k_watching;
+    std::optional<PlaybackCommand> command;
+    if (commands != nullptr) {
+        PlaybackCommand const latest = commands->read();
+        if (latest.request_id != 0 && latest.request_id != spool->last_request_id) {
+            spool->last_request_id = latest.request_id;
+            command = latest;
+        }
+    }
+    auto const wall_now = std::chrono::steady_clock::now();
+    NanosecondI64 const wall =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(wall_now - spool->last_wall).count() *
+        ns;
+    spool->last_wall = wall_now;
+    replay::ReplayReader* const reader = replay.liveReader();
+    bool const was_spooled = spool->state.clock.has_value();
+    std::uint64_t const jumps_before = was_spooled ? spool->state.clock->jumps() : 0;
+    NanosecondI64 const head = replay.liveHead();
+    spool->state = reader == nullptr ? SpoolState{}
+                                     : nextSpoolState(std::move(spool->state), command, watching,
+                                                      reader->start(), head, wall);
+    if (spool->state.clock) {
+        replay::PlaybackClock const& clock = *spool->state.clock;
+        if (!was_spooled) {
+            spool->view = *live_view;
+            spool->publisher.reset();
+        }
+        SessionView const& live = live_view->current();
+        spool->view.setForcedTeamMoves(live.local.forced_team_moves);
+        spool->view.setModeChanges(live.local.mode_changes);
+        spool->view.setReplayStatus(live.replay_status);
+        spool->view.setPing(live.ping);
+        spool->view.setConnectProgress(live.connect);
+        spool->view.setTiming(live.timing);
+        bool const jumped = !was_spooled || clock.jumps() != jumps_before;
+        spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
+                                 &spool->view, sound_queue, loop_queue);
+        spool->view.setSession(live.session, live.team_count);
+        spool->view.publish(session_view_buffer);
+        return;
+    }
+    if (was_spooled) {
+        live_view->resetRoundsAbove(spool->view.current().round_epoch);
+    }
+    PlaybackView playback;
+    if (watching && reader != nullptr) {
+        std::int64_t const head_ns = head.numerical_value_in(ns);
+        playback = PlaybackView{true,
+                                k_live_buffer_name,
+                                reader->start().numerical_value_in(ns),
+                                head_ns,
+                                head_ns,
+                                100,
+                                false,
+                                reader->viewerAt(head),
+                                true,
+                                true};
+    }
+    live_view->setReplayPlayback(std::move(playback));
+    loop_queue->publish(std::move(live_loops));
+    live_view->publish(session_view_buffer);
+}
+
 }  // namespace
 
 std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
@@ -1630,7 +1740,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
                    double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled,
-                   SnapshotBuffer<ReplayRequest>* replay_buffer) {
+                   SnapshotBuffer<ReplayRequest>* replay_buffer,
+                   SnapshotBuffer<PlaybackCommand> const* playback_commands) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1766,6 +1877,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                           host.localTeam());
     session_view.publish(session_view_buffer);
+    LiveSpool spool;
 
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
@@ -1927,14 +2039,17 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             std::ranges::find(host.events().attach_refused, k_ego_agent_id) !=
             host.events().attach_refused.end());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
-                          SoundOrigin::k_local, host_now_ns, sound_queue);
+                          SoundOrigin::k_local, host_now_ns, spool.liveSounds(sound_queue));
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
-                                   host_now_ns, &scheduled_explosions, sound_queue);
-        loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
+                                   host_now_ns, &scheduled_explosions,
+                                   spool.liveSounds(sound_queue));
+        std::vector<LoopSource> live_loops = collectLoops(host.state().agents, &loop_prev_velocity);
         session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               local_team);
-        // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
-        session_view.publish(session_view_buffer);
+        // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
+        // view, or the rewind buffer's while spooled.
+        publishLiveOrSpooled(&spool, replay, playback_commands, &session_view,
+                             std::move(live_loops), session_view_buffer, sound_queue, loop_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -1957,13 +2072,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
-                     SnapshotBuffer<ReplayRequest>* replay_buffer,
-                     replay::Settings replay_settings) {
+                     SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
+                     SnapshotBuffer<PlaybackCommand> const* playback_commands) {
     SessionViewBuilder session_view;
     // The client's own recording (PLAN-replay-recording): its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
     // announces it (adopt_session_info below) and again on every change of the announced name.
     replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
+    LiveSpool spool;
     std::optional<std::string> replay_map_name;
     std::uint64_t last_replay_request_id = 0;
     auto const begin_replay_map = [&](std::string const& map_name) {
@@ -2059,7 +2175,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
                         info.spawn_reservation_distance_m, info.map_name, info.slice_view_allowed},
             session_view.current().team_count);
-        session_view.publish(session_view_buffer);
+        if (!spool.state.clock) session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
         if (!info.map_name.empty()) last_announced_map_name = info.map_name;
@@ -2274,7 +2390,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         last_applied_snapshot_ns = snapshot_ns;
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
-                          SoundOrigin::k_remote, nowNs(), sound_queue);
+                          SoundOrigin::k_remote, nowNs(), spool.liveSounds(sound_queue));
         // Lead resync: keep the predicted tick `lead_ticks` ahead of the
         // freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
@@ -2348,6 +2464,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (connection_lost) {
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
+                            replay.clearLive();
                             // Tick-keyed state from before the outage may
                             // collide with the restarted host's fresh clock.
                             snapshot_baselines.clear();
@@ -2575,13 +2692,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         for (NetGameEvent const& e : delivered) {
                             if (e.owner == local_id) continue;
                             if (e.kind == NetEventKind::k_fire) {
-                                sound_queue->push(SoundEvent{SoundKind::k_fire,
-                                                             SoundOrigin::k_remote, e.weapon,
-                                                             toSoundVec3(e.position), nowNs()});
+                                spool.liveSounds(sound_queue)
+                                    ->push(SoundEvent{SoundKind::k_fire, SoundOrigin::k_remote,
+                                                      e.weapon, toSoundVec3(e.position), nowNs()});
                             } else if (e.kind == NetEventKind::k_explosion) {
-                                sound_queue->push(SoundEvent{SoundKind::k_explosion,
-                                                             SoundOrigin::k_remote, e.weapon,
-                                                             toSoundVec3(e.position), nowNs()});
+                                spool.liveSounds(sound_queue)
+                                    ->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_remote,
+                                                      e.weapon, toSoundVec3(e.position), nowNs()});
                             }
                         }
                         break;
@@ -2848,7 +2965,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
-        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(), sound_queue);
+        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(),
+                                spool.liveSounds(sound_queue));
         // Overwrite wholesale (never merged): the feed is the sole source of
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
@@ -2884,10 +3002,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Continuous loops for every audible agent (ego predicted, remotes from
         // their snapshot flags + interpolated position) -- no wire change.
-        loop_queue->publish(collectLoops(render_world.agents, &loop_prev_velocity));
+        std::vector<LoopSource> live_loops = collectLoops(render_world.agents, &loop_prev_velocity);
 
-        // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
-        session_view.publish(session_view_buffer);
+        // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
+        // view, or the rewind buffer's while spooled.
+        publishLiveOrSpooled(&spool, replay, playback_commands, &session_view,
+                             std::move(live_loops), session_view_buffer, sound_queue, loop_queue);
         // The refusal cue is per predicted tick: cleared once published.
         session_view.setAttachRefused(false);
 

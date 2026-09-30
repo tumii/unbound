@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <iterator>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -56,11 +57,12 @@ RecordingSession::RecordingSession(Role role, Settings settings)
       m_wanted(m_settings.record_on_start),
       m_wanted_fidelity(m_settings.fidelity),
       m_ring(k_ring_span_ticks * k_physics_tick_ns * ns) {
-    if (m_settings.ring) m_ring_recorder = freshRingRecorder();
+    if (m_settings.ring) m_ring_recorder = freshRecorder(Fidelity::k_high);
+    if (m_settings.live_buffer) m_live_recorder = freshRecorder(Fidelity::k_low);
 }
 
-Recorder RecordingSession::freshRingRecorder() const {
-    Recorder recorder(m_role, Fidelity::k_high);
+Recorder RecordingSession::freshRecorder(Fidelity fidelity) const {
+    Recorder recorder(m_role, fidelity);
     if (m_role == Role::k_client) recorder.beginClientTick();
     return recorder;
 }
@@ -100,10 +102,12 @@ void RecordingSession::beginMap(std::string const& map_stem, std::int64_t now_un
     if (m_map_stem && *m_map_stem == map_stem) return;
     bool const first_map = !m_map_stem.has_value();
     m_map_stem = map_stem;
+    m_map_started_unix_s = now_unix_s;
     if (!first_map) {
         m_file.reset();
         m_ring.clear();
-        if (m_settings.ring) m_ring_recorder = freshRingRecorder();
+        if (m_settings.ring) m_ring_recorder = freshRecorder(Fidelity::k_high);
+        clearLive();
     }
     if (!m_wanted) return;
     try {
@@ -149,8 +153,27 @@ std::string RecordingSession::saveRing(std::int64_t now_unix_s) {
     return name;
 }
 
+void RecordingSession::drainLive() {
+    if (!m_live_recorder) return;
+    std::vector<Record> records = m_live_recorder->takeRecords();
+    if (m_live_reader) {
+        m_live_reader->append(std::move(records));
+        return;
+    }
+    m_live_pending.insert(m_live_pending.end(), std::make_move_iterator(records.begin()),
+                          std::make_move_iterator(records.end()));
+    bool const has_key = std::ranges::any_of(m_live_pending, [](Record const& record) {
+        return record.kind == RecordKind::k_world_key;
+    });
+    if (!has_key) return;
+    m_live_reader.emplace(
+        Header{m_role, Fidelity::k_low, m_map_stem.value_or(std::string{}), m_map_started_unix_s});
+    m_live_reader->append(std::exchange(m_live_pending, {}));
+}
+
 void RecordingSession::drainRecorders() {
     if (m_ring_recorder) m_ring.push(m_ring_recorder->takeRecords());
+    drainLive();
     if (!m_file) return;
     for (Record const& record : m_file->recorder.takeRecords()) {
         writeBytes(m_file->stream, encodeRecord(record));
@@ -171,6 +194,8 @@ void RecordingSession::serverTick(WorldState const& world, WorldInput const* app
     if (m_file) m_file->recorder.recordServerTick(world, applied_input, messages, m_memory);
     if (m_ring_recorder)
         m_ring_recorder->recordServerTick(world, applied_input, messages, m_memory);
+    if (m_live_recorder)
+        m_live_recorder->recordServerTick(world, applied_input, messages, m_memory);
     countTick();
     drainRecorders();
 }
@@ -182,6 +207,7 @@ void RecordingSession::setServerViewer(std::optional<std::uint64_t> agent_id) {
 void RecordingSession::clientTick() {
     if (m_file) m_file->recorder.beginClientTick();
     if (m_ring_recorder) m_ring_recorder->beginClientTick();
+    if (m_live_recorder) m_live_recorder->beginClientTick();
     countTick();
     drainRecorders();
 }
@@ -189,6 +215,7 @@ void RecordingSession::clientTick() {
 void RecordingSession::clientWorld(WorldState const& world) {
     if (m_file) m_file->recorder.recordPresentedWorld(world, m_memory);
     if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(world, m_memory);
+    if (m_live_recorder) m_live_recorder->recordPresentedWorld(world, m_memory);
     drainRecorders();
 }
 
@@ -196,6 +223,7 @@ void RecordingSession::clientMessage(std::vector<std::byte> const& datagram) {
     m_memory.observeMessage(datagram);
     if (m_file) m_file->recorder.recordReceivedMessage(datagram);
     if (m_ring_recorder) m_ring_recorder->recordReceivedMessage(datagram);
+    if (m_live_recorder) m_live_recorder->recordReceivedMessage(datagram);
     drainRecorders();
 }
 
@@ -203,6 +231,7 @@ void RecordingSession::clientViewer(std::uint64_t agent_id) {
     m_memory.setViewer(agent_id);
     if (m_file) m_file->recorder.recordViewer(agent_id);
     if (m_ring_recorder) m_ring_recorder->recordViewer(agent_id);
+    if (m_live_recorder) m_live_recorder->recordViewer(agent_id);
     drainRecorders();
 }
 
@@ -212,6 +241,7 @@ void RecordingSession::clientOwnTick(std::span<PlayerControls const> controls,
                                      std::span<AgentAction const> actions) {
     if (m_file) m_file->recorder.recordOwnTick(controls, actions);
     if (m_ring_recorder) m_ring_recorder->recordOwnTick(controls, actions);
+    if (m_live_recorder) m_live_recorder->recordOwnTick(controls, actions);
     drainRecorders();
 }
 
@@ -221,6 +251,23 @@ Status RecordingSession::status() const {
     status.saves = m_saves;
     status.last_saved = m_last_saved;
     return status;
+}
+
+ReplayReader const* RecordingSession::liveReader() const {
+    return m_live_reader ? &*m_live_reader : nullptr;
+}
+
+ReplayReader* RecordingSession::liveReader() { return m_live_reader ? &*m_live_reader : nullptr; }
+
+NanosecondI64 RecordingSession::liveHead() const {
+    return m_live_recorder ? m_live_recorder->now() : NanosecondI64{};
+}
+
+void RecordingSession::clearLive() {
+    if (!m_settings.live_buffer) return;
+    m_live_recorder = freshRecorder(Fidelity::k_low);
+    m_live_pending.clear();
+    m_live_reader.reset();
 }
 
 }  // namespace unbound::replay

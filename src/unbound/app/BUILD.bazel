@@ -29,6 +29,7 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
+        ":playback_command",
         ":round_ledger",
         ":time_scale",
         ":tutorial_channels",
@@ -48,6 +49,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/render:ended_round",
         "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
@@ -78,9 +80,16 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        ":playback_command",
         ":session",
+        "//src/unbound/audio:sound",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/sync",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:chat",
         "//src/unbound/world:match_event",
         "@googletest//:gtest",
@@ -190,6 +199,14 @@ cc_test(
     ],
 )
 
+# PLAN-replay-playback's playback key press as plain data (a header-only leaf): read by the replay
+# thread and, since PLAN-live-spooling, by the live client and host threads.
+cc_library(
+    name = "playback_command",
+    hdrs = ["playback_command.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
 cc_library(
     name = "replay_thread",
@@ -197,15 +214,34 @@ cc_library(
     hdrs = ["replay_thread.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":playback_command",
         ":session",
         "//src/unbound/audio:sound",
-        "//src/unbound/net:game_events",
-        "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/replay:playback",
         "//src/unbound/sync",
-        "//src/unbound/ui:bodiless_kind",
-        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "live_spooling_smoke_test",
+    srcs = ["live_spooling_smoke_test.cc"],
+    deps = [
+        ":playback_command",
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

@@ -162,6 +162,10 @@ class SessionViewBuilder {
     ///   and increments `SessionView::round_epoch`. The next `publish` then carries an empty
     ///   `ended_rounds` and the new epoch.
     void resetRounds();
+    /// \brief As `resetRounds`, but `SessionView::round_epoch` becomes max(its value, `epoch`) + 1
+    ///   in one step, so it is strictly greater than both (PLAN-live-spooling: returning to live
+    ///   must publish an epoch above the one the spooled view published).
+    void resetRoundsAbove(std::uint64_t epoch);
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
     /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds`, then
