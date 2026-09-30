@@ -15,7 +15,7 @@ Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
             Exit 0 when clean.
 rules file: one line per allowed edge `pkg -> pkg` or `render:target ->
             pkg|render:target`; `#` comments; `app -> *` shorthand allowed
-            for the shell only.
+            for the shell only; `* -> core` allows every in-edge of `core`.
 naming    `//src/unbound/<pkg>[/...]:<t>` -> `<pkg>` (`render:<t>` in render);
           `//unbound/<path>:<t>` -> `<path>`, the full package path below
           //unbound (`//unbound/common:x` -> `common`, a future
@@ -257,7 +257,8 @@ Rules = tuple[set[tuple[str, str]], set[str]]
 def parseRules(text: str) -> Rules:
     r"""\brief Parses `scripts/dependency_rules.txt` into (allowed pairs, wildcard-from packages).
     \detail One `lhs -> rhs` per non-comment, non-blank line; `rhs == "*"` adds `lhs` to the
-      wildcard set instead of a pair (that package's every out-edge is allowed).
+      wildcard set instead of a pair (that package's every out-edge is allowed). `lhs == "*"`
+      stays in the pairs as `("*", rhs)`: `check` reads it as "every in-edge of `rhs` is allowed".
     """
     allowed: set[tuple[str, str]] = set()
     wildcard_from: set[str] = set()
@@ -278,7 +279,7 @@ def check(edges: list[tuple[str, str]] | set[tuple[str, str]], rules: Rules) -> 
     \detail Three violation classes, always all three even if one already fired for the same
       edge: (1) every cycle, package or (inside `render`) target level, as `cycle: a -> b -> a`;
       (2) every edge absent from `rules` (an `app -> *`-style wildcard on the source covers any
-      of that source's out-edges), as `disallowed edge: a -> b`; (3) `world` reaching `stb`
+      of that source's out-edges, a `* -> core`-style pair any in-edge of that target), as `disallowed edge: a -> b`; (3) `world` reaching `stb`
       transitively, regardless of the rules file, as `world reaches stb`. An empty `edges` always
       passes (no cycle, no disallowed edge, no reachability).
     """
@@ -290,7 +291,7 @@ def check(edges: list[tuple[str, str]] | set[tuple[str, str]], rules: Rules) -> 
     for lhs, rhs in sorted(edge_list):
         if lhs in wildcard_from:
             continue
-        if (lhs, rhs) not in allowed:
+        if (lhs, rhs) not in allowed and ("*", rhs) not in allowed:
             violations.append(f"disallowed edge: {lhs} -> {rhs}")
     if reaches(edge_list, "world", "stb"):
         violations.append("world reaches stb")

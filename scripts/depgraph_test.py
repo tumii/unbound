@@ -168,6 +168,14 @@ class CheckTest(unittest.TestCase):
         violations = depgraph.check([("app", "anything")], (set(), {"app"}))
         self.assertEqual(violations, [])
 
+    def testTargetWildcardPermitsAnyInEdge(self):
+        violations = depgraph.check([("audio", "core"), ("render:hud", "core")], ({("*", "core")}, set()))
+        self.assertEqual(violations, [])
+
+    def testTargetWildcardCoversOnlyItsTarget(self):
+        violations = depgraph.check([("audio", "render")], ({("*", "core")}, set()))
+        self.assertIn("disallowed edge: audio -> render", violations)
+
     def testWorldReachingStbIsReported(self):
         violations = depgraph.check(
             [("world", "mid"), ("mid", "stb")],
@@ -204,6 +212,11 @@ class ParseRulesTest(unittest.TestCase):
         allowed, wildcard_from = depgraph.parseRules(text)
         self.assertEqual(allowed, {("audio", "core")})
         self.assertEqual(wildcard_from, {"app"})
+
+    def testTargetWildcardStaysAPair(self):
+        allowed, wildcard_from = depgraph.parseRules("* -> core\n")
+        self.assertEqual(allowed, {("*", "core")})
+        self.assertEqual(wildcard_from, set())
 
 
 if __name__ == "__main__":
