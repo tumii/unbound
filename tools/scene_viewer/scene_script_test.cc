@@ -140,6 +140,31 @@ TEST(ParseSceneArgsTest, UnknownBodyMotionIsTheDocumentedError) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --body-motion 'x'");
 }
 
+// PLAN-death-debris: --death-debris on|off; the game's default is on.
+TEST(ParseSceneArgsTest, DeathDebrisDefaultsToOn) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).death_debris);
+}
+
+TEST(ParseSceneArgsTest, DeathDebrisParsesBothValues) {
+    std::variant<SceneScript, std::string> const off =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "off"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(off));
+    EXPECT_FALSE(std::get<SceneScript>(off).death_debris);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "on"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on));
+    EXPECT_TRUE(std::get<SceneScript>(on).death_debris);
+}
+
+TEST(ParseSceneArgsTest, UnknownDeathDebrisIsTheDocumentedError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "x"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --death-debris 'x'");
+}
+
 // PLAN-ego-view-polish: --third-port picks the port that frames --camera third.
 TEST(ParseSceneArgsTest, ThirdPortParsesWithCameraThird) {
     for (int port = 1; port <= 3; ++port) {

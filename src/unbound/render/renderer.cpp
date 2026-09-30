@@ -1507,6 +1507,16 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 
 }  // namespace
 
+void drawDebris(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                std::span<render::DebrisPiece const> pieces, std::int64_t pose_ns) {
+    for (render::DebrisPiece const& piece : pieces) {
+        float const alpha = render::debrisAlpha(pose_ns - piece.born_ns);
+        if (alpha <= 0.0f) continue;
+        SDL_FColor const color{piece.color.r, piece.color.g, piece.color.b, piece.color.a * alpha};
+        drawBodyPart(renderer, camera, slice, piece.part, color);
+    }
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,

@@ -24,6 +24,7 @@
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
@@ -503,6 +504,42 @@ class Renderer3d final : public Renderer {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
                                                 agentAim(s, agent.state), s.pose_ns));
         }
+    }
+
+    /// \brief Advances `m_debris` to this frame and draws its pieces (PLAN-death-debris).
+    /// \detail When `s.death_debris` and `s.suit_model == k_body`: the suits of this frame (the
+    ///   ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every `s.agents` entry with
+    ///   the aim, team-tinted colour and effect colour it is drawn with; each with `motionOf`) go
+    ///   to `updateDebrisField` with `s.explosions`, `s.pose_ns` and `s.round_epoch`, then
+    ///   `addDebris` draws the pieces. Otherwise the field is cleared, so switching back on spawns
+    ///   nothing for the suits standing then.
+    void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
+                      SDL_FColor ego_effect_color) {
+        if (!s.death_debris || s.suit_model != render::SuitModel::k_body) {
+            render::clearDebrisField(m_debris);
+            return;
+        }
+        auto const to_render = [](SDL_FColor c) { return RenderColor{c.r, c.g, c.b, c.a}; };
+        std::vector<render::DebrisSuit> suits;
+        suits.reserve(s.agents.size() + 1);
+        if (s.ego_has_body) {
+            suits.push_back(render::DebrisSuit{.state = s.ego,
+                                               .aim = ego_aim,
+                                               .motion = motionOf(s.ego.agent_id),
+                                               .body_color = to_render(ego_color),
+                                               .effect_color = to_render(ego_effect_color)});
+        }
+        for (RenderAgent const& agent : s.agents) {
+            suits.push_back(render::DebrisSuit{
+                .state = agent.state,
+                .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
+                .motion = motionOf(agent.state.agent_id),
+                .body_color =
+                    to_render(teamTinted(toFColor(agent.body_color), agent.state.team_id)),
+                .effect_color = agent.effect_color});
+        }
+        render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
+        render::addDebris(*m_entity, m_debris.pieces, s.pose_ns);
     }
 
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
@@ -1223,6 +1260,7 @@ class Renderer3d final : public Renderer {
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
+            updateDebris(s, ego_aim, player_color, player_effect_color);
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
@@ -1531,6 +1569,7 @@ class Renderer3d final : public Renderer {
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
     BodyMotionHold m_body_motion_hold;
+    render::DebrisField m_debris;
     int m_width = 0;
     int m_height = 0;
 

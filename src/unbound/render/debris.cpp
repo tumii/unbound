@@ -1,0 +1,308 @@
+#include "src/unbound/render/debris.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <numbers>
+
+#include "src/unbound/animation/hand_pose.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/world/jet_clearance.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+namespace unbound::render {
+
+namespace {
+
+constexpr double k_coincident_mm = 1.0;
+constexpr double k_ns_per_second = 1e9;
+
+Vec3<double> toMm(Vec3<Length> const& v) {
+    return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+Vec3<Length> fromMm(Vec3<double> const& v) {
+    return {milliMetersF64(v.x), milliMetersF64(v.y), milliMetersF64(v.z)};
+}
+
+double lengthOf(Vec3<double> const& v) { return std::sqrt(dot(v, v)); }
+
+Vec3<double> unitOrUp(Vec3<double> const& v) {
+    double const len = lengthOf(v);
+    if (len < k_coincident_mm) return {0.0, 0.0, 1.0};
+    return v / len;
+}
+
+std::uint64_t mixBits(std::uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31U);
+}
+
+double unitInterval(std::uint64_t bits) {
+    return static_cast<double>(bits >> 11U) / static_cast<double>(1ULL << 53U);
+}
+
+struct Spin {
+    Vec3<double> axis;
+    double rate = 0.0;
+};
+
+/// \brief The tumble of piece `index` of agent `agent_id`: a unit axis uniform on the sphere and
+///   a rate in `[0, k_debris_spin_max]`, from a fixed hash of the two.
+Spin debrisSpin(std::uint64_t agent_id, std::size_t index) {
+    std::uint64_t const seed = mixBits(agent_id ^ mixBits(static_cast<std::uint64_t>(index) + 1U));
+    std::uint64_t const h1 = mixBits(seed);
+    std::uint64_t const h2 = mixBits(h1);
+    std::uint64_t const h3 = mixBits(h2);
+    double const z = 2.0 * unitInterval(h1) - 1.0;
+    double const azimuth = 2.0 * std::numbers::pi * unitInterval(h2);
+    double const ring = std::sqrt(std::max(0.0, 1.0 - z * z));
+    return {Vec3<double>{ring * std::cos(azimuth), ring * std::sin(azimuth), z},
+            k_debris_spin_max * unitInterval(h3)};
+}
+
+double contactRadiusMm(BodyPartPose const& part) {
+    if (part.shape != BodyPartShape::k_box) return part.radius.numerical_value_in(mm);
+    Vec3<double> const half = toMm(part.box.half_extents);
+    return std::min({std::fabs(half.x), std::fabs(half.y), std::fabs(half.z)});
+}
+
+Vec3<double> rotated(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    return v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
+}
+
+void translatePiece(BodyPartPose& part, Vec3<double> const& delta_mm) {
+    part.a = fromMm(toMm(part.a) + delta_mm);
+    part.b = fromMm(toMm(part.b) + delta_mm);
+    part.box.center = fromMm(toMm(part.box.center) + delta_mm);
+}
+
+void rotatePiece(BodyPartPose& part, Vec3<double> const& center_mm, Vec3<double> const& axis,
+                 double angle) {
+    auto const turn = [&](Vec3<Length> const& p) {
+        return fromMm(center_mm + rotated(toMm(p) - center_mm, axis, angle));
+    };
+    part.a = turn(part.a);
+    part.b = turn(part.b);
+    if (part.shape == BodyPartShape::k_box) {
+        part.box.center = turn(part.box.center);
+        part.box.forward = rotated(part.box.forward, axis, angle);
+        part.box.right = rotated(part.box.right, axis, angle);
+        part.box.up = rotated(part.box.up, axis, angle);
+    }
+}
+
+/// \brief The collision cast's sample spacing for a piece of `contact_radius_mm`:
+///   `k_debris_cast_step_mm`, or the contact radius when that is smaller and positive.
+double castStepMm(double contact_radius_mm) {
+    double const step = k_debris_cast_step_mm.numerical_value_in(mm);
+    return contact_radius_mm > 0.0 ? std::min(step, contact_radius_mm) : step;
+}
+
+void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
+    double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
+    piece.velocity.z -= gravity_mm_s2 * dt;
+    double const speed = lengthOf(piece.velocity);
+    Vec3<double> const center = toMm(debrisCenter(piece.part));
+    double const travel = speed * dt;
+    double const range = travel + piece.contact_radius_mm;
+    double const cast_step = castStepMm(piece.contact_radius_mm);
+    ClearanceHit hit{};
+    if (speed > 0.0 && range > 0.0) {
+        Vec3<double> const direction = piece.velocity / speed;
+        hit = clearanceAlong(map, center, direction, range, cast_step, 0.0);
+        if (!hit.hit && travel > 0.0) {
+            ClearanceHit const at_end = clearanceAlong(map, center + direction * travel, direction,
+                                                       cast_step, cast_step, 0.0);
+            if (at_end.hit && at_end.distance_mm == 0.0) hit = ClearanceHit{true, travel};
+        }
+    }
+    if (!hit.hit) {
+        translatePiece(piece.part, piece.velocity * dt);
+        if (piece.spin_rate != 0.0) {
+            rotatePiece(piece.part, center + piece.velocity * dt, piece.spin_axis,
+                        piece.spin_rate * dt);
+        }
+        return;
+    }
+    Vec3<double> const u = piece.velocity / speed;
+    bool const mostly_down = -piece.velocity.z > std::hypot(piece.velocity.x, piece.velocity.y);
+    translatePiece(piece.part, u * std::max(0.0, hit.distance_mm - piece.contact_radius_mm));
+    piece.velocity = piece.velocity * -k_debris_restitution;
+    piece.spin_rate *= k_debris_restitution;
+    if (mostly_down && lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
+        piece.velocity = {};
+        piece.spin_rate = 0.0;
+        piece.resting = true;
+    }
+}
+
+DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t pose_ns) {
+    DebrisPiece piece;
+    piece.part = part;
+    piece.color = RenderColor{tone.r, tone.g, tone.b, tone.a};
+    piece.born_ns = pose_ns;
+    piece.contact_radius_mm = contactRadiusMm(part);
+    return piece;
+}
+
+BodyPartPose palmPart(WeaponBoxPose const& palm, BodySide side) {
+    BodyPartPose part;
+    part.kind = BodyPartKind::k_wrist_joint;
+    part.side = side;
+    part.shape = BodyPartShape::k_box;
+    part.a = palm.center;
+    part.b = palm.center;
+    part.box = palm;
+    return part;
+}
+
+}  // namespace
+
+Vec3<Length> debrisCenter(BodyPartPose const& part) {
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            return part.a;
+        case BodyPartShape::k_box:
+            return part.box.center;
+        case BodyPartShape::k_capsule:
+        case BodyPartShape::k_cylinder:
+            break;
+    }
+    return fromMm((toMm(part.a) + toMm(part.b)) * 0.5);
+}
+
+std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion const> explosions,
+                                     std::int64_t pose_ns) {
+    TickPoint const now = tickFromNanos(pose_ns);
+    SDL_FColor const body{suit.body_color.r, suit.body_color.g, suit.body_color.b,
+                          suit.body_color.a};
+    SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
+                            suit.effect_color.a};
+    BodyPartPoses const poses = posedBodyPartPoses(suit.state, suit.aim, now, suit.motion);
+    HumanHandPoses const hands = humanHandPoses(suit.state, suit.aim, now, suit.motion);
+    std::vector<DebrisPiece> pieces;
+    pieces.reserve(poses.count + 2);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        BodyPartPose const& part = poses.parts[i];
+        pieces.push_back(makePiece(part, bodyPartTone(part.kind, body, effect), pose_ns));
+    }
+    SDL_FColor const wrist_tone = bodyPartTone(BodyPartKind::k_wrist_joint, body, effect);
+    std::size_t const palm = toUnderlying(HandPart::k_palm);
+    pieces.push_back(
+        makePiece(palmPart(hands.left.parts[palm], BodySide::k_left), wrist_tone, pose_ns));
+    pieces.push_back(
+        makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
+
+    Vec3<double> const body_velocity{
+        static_cast<double>(suit.state.body.velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(suit.state.body.velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(suit.state.body.velocity.z.numerical_value_in(mm / s))};
+    double const height_mm =
+        static_cast<double>(suit::describe(suit.state.suit_type).height.numerical_value_in(mm));
+    Vec3<double> const middle{
+        static_cast<double>(suit.state.body.position.x.numerical_value_in(mm)),
+        static_cast<double>(suit.state.body.position.y.numerical_value_in(mm)),
+        static_cast<double>(suit.state.body.position.z.numerical_value_in(mm)) + height_mm / 2.0};
+    double const scatter = k_debris_scatter_speed.numerical_value_in(mm / s);
+    double const blast = k_debris_blast_speed.numerical_value_in(mm / s);
+
+    for (std::size_t index = 0; index < pieces.size(); ++index) {
+        DebrisPiece& piece = pieces[index];
+        Vec3<double> const center = toMm(debrisCenter(piece.part));
+        Vec3<double> velocity = body_velocity + unitOrUp(center - middle) * scatter;
+        for (Explosion const& e : explosions) {
+            if (std::llabs(pose_ns - toNanos(e.spawn_timestamp)) > k_debris_blast_window_ns) {
+                continue;
+            }
+            Vec3<double> const origin{static_cast<double>(e.position.x.numerical_value_in(mm)),
+                                      static_cast<double>(e.position.y.numerical_value_in(mm)),
+                                      static_cast<double>(e.position.z.numerical_value_in(mm))};
+            double const radius = explosionRadius(e).numerical_value_in(mm);
+            double const distance = lengthOf(center - origin);
+            if (!(distance < radius)) continue;
+            double const push = static_cast<double>(explosionPushPercent(e)) / 100.0;
+            velocity =
+                velocity + unitOrUp(center - origin) * (blast * (1.0 - distance / radius) * push);
+        }
+        piece.velocity = velocity;
+        Spin const spin = debrisSpin(suit.state.agent_id, index);
+        piece.spin_axis = spin.axis;
+        piece.spin_rate = spin.rate;
+    }
+    return pieces;
+}
+
+void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns) {
+    std::int64_t remaining = elapsed_ns;
+    while (remaining > 0) {
+        std::int64_t const step_ns = std::min(remaining, k_debris_max_step_ns);
+        double const dt = static_cast<double>(step_ns) / k_ns_per_second;
+        for (DebrisPiece& piece : pieces) {
+            if (!piece.resting) stepPiece(piece, map, dt);
+        }
+        remaining -= step_ns;
+    }
+}
+
+float debrisAlpha(std::int64_t age_ns) {
+    if (age_ns <= k_debris_hold_ns) return 1.0f;
+    if (age_ns >= k_debris_life_ns) return 0.0f;
+    double const fade = static_cast<double>(age_ns - k_debris_hold_ns) /
+                        static_cast<double>(k_debris_life_ns - k_debris_hold_ns);
+    return static_cast<float>(1.0 - fade);
+}
+
+void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
+                       std::span<Explosion const> explosions, GameMap const& map,
+                       std::int64_t pose_ns, std::uint64_t round_epoch) {
+    auto const remember = [&] {
+        field.seen.clear();
+        for (DebrisSuit const& suit : suits) field.seen.insert_or_assign(suit.state.agent_id, suit);
+        field.last_pose_ns = pose_ns;
+        field.round_epoch = round_epoch;
+    };
+    if (!field.primed || round_epoch != field.round_epoch || pose_ns < field.last_pose_ns ||
+        pose_ns - field.last_pose_ns > k_debris_snap_ns) {
+        field.pieces.clear();
+        remember();
+        field.primed = true;
+        return;
+    }
+    for (auto const& [agent_id, suit] : field.seen) {
+        bool const still_drawn = std::ranges::any_of(
+            suits, [id = agent_id](DebrisSuit const& s) { return s.state.agent_id == id; });
+        if (still_drawn) continue;
+        std::vector<DebrisPiece> spawned = spawnDebris(suit, explosions, pose_ns);
+        field.pieces.insert(field.pieces.end(), spawned.begin(), spawned.end());
+    }
+    stepDebris(field.pieces, map, pose_ns - field.last_pose_ns);
+    std::erase_if(field.pieces, [pose_ns](DebrisPiece const& piece) {
+        return pose_ns - piece.born_ns >= k_debris_life_ns;
+    });
+    if (field.pieces.size() > k_debris_max_pieces) {
+        std::stable_sort(field.pieces.begin(), field.pieces.end(),
+                         [](DebrisPiece const& lhs, DebrisPiece const& rhs) {
+                             return lhs.born_ns < rhs.born_ns;
+                         });
+        auto const excess = static_cast<std::ptrdiff_t>(field.pieces.size() - k_debris_max_pieces);
+        field.pieces.erase(field.pieces.begin(), field.pieces.begin() + excess);
+    }
+    remember();
+}
+
+void clearDebrisField(DebrisField& field) {
+    field.pieces.clear();
+    field.seen.clear();
+    field.primed = false;
+}
+
+}  // namespace unbound::render

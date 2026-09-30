@@ -186,6 +186,9 @@ struct SceneScript {
     /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
     ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
     bool body_motion = true;
+    /// `--death-debris on|off` (PLAN-death-debris): `FrameScene::death_debris`; any other value is
+    ///   the parse error `"unknown --death-debris '<v>'"`. Defaults to on, the game's default.
+    bool death_debris = true;
     /// `--glow-percent N` (PLAN-add-glow): the 3D bloom strength copied into
     ///   `FrameScene::glow_percent`, an integer in [0, 200]; anything else (out of range,
     ///   non-integer, empty) is a parse error `"invalid --glow-percent '<v>'"`. Defaults to 100,
@@ -355,7 +358,8 @@ struct SceneScript {
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
-///   `--body-motion on|off` (see `SceneScript::body_motion`), `--glow-percent N` (see
+///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
+///   `SceneScript::death_debris`), `--glow-percent N` (see
 ///   `SceneScript::glow_percent`), `--third-port <1|2|3>` (see `SceneScript::third_port`),
 ///   `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`),

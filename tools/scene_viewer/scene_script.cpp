@@ -458,6 +458,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return "unknown --body-motion '" + std::string(value) + "'";
             }
             script.body_motion = value == "on";
+        } else if (flag == "--death-debris") {
+            if (value != "on" && value != "off") {
+                return "unknown --death-debris '" + std::string(value) + "'";
+            }
+            script.death_debris = value == "on";
         } else if (flag == "--glow-percent") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > render::k_glow_percent_max) {
