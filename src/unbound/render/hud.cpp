@@ -398,7 +398,8 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPo
 
 /// \brief Draws a pulsing yellow overlay over `origin`/`size` while `snap` is overcharged, a no-op
 ///   otherwise.
-/// \detail Gated by `render::overchargeBlinkOn` (overcharge_visual.hpp), the same gate the
+/// \detail Gated by `render::overchargeBlinkOn(isOvercharged(snap), now)` (overcharge_visual.hpp),
+/// the same gate the
 ///   world-space overcharge border/shell (renderer.cpp's drawPlayer, suit_render.cpp) uses -- so
 ///   the HUD overlay and the suit's own blink pulse in sync off the deterministic sim clock (not
 ///   wall time). Unlike `drawShieldRegenPulse`'s outline-only pulse, this fills the whole
@@ -407,7 +408,7 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPo
 ///   empty.
 void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
                          ImVec2 origin, ImVec2 size) {
-    if (!render::overchargeBlinkOn(snap, now)) return;
+    if (!render::overchargeBlinkOn(isOvercharged(snap), now)) return;
     ImU32 const fill_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
                                       render::k_overcharge_color.b, 90);
     ImU32 const outline_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
@@ -773,7 +774,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // the grapple's own colours for those items, the default arm-throw colour for the protector.
     // `k_weapon` is only reached here once a non-railgun weapon has already returned via the
     // ordinary `draw_row` above, so it always means the railgun.
-    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
+    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(isOvercharged(snap), now)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
     // `overcharge_overlay` argument), since the arm is inert regardless of what it currently holds.
