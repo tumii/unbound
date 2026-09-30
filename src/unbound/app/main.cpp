@@ -109,6 +109,7 @@
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -256,6 +257,31 @@ void drawTimeScaleLabel(std::string const& label) {
     ImVec2 const position{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
                           viewport->Pos.y + k_time_scale_label_top_px};
     ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
+}
+
+constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'000.0, 300'000.0},
+                                                       1.5707963267948966, -0.6};
+constexpr double k_max_camera_dt_s = 0.1;
+
+/// \brief The free-fly keys held right now (W/S forward, D/A right, Space or E up, C or Q down,
+///   Left Shift boost), as a FlyInput with no look and no wheel.
+[[nodiscard]] unbound::ui::FlyInput flyKeysHeld() {
+    bool const* const keys = SDL_GetKeyboardState(nullptr);
+    unbound::ui::FlyInput input;
+    input.forward = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0);
+    input.right = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0);
+    input.up = ((keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) ? 1 : 0) -
+               ((keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) ? 1 : 0);
+    input.boost = keys[SDL_SCANCODE_LSHIFT];
+    return input;
+}
+
+/// \brief The spectator camera tuning from the graphics config's five `spectator_*` fields.
+[[nodiscard]] unbound::ui::CameraTuning cameraTuningFrom(unbound::GameConfig const& config) {
+    return unbound::ui::CameraTuning{config.spectator_fly_speed_mps, config.spectator_fly_boost,
+                                     config.spectator_flyto_max_speed_mps,
+                                     config.spectator_flyto_accel_mps2,
+                                     config.spectator_flyto_turn_dps};
 }
 
 constexpr std::int64_t k_saved_label_ms = 3000;
@@ -1119,11 +1145,14 @@ int main(int argc, char** argv) {
     //   mouse        look (yaw/pitch)
     //   W/A/S/D      forward / left / back / right, relative to yaw
     //   Space / E    up;  C / Q  down
-    //   Left Shift   speed boost
-    // The camera + its WASD/mouse integration live in the 3D backend now; the
-    // shell only owns this on/off intent (fed via FrameScene) and gates the
-    // toggle on a backend that supports it.
+    //   Left Shift   speed boost; the wheel scales the base speed
+    // The shell integrates it with ui::FreeFly (PLAN-spectator-cameras) and hands the pose to the
+    // renderer as FrameScene::camera_override.
     bool fly_active = false;
+    unbound::ui::FreeFly free_fly;
+    unbound::CameraPose fly_pose = k_free_camera_start_pose;
+    std::int64_t last_fly_ns = -1;
+    double fly_wheel_notches = 0.0;
     // F3-toggled debug overlay: the corner force widget + at-ego ground-normal
     // line in 3D, the force arrows in 2D. Starts hidden (PLAN-hud-polish); F3
     // shows it in both backends now (PLAN-improve-first-half-of-tutorial).
@@ -2280,7 +2309,9 @@ int main(int argc, char** argv) {
                 // unbound notch steps the FOV instead (render/fov.hpp) and never reaches the
                 // renderer -- see onMouseWheel's own \detail. wheel_y == 0 (wheel_bit == 0) always
                 // reaches the renderer exactly as before this plan.
-                if (wheel_bit == 0) {
+                if (fly_active && renderer->supportsMouselook()) {
+                    fly_wheel_notches += wheel_y;
+                } else if (wheel_bit == 0) {
                     renderer->onMouseWheel(wheel_y, active_view_mode());
                 } else if (!unbound::wheelDirectionBound(bindings, wheel_bit)) {
                     if (active_view_mode() == unbound::ViewMode::k_first &&
@@ -2411,6 +2442,38 @@ int main(int argc, char** argv) {
             look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
             look_view_pitch =
                 unbound::app::clampMouselookPitch(look_view_pitch, active_view_mode());
+        }
+
+        // The free fly (F5, and a free-flying spectator): ui::FreeFly advances the pose from the
+        // held keys, the captured mouse and the wheel, frame time clamped like the old in-renderer
+        // integration. Keys and look only while no modal owns input.
+        {
+            double const fly_dt_s =
+                last_fly_ns >= 0
+                    ? std::min(k_max_camera_dt_s, static_cast<double>(now_ns - last_fly_ns) / 1e9)
+                    : 0.0;
+            last_fly_ns = now_ns;
+            if (fly_active && renderer->supportsMouselook()) {
+                bool const camera_input_live = !config_menu.open && !loadout_screen.open &&
+                                               !chat_input_open &&
+                                               !unbound::app::keyPickerOpen(key_picker);
+                unbound::ui::FlyInput fly_input =
+                    camera_input_live ? flyKeysHeld() : unbound::ui::FlyInput{};
+                if (camera_input_live && applied_relative_mouse.value_or(false)) {
+                    float rel_dx = 0.0f;
+                    float rel_dy = 0.0f;
+                    SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
+                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
+                        config.mouse_dpi, config.mouse_cm_per_360);
+                    fly_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
+                    fly_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
+                }
+                fly_input.wheel_notches = fly_wheel_notches;
+                fly_pose = free_fly.step(fly_pose, fly_input, cameraTuningFrom(config), fly_dt_s);
+            } else {
+                free_fly.stop();
+            }
+            fly_wheel_notches = 0.0;
         }
 
         // Aiming: a pure screen/camera projection resolved by the backend from
@@ -2649,14 +2712,12 @@ int main(int argc, char** argv) {
             unbound::ListenerPose const ego_pose{
                 unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
                 facing_yaw};
-            unbound::ListenerPose const fly_pose{[&] {
-                                                     unbound::Vec3d const p =
-                                                         renderer->flyCameraPosition();
-                                                     return unbound::SoundVec3{p.x, p.y, p.z};
-                                                 }(),
-                                                 renderer->flyCameraYaw()};
+            unbound::ListenerPose const fly_listener{
+                unbound::SoundVec3{fly_pose.position_mm.x, fly_pose.position_mm.y,
+                                   fly_pose.position_mm.z},
+                fly_pose.yaw_rad};
             listener_buffer.publish(unbound::ui::listenerPose(
-                bots, spectate, spectating, look_heading_yaw, fly_pose, ego_pose));
+                bots, spectate, spectating, look_heading_yaw, fly_listener, ego_pose));
         }
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
@@ -3256,6 +3317,7 @@ int main(int argc, char** argv) {
         scene_input.app_mode = app_mode;
         scene_input.view_mode = view_mode;
         scene_input.fly_active = fly_active;
+        if (fly_active) scene_input.camera_override = fly_pose;
         scene_input.debug_overlay = debug_overlay_visible;
         scene_input.allow_camera_input =
             !config_menu.open && !loadout_screen.open && !chat_input_open;

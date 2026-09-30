@@ -40,11 +40,13 @@ struct FrameSceneInput {
     Slice slice;
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
-    /// 3D debug free-fly camera (overrides mouselook).
+    /// Whether `camera_override` is set (see `FrameScene::fly_active`); the caller sets both.
     bool fly_active = false;
+    /// The free camera this frame, copied straight through (see `FrameScene::camera_override`).
+    std::optional<CameraPose> camera_override;
     /// F3 / 2D debug-vector gate.
     bool debug_overlay = false;
-    /// False while the modal menu owns input (no fly integration).
+    /// False while the modal menu owns input.
     bool allow_camera_input = true;
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;

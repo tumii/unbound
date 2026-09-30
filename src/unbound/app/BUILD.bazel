@@ -1250,6 +1250,7 @@ cc_binary(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/ui:spectate",
+        "//src/unbound/ui:spectator_camera",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
