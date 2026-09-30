@@ -182,22 +182,58 @@ struct HandTarget {
     return handFromWrist(suit, ready.wrist, ready.hand_forward, ready.hand_up, ready.grip);
 }
 
-/// \brief The arm from `ready.shoulder` with `state`'s arm segment lengths whose wrist reaches
-///   for `target.palm - target.forward * wristToPalm`, elbow bent toward `hint`, holding `hold`,
-///   with `target`'s hand axes and grip.
+/// \brief The hand forward that keeps the wrist out of the arm's inner reach: with `v = palm -
+///   shoulder`, the wrist is `palm - forward * to_palm`; when `|v - forward * to_palm| >=
+///   inner_reach`, `forward` itself; otherwise `forward` turned in the plane of `forward` and `v`,
+///   away from `v`, by the least angle that puts the wrist at distance `inner_reach` from
+///   `shoulder`: `c * unit(v) + sqrt(1 - c^2) * w` with `c = clamp((|v|^2 + to_palm^2 -
+///   inner_reach^2) / (2 * to_palm * |v|), -1, 1)` and `w` the unit part of `forward` orthogonal
+///   to `v` (when `|v| + to_palm < inner_reach` no direction reaches it and the result is
+///   `-unit(v)`, the farthest wrist). `forward` itself when `|v|` is below 1e-9 mm or `forward` is
+///   parallel to `v` within 1e-9.
+/// \pre `forward` unit; `to_palm > 0`.
+[[nodiscard]] inline Vec3<double> innerReachForward(Vec3<Length> const& shoulder,
+                                                    Vec3<Length> const& palm,
+                                                    Vec3<double> const& forward, Length to_palm,
+                                                    Length inner_reach) {
+    Vec3<Length> const v = palm - shoulder;
+    if (magnitude(v - forward * to_palm) >= inner_reach) return forward;
+    double const v_mm = magnitude(v).numerical_value_in(mm);
+    if (v_mm < 1e-9) return forward;
+    Vec3<double> const along = normalized(v);
+    Vec3<double> const across = forward - along * dot(forward, along);
+    if (magnitude(across) < 1e-9) return forward;
+    double const o = to_palm.numerical_value_in(mm);
+    double const r = inner_reach.numerical_value_in(mm);
+    double const c = std::clamp(((v_mm * v_mm) + (o * o) - (r * r)) / (2.0 * o * v_mm), -1.0, 1.0);
+    return along * c + normalized(across) * std::sqrt(1.0 - (c * c));
+}
+
+/// \brief The arm from `ready.shoulder` with `state`'s arm segment lengths, holding `hold` with
+///   `target`'s grip: its hand forward `f = innerReachForward(ready.shoulder, target.palm,
+///   target.forward, wristToPalm, |upper_arm_length - forearm_length|)`, its hand up `target.up`
+///   made orthogonal to `f` and normalised (`levelUp(f, side)` when that is shorter than 1e-6),
+///   and its wrist solved (`solveTwoBone`, elbow bent toward `hint`) for `target.palm - f *
+///   wristToPalm`.
 [[nodiscard]] inline HumanArmPose solvedArmPose(PlayerState const& state, HumanArmPose const& ready,
                                                 HandTarget const& target, Vec3<double> const& hint,
-                                                HandHold hold) {
+                                                HandHold hold, Vec3<double> const& side) {
     BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
-    Vec3<Length> const wrist = target.palm - target.forward * wristToPalm(state.suit_type);
+    Length const upper = MilliMeterF64{p.upper_arm_length};
+    Length const lower = MilliMeterF64{p.forearm_length};
+    Length const to_palm = wristToPalm(state.suit_type);
+    Vec3<double> const forward =
+        innerReachForward(ready.shoulder, target.palm, target.forward, to_palm,
+                          upper > lower ? upper - lower : lower - upper);
+    Vec3<double> const across = target.up - forward * dot(target.up, forward);
+    Vec3<double> const up = magnitude(across) < 1e-6 ? levelUp(forward, side) : normalized(across);
     TwoBonePosture const posture =
-        solveTwoBone(ready.shoulder, wrist, MilliMeterF64{p.upper_arm_length},
-                     MilliMeterF64{p.forearm_length}, hint);
+        solveTwoBone(ready.shoulder, target.palm - forward * to_palm, upper, lower, hint);
     return HumanArmPose{.shoulder = posture.root,
                         .elbow = posture.joint,
                         .wrist = posture.effector,
-                        .hand_forward = target.forward,
-                        .hand_up = target.up,
+                        .hand_forward = forward,
+                        .hand_up = up,
                         .hold = hold,
                         .grip = target.grip};
 }
@@ -483,9 +519,25 @@ namespace detail {
 ///
 ///   Hand targets. Each arm is computed from a hand target: a palm point `P`, the hand's `f`
 ///   (`hand_forward`) and `u` (`hand_up`), unit and orthogonal, and a grip. The arm's wrist target
-///   is `P - f * o`; a non-ready arm is `solveTwoBone(shoulder, P - f * o, upper_arm_length,
+///   is `P - f' * o`; a non-ready arm is `solveTwoBone(shoulder, P - f' * o, upper_arm_length,
 ///   forearm_length, hint)` with hint `heading.right - up` (right arm) or `-heading.right - up`
-///   (left arm), its `hand_forward = f`, `hand_up = u` and `grip` the target's. Per hold:
+///   (left arm), its `hand_forward = f'`, `hand_up` = `u` made orthogonal to `f'` and normalised
+///   (`levelUp(f', heading.right)` when that is shorter than 1e-6) and `grip` the target's, where
+///   `f'` is `f` except at the inner reach:
+///   Inner reach (orchestrator decision D10, 2026-09-30). With `r_in = |upper_arm_length -
+///   forearm_length|`: when `|P - f * o - shoulder| < r_in` (the wrist would fall inside the
+///   arm's inner reach, where the two-bone solve folds), `f' =
+///   detail::innerReachForward(shoulder, P, f, o, r_in)`: `f` turned in the plane of `f` and `P -
+///   shoulder`, away from the shoulder, by the least angle that puts the wrist `P - f' * o` at
+///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
+///   f`, so every table value below stands. Measured with a throwaway probe (2026-09-30; every
+///   suit, its default loadout plus the railgun in the arm slot, every pair of outgoing and
+///   incoming slots, pitch -45..45 in 5-degree steps, switch progress in steps of 1/96, laser on
+///   and off, every reload and melee progress of the settled slots): the turn happens only on a
+///   `k_grip` hand during a switch (`0 < t < 1`) at pitches of 30 degrees and more, never at a
+///   settled hold, in a reload or in a melee swing; the angle between `f'` and `f` is at most
+///   15.5 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch 45, `t`
+///   about 0.094), at most 3 degrees on the medium and 0 on the light. Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u = levelUp(f,
 ///     heading.right)`, `k_relaxed`. A `k_ready` arm is exactly the ready pose: `elbow`/`wrist`
 ///     equal the `k_elbow_joint`/`k_wrist_joint` centres of `bodyPartPoses(state, aim.frame)`,
@@ -592,11 +644,13 @@ namespace detail {
 ///   (`k_laser`) while they run, exactly as from any other left hold.
 ///
 ///   Consequences. Every arm: `hand_forward` and `hand_up` unit and orthogonal (within 1e-9) and
-///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f * o` whenever
-///   that point is within reach (`|P - f * o - shoulder| <= R`), so the palm centre is then on
-///   `P`. Every non-ready arm outside the reload's elbow-blend windows: `|elbow - shoulder| ==
-///   upper_arm_length`, `|wrist - elbow| == forearm_length`. With the hand's boxes
-///   (`humanHandPoses`, animation/hand_pose.hpp), for an arm whose wrist is on its target: a
+///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f' * o` whenever
+///   that point is within reach (`|P - f' * o - shoulder| <= R`), so the palm centre is then on
+///   `P`; `|P - f' * o - shoulder| >= r_in` whenever some direction allows it (`|P - shoulder| +
+///   o >= r_in`). Every non-ready arm outside the reload's elbow-blend windows: `|elbow - shoulder|
+///   == upper_arm_length`, `|wrist - elbow| == forearm_length`. With the hand's boxes
+///   (`humanHandPoses`, animation/hand_pose.hpp), for an arm whose wrist is on its target and not
+///   turned at the inner reach (`f' == f`): a
 ///   `k_grip` hand whose target is `grip(X, w, side)` itself (not a blend toward or away from it)
 ///   has no point above `X`'s bottom face plane (its thumb side reaches exactly `grip_span`
 ///   from the palm centre, which `gripPalmPoint` puts that far under the face), and in the hand's
@@ -812,15 +866,15 @@ namespace detail {
     if (left_hold != HandHold::k_ready) {
         Vec3<double> const hint =
             left_hold == HandHold::k_reload ? left_hint : -heading.right - world_up;
-        poses.left = detail::solvedArmPose(state, ready_left, left, hint, left_hold);
+        poses.left = detail::solvedArmPose(state, ready_left, left, hint, left_hold, heading.right);
         if (left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
             poses.left.elbow =
                 poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
         }
     }
     if (right_hold != HandHold::k_ready) {
-        poses.right =
-            detail::solvedArmPose(state, ready_right, right, heading.right - world_up, right_hold);
+        poses.right = detail::solvedArmPose(state, ready_right, right, heading.right - world_up,
+                                            right_hold, heading.right);
     }
     return poses;
 }
