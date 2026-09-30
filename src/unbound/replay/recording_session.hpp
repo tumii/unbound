@@ -12,6 +12,7 @@
 #include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
@@ -28,6 +29,7 @@ struct Settings {
     bool record_on_start = false;         ///< auto-record: the first beginMap opens a file
     bool ring = false;                    ///< keep a k_high Ring of k_ring_span_ticks
     std::filesystem::path directory;      ///< created on the first file open
+    bool live_buffer = false;  ///< keep the whole map in memory as a readable k_low replay
 };
 
 /// \brief What the render thread shows: the fidelity being recorded (none when idle), a counter
@@ -52,13 +54,20 @@ struct Status {
 ///   Recorder (if open) and the ring Recorder (if `settings.ring`, always k_high), appends the
 ///   ring recorder's records to the ring and the file recorder's records to the file, and flushes
 ///   the file once k_flush_period_ticks tick calls (`serverTick` / `clientTick`) have passed since
-///   the file was opened or last flushed. Every opened file gets a fresh Recorder (time 0) and a
-///   header with this role, the file's fidelity, the current map stem and the `now_unix_s` of the
-///   call that opened it; in the client role that Recorder has already begun its first tick
-///   (Recorder::beginClientTick), so feed calls later in the same loop iteration are valid, and
-///   the ring Recorder likewise begins its first tick when it is created or cleared. The ring
-///   Recorder is created with the session and replaced by a fresh one whenever the ring is
-///   cleared. A name that already exists in `directory` gets "-2", "-3", ... before
+///   the file was opened or last flushed. With `settings.live_buffer` a third, k_low Recorder
+///   (the live recorder, PLAN-live-spooling) is fed the same calls; its records are appended to
+///   an owned ReplayReader (the live reader), which is created the first time the live recorder
+///   writes a k_world_key, with every record the live recorder wrote before it; the live reader's
+///   header has this role, k_low, the current map stem ("" before any beginMap) and the
+///   `now_unix_s` of the beginMap call that began that stem (0 before any). The live buffer has
+///   no size limit, is never written to disk, and never changes what the file and the ring get.
+///   Every opened file gets a fresh Recorder (time 0) and a header with this role, the file's
+///   fidelity, the current map stem and the `now_unix_s` of the call that opened it; in the client
+///   role that Recorder has already begun its first tick (Recorder::beginClientTick), so feed calls
+///   later in the same loop iteration are valid, and the ring Recorder likewise begins its first
+///   tick when it is created or cleared. The ring Recorder is created with the session and replaced
+///   by a fresh one whenever the ring is cleared. A name that already exists in `directory` gets
+///   "-2", "-3", ... before
 ///   ".ubreplay". Written files are left in `directory`; nothing is ever deleted.
 class RecordingSession {
    public:
@@ -72,9 +81,9 @@ class RecordingSession {
     RecordingSession& operator=(RecordingSession const&) = delete;
 
     /// \brief The first call begins the session's first map (opening a file when wanted). A later
-    ///   call with a different stem closes the open file (not counted as a save), clears the ring
-    ///   and, when wanted, opens a new file with the new stem; the same stem again changes
-    ///   nothing.
+    ///   call with a different stem closes the open file (not counted as a save), clears the ring,
+    ///   clears the live buffer (as `clearLive`) and, when wanted, opens a new file with the new
+    ///   stem; the same stem again changes nothing.
     /// \throws std::runtime_error when a file it opens cannot be created; wanted is then false.
     void beginMap(std::string const& map_stem, std::int64_t now_unix_s);
 
@@ -123,6 +132,22 @@ class RecordingSession {
     /// \brief The current status (see Status).
     [[nodiscard]] Status status() const;
 
+    /// \brief The live buffer's reader: nullptr when `settings.live_buffer` is off or the live
+    ///   recorder has written no k_world_key since the session began or was last cleared;
+    ///   otherwise a reader over every record the live recorder wrote since then, readable up to
+    ///   the latest world (its `end()` follows the feeds).
+    [[nodiscard]] ReplayReader const* liveReader() const;
+    /// \brief As the const overload (querying a ReplayReader decodes into its cache).
+    [[nodiscard]] ReplayReader* liveReader();
+    /// \brief The live recorder's current recording time (`Recorder::now()`): the "now" of the
+    ///   live buffer, at or after `liveReader()->end()` (the k_low worlds lag it by up to
+    ///   k_low_period_ticks - 1 ticks). 0 when `settings.live_buffer` is off.
+    [[nodiscard]] NanosecondI64 liveHead() const;
+    /// \brief Empties the live buffer: a fresh live recorder (so the next feed starts a new
+    ///   buffer at recording time 0; in the client role it has already begun its first tick, like
+    ///   a fresh ring recorder) and no live reader. Nothing when `settings.live_buffer` is off.
+    void clearLive();
+
    private:
     struct OpenFile {
         std::ofstream stream;
@@ -138,10 +163,14 @@ class RecordingSession {
     ///   stream and the name.
     [[nodiscard]] std::pair<std::ofstream, std::string> createFile(Header const& header,
                                                                    bool ring_save) const;
-    /// \brief A fresh ring Recorder (in the client role, one tick begun).
-    [[nodiscard]] Recorder freshRingRecorder() const;
-    /// \brief Moves both recorders' records to the ring and the file, and flushes when due.
+    /// \brief A fresh Recorder at `fidelity` (in the client role, one tick begun).
+    [[nodiscard]] Recorder freshRecorder(Fidelity fidelity) const;
+    /// \brief Moves the recorders' records to the ring, the live buffer and the file, and flushes
+    ///   when due.
     void drainRecorders();
+    /// \brief Moves the live recorder's records into the live reader (creating it at the first
+    ///   k_world_key, see the class \detail).
+    void drainLive();
     /// \brief Counts one tick call towards the file's flush.
     void countTick();
 
@@ -154,6 +183,10 @@ class RecordingSession {
     std::optional<OpenFile> m_file;
     std::optional<Recorder> m_ring_recorder;
     Ring m_ring;
+    std::int64_t m_map_started_unix_s = 0;
+    std::optional<Recorder> m_live_recorder;
+    std::vector<Record> m_live_pending;
+    std::optional<ReplayReader> m_live_reader;
     std::uint32_t m_saves = 0;
     std::string m_last_saved;
 };
