@@ -119,6 +119,39 @@ TEST(WristAnchoredBeamTest, ARemoteAgentsBeamStartsAtItsWristPointWithItsOwnAim)
     }
 }
 
+// PLAN-body-motion: the beam starts on the wrist of the body as drawn, moved by the motion `hold`
+// has for the named agent (ego and remote alike), and not moved when the hold has no entry.
+TEST(WristAnchoredBeamTest, TheStartFollowsTheNamedAgentsHeldMotion) {
+    FrameScene const scene = laserScene();
+    WeaponAim const ego_aim = egoAim(scene.ego);
+    BodyMotion const moved{.root_pitch = 0.2,
+                           .root_roll = 0.1,
+                           .torso_pitch = 0.3,
+                           .head_pitch = 0.1,
+                           .drop = 50.0 * mm};
+    BodyMotionHold hold;
+    hold[scene.ego.agent_id] = BodyMotionHoldEntry{.motion = moved};
+    for (RenderAgent const& agent : scene.agents) {
+        hold[agent.state.agent_id] = BodyMotionHoldEntry{.motion = moved};
+    }
+    TickPoint const tick = tickFromNanos(k_pose_ns);
+
+    MarkerBeam const ego_out =
+        wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, ego_aim, hold);
+    expectStartAt(wristLaserPoint(scene.ego, ego_aim, tick, moved), ego_out);
+    Vec3<Length> const upright = wristLaserPoint(scene.ego, ego_aim, tick);
+    EXPECT_GT(magnitude(Vec3<Length>{ego_out.start_mm.x * mm, ego_out.start_mm.y * mm,
+                                     ego_out.start_mm.z * mm} -
+                        upright),
+              1.0 * mm);
+    for (RenderAgent const& agent : scene.agents) {
+        SCOPED_TRACE(agent.state.agent_id);
+        MarkerBeam const out =
+            wristAnchoredBeam(fallbackBeam(agent.state.agent_id), scene, ego_aim, hold);
+        expectStartAt(wristLaserPoint(agent.state, weaponAimOf(agent.state), tick, moved), out);
+    }
+}
+
 TEST(WristAnchoredBeamTest, TheFirstAgentEntryWithTheIdWins) {
     FrameScene scene = laserScene();
     PlayerState duplicate = laserAgent(2, -6000, -6000);
