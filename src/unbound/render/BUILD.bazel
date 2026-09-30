@@ -368,7 +368,8 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
-        "//src/unbound/world:projectile_palette",
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/modelling:weapon",
@@ -379,6 +380,8 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         "//unbound/game:loadout",
         ":visuals",
         "//src/unbound/physics:types",
@@ -429,7 +432,20 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "@imgui",
+    ],
+)
+
+cc_test(
+    name = "hud_overlay_tuning_test",
+    srcs = ["hud_overlay_tuning_test.cc"],
+    deps = [
+        "//unbound/common:color",
+        "@imgui",
+        ":hud_overlay_tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -441,6 +457,7 @@ cc_library(
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
+        "//unbound/common:color",
         "//unbound/modelling:suit",
         "@imgui",
     ],
@@ -450,6 +467,8 @@ cc_test(
     name = "entity_visual_tuning_test",
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
+        ":overcharge_visual",
+        "//unbound/common:color",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//unbound/modelling:suit",
@@ -635,27 +654,22 @@ cc_test(
     ],
 )
 
-# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): physics:types + core
-# only, no ImGui, so the numbers behind the peripheral damage-direction cue are unit-testable
-# without a GPU. render/hud.cpp draws on top of these.
+# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): core only, no ImGui,
+# so the numbers behind the peripheral damage-direction cue are unit-testable without a GPU.
+# render/hud.cpp draws on top of these.
 cc_library(
     name = "hurt_ring",
     visibility = ["//visibility:public"],
     hdrs = ["hurt_ring.hpp"],
-    deps = [
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-    ],
+    deps = ["//src/unbound/core"],
 )
 
 cc_test(
     name = "hurt_ring_test",
     srcs = ["hurt_ring_test.cc"],
     deps = [
-        "//unbound/game:shock",
         ":hurt_ring",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -719,12 +733,13 @@ cc_test(
     ],
 )
 
-# Pure overcharge-blink gate (PLAN-overcharge-visuals): isOvercharged(state) plus the shield-regen
-# blink's OPPOSITE half-period, so a suit that is both regenerating shield and overcharged
-# alternates blue/cyan instead of the two colours ever lighting the same frame. physics:types
-# plus :visuals (the shared blink-period constant) only, so both renderer backends and the HUD can
-# depend on it without pulling in the 3D mesh/GPU leaves suit_render carries. world:projectile_palette
-# is the k_shock_hue source k_overcharge_color derives from (PLAN-night2-color-redesign).
+# Pure overcharge-blink gate (PLAN-overcharge-visuals): the caller's isOvercharged(state) plus the
+# shield-regen blink's OPPOSITE half-period, so a suit that is both regenerating shield and
+# overcharged alternates blue/cyan instead of the two colours ever lighting the same frame.
+# :visuals (the shared blink-period constant) plus core and //unbound/common only, so both renderer
+# backends and the HUD can depend on it without pulling in the 3D mesh/GPU leaves suit_render
+# carries. //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color
+# derives from (PLAN-night2-color-redesign).
 cc_library(
     name = "overcharge_visual",
     visibility = ["//visibility:public"],
@@ -732,8 +747,9 @@ cc_library(
     hdrs = ["overcharge_visual.hpp"],
     deps = [
         ":visuals",
-        "//src/unbound/physics:types",
-        "//src/unbound/world:projectile_palette",
+        "//src/unbound/core",
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
     ],
 )
 
@@ -741,10 +757,11 @@ cc_test(
     name = "overcharge_visual_test",
     srcs = ["overcharge_visual_test.cc"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         ":overcharge_visual",
         ":visuals",
         "//src/unbound/core",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1014,6 +1031,8 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         ":spectator_hud_geometry",
         "//unbound/game:arm",
         "//unbound/common:suit",

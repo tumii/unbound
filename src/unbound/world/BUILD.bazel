@@ -217,31 +217,6 @@ cc_test(
     ],
 )
 
-# The one projectile-body palette, SDL-free -- render/visuals.hpp derives
-# colorForProjectileKind from this, and the browser panel's watch view (no
-# SDL link) builds its JS colour table from it.
-cc_library(
-    name = "projectile_palette",
-    hdrs = ["projectile_palette.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:color",
-        "//unbound/common:weapon",
-    ],
-)
-
-# PLAN-night2-color-redesign's own Test contract: payloadHue/projectileDisplayHue's classes plus
-# the rail-vs-mortar relative-luminance relation -- :projectile_palette only (an SDL-free leaf).
-cc_test(
-    name = "projectile_palette_test",
-    srcs = ["projectile_palette_test.cc"],
-    deps = [
-        ":projectile_palette",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 cc_test(
     name = "chat_test",
     srcs = ["chat_test.cc"],

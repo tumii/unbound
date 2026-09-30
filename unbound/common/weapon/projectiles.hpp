@@ -15,7 +15,7 @@ namespace weapon {
 
 /// @brief All projectiles and their properties, indexed by \ref ProjectileType
 /// @details bodies and colors mirrored from src/unbound/physics/projectile_properties.hpp and
-///          src/unbound/world/projectile_palette.hpp
+///          unbound/common/weapon/projectile_palette.hpp
 inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>(  //
     {
         {//

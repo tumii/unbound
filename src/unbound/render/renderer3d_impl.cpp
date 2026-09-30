@@ -1120,7 +1120,7 @@ class Renderer3d final : public Renderer {
                                                     *shell_color, shieldFlashGlow(),
                                                     render::k_glow_rim_exponent);
                 }
-                if (render::overchargeBlinkOn(agent.state, frame_tick)) {
+                if (render::overchargeBlinkOn(isOvercharged(agent.state), frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                 toRenderVec3(agent.state.body.position),
                                                 render::k_shield_shell_inflate_scale,
@@ -1167,7 +1167,7 @@ class Renderer3d final : public Renderer {
                                                     *shell_color, shieldFlashGlow(),
                                                     render::k_glow_rim_exponent);
                 }
-                if (render::overchargeBlinkOn(s.ego, frame_tick)) {
+                if (render::overchargeBlinkOn(isOvercharged(s.ego), frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                 render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
