@@ -811,6 +811,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "loadout_notice_test",
+    srcs = ["loadout_notice_test.cc"],
+    deps = [
+        ":loadout_notice",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
 # dependency (MAP.md), so this is the first module on both edges. Shared by both binaries (the
 # dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
