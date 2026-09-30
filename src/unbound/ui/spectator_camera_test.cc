@@ -180,6 +180,66 @@ TEST(FreeFlyTest, ZeroDtChangesNeitherVelocityNorPosition) {
     EXPECT_DOUBLE_EQ(same.position_mm.z, pose.position_mm.z);
 }
 
+// Holds `input` for `seconds` in `steps` equal steps.
+CameraPose holdFor(FreeFly& fly, CameraPose pose, FlyInput const& input, double seconds,
+                   int steps = 60) {
+    for (int i = 0; i < steps; ++i) {
+        pose = fly.step(pose, input, CameraTuning{}, seconds / steps);
+    }
+    return pose;
+}
+
+TEST(FreeFlyTest, BoostReleaseRampsLinearlyFromTheLatchedSpeed) {
+    FreeFly fly;
+    CameraTuning const tuning;
+    FlyInput input;
+    input.forward = 1;
+    input.boost = true;
+    CameraPose pose = holdFor(fly, CameraPose{}, input, 2.0 * k_fly_ramp_s);
+    double const latched = fly.velocityMps().x;
+    ASSERT_NEAR(latched, fly.baseSpeedMps() * tuning.fly_boost, 1e-6);
+    ASSERT_LT(fly.baseSpeedMps(), latched / 2.0);  // the half-way point is above the new target
+
+    input.boost = false;
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 2.0);
+    EXPECT_NEAR(fly.velocityMps().x, latched / 2.0, 1e-6);
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 2.0);
+    EXPECT_NEAR(fly.velocityMps().x, fly.baseSpeedMps(), 1e-6);
+}
+
+TEST(FreeFlyTest, ReleaseRampsLinearlyToZero) {
+    FreeFly fly;
+    FlyInput input;
+    input.right = 1;
+    CameraPose pose = holdFor(fly, CameraPose{}, input, 2.0 * k_fly_ramp_s);
+    double const latched = fly.velocityMps().y;
+    pose = holdFor(fly, pose, FlyInput{}, k_fly_ramp_s / 4.0);
+    EXPECT_NEAR(fly.velocityMps().y, 0.75 * latched, 1e-6);
+    pose = holdFor(fly, pose, FlyInput{}, k_fly_ramp_s / 4.0);
+    EXPECT_NEAR(fly.velocityMps().y, 0.5 * latched, 1e-6);
+}
+
+TEST(FreeFlyTest, ADirectionChangeMidRampRelatchesTheCurrentSpeed) {
+    FreeFly fly;
+    FlyInput input;
+    input.forward = 1;
+    input.boost = true;
+    CameraPose pose = holdFor(fly, CameraPose{}, input, 2.0 * k_fly_ramp_s);
+    double const boosted = fly.velocityMps().x;
+    input.boost = false;  // latches `boosted`
+    pose = holdFor(fly, pose, input, k_fly_ramp_s / 4.0);
+    double const mid = fly.velocityMps().x;
+    ASSERT_NEAR(mid, 0.75 * boosted, 1e-6);
+    ASSERT_GT(mid, fly.baseSpeedMps());
+
+    // Reversing now latches `mid`, so the ramp rate becomes mid / k_fly_ramp_s, not the
+    // boosted rate the previous latch gave.
+    input.forward = -1;
+    double const dt = k_fly_ramp_s / 10.0;
+    (void)fly.step(pose, input, CameraTuning{}, dt);
+    EXPECT_NEAR(fly.velocityMps().x, mid - mid / k_fly_ramp_s * dt, 1e-6);
+}
+
 // ---------------------------------------------------------------- FlyTo
 
 TEST(FlyToTest, SpeedNeverExceedsMaxNorTheBrakingBound) {
@@ -285,6 +345,58 @@ TEST(FlyToTest, ResetZeroesTheSpeed) {
     ASSERT_GT(fly_to.speedMps(), 0.0);
     fly_to.reset();
     EXPECT_DOUBLE_EQ(fly_to.speedMps(), 0.0);
+}
+
+TEST(FlyToTest, AMovingTargetFasterThanMaxSpeedIsNotReached) {
+    FlyTo fly_to;
+    CameraTuning const tuning;
+    double const dt = 1.0 / 60.0;
+    CameraPose current;
+    CameraPose target{{50'000.0, 0.0, 0.0}, 0.0, 0.0};
+    double const target_speed = tuning.flyto_max_speed_mps * 1.5;
+    bool arrived = false;
+    for (int i = 0; i < 60 * 30 && !arrived; ++i) {
+        target.position_mm.x += target_speed * 1000.0 * dt;
+        FlyTo::Step const s = fly_to.step(current, target, tuning, dt);
+        EXPECT_LE(fly_to.speedMps(), tuning.flyto_max_speed_mps + k_eps);
+        current = s.pose;
+        arrived = s.arrived;
+    }
+    EXPECT_FALSE(arrived);
+    EXPECT_GT(distanceMm(current.position_mm, target.position_mm), 50'000.0);
+}
+
+// Near a stationary target the brake cap binds (a tiny d); a target that just jumped away
+// along the line adds its closing speed on top.
+TEST(FlyToTest, AClosingTargetLiftsTheBrakeCap) {
+    CameraTuning const tuning;
+    double const dt = 1.0;  // accel × dt well above the brake cap at d = 10 mm
+    double const d = 10.0;
+    double const brake = std::sqrt(2.0 * tuning.flyto_accel_mps2 * d / 1000.0);
+    CameraPose const near_target{{d, 0.0, 0.0}, 0.0, 0.0};
+
+    FlyTo still;
+    (void)still.step(CameraPose{}, near_target, tuning, dt);
+    EXPECT_LE(still.speedMps(), brake + k_eps);
+
+    FlyTo chasing;
+    (void)chasing.step(CameraPose{{-100'000.0, 0.0, 0.0}, 0.0, 0.0},
+                       CameraPose{{-100'000.0 + 5.0, 0.0, 0.0}, 0.0, 0.0}, tuning, dt);
+    (void)chasing.step(CameraPose{}, near_target, tuning, dt);
+    EXPECT_GT(chasing.speedMps(), brake + 1.0);
+}
+
+TEST(FlyToTest, ResetForgetsThePreviousTargetsMotion) {
+    CameraTuning const tuning;
+    double const dt = 1.0;
+    double const d = 10.0;
+    double const brake = std::sqrt(2.0 * tuning.flyto_accel_mps2 * d / 1000.0);
+    FlyTo fly_to;
+    (void)fly_to.step(CameraPose{{-100'000.0, 0.0, 0.0}, 0.0, 0.0},
+                      CameraPose{{-100'000.0 + 5.0, 0.0, 0.0}, 0.0, 0.0}, tuning, dt);
+    fly_to.reset();
+    (void)fly_to.step(CameraPose{}, CameraPose{{d, 0.0, 0.0}, 0.0, 0.0}, tuning, dt);
+    EXPECT_LE(fly_to.speedMps(), brake + k_eps);  // no closing speed from the old target
 }
 
 // ---------------------------------------------------------------- SpectatorCamera
@@ -566,6 +678,100 @@ TEST(SpectatorCameraTest, SetFollowViewWhileAwaitingIsIgnored) {
     cam.setFollowView(FollowView::k_first);
     EXPECT_EQ(cam.followView(), FollowView::k_third);
     EXPECT_TRUE(cam.awaiting());
+}
+
+// A seeded, turned freelook orbit on agent 7; returns the agent.
+PlayerState turnedFreelook(SpectatorCamera& cam) {
+    PlayerState agent = makeAgent(7, 1);
+    agent.look.view_yaw = 8192;
+    agent.look.view_pitch = 1000;
+    cam.followInstant(7, FollowView::k_freelook);
+    (void)stepCam(cam, {agent});
+    FlyInput input;
+    input.look_yaw_rad = 0.4;
+    (void)stepCam(cam, {agent}, input);
+    return agent;
+}
+
+void expectThirdLook(FollowLook const& look, PlayerState const& agent) {
+    EXPECT_DOUBLE_EQ(look.yaw_rad, yawFromQuantum(agent.look.view_yaw));
+    EXPECT_DOUBLE_EQ(look.pitch_rad, pitchFromQuantum(agent.look.view_pitch));
+}
+
+TEST(SpectatorCameraTest, FollowInstantUnseedsTheOrbit) {
+    SpectatorCamera cam(k_start);
+    PlayerState const agent = turnedFreelook(cam);
+    ASSERT_NE(cam.followLook(agent).yaw_rad, yawFromQuantum(agent.look.view_yaw));
+    cam.followInstant(7, FollowView::k_freelook);
+    expectThirdLook(cam.followLook(agent), agent);
+    SpectatorFrame const frame = stepCam(cam, {agent});
+    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, yawFromQuantum(agent.look.view_yaw));
+}
+
+TEST(SpectatorCameraTest, SetFollowViewUnseedsTheOrbit) {
+    SpectatorCamera cam(k_start);
+    PlayerState const agent = turnedFreelook(cam);
+    cam.setFollowView(FollowView::k_third);
+    cam.setFollowView(FollowView::k_freelook);
+    expectThirdLook(cam.followLook(agent), agent);
+}
+
+TEST(SpectatorCameraTest, AFlightToAnAgentUnseedsTheOrbit) {
+    SpectatorCamera cam(k_start);
+    PlayerState const agent = turnedFreelook(cam);
+    cam.flyToAgent(7, FollowView::k_freelook);
+    (void)stepCam(cam, {agent});
+    expectThirdLook(cam.followLook(agent), agent);
+}
+
+TEST(SpectatorCameraTest, CycleNextWhileAwaitingKeepsTheViewAndEndsTheWait) {
+    SpectatorCamera cam(k_start);
+    cam.followInstant(3, FollowView::k_freelook);
+    (void)stepCam(cam, {makeAgent(3, 1, 0), makeAgent(5, 1)});
+    ASSERT_TRUE(cam.awaiting());
+    cam.cycleNext({makeAgent(3, 1, 0), makeAgent(5, 1)});
+    EXPECT_EQ(cam.mode(), SpectatorMode::k_follow);
+    EXPECT_EQ(cam.target(), 5U);
+    EXPECT_EQ(cam.followView(), FollowView::k_freelook);
+    EXPECT_FALSE(cam.awaiting());
+}
+
+TEST(SpectatorCameraTest, CycleNextWhileFlyingToAnAgentKeepsTheView) {
+    SpectatorCamera cam(k_start);
+    cam.flyToAgent(3, FollowView::k_third);
+    cam.cycleNext({makeAgent(3, 1), makeAgent(5, 1)});
+    EXPECT_EQ(cam.mode(), SpectatorMode::k_follow);
+    EXPECT_EQ(cam.target(), 5U);
+    EXPECT_EQ(cam.followView(), FollowView::k_third);
+}
+
+TEST(SpectatorCameraTest, CycleNextFromTopViewUsesFirstPerson) {
+    SpectatorCamera cam(k_start);
+    cam.followInstant(3, FollowView::k_third);
+    cam.topView();
+    cam.cycleNext({makeAgent(5, 1)});
+    EXPECT_EQ(cam.target(), 5U);
+    EXPECT_EQ(cam.followView(), FollowView::k_first);
+}
+
+void expectLookIsOverride(SpectatorFrame const& frame) {
+    ASSERT_TRUE(frame.camera_override.has_value());
+    EXPECT_DOUBLE_EQ(frame.look_yaw_rad, frame.camera_override->yaw_rad);
+    EXPECT_DOUBLE_EQ(frame.look_pitch_rad, frame.camera_override->pitch_rad);
+}
+
+TEST(SpectatorCameraTest, OutsideFollowTheFrameLookIsTheOverridePoses) {
+    SpectatorCamera cam(CameraPose{{0.0, 0.0, 10'000.0}, 0.3, -0.2});
+    FlyInput input;
+    input.look_yaw_rad = 0.1;
+    input.look_pitch_rad = 0.05;
+    expectLookIsOverride(stepCam(cam, {}, input));
+    cam.topView();
+    expectLookIsOverride(stepCam(cam, {}));
+    cam.flyToTop();
+    expectLookIsOverride(stepCam(cam, {}));
+    cam.flyToAgent(3, FollowView::k_first);
+    expectLookIsOverride(stepCam(cam, {makeAgent(3, 1)}));
 }
 
 // ---------------------------------------------------------------- nextInTeam
