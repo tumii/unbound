@@ -695,3 +695,13 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 866. **Preview.** Click a row: the minimap shows the start. Drag the slider: players move, shots and flags appear; ▶ plays at normal speed; at the end ▶ restarts from the start.
 867. **Watch.** Click Watch: the game opens that replay (from the absolute path); the panel keeps working.
 868. **Broken.** Put a random file renamed `x.ubreplay` in `replays/`: listed as a red broken row; the rest still work. A replay whose map is missing from `maps/` previews "map '<stem>' not found".
+
+## FH. Live spooling (PLAN-live-spooling R6, merged 2026-09-30 `d34e9a1`; append/setEnd, the live buffer, the LIVE label, every `nextSpoolState` row, SpoolPublisher and a host-fed live-spooling smoke tested; nothing photographed)
+
+869. **Live.** Join a bot match (`--connect` or `--host`), F8 to watch. Correct: the label reads "LIVE"; the timeline shows the match so far.
+870. **Rewind.** Keypad /: frozen, label "LIVE -0:0x  100 %  PAUSED" counting up. Keypad −: plays at 95 %; further down into reverse. Left ×3: 15 s back (note: Left also strafes the camera). Keypad + to 200 %: it catches up and shows "LIVE" again without a visible jump.
+871. **Seek.** Click the timeline halfway: that moment; End: straight back to live.
+872. **Leave.** While rewound, join a team (F1 or team keys): back to live, the controls go away. `/map` another map: the timeline starts over.
+873. **Host cost.** As a listen host with 3 joined clients, watch and scrub the timeline hard for 10 s: do the clients see stutter or the host's tick time spike?
+874. **Memory.** After 20 minutes with 8 players, note the client's memory (task manager) for STATUS.
+875. **Off.** Player setting `spectator_rewind_buffer = false`: no timeline, no controls while watching.

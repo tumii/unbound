@@ -56,10 +56,10 @@ Two mechanisms exist:
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
-| Replay playback (`--replay FILE` only): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
+| Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`, PLAN-live-spooling): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
 | Replay playback: jump forward 5 s (Shift: 30 s) | `bind_replay_forward` | Right |
-| Replay playback: jump to the start | `bind_replay_start` | Home |
-| Replay playback: jump to the end | `bind_replay_end` | End |
+| Replay playback: jump to the start (live: the buffer start) | `bind_replay_start` | Home |
+| Replay playback: jump to the end (live: back to live) | `bind_replay_end` | End |
 | Replay playback: Keypad + / − change the speed by 5 % (0 skipped, down to −400 %), Keypad * 100 % playing, Keypad / pause (the time-scale keys, read as playback keys in replay) | (time-scale bindings) | Keypad |
 | Trajectory preview: your own path for the next 2 s as a translucent tube (hold; press-to-toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | C |
 | Marker laser: a beam from the left wrist to the crosshair's point; a lasered player's inferred path draws as a tube; other players see the beam and the pointing left arm (PLAN-wrist-laser) (hold; press-to-toggle with `marker_laser_toggle = true`) | `bind_marker_laser` | V |
