@@ -108,6 +108,26 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     return 170.0 * mm;
 }
 
+/// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
+///   it the legs rest. Engineering (PLAN-stride-and-surface-lean), a first value.
+inline constexpr Speed k_walk_min_speed = 0.3 * m / s;
+
+/// \brief The largest half step as a share of the suit's leg (hip to ankle at rest): a long
+///   walking step. Engineering, a first value.
+inline constexpr double k_step_half_leg_share = 7.0 / 20.0;
+
+/// \brief The half step per unit of horizontal speed below the leg limit, ns (150 ms: about 1.7
+///   step cycles per second at low speed). Engineering, a first value.
+inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
+
+/// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
+inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
+
+/// \brief The largest lean of a suit riding a structure or wall face toward that face, in radians
+///   (20 degrees: on a vertical wall it brings the feet of every suit to about the capsule's
+///   surface). Engineering, a first value.
+inline constexpr double k_attach_lean_max = 20.0 * k_body_motion_degree;
+
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
@@ -117,15 +137,28 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
 ///     look, zero at a level look, strictly growing with `|theta|` on each side).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
-///     when airborne, else 0; `root_roll` the same with `h.right`. Vertical velocity has no
-///     effect.
+///     when airborne, the attach lean below when attached, else 0; `root_roll` the same with
+///     `h.right`. Vertical velocity has no effect.
 ///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, else 0.
 ///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
 ///     aim.frame, result)` has the world pitch `clamp(theta * k_head_look_share, ...)` whenever
 ///     `root_roll == 0`.
-///   A level aim on the ground without skis gives the zero motion. Depends on `state` only through
-///   `suit_type`, `body.velocity` and the four body flags. Pure.
+///   - Walking (`body.grounded`, not `body.skiing`, horizontal speed `s = |(v.x, v.y)| >
+///     k_walk_min_speed`): with `leg = restLegLength(state.suit_type)`, `A = min(leg *
+///     k_step_half_leg_share, s * k_step_half_time_ns)` and `d` the unit horizontal velocity:
+///     `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * dot(d, h.right)`,
+///     `stride_lift = min(leg * k_step_lift_leg_share, A / 2)`. Otherwise all three are 0.
+///   - Attached (`body.structure_supported` or `body.wall_supported`): with `n =
+///     body.attach_normal`, `n_h` its horizontal part and `tilt = min(k_attach_lean_max,
+///     acos(clamp(n.z, -1, 1)))`: `root_pitch = tilt * dot(unit(n_h), h.horizontal)`, `root_roll
+///     = tilt * dot(unit(n_h), h.right)`; both 0 when `|n_h| <= 1e-6`. So the head leans along
+///     the face's outward normal and the feet swing toward the face. Attached excludes airborne,
+///     so this lean and the flight lean never add.
+///   - `stride_phase` is always 0.
+///   A level aim standing still on the ground without skis and unattached gives the zero motion.
+///   Depends on `state` only through `suit_type`, `body.velocity`, `body.attach_normal` and the
+///   four body flags. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -147,6 +180,29 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     motion.root_pitch = lean(heading.horizontal);
     motion.root_roll = lean(heading.right);
     motion.drop = state.body.skiing ? crouchDrop(state.suit_type) : Length{};
+    if (state.body.structure_supported || state.body.wall_supported) {
+        Vec3<double> const normal = state.body.attach_normal;
+        double const across = std::hypot(normal.x, normal.y);
+        if (across > 1e-6) {
+            double const tilt =
+                std::min(k_attach_lean_max, std::acos(std::clamp(normal.z, -1.0, 1.0)));
+            Vec3<double> const outward{normal.x / across, normal.y / across, 0.0};
+            motion.root_pitch = tilt * dot(outward, heading.horizontal);
+            motion.root_roll = tilt * dot(outward, heading.right);
+        }
+    }
+    double const speed = std::hypot(velocity.x, velocity.y);
+    if (state.body.grounded && !state.body.skiing &&
+        speed > k_walk_min_speed.numerical_value_in(mm / s)) {
+        Length const leg = restLegLength(state.suit_type);
+        Length const half_step =
+            std::min(leg * k_step_half_leg_share,
+                     Length{speed * static_cast<double>(k_step_half_time_ns) * 1e-9 * mm});
+        Vec3<double> const travel{velocity.x / speed, velocity.y / speed, 0.0};
+        motion.stride_forward = half_step * dot(travel, heading.horizontal);
+        motion.stride_right = half_step * dot(travel, heading.right);
+        motion.stride_lift = std::min(leg * k_step_lift_leg_share, half_step / 2.0);
+    }
     motion.head_pitch =
         std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
         motion.torso_pitch + motion.root_pitch;
@@ -155,7 +211,7 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 
 /// \brief `current` moved toward `target` over `elapsed_ns` of presentation time: every field `f`
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
-///   k_body_motion_time_constant_ns))`.
+///   k_body_motion_time_constant_ns))`, except `stride_phase`, which stays `current`'s.
 /// \detail `elapsed_ns <= 0` returns `current`. Every field stays between its current and its
 ///   target value; two steps of `a` and `b` equal one step of `a + b` (1e-9 relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
@@ -169,7 +225,11 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
                       .root_roll = toward(current.root_roll, target.root_roll),
                       .torso_pitch = toward(current.torso_pitch, target.torso_pitch),
                       .head_pitch = toward(current.head_pitch, target.head_pitch),
-                      .drop = toward(current.drop, target.drop)};
+                      .drop = toward(current.drop, target.drop),
+                      .stride_phase = current.stride_phase,
+                      .stride_forward = toward(current.stride_forward, target.stride_forward),
+                      .stride_right = toward(current.stride_right, target.stride_right),
+                      .stride_lift = toward(current.stride_lift, target.stride_lift)};
 }
 
 /// \brief One agent's motion memory: its smoothed motion, the pose time it was last resolved at,
@@ -189,8 +249,13 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 /// \detail With `target = bodyMotionTarget(state, aim)`: when there is no entry, or `pose_ns <
 ///   entry.last_ns`, or `pose_ns - entry.last_ns > k_body_motion_snap_ns`, the entry's motion
 ///   becomes `target`; otherwise `approachBodyMotion(entry.motion, target, pose_ns -
-///   entry.last_ns)`. Then `last_ns = pose_ns`, `seen = true`. A second call with the same
-///   `pose_ns` leaves the motion unchanged.
+///   entry.last_ns)`. Stride phase: on a snap it is 0 (the target's); otherwise, with `A_t =
+///   sqrt(target.stride_forward^2 + target.stride_right^2)`, `s` the horizontal speed of
+///   `state.body.velocity` and `elapsed = (pose_ns - entry.last_ns)` in seconds, it becomes
+///   `frac(stride_phase + s * elapsed / (4 * A_t))` when `A_t > 0` and is unchanged when `A_t ==
+///   0`; so one cycle covers `4 * A_t` of ground and the result is always in [0, 1). Then
+///   `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the motion
+///   unchanged. Entries of different agents are independent.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
                                                   WeaponAim const& aim, std::int64_t pose_ns) {
     BodyMotion const target = bodyMotionTarget(state, aim);
@@ -199,7 +264,19 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
     if (inserted || pose_ns < entry.last_ns || pose_ns - entry.last_ns > k_body_motion_snap_ns) {
         entry.motion = target;
     } else {
-        entry.motion = approachBodyMotion(entry.motion, target, pose_ns - entry.last_ns);
+        std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
+        entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
+        double const half_step = std::hypot(target.stride_forward.numerical_value_in(mm),
+                                            target.stride_right.numerical_value_in(mm));
+        if (half_step > 0.0) {
+            double const speed =
+                std::hypot(static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
+                           static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)));
+            double phase = entry.motion.stride_phase +
+                           speed * static_cast<double>(elapsed_ns) * 1e-9 / (4.0 * half_step);
+            phase -= std::floor(phase);
+            entry.motion.stride_phase = phase < 1.0 ? phase : 0.0;
+        }
     }
     entry.last_ns = pose_ns;
     entry.seen = true;

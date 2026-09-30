@@ -177,6 +177,17 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 ///   (promise D), at 0.45 2.1 mm, with no gun in the body at 1-degree steps. A first value.
 inline constexpr double k_waist_abdomen_share = 0.45;
 
+/// \brief The rest distance from `suit`'s hip to its ankle (thigh joint to foot joint).
+/// \pre `suit` valid.
+[[nodiscard]] inline Length restLegLength(suit::SuitType suit) {
+    Skeleton const& skeleton = suitSkeleton(suit);
+    FrameOffsetMm const hip = skeleton.joint[toUnderlying(Bone::k_right_thigh)];
+    FrameOffsetMm const ankle = skeleton.joint[toUnderlying(Bone::k_right_foot)];
+    return magnitude(Vec3<Length>{MilliMeterF64{ankle.right - hip.right},
+                                  MilliMeterF64{ankle.forward - hip.forward},
+                                  MilliMeterF64{ankle.up - hip.up}});
+}
+
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
 /// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite; `0 <=
