@@ -15,6 +15,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -1299,17 +1300,17 @@ void drawArmJointCircle(SDL_Renderer* renderer, Camera const& camera, double s, 
 // way the melee trail and weapon boxes are -- each of its segment_count segments as a
 // slice-projected rect of half width segment_radius from joint centre to joint centre, the root as
 // a filled circle of segment_radius * k_arm_root_joint_radius_scale, the inner joints at
-// segment_radius * k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
-// k_arm_hand_radius_scale; colours as the 3D addArm (the hand undarkened whenever something hangs
-// off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a joined client
-// draws a remote throw identically.
+// segment_radius * k_arm_elbow_joint_radius_scale, the last segment ending at the gripper's hub;
+// the gripper of utilityGripperPose as a filled circle of hub_radius at the hub and its digit
+// boxes through drawWeaponBoxRect; colours as the 3D addArm (the gripper undarkened whenever
+// something hangs off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a
+// joined client draws a remote throw identically.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
              SDL_FColor const& effect_color) {
     ArmPose const pose = armPose(state, aim, now, flags);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
-    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
@@ -1317,6 +1318,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple ||
         state.arm.item == ArmItem::k_flag || armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
+    GripperPose const gripper = utilityGripperPose(state, aim, now, flags);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
         return sliceCoordinate(slice, p.x.numerical_value_in(mm), p.y.numerical_value_in(mm));
@@ -1324,16 +1326,21 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     for (std::size_t i = 0; i < pose.segment_count; ++i) {
         double const start_s = slice_coord(pose.joint[i]);
         double const start_z = pose.joint[i].z.numerical_value_in(mm);
-        double const end_s = slice_coord(pose.joint[i + 1]);
-        double const end_z = pose.joint[i + 1].z.numerical_value_in(mm);
+        Vec3<Length> const& end =
+            i + 1 == pose.segment_count ? gripper.hub_center : pose.joint[i + 1];
+        double const end_s = slice_coord(end);
+        double const end_z = end.z.numerical_value_in(mm);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
         drawArmJointCircle(renderer, camera, start_s, start_z, start_radius_mm, darkened);
         drawSegmentRect(renderer, camera, start_s, start_z, end_s, end_z, segment_radius_mm,
                         darkened);
     }
-    Vec3<Length> const& hand = pose.joint[pose.segment_count];
-    drawArmJointCircle(renderer, camera, slice_coord(hand), hand.z.numerical_value_in(mm),
-                       hand_radius_mm, hand_color);
+    drawArmJointCircle(renderer, camera, slice_coord(gripper.hub_center),
+                       gripper.hub_center.z.numerical_value_in(mm),
+                       gripper.hub_radius.numerical_value_in(mm), hand_color);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        drawWeaponBoxRect(renderer, camera, slice, gripper.parts[i], hand_color);
+    }
 }
 
 // The deployable held into view while it is charged for placing (2D): animation/arm_pose.hpp's

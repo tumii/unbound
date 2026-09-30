@@ -155,15 +155,18 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The utility arm (`animation/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per
-/// segment
-///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]` (joint
-///   centre to joint centre); joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at
+///   segment `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`
+///   (joint centre to joint centre), except the last, which ends at the gripper's `hub_center`;
+///   joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at
 ///   `joint[0]` and `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[1] ..
 ///   joint[segment_count - 1]`, the joints and every segment in `body_color` scaled by
 ///   `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale` (both scales from
-///   animation/weapon_parts.hpp). The hand sphere (`segment_radius * k_arm_hand_radius_scale`) at
-///   `joint[segment_count]` reads in the plain `body_color` (undarkened) whenever something hangs
-///   off it -- `state.arm.item` is `k_weapon`, `k_grapple` or `k_flag`, or the arm places
+///   animation/weapon_parts.hpp). The gripper
+///   `utilityGripperPose(state, aim, now, flags)` (animation/gripper_pose.hpp,
+///   PLAN-robot-grippers): a sphere of `hub_radius` at `hub_center` and each of its `count` digit
+///   boxes via `addOrientedBox`; no sphere at the effector. The hub and digits read in the plain
+///   `body_color` (undarkened) whenever something hangs off it -- `state.arm.item` is `k_weapon`,
+///   `k_grapple` or `k_flag`, or the arm places
 ///   (`armPlaces(item, state.arm.weapon)`: protector, marker, ground
 ///   mine) -- and in the darkened body colour otherwise (`effect_color` is unused here but kept for
 ///   the signature every other `add*` entity-effect function in this header shares). Drawn in every
@@ -254,8 +257,11 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
 ///   `segment_radius` from `joint[i]` to `joint[i+1]` per segment (joint centre to joint centre),
-///   all in `body_color` darkened by `k_arm_darken_scale`; no sphere at the effector (it
-///   sits on the weapon). From state alone, so a joined client draws the same.
+///   except the last segment, which ends at its gripper's `hub_center`; then the arm's gripper
+///   of `animation/gripper_pose.hpp`'s `carrierGripperPoses(state, aim, now)` (same index): a
+///   sphere of `hub_radius` at `hub_center` and each of its `count` digit boxes via
+///   `addOrientedBox` (PLAN-robot-grippers). Everything in `body_color` darkened by
+///   `k_arm_darken_scale`. From state alone, so a joined client draws the same.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
