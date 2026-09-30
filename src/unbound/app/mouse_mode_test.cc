@@ -24,7 +24,7 @@ TEST(WantsRelativeMouseTest, EveryModalReleasesAnOtherwiseCapturingState) {
     for (bool MouseOwners::* const modal : modals) {
         MouseOwners owners = capturing();
         owners.fly_active = true;
-        owners.spectate_following = true;
+        owners.spectator_look_held = true;
         owners.*modal = true;
         EXPECT_FALSE(wantsRelativeMouse(owners));
     }
@@ -34,7 +34,7 @@ TEST(WantsRelativeMouseTest, EveryNonPlayingModeReleasesAnOtherwiseCapturingStat
     for (AppMode const mode : {AppMode::k_connecting, AppMode::k_birds_eye_select_spawn}) {
         MouseOwners owners = capturing();
         owners.fly_active = true;
-        owners.spectate_following = true;
+        owners.spectator_look_held = true;
         owners.app_mode = mode;
         EXPECT_FALSE(wantsRelativeMouse(owners));
     }
@@ -54,10 +54,24 @@ TEST(WantsRelativeMouseTest, FlyCameraCapturesInSideView) {
     EXPECT_TRUE(wantsRelativeMouse(owners));
 }
 
-TEST(WantsRelativeMouseTest, SpectatorFollowCameraCapturesInSideView) {
+TEST(WantsRelativeMouseTest, SpectatorLookHeldCapturesInSideView) {
     MouseOwners owners;
-    owners.spectate_following = true;
+    owners.spectating = true;
+    owners.has_body = false;
+    owners.spectator_look_held = true;
     EXPECT_TRUE(wantsRelativeMouse(owners));
+}
+
+TEST(WantsRelativeMouseTest, SpectatorWithoutLookHeldReleasesInEveryView) {
+    for (ViewMode const view : {ViewMode::k_side, ViewMode::k_first, ViewMode::k_third}) {
+        MouseOwners owners;
+        owners.spectating = true;
+        owners.has_body = false;
+        owners.view_mode = view;
+        EXPECT_FALSE(wantsRelativeMouse(owners));
+        owners.fly_active = true;  // a spectator's free fly keeps the cursor too
+        EXPECT_FALSE(wantsRelativeMouse(owners));
+    }
 }
 
 }  // namespace

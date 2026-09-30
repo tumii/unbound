@@ -172,11 +172,7 @@ class Renderer3d final : public Renderer {
         m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
 
-        // Debug free-fly camera defaults (south of + above center, tilted down).
-        m_fly.position = {0.0, -200'000.0, 300'000.0};
-        m_fly.yaw = 1.5707963267948966;  // +pi/2: face +y (map center)
-        m_fly.pitch = -0.6;
-        m_fly.far_mm = 3'000'000.0;
+        m_override.far_mm = render::k_free_camera_far_mm;
 
         // Seed the gameplay cameras + held aim at the map-center ground, so the
         // first frame's aim is sane before the shell's first drawFrame.
@@ -189,6 +185,7 @@ class Renderer3d final : public Renderer {
         render::updateFirstPersonCamera(
             &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
+        m_active = m_chase;
     }
 
     ~Renderer3d() override {
@@ -226,7 +223,7 @@ class Renderer3d final : public Renderer {
         } else {
             // Side view: the picking ray through the active camera crossing the
             // vertical slice plane -- the same world point 2D screenToWorld gives.
-            Camera3D const& cam = fly_active ? m_fly : m_chase;
+            Camera3D const& cam = fly_active ? m_override : m_chase;
             render3d::Ray const ray = render3d::screenRay(cam, mouse_x, mouse_y, w, h);
             render3d::PlaneHit const hit = render3d::intersectRayWithVerticalPlane(
                 ray, {slice.origin.x, slice.origin.y, slice.origin.z},
@@ -250,10 +247,14 @@ class Renderer3d final : public Renderer {
         return clampToMap(point);
     }
 
-    [[nodiscard]] Vec3d flyCameraPosition() const override {
-        return Vec3d{m_fly.position.x, m_fly.position.y, m_fly.position.z};
+    [[nodiscard]] std::optional<Ray3d> cursorRay(float x, float y) const override {
+        render3d::Ray const ray = render3d::screenRay(m_active, x, y, static_cast<double>(m_width),
+                                                      static_cast<double>(m_height));
+        return Ray3d{Vec3d{ray.origin.x, ray.origin.y, ray.origin.z},
+                     Vec3d{ray.direction.x, ray.direction.y, ray.direction.z}};
     }
-    [[nodiscard]] double flyCameraYaw() const override { return m_fly.yaw; }
+
+    [[nodiscard]] double thirdPersonDistanceScale() const override { return m_third_dolly_scale; }
 
     void onMouseWheel(float wheel_y, ViewMode view_mode) override {
         if (view_mode == ViewMode::k_first) return;  // fixed eye-height view
@@ -329,7 +330,6 @@ class Renderer3d final : public Renderer {
             s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
                 ? m_last_aim
                 : crosshairPick(s.view_mode == ViewMode::k_first ? m_first : m_third);
-        integrateFly(s);
 
         // FOV: one glide, applied to every perspective camera this frame (the
         // map-select camera stays orthographic and is never touched here).
@@ -340,18 +340,26 @@ class Renderer3d final : public Renderer {
         m_chase.vertical_fov = vertical_fov;
         m_third.vertical_fov = vertical_fov;
         m_first.vertical_fov = vertical_fov;
-        m_fly.vertical_fov = vertical_fov;
+        if (s.camera_override.has_value()) {
+            m_override.position =
+                Vec3{s.camera_override->position_mm.x, s.camera_override->position_mm.y,
+                     s.camera_override->position_mm.z};
+            m_override.yaw = s.camera_override->yaw_rad;
+            m_override.pitch = s.camera_override->pitch_rad;
+        }
+        m_override.vertical_fov = vertical_fov;
 
         bool const map_select = !playing;
         // A follow camera outranks the view mode: a spectator's own view_mode has no body to
         // frame. There is no separate spawn-preview camera any more: confirming a pick spawns
         // immediately in the player's own last view, held body and all (PLAN-spawn-funnel).
-        Camera3D const& cam = map_select        ? m_map_camera
+        Camera3D const& cam = map_select                      ? m_map_camera
+                              : s.camera_override.has_value() ? m_override
                               : s.follow_active ? (s.follow_first_person ? m_first : m_third)
-                              : s.fly_active    ? m_fly
                               : s.view_mode == ViewMode::k_first ? m_first
                               : s.view_mode == ViewMode::k_third ? m_third
                                                                  : m_chase;
+        m_active = cam;
 
         updateTrails(s);
 
@@ -518,40 +526,6 @@ class Renderer3d final : public Renderer {
         p.x = std::clamp(p.x, -half_w, half_w);
         p.y = std::clamp(p.y, -half_d, half_d);
         return p;
-    }
-
-    void integrateFly(FrameScene const& s) {
-        if (s.fly_active && s.allow_camera_input) {
-            double dt = 0.0;
-            if (m_last_fly_ns >= 0)
-                dt = std::min(0.1, static_cast<double>(s.now_ns - m_last_fly_ns) / 1e9);
-            m_last_fly_ns = s.now_ns;
-
-            float rel_dx = 0.0f;
-            float rel_dy = 0.0f;
-            SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-            m_fly.yaw -= rel_dx * render::k_fly_mouse_sensitivity;
-            m_fly.pitch -= rel_dy * render::k_fly_mouse_sensitivity;
-            m_fly.pitch =
-                std::clamp(m_fly.pitch, -render::k_fly_pitch_limit, render::k_fly_pitch_limit);
-
-            bool const* keys = SDL_GetKeyboardState(nullptr);
-            bool const boost = keys[SDL_SCANCODE_LSHIFT];
-            double const speed =
-                render::k_fly_speed_mm_per_s * dt * (boost ? render::k_fly_boost : 1.0);
-            double const cy = std::cos(m_fly.yaw);
-            double const sy = std::sin(m_fly.yaw);
-            Vec3 const fwd{cy, sy, 0.0};
-            Vec3 const right{sy, -cy, 0.0};
-            if (keys[SDL_SCANCODE_W]) m_fly.position = m_fly.position + fwd * speed;
-            if (keys[SDL_SCANCODE_S]) m_fly.position = m_fly.position - fwd * speed;
-            if (keys[SDL_SCANCODE_D]) m_fly.position = m_fly.position + right * speed;
-            if (keys[SDL_SCANCODE_A]) m_fly.position = m_fly.position - right * speed;
-            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) m_fly.position.z += speed;
-            if (keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) m_fly.position.z -= speed;
-        } else {
-            m_last_fly_ns = s.now_ns;
-        }
     }
 
     // One beam-kind round's (the railgun's slug) own drawn segment, both endpoints purely in world
@@ -1506,7 +1480,8 @@ class Renderer3d final : public Renderer {
     Camera3D m_chase;
     Camera3D m_third;
     Camera3D m_first;
-    Camera3D m_fly;
+    Camera3D m_override;
+    Camera3D m_active;
     Camera3D const m_map_camera_fit;  // the whole-map fit, built once at construction
     Camera3D m_map_camera;  // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
     render::MapViewState m_map_view;
@@ -1516,7 +1491,6 @@ class Renderer3d final : public Renderer {
     double m_third_dolly_scale = 1.0;
     Vec3d m_last_aim;
     Vec3d m_ego_look_aim;
-    std::int64_t m_last_fly_ns = -1;
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;

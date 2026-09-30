@@ -97,10 +97,10 @@ class Renderer2d final : public Renderer {
         return clampToMap(birdsEyeScreenToWorld(m_birds_eye, mouse_x, mouse_y));
     }
 
-    // No free-fly camera on this backend (supportsMouselook() is false, and
-    // the shell never sets fly_active here) -- the origin is never read.
-    [[nodiscard]] Vec3d flyCameraPosition() const override { return Vec3d{}; }
-    [[nodiscard]] double flyCameraYaw() const override { return 0.0; }
+    [[nodiscard]] std::optional<Ray3d> cursorRay(float /*x*/, float /*y*/) const override {
+        return std::nullopt;
+    }
+    [[nodiscard]] double thirdPersonDistanceScale() const override { return 1.0; }
 
     void onMouseWheel(float wheel_y, ViewMode /*view_mode*/) override {
         applyZoom(&m_camera, wheel_y, m_min_ppm);

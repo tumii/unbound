@@ -1,0 +1,365 @@
+#include "src/unbound/ui/spectator_camera.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/ui/spectate.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+namespace unbound::ui {
+
+static_assert(k_camera_pitch_limit_rad < k_aim_frame_max_elevation + 1e-4 &&
+                  k_camera_pitch_limit_rad > k_aim_frame_max_elevation - 1e-4,
+              "the free-camera and first-person pitch limit is the aim frame's elevation cap");
+
+namespace {
+
+constexpr double k_mm_per_m = 1000.0;
+
+/// \brief `angle` wrapped into (-pi, pi].
+[[nodiscard]] double wrapAngle(double angle) {
+    double const two_pi = 2.0 * std::numbers::pi;
+    double wrapped = std::remainder(angle, two_pi);
+    if (wrapped <= -std::numbers::pi) wrapped += two_pi;
+    return wrapped;
+}
+
+/// \brief `current` moved toward `target` by at most `max_step` (>= 0).
+[[nodiscard]] double approach(double current, double target, double max_step) {
+    return current + std::clamp(target - current, -max_step, max_step);
+}
+
+/// \brief The length of `v`.
+[[nodiscard]] double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+
+/// \brief The spectatable agent with `id` in `agents`, or nullptr.
+[[nodiscard]] PlayerState const* findSpectatable(std::vector<PlayerState> const& agents,
+                                                 std::optional<std::uint64_t> id) {
+    if (!id.has_value()) return nullptr;
+    for (PlayerState const& agent : agents) {
+        if (agent.agent_id == *id && spectatable(agent)) return &agent;
+    }
+    return nullptr;
+}
+
+/// \brief The agent's own look: yaw and pitch from its quantized look state.
+[[nodiscard]] FollowLook agentLook(PlayerState const& agent) {
+    return FollowLook{yawFromQuantum(agent.look.view_yaw), pitchFromQuantum(agent.look.view_pitch)};
+}
+
+/// \brief The agent's look with the pitch clamped to the orbit bound.
+[[nodiscard]] FollowLook orbitLook(PlayerState const& agent) {
+    FollowLook look = agentLook(agent);
+    look.pitch_rad = std::clamp(look.pitch_rad, -k_orbit_pitch_limit_rad, k_orbit_pitch_limit_rad);
+    return look;
+}
+
+}  // namespace
+
+CameraPose FreeFly::step(CameraPose pose, FlyInput const& input, CameraTuning const& tuning,
+                         double dt_s) {
+    pose.yaw_rad += input.look_yaw_rad;
+    pose.pitch_rad = std::clamp(pose.pitch_rad + input.look_pitch_rad, -k_camera_pitch_limit_rad,
+                                k_camera_pitch_limit_rad);
+
+    if (!m_seen_tuning_mps.has_value() || *m_seen_tuning_mps != tuning.fly_speed_mps) {
+        m_seen_tuning_mps = tuning.fly_speed_mps;
+        m_base_mps = std::clamp(tuning.fly_speed_mps, k_fly_base_min_mps, k_fly_base_max_mps);
+    }
+    m_base_mps = std::clamp(m_base_mps * std::pow(k_fly_wheel_factor, input.wheel_notches),
+                            k_fly_base_min_mps, k_fly_base_max_mps);
+
+    double const speed = m_base_mps * (input.boost ? tuning.fly_boost : 1.0);
+    Vec3d const target_mps{static_cast<double>(input.forward) * speed,
+                           static_cast<double>(input.right) * speed,
+                           static_cast<double>(input.up) * speed};
+    auto const ramp_axis = [&](double current, double target, double previous_target,
+                               double* latched) {
+        if (!m_target_mps.has_value() || target != previous_target) *latched = std::abs(current);
+        double const max_step = std::max(speed, *latched) / k_fly_ramp_s * dt_s;
+        return approach(current, target, max_step);
+    };
+    Vec3d const previous_target = m_target_mps.value_or(Vec3d{});
+    m_velocity_mps.x =
+        ramp_axis(m_velocity_mps.x, target_mps.x, previous_target.x, &m_latched_mps.x);
+    m_velocity_mps.y =
+        ramp_axis(m_velocity_mps.y, target_mps.y, previous_target.y, &m_latched_mps.y);
+    m_velocity_mps.z =
+        ramp_axis(m_velocity_mps.z, target_mps.z, previous_target.z, &m_latched_mps.z);
+    m_target_mps = target_mps;
+
+    double const cos_yaw = std::cos(pose.yaw_rad);
+    double const sin_yaw = std::sin(pose.yaw_rad);
+    Vec3d const forward{cos_yaw, sin_yaw, 0.0};
+    Vec3d const right{sin_yaw, -cos_yaw, 0.0};
+    Vec3d const up{0.0, 0.0, 1.0};
+    Vec3d const world_velocity_mps =
+        forward * m_velocity_mps.x + right * m_velocity_mps.y + up * m_velocity_mps.z;
+    pose.position_mm = pose.position_mm + world_velocity_mps * (k_mm_per_m * dt_s);
+    return pose;
+}
+
+void FreeFly::stop() { m_velocity_mps = Vec3d{}; }
+
+double FreeFly::baseSpeedMps() const { return m_base_mps; }
+
+Vec3d FreeFly::velocityMps() const { return m_velocity_mps; }
+
+FlyTo::Step FlyTo::step(CameraPose const& current, CameraPose const& target,
+                        CameraTuning const& tuning, double dt_s) {
+    Vec3d const offset = target.position_mm - current.position_mm;
+    double const distance_mm = length(offset);
+    double const accel = tuning.flyto_accel_mps2;
+    double closing_mps = 0.0;
+    if (m_last_target_mm.has_value() && dt_s > 0.0 && distance_mm > 0.0) {
+        Vec3d const line = offset * (1.0 / distance_mm);
+        closing_mps = dot(target.position_mm - *m_last_target_mm, line) / (k_mm_per_m * dt_s);
+    }
+    m_last_target_mm = target.position_mm;
+    double const brake_cap_mps =
+        std::max(0.0, closing_mps) + std::sqrt(2.0 * accel * distance_mm / k_mm_per_m);
+    m_speed_mps = std::min({m_speed_mps + accel * dt_s, tuning.flyto_max_speed_mps, brake_cap_mps});
+    double const move_mm = std::min(m_speed_mps * k_mm_per_m * dt_s, distance_mm);
+
+    Step result;
+    result.pose.position_mm = distance_mm > 0.0
+                                  ? current.position_mm + offset * (move_mm / distance_mm)
+                                  : current.position_mm;
+    double const max_turn = tuning.flyto_turn_dps * std::numbers::pi / 180.0 * dt_s;
+    double const yaw_turn =
+        std::clamp(wrapAngle(target.yaw_rad - current.yaw_rad), -max_turn, max_turn);
+    double const pitch_turn = std::clamp(target.pitch_rad - current.pitch_rad, -max_turn, max_turn);
+    result.pose.yaw_rad = current.yaw_rad + yaw_turn;
+    result.pose.pitch_rad = current.pitch_rad + pitch_turn;
+
+    double const remaining_mm = length(target.position_mm - result.pose.position_mm);
+    double const remaining_yaw = std::abs(wrapAngle(target.yaw_rad - result.pose.yaw_rad));
+    double const remaining_pitch = std::abs(target.pitch_rad - result.pose.pitch_rad);
+    result.arrived = remaining_mm <= k_flyto_arrive_mm && remaining_yaw <= k_flyto_arrive_rad &&
+                     remaining_pitch <= k_flyto_arrive_rad;
+    return result;
+}
+
+void FlyTo::reset() {
+    m_speed_mps = 0.0;
+    m_last_target_mm.reset();
+}
+
+double FlyTo::speedMps() const { return m_speed_mps; }
+
+SpectatorCamera::SpectatorCamera(CameraPose start) : m_pose(start) {}
+
+void SpectatorCamera::followInstant(std::uint64_t agent_id, FollowView view) {
+    m_mode = SpectatorMode::k_follow;
+    m_target = agent_id;
+    m_view = view;
+    m_flight_to_agent = false;
+    m_awaiting = false;
+    m_orbit.reset();
+}
+
+void SpectatorCamera::flyToAgent(std::uint64_t agent_id, FollowView view) {
+    m_target = agent_id;
+    m_view = view;
+    m_awaiting = false;
+    startFlight(true);
+}
+
+void SpectatorCamera::topView() {
+    m_mode = SpectatorMode::k_top;
+    m_target.reset();
+    m_flight_to_agent = false;
+    m_awaiting = false;
+}
+
+void SpectatorCamera::flyToTop() {
+    m_target.reset();
+    m_awaiting = false;
+    startFlight(false);
+}
+
+void SpectatorCamera::freeFly() {
+    m_mode = SpectatorMode::k_free_fly;
+    m_target.reset();
+    m_flight_to_agent = false;
+    m_awaiting = false;
+    m_free_fly.stop();
+}
+
+void SpectatorCamera::setFollowView(FollowView view) {
+    if (m_mode == SpectatorMode::k_follow ||
+        (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent && !m_awaiting)) {
+        m_view = view;
+        m_orbit.reset();
+    }
+}
+
+void SpectatorCamera::cycleNext(std::vector<PlayerState> const& agents) {
+    std::optional<std::uint64_t> const next = nextSpectateTarget(agents, m_target);
+    if (!next.has_value()) return;
+    bool const on_agent = m_mode == SpectatorMode::k_follow ||
+                          (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent) || m_awaiting;
+    followInstant(*next, on_agent ? m_view : FollowView::k_first);
+}
+
+FollowLook SpectatorCamera::followLook(PlayerState const& agent) const {
+    switch (m_view) {
+        case FollowView::k_first:
+            return agentLook(agent);
+        case FollowView::k_third:
+            return orbitLook(agent);
+        case FollowView::k_freelook:
+            return m_orbit.value_or(orbitLook(agent));
+    }
+    return agentLook(agent);
+}
+
+void SpectatorCamera::startFlight(bool to_agent) {
+    m_mode = SpectatorMode::k_flying_to;
+    m_flight_to_agent = to_agent;
+    m_fly_to.reset();
+    if (to_agent) m_orbit.reset();
+}
+
+SpectatorFrame SpectatorCamera::step(std::vector<PlayerState> const& agents,
+                                     std::optional<CameraPose> const& agent_destination,
+                                     CameraPose const& top_pose, FlyInput const& input,
+                                     CameraTuning const& tuning, double dt_s) {
+    PlayerState const* const target_agent = findSpectatable(agents, m_target);
+    bool const on_agent = m_mode == SpectatorMode::k_follow ||
+                          (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent);
+    if (on_agent && target_agent == nullptr) {
+        m_awaiting = true;
+        startFlight(false);
+    } else if (m_awaiting && !on_agent && target_agent != nullptr) {
+        startFlight(true);
+    }
+
+    SpectatorFrame frame;
+    frame.view = m_view;
+    switch (m_mode) {
+        case SpectatorMode::k_free_fly:
+            m_pose = m_free_fly.step(m_pose, input, tuning, dt_s);
+            break;
+        case SpectatorMode::k_top:
+            m_pose = top_pose;
+            break;
+        case SpectatorMode::k_flying_to: {
+            std::optional<CameraPose> const destination =
+                m_flight_to_agent ? agent_destination : std::optional<CameraPose>(top_pose);
+            if (!destination.has_value()) break;
+            FlyTo::Step const glide = m_fly_to.step(m_pose, *destination, tuning, dt_s);
+            m_pose = glide.pose;
+            if (!glide.arrived) break;
+            if (m_flight_to_agent) {
+                m_mode = SpectatorMode::k_follow;
+                m_awaiting = false;
+                m_pose = *destination;
+            } else {
+                m_mode = SpectatorMode::k_top;
+                m_pose = top_pose;
+            }
+            break;
+        }
+        case SpectatorMode::k_follow:
+            if (agent_destination.has_value()) m_pose = *agent_destination;
+            if (m_view == FollowView::k_freelook && target_agent != nullptr) {
+                FollowLook orbit = m_orbit.value_or(orbitLook(*target_agent));
+                orbit.yaw_rad += input.look_yaw_rad;
+                orbit.pitch_rad = std::clamp(orbit.pitch_rad + input.look_pitch_rad,
+                                             -k_orbit_pitch_limit_rad, k_orbit_pitch_limit_rad);
+                m_orbit = orbit;
+            }
+            break;
+    }
+
+    if (m_mode == SpectatorMode::k_follow && target_agent != nullptr) {
+        FollowLook const look = followLook(*target_agent);
+        frame.follow_id = m_target;
+        frame.look_yaw_rad = look.yaw_rad;
+        frame.look_pitch_rad = look.pitch_rad;
+    } else {
+        frame.camera_override = m_pose;
+        frame.look_yaw_rad = m_pose.yaw_rad;
+        frame.look_pitch_rad = m_pose.pitch_rad;
+    }
+    return frame;
+}
+
+bool SpectatorCamera::awaiting() const { return m_awaiting; }
+
+SpectatorMode SpectatorCamera::mode() const { return m_mode; }
+
+std::optional<std::uint64_t> SpectatorCamera::target() const { return m_target; }
+
+FollowView SpectatorCamera::followView() const { return m_view; }
+
+bool SpectatorCamera::flyingToAgent() const {
+    return m_mode == SpectatorMode::k_flying_to && m_flight_to_agent;
+}
+
+CameraPose SpectatorCamera::pose() const { return m_pose; }
+
+std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents, std::uint8_t team,
+                                        bool teamless, std::optional<std::uint64_t> current,
+                                        int direction) {
+    std::vector<std::uint64_t> ids;
+    for (PlayerState const& agent : agents) {
+        if (!spectatable(agent)) continue;
+        if (!teamless && agent.team_id != team) continue;
+        ids.push_back(agent.agent_id);
+    }
+    if (ids.empty()) return std::nullopt;
+    std::ranges::sort(ids);
+    auto const found = current.has_value() ? std::ranges::find(ids, *current) : ids.end();
+    if (found == ids.end()) return direction > 0 ? ids.front() : ids.back();
+    if (direction > 0) return std::next(found) == ids.end() ? ids.front() : *std::next(found);
+    return found == ids.begin() ? ids.back() : *std::prev(found);
+}
+
+std::optional<std::uint64_t> pickAgentAlongRay(Ray3d const& ray,
+                                               std::vector<PlayerState> const& agents,
+                                               double radius_mm) {
+    std::optional<std::uint64_t> best;
+    double best_along = 0.0;
+    for (PlayerState const& agent : agents) {
+        if (!spectatable(agent)) continue;
+        double const half_height_mm =
+            toMillimetersF64(suit::describe(agent.suit_type).height) / 2.0;
+        Vec3d const centre{
+            static_cast<double>(toMillimeters(agent.body.position.x)),
+            static_cast<double>(toMillimeters(agent.body.position.y)),
+            static_cast<double>(toMillimeters(agent.body.position.z)) + half_height_mm};
+        Vec3d const to_centre = centre - ray.origin_mm;
+        double const along = dot(to_centre, ray.direction);
+        if (along <= 0.0) continue;
+        double const off_ray = length(to_centre - ray.direction * along);
+        if (off_ray > radius_mm) continue;
+        if (!best.has_value() || along < best_along) {
+            best = agent.agent_id;
+            best_along = along;
+        }
+    }
+    return best;
+}
+
+CameraPose topViewPose(double map_width_mm, double map_depth_mm, double max_terrain_mm,
+                       double vertical_fov_rad, double aspect) {
+    double const tan_half_v = std::tan(vertical_fov_rad / 2.0);
+    double const tan_half_h = tan_half_v * aspect;
+    double const height_mm =
+        std::max(map_width_mm / 2.0 / tan_half_h, map_depth_mm / 2.0 / tan_half_v) *
+        k_top_view_margin;
+    double const tilt = (std::numbers::pi / 2) - k_camera_pitch_limit_rad;
+    CameraPose pose;
+    pose.position_mm = Vec3d{0.0, -height_mm * std::tan(tilt), height_mm + max_terrain_mm};
+    pose.yaw_rad = std::numbers::pi / 2;
+    pose.pitch_rad = -k_camera_pitch_limit_rad;
+    return pose;
+}
+
+}  // namespace unbound::ui

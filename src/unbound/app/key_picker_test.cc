@@ -86,7 +86,8 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
 // itself (like bind_open_menu) -- see that plan's Scope, "Out"; so are bind_trajectory_preview
 // and bind_marker_laser (PLAN-trajectory-preview's Scope, "Out"), and the four development
 // time-scale bindings (PLAN-dev-time-scale), the two replay keys (PLAN-replay-recording), and the
-// four replay playback jumps (PLAN-replay-playback).
+// four replay playback jumps (PLAN-replay-playback), and the ten spectator camera keys
+// (PLAN-spectator-cameras).
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);
@@ -105,6 +106,16 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_replay_forward");
     walkthrough_keys.insert("bind_replay_start");
     walkthrough_keys.insert("bind_replay_end");
+    walkthrough_keys.insert("bind_spec_next_team_1");
+    walkthrough_keys.insert("bind_spec_next_team_2");
+    walkthrough_keys.insert("bind_spec_prev_team_1");
+    walkthrough_keys.insert("bind_spec_prev_team_2");
+    walkthrough_keys.insert("bind_spec_top_view");
+    walkthrough_keys.insert("bind_spec_first_person");
+    walkthrough_keys.insert("bind_spec_third_person");
+    walkthrough_keys.insert("bind_spec_freelook");
+    walkthrough_keys.insert("bind_spec_toggle_free");
+    walkthrough_keys.insert("bind_spec_next");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;
