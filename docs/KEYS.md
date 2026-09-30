@@ -55,6 +55,7 @@ Two mechanisms exist:
 | Time scale reset to 100 % and running (local only) | `bind_time_reset` | Keypad * |
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
+| Pick saved loadout 1..9 for the next spawn (amber notice once it takes effect); alive or on the map screen; inert while spectating/watching, in a replay or live rewind, and in the kill-cam, where the spectator/playback keys own the keypad (PLAN-numpad-loadouts-and-flag-unearth) | `bind_loadout_1` .. `bind_loadout_9` | Keypad 1 .. Keypad 9 |
 | SPAWN NOW: release your held re-spawn once ready (kill-cam, spawn screen or in play while held; swallowed until ready) | `bind_spawn_now` | Return |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`, PLAN-live-spooling): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
