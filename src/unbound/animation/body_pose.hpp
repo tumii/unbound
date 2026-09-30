@@ -4,17 +4,20 @@
 #include <cstddef>
 #include <span>
 
-#include "src/unbound/animation/body_frame.hpp"
-#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// A suit's static body (//unbound/modelling:suit `suitBody`) placed in world space at a player's
-// feet along the horizontal heading. Presentation only; no simulation code reads it.
+// A suit's static body (//unbound/modelling:suit `suitBody`) placed in world space through the
+// frames of its skeleton (skeleton_pose.hpp): at rest at a player's feet along the horizontal
+// heading, or with the arms posed. Presentation only; no simulation code reads it.
 namespace unbound {
 
 /// \brief One body part in world space. Sphere: centre `a`. Capsule/cylinder: axis `a` to `b`.
@@ -40,79 +43,98 @@ struct BodyPartPoses {
     std::size_t count = 0;
 };
 
-/// \brief `state`'s static body in world space, facing the horizontal heading of `aim_dir`.
-/// \pre `aim_dir` unit; `state.suit_type` valid.
-/// \detail For each `suitBody(state.suit_type)` part, with `heading =
-/// detail::headingBasis(aim_dir)`:
-///   `a`/`b` are `detail::bodyPoint(state, heading, part.a / part.b)` (for a sphere or box `b` is
-///   `bodyPoint` of the zero offset, the feet), `radius` the part's own, `kind`/`side`/`shape`
-///   copied. A box gets `box.center = bodyPoint(part.a)`, `box.forward = heading.horizontal`,
-///   `box.right = heading.right`, `box.up = world up (0, 0, 1)`, `box.half_extents =
-///   weaponFrameVec(part.half_extents)` and copies `taper_bottom_half_right`; every other shape
-///   leaves `box` default and `taper_bottom_half_right` zero. `count ==
-///   k_body_part_max`. Pitch-invariant (only the heading matters; a near-vertical `aim_dir` takes
-///   `headingBasis`'s fallback and stays finite). Rigid: rotating the heading by an angle rotates
-///   every point about the vertical line through the feet by that angle; translating
-///   `body.position` translates every point.
-[[nodiscard]] inline BodyPartPoses bodyPartPoses(PlayerState const& state,
-                                                 Vec3<double> const& aim_dir) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
+namespace detail {
+
+/// \brief `point - origin`, componentwise.
+[[nodiscard]] constexpr FrameOffsetMm offsetFrom(FrameOffsetMm point, FrameOffsetMm origin) {
+    return FrameOffsetMm{.right = point.right - origin.right,
+                         .forward = point.forward - origin.forward,
+                         .up = point.up - origin.up};
+}
+
+}  // namespace detail
+
+/// \brief The body parts of `state`'s suit placed on `pose`, in `suitBody` order.
+/// \pre `state.suit_type` valid.
+/// \detail For each part of `suitBody(state.suit_type)`, with `bones = bodyPartBones(part.kind,
+///   part.side)`, `j = suitSkeleton(state.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
+///   pose.bones[bones.end_bone]` (`x - y` of two `FrameOffsetMm` is componentwise):
+///   - `kind`, `side`, `shape` and `radius` are the part's.
+///   - `a = bonePoint(F, part.a - j[bones.bone])`.
+///   - capsule or cylinder: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
+///     for every part of `suitBody` (a segment ends on its end bone's joint).
+///   - sphere or box: `b` is the feet, `state.body.position` (unchanged legacy field).
+///   - box: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`, `box.up = F.up`,
+///     `box.half_extents = weaponFrameVec(part.half_extents)`, `taper_bottom_half_right` the
+///     part's; every other shape leaves `box` default and `taper_bottom_half_right` zero.
+///   `count == k_body_part_max`. The frames of `pose` are used as given and not checked: a frame
+///   that is not orthonormal gives points and box axes that follow its axes as they are (a
+///   sheared or scaled body), never an error.
+[[nodiscard]] inline BodyPartPoses bodyPartPosesOn(PlayerState const& state,
+                                                   SkeletonPose const& pose) {
     std::span<BodyPart const> const body = suitBody(state.suit_type);
+    Skeleton const& skeleton = suitSkeleton(state.suit_type);
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     BodyPartPoses poses;
     for (BodyPart const& part : body) {
-        BodyPartPose& pose = poses.parts[poses.count];
-        pose.kind = part.kind;
-        pose.side = part.side;
-        pose.shape = part.shape;
-        pose.a = detail::bodyPoint(state, heading, part.a);
-        pose.b = detail::bodyPoint(state, heading, part.b);
-        pose.radius = MilliMeterF64{part.radius};
+        BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+        std::size_t const bone = toUnderlying(bones.bone);
+        std::size_t const end_bone = toUnderlying(bones.end_bone);
+        BoneFrame const& frame = pose.bones[bone];
+        bool const segment =
+            part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
+        BodyPartPose& placed = poses.parts[poses.count];
+        placed.kind = part.kind;
+        placed.side = part.side;
+        placed.shape = part.shape;
+        placed.a = bonePoint(frame, detail::offsetFrom(part.a, skeleton.joint[bone]));
+        placed.b = segment ? bonePoint(pose.bones[end_bone],
+                                       detail::offsetFrom(part.b, skeleton.joint[end_bone]))
+                           : feet;
+        placed.radius = MilliMeterF64{part.radius};
         if (part.shape == BodyPartShape::k_box) {
-            pose.box = WeaponBoxPose{pose.a, heading.horizontal, heading.right, world_up,
-                                     weaponFrameVec(part.half_extents)};
-            pose.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
+            placed.box = WeaponBoxPose{placed.a, frame.forward, frame.right, frame.up,
+                                       weaponFrameVec(part.half_extents)};
+            placed.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
         }
         ++poses.count;
     }
     return poses;
 }
 
-/// \brief `bodyPartPoses(state, aim.frame)` with the human arms posed by `humanArmPoses(state,
-///   aim, now)`: per side, `k_upper_arm` is the capsule shoulder -> elbow, `k_elbow_joint` the
+/// \brief `state`'s static body in world space, facing the horizontal heading of `aim_dir`:
+///   `bodyPartPosesOn(state, restSkeletonPose(state, aim_dir))`.
+/// \pre `aim_dir` unit; `state.suit_type` valid.
+/// \detail For each `suitBody(state.suit_type)` part, with `heading =
+///   detail::headingBasis(aim_dir)`: every point (`a`, and `b` of a capsule or cylinder) is
+///   `detail::bodyPoint(state, heading, offset)` of the part's body-frame offset (`part.a` /
+///   `part.b`), within 1e-6 mm; for a sphere or box `b` is the feet (`bodyPoint` of the zero
+///   offset, `state.body.position`, exactly). `radius` is the part's own, `kind`/`side`/`shape`
+///   are copied. A box gets `box.center = a`, `box.forward = heading.horizontal`, `box.right =
+///   heading.right`, `box.up = world up (0, 0, 1)`, `box.half_extents =
+///   weaponFrameVec(part.half_extents)` and copies `taper_bottom_half_right`; every other shape
+///   leaves `box` default and `taper_bottom_half_right` zero. `count == k_body_part_max`, in
+///   `suitBody` order. Pitch-invariant (only the heading matters; a near-vertical `aim_dir` takes
+///   `headingBasis`'s fallback and stays finite). Rigid: rotating the heading by an angle rotates
+///   every point about the vertical line through the feet by that angle; translating
+///   `body.position` translates every point.
+[[nodiscard]] inline BodyPartPoses bodyPartPoses(PlayerState const& state,
+                                                 Vec3<double> const& aim_dir) {
+    return bodyPartPosesOn(state, restSkeletonPose(state, aim_dir));
+}
+
+/// \brief The body with the human arms posed by `humanArmPoses(state, aim, now)`:
+///   `bodyPartPosesOn(state, posedSkeleton(state, aim, now))`. Per side, `k_shoulder_joint` is the
+///   sphere at the shoulder, `k_upper_arm` the capsule shoulder -> elbow, `k_elbow_joint` the
 ///   sphere at the elbow, `k_forearm` the capsule elbow -> wrist, `k_hand` the sphere at the
-///   wrist. Radii, kinds, sides, order and every other part are `bodyPartPoses`'.
+///   wrist, each exactly `humanArmPoses`' points. Radii, kinds, sides, order and every other part
+///   equal `bodyPartPoses(state, aim.frame)`'s.
 /// \pre as `bodyPartPoses` and `humanArmPoses`.
-/// \detail When both arms are `k_ready` the result equals `bodyPartPoses(state, aim.frame)`. A
-///   sphere's `b` stays the feet, as in `bodyPartPoses`.
+/// \detail When both arms are `k_ready` the result equals `bodyPartPoses(state, aim.frame)`
+///   within 1e-6 mm. A sphere's `b` stays the feet, as in `bodyPartPoses`.
 [[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,
                                                       WeaponAim const& aim, TickPoint now) {
-    BodyPartPoses poses = bodyPartPoses(state, aim.frame);
-    HumanArmPoses const arms = humanArmPoses(state, aim, now);
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        BodyPartPose& part = poses.parts[i];
-        if (part.side == BodySide::k_center) continue;
-        HumanArmPose const& arm = part.side == BodySide::k_left ? arms.left : arms.right;
-        switch (part.kind) {
-            case BodyPartKind::k_upper_arm:
-                part.a = arm.shoulder;
-                part.b = arm.elbow;
-                break;
-            case BodyPartKind::k_elbow_joint:
-                part.a = arm.elbow;
-                break;
-            case BodyPartKind::k_forearm:
-                part.a = arm.elbow;
-                part.b = arm.wrist;
-                break;
-            case BodyPartKind::k_hand:
-                part.a = arm.wrist;
-                break;
-            default:
-                break;
-        }
-    }
-    return poses;
+    return bodyPartPosesOn(state, posedSkeleton(state, aim, now));
 }
 
 }  // namespace unbound

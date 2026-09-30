@@ -36,6 +36,8 @@ cc_library(
     name = "suit",
     hdrs = [
         "suit/body.hpp",
+        "suit/body_proportions.hpp",
+        "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
     ],
@@ -79,6 +81,20 @@ cc_test(
 cc_test(
     name = "body_test",
     srcs = ["suit/body_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-skeleton-joint-tree: the bone tree, the rest joints and bodyPartBones.
+cc_test(
+    name = "skeleton_test",
+    srcs = ["suit/skeleton_test.cc"],
     deps = [
         ":frame_offset",
         ":suit",

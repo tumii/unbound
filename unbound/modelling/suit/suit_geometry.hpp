@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -242,8 +243,9 @@ inline constexpr std::size_t k_max_thrusters = 10;
 ///   the point the round leaves from for mount `m`, in the aim frame (origin at the eye,
 ///   `forward` the aim direction). `body_proportions` are the body's integer proportions and `body`
 ///   its parts
-///   (`buildBody(body_proportions, eye_height)`), in the body frame. `carriers` are the weapon
-///   carrier arms, in the body frame. `handover` is the hand-over anchor
+///   (`buildBody(body_proportions, eye_height)`), in the body frame. `skeleton` is its rest
+///   skeleton (`buildSkeleton(body_proportions, eye_height)`), in the body frame. `carriers` are
+///   the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
 ///   (`derivedSwing(body_proportions)`), both in the body frame.
 struct SuitGeometry {
@@ -255,6 +257,7 @@ struct SuitGeometry {
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
+    Skeleton skeleton;
     CarrierArms carriers;
     FrameOffsetMm handover;
     FrameOffsetMm swing;
@@ -394,6 +397,7 @@ struct SuitGeometryInputs {
 ///   derivedArmRoot(body_proportions, capacity)`, `arm.segment_lengths =
 ///   k_utility_arm_segment_lengths`, `arm.segment_radius = k_utility_arm_segment_radius`,
 ///   `arm.idle_tilt_back = idle_tilt_back`; `body = buildBody(body_proportions, eye_height)`;
+///   `skeleton = buildSkeleton(body_proportions, eye_height)`;
 ///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`;
 ///   `handover = derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
@@ -415,6 +419,7 @@ struct SuitGeometryInputs {
         .firing = firing,
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions, in.eye_height),
+        .skeleton = buildSkeleton(in.body_proportions, in.eye_height),
         .carriers = derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                        in.carrier_segment_lengths),
         .handover = derivedHandover(in.body_proportions),
@@ -591,6 +596,7 @@ inline constexpr std::array
 ///     of its points, `|right|` plus the radius or half extent and `|forward|` plus the radius or
 ///     half extent are both `<= radius`); the elbow is below the shoulder and the wrist forward
 ///     of the elbow; the backpack's front face is at or behind the chest's back face plus 20 mm.
+///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right * 4 / 5 :
 ///   0,
 ///     backpack_rear, backpack_top)` (`derivedArmRoot`); the large arm's root is
@@ -701,6 +707,23 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return std::span<BodyPart const>(suitGeometry(t).body);
 }
 
+/// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions, eye_height)` of `t`.
+/// \pre as `suitGeometry`.
+/// \detail Per suit (static_asserted on `k_suit_geometries`), with `body = suitBody(t)` and
+///   `bones = bodyPartBones(part.kind, part.side)` for each part:
+///   - every capsule and cylinder part has `a == joint[bones.bone]` and `b ==
+///     joint[bones.end_bone]`;
+///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_hand`, `k_hip_joint` and `k_knee_joint` part
+///     has `a == joint[bones.bone]`;
+///   - every left joint is `mirroredAcrossRight` of its `mirroredBone` twin;
+///   - every joint's `up` is in `[0, describe(t).height]`;
+///   - the joints' `up` increase strictly along `k_abdomen`, `k_chest`, `k_neck`, `k_head`, and
+///     decrease strictly along thigh, shin, foot on each side. This is a property of the suit
+///     table, not of `buildSkeleton` for arbitrary proportions.
+[[nodiscard]] constexpr Skeleton const& suitSkeleton(suit::SuitType t) {
+    return suitGeometry(t).skeleton;
+}
+
 /// \brief `suitGeometry(t).firing[m]`.
 /// \pre as `suitGeometry`; `m != FiringMount::k_count`.
 [[nodiscard]] constexpr FrameOffsetMm firingOffset(suit::SuitType t, FiringMount m) {
@@ -759,12 +782,62 @@ namespace detail {
            magnitudeMm(point.forward) + extent_forward <= radius;
 }
 
-/// \brief Whether `row.body` keeps every body clause documented on `k_suit_geometries`.
+/// \brief Whether `kind` is a part that sits on its bone's joint: a `k_*_joint` sphere or the
+///   hand.
+[[nodiscard]] constexpr bool isJointCenteredKind(BodyPartKind kind) {
+    return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_hand || kind == BodyPartKind::k_hip_joint ||
+           kind == BodyPartKind::k_knee_joint;
+}
+
+/// \brief Whether `row.skeleton` keeps every clause documented on `suitSkeleton`, and equals
+///   `buildSkeleton(row.body_proportions, row.eye_height)`.
+[[nodiscard]] constexpr bool skeletonHolds(SuitGeometry const& row) {
+    std::array<FrameOffsetMm, k_bone_count> const& joint = row.skeleton.joint;
+    if (row.skeleton != buildSkeleton(row.body_proportions, row.eye_height)) return false;
+    for (BodyPart const& part : row.body) {
+        BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+        bool const segment =
+            part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
+        if (segment && (part.a != joint[toUnderlying(bones.bone)] ||
+                        part.b != joint[toUnderlying(bones.end_bone)])) {
+            return false;
+        }
+        if (isJointCenteredKind(part.kind) && part.a != joint[toUnderlying(bones.bone)]) {
+            return false;
+        }
+    }
+    MilliMeterI32 const height = suit::describe(row.type).height;
+    for (std::size_t i = 0; i < k_bone_count; ++i) {
+        Bone const twin = mirroredBone(static_cast<Bone>(i));
+        if (twin != static_cast<Bone>(i) &&
+            joint[i] != mirroredAcrossRight(joint[toUnderlying(twin)])) {
+            return false;
+        }
+        if (joint[i].up < 0 * mm || joint[i].up > height) return false;
+    }
+    auto const up_of = [&](Bone bone) { return joint[toUnderlying(bone)].up; };
+    if (!(up_of(Bone::k_abdomen) < up_of(Bone::k_chest) &&
+          up_of(Bone::k_chest) < up_of(Bone::k_neck) &&
+          up_of(Bone::k_neck) < up_of(Bone::k_head))) {
+        return false;
+    }
+    for (Bone const thigh : {Bone::k_left_thigh, Bone::k_right_thigh}) {
+        Bone const shin = static_cast<Bone>(toUnderlying(thigh) + 1);
+        Bone const foot = static_cast<Bone>(toUnderlying(thigh) + 2);
+        if (!(up_of(thigh) > up_of(shin) && up_of(shin) > up_of(foot))) return false;
+    }
+    return true;
+}
+
+/// \brief Whether `row.body` keeps every body clause documented on `k_suit_geometries`, the
+///   skeleton clauses (`skeletonHolds`) included.
 [[nodiscard]] constexpr bool bodyHolds(SuitGeometry const& row) {
     suit::SuitDescription const& suit_row = suit::describe(row.type);
     BodyProportions const& p = row.body_proportions;
     std::array<BodyPart, k_body_part_max> const& body = row.body;
     if (body != buildBody(p, row.eye_height)) return false;
+    if (!skeletonHolds(row)) return false;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body[i];
         if (part.kind != documentedBodyPartKind(i) || part.side != documentedBodySide(i)) {

@@ -65,16 +65,34 @@ cc_library(
     ],
 )
 
-# A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
+# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton,
+# PLAN-skeleton-joint-tree).
 cc_library(
-    name = "body",
-    hdrs = ["body_pose.hpp"],
+    name = "skeleton",
+    hdrs = ["skeleton_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":body_frame",
         ":human_arm",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
+cc_library(
+    name = "body",
+    hdrs = ["body_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )
@@ -331,6 +349,33 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//src/unbound/world",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-skeleton-joint-tree: bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
+# stepWorld smoke of a weapon switch and one shot per suit.
+cc_test(
+    name = "skeleton_pose_test",
+    srcs = ["skeleton_pose_test.cc"],
+    deps = [
+        ":body",
+        ":body_frame",
+        ":human_arm",
+        ":skeleton",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
