@@ -62,7 +62,6 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
