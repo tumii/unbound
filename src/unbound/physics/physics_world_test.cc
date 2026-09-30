@@ -6396,6 +6396,97 @@ TEST(StepHeldBodyTest, SubTickHoldStillFreezesExactlyOneTickThenIsLive) {
     EXPECT_GT(after_two.body.position.z, agent.body.position.z) << "the next tick is live";
 }
 
+// PLAN-kill-cam: with `hold_until_release` the hold floors at one tick instead of 0, so the body
+// stays held (frozen, not firing, invulnerable) long past its hold; the flag is carried unchanged.
+TEST(StepHeldBodyTest, HoldUntilReleaseKeepsTheBodyHeldPastItsHoldAtOneTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent = freshAgent();
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.body.prev_position = agent.body.position;
+    agent.vitals.spawn_hold_remaining_ns = 30'000'000 * ns;
+    agent.vitals.hold_until_release = true;
+    agent.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
+    agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    in.controls.move_right = true;
+    in.intents.fire_held = true;
+    in.intents.select_slot = agent.slots.current;
+    WorldInput input;
+    input.agent_inputs.push_back(in);
+
+    // The 3-tick hold plus 50 more.
+    for (int t = 0; t < 53; ++t) {
+        world = stepWorld(world, input, map);
+        ASSERT_EQ(world.agents.size(), 1u) << "tick " << t;
+        PlayerState const& a = world.agents.front();
+        EXPECT_EQ(a.body.position.x, 0 * mm) << "tick " << t;
+        EXPECT_EQ(a.body.position.z, 0 * mm) << "tick " << t;
+        EXPECT_EQ(a.projectiles_spawned, 0u) << "tick " << t;
+        EXPECT_FALSE(a.body.jetting) << "tick " << t;
+        EXPECT_TRUE(a.vitals.hold_until_release) << "tick " << t;
+        EXPECT_GT(a.vitals.spawn_hold_remaining_ns, 0 * ns) << "tick " << t;
+        if (t >= 2) {
+            EXPECT_EQ(a.vitals.spawn_hold_remaining_ns, k_physics_tick_ns * ns)
+                << "tick " << t << ": from where it would reach 0, one tick";
+        }
+    }
+
+    PlayerState held = world.agents.front();
+    held.vitals.armor = 500;
+    EXPECT_EQ(applyArmorDamage(held, 100, tickFromNanos(1'000'000'000)), 0) << "still invulnerable";
+    EXPECT_EQ(held.vitals.armor, 500);
+}
+
+// PLAN-kill-cam: clearing the flag on a body held at one tick makes it live on the second
+// following step (the first still a held tick, bringing the hold to 0).
+TEST(StepHeldBodyTest, ClearingHoldUntilReleaseMakesTheBodyLiveOnTheSecondStep) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState agent = freshAgent();
+    agent.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.vitals.spawn_hold_remaining_ns = 20'000'000 * ns;
+    agent.vitals.hold_until_release = true;
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    for (int t = 0; t < 10; ++t) agent = step(agent, in, k_step_now, map).state;
+    ASSERT_EQ(agent.vitals.spawn_hold_remaining_ns, k_physics_tick_ns * ns);
+
+    agent.vitals.hold_until_release = false;
+    PlayerState const after_one = step(agent, in, k_step_now, map).state;
+    EXPECT_EQ(after_one.vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(after_one.body.position.z, agent.body.position.z) << "the first step is still held";
+    EXPECT_FALSE(after_one.vitals.hold_until_release);
+
+    PlayerState const after_two = step(after_one, in, k_step_now, map).state;
+    EXPECT_GT(after_two.body.position.z, agent.body.position.z) << "the second step is live";
+}
+
+// PLAN-kill-cam: the flag is inert on a live body (hold 0): it stays live and the flag is carried.
+TEST(StepHeldBodyTest, HoldUntilReleaseOnALiveBodyChangesNothing) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState plain = freshAgent();
+    plain.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerState flagged = plain;
+    flagged.vitals.hold_until_release = true;
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    for (int t = 0; t < 5; ++t) {
+        plain = step(plain, in, k_step_now, map).state;
+        flagged = step(flagged, in, k_step_now, map).state;
+    }
+    EXPECT_EQ(flagged.vitals.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_TRUE(flagged.vitals.hold_until_release);
+    EXPECT_EQ(flagged.body.position.z, plain.body.position.z);
+    EXPECT_GT(flagged.body.position.z, 0 * mm);
+}
+
 // hold = 0 is not a special case -- it must reproduce a pre-existing fixture's own behavior
 // exactly (StepTest.FreeFallAcceleratesFromRest's bound, which never sets this field at all).
 TEST(StepHeldBodyTest, ZeroHoldReproducesOrdinaryFreeFallExactly) {

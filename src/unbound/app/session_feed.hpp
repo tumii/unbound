@@ -174,21 +174,67 @@ class SpoolPublisher {
     bool m_decode_failing = false;
 };
 
+/// \brief The kill-cam part of a spooled state (PLAN-kill-cam): where it ends on its own and
+///   whether the player has interacted with it.
+struct KillCamSpool {
+    /// The recording time the kill-cam ends at without interaction (death + k_killcam_tail_ns).
+    NanosecondI64 end{};
+    /// Set by the first playback command or `interactKillCam`; an interacted kill-cam never ends
+    /// on its own.
+    bool interacted = false;
+};
+
 /// \brief A live thread's spooling state (PLAN-live-spooling "Live and spooled"): live when
-///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise.
+///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise;
+///   a spooled state with `killcam` set is a kill-cam (PLAN-kill-cam).
 struct SpoolState {
     std::optional<replay::PlaybackClock> clock;
+    /// Set only together with `clock`.
+    std::optional<KillCamSpool> killcam;
+    /// True only in the state returned by the `nextSpoolState` step that ended a kill-cam on its
+    /// own (its end reached without interaction, or the buffer restarted under it); false in every
+    /// other state.
+    bool killcam_ended = false;
 };
+
+/// \brief A kill-cam over the live buffer [start, head] for a death at recording time
+///   `death_time` (PLAN-kill-cam "Entering").
+/// \detail A spooled state whose clock spans [start, head] at max(start, death_time -
+///   k_killcam_lead_ns) (clamped to head), 100 %, playing, with `killcam = {death_time +
+///   k_killcam_tail_ns, not interacted}` and `killcam_ended` false. Pure.
+/// \pre start <= head.
+[[nodiscard]] SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head,
+                                      NanosecondI64 death_time);
+
+/// \brief `state` with its kill-cam marked interacted (a camera key, the look button or a HUD
+///   click the thread does not see as a playback command). Any other state is returned unchanged.
+///   Pure.
+[[nodiscard]] SpoolState interactKillCam(SpoolState state);
+
+/// \brief Leaves a kill-cam for live: the skip (any other key) and the release (SPAWN NOW) both
+///   end it this way. A kill-cam state becomes live (`killcam_ended` false: this is not an end on
+///   its own); any other state is returned unchanged. Pure.
+[[nodiscard]] SpoolState leaveKillCam(SpoolState state);
 
 /// \brief One live-thread iteration of the live/spooled state machine: `state` after the head
 ///   moved to `head`, `wall` of wall time passed, and `command` (nullopt = none new this
 ///   iteration) arrived. Pure.
-/// \detail In order:
-///   1. `!watching`: live (any command is ignored).
-///   2. Spooled and `head` < the clock's end (the buffer was cleared and restarted): live.
-///      Otherwise, spooled: `setEnd(head)`.
-///   3. Spooled and not paused: `advance(wall)`; then a positive speed at `head` ("forward play
-///      reaches the head") is live.
+/// \detail `killcam_ended` of the result is false unless step 2 or 3 below ends a kill-cam.
+///   In order:
+///   1. `!watching` and not a kill-cam: live (any command is ignored). A kill-cam ignores
+///      `watching`.
+///   2. Spooled and `head` < the clock's end (the buffer was cleared and restarted): live, with
+///      `killcam_ended` when it was a kill-cam. Otherwise, spooled: `setEnd(head)`.
+///   3. Spooled, not a kill-cam, and not paused: `advance(wall)`; then a positive speed at `head`
+///      ("forward play reaches the head") is live. A kill-cam not interacted with: when paused
+///      below the clock's end (it was paused at an earlier head that has since grown), it plays
+///      on (`togglePause`); then `advance(wall)`; a position at or past its `killcam.end` is live
+///      with `killcam_ended`. An interacted kill-cam: `advance(wall)` unless paused; reaching
+///      `head` pauses there (the clock's own end rule) and never goes live.
+///   A kill-cam's command (step 4) acts as from spooled and marks it interacted, except that
+///   where the spooled rule would go live (k_toggle_pause while paused at `head` with a positive
+///   speed, a k_jump_by landing on `head`, a k_jump_to at or past `head`) the kill-cam stays,
+///   paused at `head`.
 ///   4. The command, from live: k_toggle_pause -> spooled at `head`, paused, 100 %;
 ///      k_slower -> spooled at `head`, 95 % (one `slower` from 100), playing; k_faster and
 ///      k_reset -> ignored; k_jump_by(d) -> d < 0: spooled at max(start, head + d), 100 %,

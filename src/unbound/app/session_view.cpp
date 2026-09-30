@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 
 namespace unbound {
 
@@ -16,6 +17,16 @@ void SessionViewBuilder::setModeChanges(std::uint32_t count) {
     m_mode_changes = count;
     m_view.local.mode_changes = count;
 }
+
+void SessionViewBuilder::setLocalPlayer(LocalPlayerView const& local) {
+    TickPoint const world_tick = m_view.local.world_tick;
+    m_view.local = local;
+    m_view.local.world_tick = world_tick;
+    m_forced_team_moves = local.forced_team_moves;
+    m_mode_changes = local.mode_changes;
+}
+
+void SessionViewBuilder::setKillCam(KillCamView killcam) { m_view.killcam = killcam; }
 
 void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_agent_id,
                                   Vec3i const& offset_mm, ui::BodilessKind bodiless_kind,
@@ -47,6 +58,12 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
     // it any more.
     if (!local.has_body) local.state.vitals.armor = 0;
+    if (local.has_body) {
+        NanosecondI64 const hold = local.state.vitals.spawn_hold_remaining_ns;
+        local.spawn_hold_left = hold;
+        local.spawn_release_ready = local.state.vitals.hold_until_release && hold > 0 * ns &&
+                                    hold <= k_physics_tick_ns * ns;
+    }
 
     m_view.world_tick = world.tick;
     m_view.constraint = effectiveConstraint(world);

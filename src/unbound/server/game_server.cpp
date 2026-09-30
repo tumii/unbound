@@ -642,6 +642,16 @@ bool GameServer::killAgent(std::uint64_t agent_id) {
     return false;
 }
 
+bool GameServer::releaseSpawnHold(std::uint64_t agent_id) {
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id != agent_id) continue;
+        if (!agent.vitals.hold_until_release) return false;
+        agent.vitals.hold_until_release = false;
+        return true;
+    }
+    return false;
+}
+
 void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {
     m_inputs[agent_id] = input;
 }

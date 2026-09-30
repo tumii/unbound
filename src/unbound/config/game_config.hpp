@@ -157,6 +157,10 @@ struct GameConfig {
     // spectator can pause, rewind and catch up (on by default; about 2 MB per minute). Read once
     // at session start; never written to disk.
     bool spectator_rewind_buffer = true;
+    // The kill-cam (PLAN-kill-cam): when another player kills you in a hosted or joined session
+    // with the rewind buffer on, replay the last 2 s before your death from the killer's eyes
+    // while your held re-spawn waits (on by default). Read once at session start.
+    bool kill_cam = true;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
@@ -189,8 +193,9 @@ struct GameConfig {
     // countdown reads that authoritative hold back down to 0. A rule of the
     // match, not a client preference -- announced to joiners (net/
     // messages.hpp SessionInfoData) so the whole session shares one value.
-    // 0 = spawn live immediately.
-    double respawn_delay_s = 1.0;
+    // 0 = spawn live immediately. A re-spawn after a death (PLAN-kill-cam) stays held past this
+    // until the player presses SPAWN NOW.
+    double respawn_delay_s = 3.0;
     // How far apart (metres, plan-view) a same-team spawn reservation must
     // stay from another: a pick within this of a teammate's own chosen point
     // is refused and relocated (server/spawn_select.hpp's reservationBlocks).
@@ -403,6 +408,9 @@ struct GameConfig {
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
+    // PLAN-kill-cam: SPAWN NOW -- releases a re-spawn held until release once its hold has run
+    // (in the kill-cam, on the spawn screen and in play while held).
+    Binding bind_spawn_now{"Return", ""};
     // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
     // replay). Shift with one of the first five flies to the target instead of cutting.
     Binding bind_spec_next_team_1{"Keypad 1", ""};
