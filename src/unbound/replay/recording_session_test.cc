@@ -12,11 +12,13 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 
 // recording_session.hpp: replayFileName and RecordingSession's file lifecycle (wanted, start,
@@ -68,6 +70,32 @@ Settings settingsIn(fs::path const& dir, bool record_on_start = false, bool ring
     s.record_on_start = record_on_start;
     s.ring = ring;
     return s;
+}
+
+// The agent id of a k_viewer payload (a little-endian u64).
+std::uint64_t viewerId(Record const& r) {
+    std::uint64_t id = 0;
+    for (std::size_t i = 0; i < r.payload.size() && i < 8; ++i) {
+        id |= static_cast<std::uint64_t>(r.payload[i]) << (8 * i);
+    }
+    return id;
+}
+
+// The viewer each k_world_key's keyframe group names (records at the key's time after it), in
+// key order; nullopt for a group without a k_viewer.
+std::vector<std::optional<std::uint64_t>> groupViewers(DecodedReplay const& file) {
+    std::vector<std::optional<std::uint64_t>> out;
+    for (std::size_t i = 0; i < file.records.size(); ++i) {
+        if (file.records[i].kind != RecordKind::k_world_key) continue;
+        std::optional<std::uint64_t> viewer;
+        for (std::size_t j = i + 1;
+             j < file.records.size() && file.records[j].time == file.records[i].time; ++j) {
+            if (file.records[j].kind == RecordKind::k_world_key) break;
+            if (file.records[j].kind == RecordKind::k_viewer) viewer = viewerId(file.records[j]);
+        }
+        out.push_back(viewer);
+    }
+    return out;
 }
 
 // --- replayFileName -----------------------------------------------------------------------------
@@ -335,6 +363,99 @@ TEST(RecordingSessionTest, AClientRecordingHoldsPresentedWorldsAndTheViewer) {
     bool has_viewer = false;
     for (Record const& r : file.records) has_viewer |= r.kind == RecordKind::k_viewer;
     EXPECT_TRUE(has_viewer);
+}
+
+TEST(RecordingSessionTest, AClearedClientViewerLeavesLaterKeyframeGroupsWithoutAViewer) {
+    fs::path const dir = scratch();
+    Settings settings = settingsIn(dir, /*record_on_start=*/true);
+    settings.fidelity = Fidelity::k_high;
+    RecordingSession session(Role::k_client, settings);
+    session.beginMap("cave", k_now);
+    session.clientViewer(7);
+    session.clientWorld(worldAt(0));
+    session.clearClientViewer();
+    for (std::int64_t n = 1; n <= k_keyframe_period_ticks; ++n) {
+        session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    std::optional<std::string> const name = session.stop();
+    ASSERT_TRUE(name.has_value());
+    DecodedReplay const file = readReplay(dir / *name);
+    std::size_t viewer_records = 0;
+    for (Record const& r : file.records) {
+        if (r.kind != RecordKind::k_viewer) continue;
+        ++viewer_records;
+        EXPECT_EQ(viewerId(r), 7u);
+        EXPECT_NE(viewerId(r), k_unspawned_agent_id);
+    }
+    EXPECT_GE(viewer_records, 1u) << "clientViewer writes a viewer record";
+    std::vector<std::optional<std::uint64_t>> const viewers = groupViewers(file);
+    ASSERT_GE(viewers.size(), 2u) << "the run spans a second keyframe";
+    EXPECT_FALSE(viewers.back().has_value()) << "cleared: the group names no viewer";
+}
+
+TEST(RecordingSessionTest, AClientMessageBeforeTheFirstClientTickIsRecordedAtTimeZero) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_client, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    session.clientMessage(encodeChatLine(ChatLine{7, ChatScope::k_all, "connecting"}));
+    session.clientTick();
+    session.clientWorld(worldAt(1));
+    std::optional<std::string> const name = session.stop();
+    ASSERT_TRUE(name.has_value());
+    DecodedReplay const file = readReplay(dir / *name);
+    bool found = false;
+    for (Record const& r : file.records) {
+        if (r.kind != RecordKind::k_message || r.payload.empty() ||
+            messageType(r.payload) != MessageType::k_chat_line) {
+            continue;
+        }
+        found = true;
+        EXPECT_EQ(toNanos(r.time), 0);
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(RecordingSessionTest, AServerViewerFollowsEveryWorldKeyUntilCleared) {
+    fs::path const dir = scratch();
+    Settings settings = settingsIn(dir, /*record_on_start=*/true);
+    settings.fidelity = Fidelity::k_high;
+    RecordingSession session(Role::k_server, settings);
+    session.setServerViewer(42);
+    session.beginMap("cave", k_now);
+    serverTicks(session, k_keyframe_period_ticks + 1);
+    std::optional<std::string> const first = session.stop();
+    ASSERT_TRUE(first.has_value());
+    std::vector<std::optional<std::uint64_t>> const viewers =
+        groupViewers(readReplay(dir / *first));
+    ASSERT_GE(viewers.size(), 2u);
+    for (std::optional<std::uint64_t> const& v : viewers)
+        EXPECT_EQ(v, std::optional<std::uint64_t>(42));
+
+    session.setServerViewer(std::nullopt);
+    std::string const second = session.start(std::nullopt, k_now + 1);
+    serverTicks(session, 3);
+    ASSERT_EQ(session.stop(), second);
+    for (Record const& r : readReplay(dir / second).records)
+        EXPECT_NE(r.kind, RecordKind::k_viewer);
+}
+
+TEST(RecordingSessionTest, AClientRingSaveIsAClientFileStartingAtAWorldKey) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_client, settingsIn(dir, false, /*ring=*/true));
+    session.beginMap("cave", k_now);
+    for (std::int64_t n = 0; n < 10; ++n) {
+        if (n > 0) session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    std::string const name = session.saveRing(k_now + 3);
+    EXPECT_EQ(name, replayFileName(Header{Role::k_client, Fidelity::k_high, "cave", k_now + 3},
+                                   /*ring_save=*/true));
+    DecodedReplay const file = readReplay(dir / name);
+    EXPECT_EQ(file.header.role, Role::k_client);
+    EXPECT_EQ(file.header.fidelity, Fidelity::k_high);
+    ASSERT_FALSE(file.records.empty());
+    EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
 }
 
 }  // namespace
