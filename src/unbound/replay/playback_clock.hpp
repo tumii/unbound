@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstdint>
+
+#include "unbound/common/units.hpp"
+
+namespace unbound::replay {
+
+/// \brief One speed key press changes the playback speed by this many percent (the dev time
+///   scale's step).
+inline constexpr int k_speed_step_percent = 5;
+/// \brief The fastest playback speed, forward and in reverse, in percent.
+inline constexpr int k_speed_max_percent = 400;
+
+/// \brief Playback position and speed over the recording times [start, end] (PLAN-replay-playback
+///   "Clock"). Pure: reads no clock; the caller passes the elapsed wall time in.
+/// \detail Speed is a percent in {-k_speed_max_percent .. -k_speed_step_percent,
+///   k_speed_step_percent .. k_speed_max_percent} in steps of k_speed_step_percent; 0 never
+///   occurs. A new clock is at `start`, 100 %, not paused, with `jumps() == 0`.
+class PlaybackClock {
+   public:
+    /// \brief A clock at `start`, 100 %, playing, no jumps.
+    /// \pre start <= end.
+    PlaybackClock(NanosecondI64 start, NanosecondI64 end);
+
+    /// \brief Speed + k_speed_step_percent; -k_speed_step_percent becomes +k_speed_step_percent
+    ///   (0 is skipped); stays at +k_speed_max_percent. Position and pause unchanged.
+    void faster();
+    /// \brief Speed - k_speed_step_percent; +k_speed_step_percent becomes -k_speed_step_percent
+    ///   (0 is skipped); stays at -k_speed_max_percent. Position and pause unchanged.
+    void slower();
+    /// \brief Speed 100 %, not paused. Position unchanged.
+    void reset();
+    /// \brief Flips pause. Unpausing at `end` with a positive speed moves to `start` first;
+    ///   unpausing at `start` with a negative speed moves to `end` first; each such move counts
+    ///   as a jump (`jumps()` + 1). When start == end, unpausing moves to the same point and still
+    ///   counts a jump.
+    void togglePause();
+    /// \brief Unless paused: position += wall * percent / 100 (rounded to the ns, halves away from
+    ///   zero), clamped to [start, end]. Afterwards, being at `end` with a positive speed or at
+    ///   `start` with a negative speed pauses (so advancing while already at that end pauses
+    ///   without moving). Paused: nothing changes.
+    /// \pre wall >= 0.
+    void advance(NanosecondI64 wall);
+    /// \brief Position += delta, clamped to [start, end]; speed and pause unchanged; `jumps()` + 1
+    ///   (also when the clamp leaves the position where it was).
+    void jumpBy(NanosecondI64 delta);
+    /// \brief Position = t, clamped to [start, end]; speed and pause unchanged; `jumps()` + 1.
+    void jumpTo(NanosecondI64 t);
+
+    /// \brief The current recording time, always within [start, end].
+    [[nodiscard]] NanosecondI64 position() const { return m_position; }
+    /// \brief The speed in percent (never 0).
+    [[nodiscard]] int percent() const { return m_percent; }
+    [[nodiscard]] bool paused() const { return m_paused; }
+    /// \brief How many jumps happened so far (a caller compares it to know one happened).
+    [[nodiscard]] std::uint64_t jumps() const { return m_jumps; }
+    [[nodiscard]] NanosecondI64 start() const { return m_start; }
+    [[nodiscard]] NanosecondI64 end() const { return m_end; }
+
+   private:
+    /// \brief `t` clamped to [start, end].
+    [[nodiscard]] NanosecondI64 clamped(NanosecondI64 t) const;
+
+    NanosecondI64 m_start;
+    NanosecondI64 m_end;
+    NanosecondI64 m_position;
+    int m_percent = 100;
+    bool m_paused = false;
+    std::uint64_t m_jumps = 0;
+};
+
+}  // namespace unbound::replay
