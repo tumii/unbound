@@ -824,6 +824,7 @@ SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     request.dir_x_milli = static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
     request.dir_y_milli = static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
     request.reserve_only = respawn.reserve_only;
+    request.hold_until_release = respawn.hold_until_release;
     return request;
 }
 
@@ -1422,6 +1423,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             for (PlayerState& agent : world.agents) {
                 if (agent.agent_id != k_ego_agent_id) continue;
                 agent.team_id = session_team;
+                agent.vitals.hold_until_release = respawn.hold_until_release;
                 if (carried_pouch) {
                     agent.arm.items_ready = carried_pouch->items_ready;
                     agent.arm.refill_remaining_ns = carried_pouch->refill_remaining;
@@ -1896,7 +1898,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // a proper makeSpawnState); the world/bots/joiner stay put.
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
-            host.respawnLocal(respawn.initial_state, respawn.direction, respawn.reserve_only);
+            PlayerState spawn = respawn.initial_state;
+            spawn.vitals.hold_until_release = respawn.hold_until_release;
+            host.respawnLocal(std::move(spawn), respawn.direction, respawn.reserve_only);
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the

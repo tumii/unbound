@@ -453,7 +453,8 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
                                                   static_cast<std::int64_t>(y_mm),
                                                   dir_x_milli,
                                                   dir_y_milli,
-                                                  reserve_only};
+                                                  reserve_only,
+                                                  spawn.vitals.hold_until_release};
     SpawnPoint const point = selectSpawn(
         m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm, y_mm,
         reservationsExcept(k_ego_agent_id), m_reservation_mm, m_server.state().constraint.plane);
@@ -463,7 +464,9 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     m_spawn_markers_dirty = true;
     if (reserve_only) return;
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
+        bool const hold_until_release = spawn.vitals.hold_until_release;
         spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
+        spawn.vitals.hold_until_release = hold_until_release;
     }
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
@@ -593,6 +596,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // spectators until a warmup promotes it.
                     m_server.joinQueue(*joiner->agent_id);
                 } else {
+                    spawn.vitals.hold_until_release = request.hold_until_release;
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
                 }
                 m_link->sendTo(
@@ -688,6 +692,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // through the ordinary death path; a joiner with no body yet has
             // nothing to kill and is simply ignored.
             if (joiner->agent_id) (void)m_server.killAgent(*joiner->agent_id);
+            break;
+        case MessageType::k_spawn_release:
+            // SPAWN NOW (reliable): only ever the sender's own agent; a joiner with no agent,
+            // or a body not held until release, changes nothing.
+            if (joiner->agent_id) (void)m_server.releaseSpawnHold(*joiner->agent_id);
             break;
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's

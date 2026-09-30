@@ -78,7 +78,8 @@ enum class MessageType : std::uint8_t {
     k_actions = 37,                   ///< client -> server: one predicted tick's actions (reliable)
     k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
     k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
-    k_num_messages,                   ///< always keep unnumbered at back
+    k_spawn_release = 40,  ///< client -> server: release my held spawn (reliable, no payload)
+    k_num_messages,        ///< always keep unnumbered at back
 };
 
 /// \brief Why a server declined a join.
@@ -98,6 +99,9 @@ enum class JoinRefusalReason : std::uint8_t {
 ///   player's spawn-marker/reservation regardless of `reserve_only`. `reserve_only = true` is the
 ///   M-while-alive re-pick: the reservation and marker update, the body (if any) is left alone.
 ///   `dir_x_milli`/`dir_y_milli` is the unit facing direction, milli-units like SpawnMarkerData's.
+///   `hold_until_release` (PLAN-kill-cam) asks for a re-spawn whose hold waits for a
+///   k_spawn_release (`PlayerState::vitals.hold_until_release`); the server honours it on a
+///   re-spawn of an agent that already has an id, never on a first spawn or a promotion replay.
 struct SpawnRequestData {
     Loadout loadout;
     std::int64_t x_mm = 0;
@@ -105,6 +109,7 @@ struct SpawnRequestData {
     std::int32_t dir_x_milli = 1000;
     std::int32_t dir_y_milli = 0;
     bool reserve_only = false;
+    bool hold_until_release = false;
 };
 
 /// \brief Join-time display metadata -- deliberately NOT part of the 100 Hz sim
@@ -309,6 +314,9 @@ std::vector<std::byte> encodeSnapshot(WorldState const& world,
 /// \brief encodeSnapshot around already serialized world bytes (`serializeWorldState` output).
 std::vector<std::byte> encodeSerializedSnapshot(std::vector<std::byte> const& world_bytes,
                                                 std::uint64_t actions_received);
+/// \brief A k_spawn_request datagram: the type byte, `u8` suit, one `u8` weapon per inventory
+///   slot, `i64` x_mm, `i64` y_mm, `i32` dir_x_milli, `i32` dir_y_milli, `u8` reserve_only (0/1),
+///   `u8` hold_until_release (0/1), all little-endian.
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 /// \brief The stamp is opaque to the server (the client uses its own monotonic
 ///   clock and measures RTT when the echo returns) -- the server just echoes
@@ -408,6 +416,13 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 ///   through the ordinary death path (GameServer::killAgent), so a suicide
 ///   counts exactly like any other death.
 std::vector<std::byte> encodeSuicideRequest();
+/// \brief A client asking the server to release its own held spawn (PLAN-kill-cam's SPAWN NOW):
+///   payload-free, just the k_spawn_release type byte, since who is asking is the transport's
+///   PeerId.
+/// \detail Send it through net/reliable_stream. The server applies it through
+///   GameServer::releaseSpawnHold on the sender's own agent; a sender without an agent, or whose
+///   body is not held until release, changes nothing.
+std::vector<std::byte> encodeSpawnRelease();
 /// \brief The server's answer to a join it will not serve (see
 ///   JoinRefusalReason).
 /// \detail Unreliable like the Hello it answers: the client keeps Helloing, so
@@ -468,9 +483,11 @@ std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagr
 /// \brief The actions-received marker of a k_delta_snapshot datagram (throws on a wrong type or a
 ///   cut-short header).
 std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram);
-/// \brief Decodes a k_spawn_request datagram.
-/// \detail Also throws std::runtime_error on a suit byte >=
-/// `toUnderlying(suit::SuitType::k_count)`.
+/// \brief Decodes a k_spawn_request datagram (the layout encodeSpawnRequest writes).
+/// \detail Throws std::runtime_error on a wrong type, a datagram shorter than that layout, a suit
+///   byte >= `toUnderlying(suit::SuitType::k_count)`, a weapon byte >=
+///   `toUnderlying(weapon::WeaponType::k_count)`, or a hold_until_release byte other than 0 or 1.
+///   A reserve_only byte other than 0 reads as true.
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
