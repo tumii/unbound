@@ -815,9 +815,10 @@ TEST(MotionRelationsTest, TheHeldThrowableIsTheMovedHand) {
     }
 }
 
-// The left hand's steadying palm and the laser wrist target are world-referenced (the laser's from
-// the rest left shoulder); checked where the target stays clear of both reach limits.
-TEST(MotionRelationsTest, TheSteadyPalmAndTheLaserWristDoNotMoveWithTheBody) {
+// The left hand's steadying palm stays on the gun's world-referenced steadying edge line and
+// within the steady reach of the posed left shoulder; the laser wrist target is measured from the
+// posed left shoulder (PLAN-body-motion, developer decision D15 2).
+TEST(MotionRelationsTest, TheSteadyPalmStaysOnItsEdgeAndTheLaserWristFollowsThePosedShoulder) {
     int steady = 0;
     int laser = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -825,9 +826,6 @@ TEST(MotionRelationsTest, TheSteadyPalmAndTheLaserWristDoNotMoveWithTheBody) {
         Length const upper = MilliMeterF64{p.upper_arm_length};
         Length const fore = MilliMeterF64{p.forearm_length};
         Length const outer = upper + fore;
-        Length const inner = upper > fore ? upper - fore : fore - upper;
-        Length const o = detail::wristToPalm(suit);
-        auto const clear = [&](Length d) { return d < outer - 1.0 * mm && d > inner + 1.0 * mm; };
         for (InventorySlot const current : k_numbered) {
             for (bool const laser_on : {false, true}) {
                 PlayerState state = settled(suit, current);
@@ -838,28 +836,30 @@ TEST(MotionRelationsTest, TheSteadyPalmAndTheLaserWristDoNotMoveWithTheBody) {
                 for (Vec3<double> const& dir : k_aim_dirs) {
                     WeaponAim const aim = along(state, dir);
                     HumanArmPose const rest = humanArmPoses(state, aim, k_now).left;
-                    Vec3<Length> const rest_shoulder =
-                        restSkeletonPose(state, dir)
-                            .bones[toUnderlying(Bone::k_left_upper_arm)]
-                            .origin;
                     for (BodyMotion const& m : k_motions) {
                         HumanArmPose const moved = humanArmPoses(state, aim, k_now, m).left;
+                        Vec3<Length> const posed_shoulder =
+                            torsoSkeletonPose(state, dir, m)
+                                .bones[toUnderlying(Bone::k_left_upper_arm)]
+                                .origin;
                         SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot "
                                                           << idx(current) << " laser " << laser_on);
+                        expectVecNear(posed_shoulder, moved.shoulder, k_point_tol);
                         if (rest.hold == HandHold::k_laser) {
-                            Vec3<Length> const w =
-                                rest_shoulder + dir * (outer * k_laser_reach_fraction);
-                            if (!clear(magnitude(w - moved.shoulder))) continue;
                             ++laser;
                             EXPECT_EQ(moved.hold, HandHold::k_laser);
-                            expectVecNear(w, moved.wrist, k_point_tol);
-                        } else if (rest.hold == HandHold::k_steady) {
-                            Vec3<Length> const palm = palmCenter(suit, rest);
-                            Length const d = magnitude(palm - moved.shoulder);
-                            if (!clear(d + o) || !clear(d - o)) continue;
+                            expectVecNear(posed_shoulder + dir * (outer * k_laser_reach_fraction),
+                                          moved.wrist, k_point_tol);
+                        } else if (rest.hold == HandHold::k_steady &&
+                                   moved.hold == HandHold::k_steady) {
                             ++steady;
-                            EXPECT_EQ(moved.hold, HandHold::k_steady);
-                            expectVecNear(palm, palmCenter(suit, moved), k_point_tol);
+                            EXPECT_LE(magnitude(moved.wrist - moved.shoulder),
+                                      outer * k_steady_reach_fraction + k_point_tol);
+                            Vec3<double> const along_gun =
+                                firingWeaponPose(state, aim, current).forward;
+                            Vec3<Length> const shift =
+                                palmCenter(suit, moved) - palmCenter(suit, rest);
+                            expectVecNear(along_gun * dot(shift, along_gun), shift, k_point_tol);
                         }
                     }
                 }

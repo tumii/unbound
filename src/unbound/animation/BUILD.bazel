@@ -447,6 +447,8 @@ cc_test(
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
+        ":body_motion",
+        ":body_motion_drive",
         ":handover",
         ":human_arm",
         ":weapon",

@@ -30,15 +30,21 @@ inline constexpr double k_head_look_share = 2.0 / 3.0;
 inline constexpr double k_head_look_limit = 50.0 * k_body_motion_degree;
 
 /// \brief The torso's forward bend per radian of downward look (developer decision D15 1,
-///   2026-09-30: the torso leans toward the look). Found by search (PLAN-body-motion step 3): the
-///   smallest share, in whole degrees of bend at a straight-down look, for which the promises A to
-///   D of PLAN-body-motion hold. A first value, to be judged in play.
-inline constexpr double k_torso_look_down_share = 30.0 / 90.0;
+///   2026-09-30: the torso bends forward toward the look, one share per direction, the smallest
+///   that keeps promises A to D of PLAN-body-motion). Found by search in whole degrees of bend at a
+///   straight-down look (PLAN-body-motion step 3, starting from the first attempt's 30): with no
+///   downward bend at all every promise already holds (no gun enters the body at view pitches -89
+///   to 0 at 1-degree steps, and the right hand reaches every grip there, the view yaw being the
+///   view's), so the smallest share is 0 and a downward look leaves the torso upright.
+inline constexpr double k_torso_look_down_share = 0.0 / 90.0;
 
 /// \brief The torso's forward bend per radian of upward look (developer decision D15 1,
-///   2026-09-30). Found by search like `k_torso_look_down_share`. A first value, to be judged in
-///   play.
-inline constexpr double k_torso_look_up_share = 20.0 / 90.0;
+///   2026-09-30). Found by search like `k_torso_look_down_share`, in whole degrees of bend at a
+///   straight-up look: 12 degrees is the smallest; at 11 the right hand misses the grip of the
+///   light suit's thumper on its side-arm carrier by 0.2 mm around a 70-degree look (promise D);
+///   at 12 it keeps 2.6 mm, the thinnest right-hand margin of every suit and gun. A first value,
+///   to be judged in play.
+inline constexpr double k_torso_look_up_share = 12.0 / 90.0;
 
 /// \brief The largest lean of the whole body into its flight, in radians (15 degrees).
 ///   Engineering; bounded by promise C of PLAN-body-motion.
@@ -65,11 +71,15 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 /// \detail A multiple of 10 mm, greater than 0 and at most `describe(suit).height *
 ///   k_crouch_drop_cap_percent / 100`: the largest such value for which, skiing at view pitches
 ///   -45 to +45 degrees, no side arm, small or medium gun the suit can carry enters the posed body
-///   and the right hand reaches its grip (promises B and D of PLAN-body-motion).
+///   and the right hand reaches its grip (promises B and D of PLAN-body-motion). Found by search
+///   from the cap down in 10 mm steps (PLAN-body-motion step 3): light 110 mm (its cap is 144 mm;
+///   at 120 mm the right hand misses the grip of the thumper on the side-arm carrier by 5.6 mm at
+///   +45 degrees), medium 160 mm (the cap), heavy 170 mm (its cap is 176 mm); no gun enters the
+///   body at any of them.
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
-            return 140.0 * mm;
+            return 110.0 * mm;
         case suit::SuitType::k_medium:
             return 160.0 * mm;
         case suit::SuitType::k_heavy:
@@ -86,7 +96,8 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 ///   of `body.grounded`, `body.structure_supported`, `body.wall_supported` is set:
 ///   - `torso_pitch = |theta| * k_torso_look_down_share` for `theta < 0` and `theta *
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
-///     look both ways, zero at a level look, strictly growing with `|theta|` on each side).
+///     look, zero at a level look; with today's shares zero for every downward look and strictly
+///     growing with `theta` for upward ones).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed_mm_per_s,
 ///     -1, 1)` when airborne, else 0; `root_roll` the same with `h.right`. Vertical velocity has no
 ///     effect.

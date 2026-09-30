@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -848,20 +850,12 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
-/// The whole-degree view pitches over which `firingWeaponPose`'s reach contract promises the
-/// right hand the grip of `w` held by a `carrier` carrier: the side-arm carrier [-80, +89] for
-/// the pistol and the shotgun and [-79, +52] for the thumper, the small and medium carriers
-/// [-80, +76]. Steeper, the hand may be off the grip until PLAN-body-motion criterion 12; the
-/// ball launcher is outside the contract (it never blocks, developer decision D9) and not asked
-/// here.
-std::pair<int, int> gripHeldPitchRangeDeg(Category carrier, weapon::WeaponType w) {
-    if (carrier != Category::k_side_arm) return {-80, 76};
-    if (w == weapon::WeaponType::k_thumper) return {-79, 52};
-    return {-80, 89};
-}
-
+// `firingWeaponPose`'s reach contract (PLAN-body-motion criterion 12, developer decision D15 5):
+// with the view yaw set to the view's yaw and the body posed by the standing body motion, the
+// right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
+// view pitch from -89 to +89.
 TEST(HumanArmReachTest,
-     TheRightShoulderReachesTheGripOfEveryHandHeldWeaponOverItsContractPitchRange) {
+     TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier :
              {Category::k_side_arm, Category::k_small, Category::k_medium}) {
@@ -878,17 +872,18 @@ TEST(HumanArmReachTest,
                 if (w == weapon::WeaponType::k_ball_launcher) continue;
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
-                PlayerState const state = holding(suit, hc.weapons, hc.slot);
-                auto const [lowest_deg, highest_deg] = gripHeldPitchRangeDeg(carrier, w);
+                PlayerState state = holding(suit, hc.weapons, hc.slot);
+                state.body.grounded = true;
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
-                    for (int pitch_deg = lowest_deg; pitch_deg <= highest_deg; ++pitch_deg) {
+                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
                         Vec3<double> const view =
                             aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
                         WeaponAim const aim = aimAlong(state, view);
                         Vec3<Length> const shoulder =
-                            partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
-                                   BodySide::k_right)
-                                .a;
+                            torsoSkeletonPose(state, aim.frame, bodyMotionTarget(state, aim))
+                                .bones[toUnderlying(Bone::k_right_upper_arm)]
+                                .origin;
                         WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
                         EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
                                             b.forward * toPalm(suit) - shoulder),
