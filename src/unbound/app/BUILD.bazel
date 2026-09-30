@@ -83,7 +83,6 @@ cc_test(
         ":playback_command",
         ":session",
         "//src/unbound/audio:sound",
-        "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
