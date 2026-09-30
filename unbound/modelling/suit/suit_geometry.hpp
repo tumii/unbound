@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <span>
@@ -232,6 +233,66 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
             .up = bodyLandmarks(p).hip_up};
 }
 
+/// \brief The gap the steep-aim rule keeps between the hand on a gun's grip and the front of the
+///   body at a vertical aim (engineering choice, PLAN-steep-aim-standoff).
+inline constexpr MilliMeterI32 k_steep_aim_margin = 20 * mm;
+
+/// \brief How far a firing mount stands out in front of the shoulder line at a vertical aim, in
+///   addition to its own lever: `up` at straight up, `down` at straight down. Never negative.
+struct SteepStandoff {
+    MilliMeterI32 up;
+    MilliMeterI32 down;
+    constexpr bool operator==(SteepStandoff const&) const = default;
+};
+
+/// \brief The standoff of a mount with firing offset `offset` on a body `p` whose eye is
+///   `eye_height` above the feet, for a held gun whose envelope is `held_half_up` high (half
+///   extent). Pure, integer arithmetic.
+/// \detail `clear = held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin`;
+///   `lift = offset.up + eye_height - p.shoulder_up`; `down = max(0, p.chest_half.forward + clear -
+///   lift)`; `up = max(0, max(p.chest_half.forward, p.head_radius) + clear + lift)`.
+///   So at straight down the barrel line is `max(lift, p.chest_half.forward + clear)` in front of
+///   the shoulder line, and at straight up `max(-lift, max(p.chest_half.forward, p.head_radius) +
+///   clear)`. Only `offset.up` of `offset` and only `shoulder_up`, `chest_half.forward` and
+///   `head_radius` of `p` are read. Both results are `>= 0` for every input.
+/// \pre `held_half_up >= 0` (a negative value is undefined).
+[[nodiscard]] constexpr SteepStandoff derivedSteepStandoff(BodyProportions const& p,
+                                                           MilliMeterI32 eye_height,
+                                                           FrameOffsetMm offset,
+                                                           MilliMeterI32 held_half_up) {
+    MilliMeterI32 const clear =
+        held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin;
+    MilliMeterI32 const lift = offset.up + eye_height - p.shoulder_up;
+    MilliMeterI32 const front_up = std::max(p.chest_half.forward, p.head_radius);
+    return {.up = std::max(0 * mm, front_up + clear + lift),
+            .down = std::max(0 * mm, p.chest_half.forward + clear - lift)};
+}
+
+/// \brief The steep standoffs of every firing mount of a suit with proportions `p`, eye height
+///   `eye_height`, firing offsets `firing` and carrier capacity `capacity`, indexed by
+///   `FiringMount`. Pure, integer arithmetic.
+/// \detail `k_sidearm`: `derivedSteepStandoff(p, eye_height, firing[k_sidearm],
+///   weaponClassTarget(k_side_arm).up)`. `k_hand`: `derivedSteepStandoff(p, eye_height,
+///   firing[k_hand], weaponClassTarget(c).up)` with `c = k_medium` when `capacity.medium > 0`, else
+///   `k_small` (the largest class the hand mount's carriers hold). `k_left_shoulder`,
+///   `k_right_shoulder`, `k_throw`: `{0, 0}`.
+[[nodiscard]] constexpr std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)>
+derivedSteepStandoffs(
+    BodyProportions const& p, MilliMeterI32 eye_height,
+    std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> const& firing,
+    suit::WeaponCapacity const& capacity) {
+    weapon::WeaponCategoryType const hand_class = capacity.medium > 0
+                                                      ? weapon::WeaponCategoryType::k_medium
+                                                      : weapon::WeaponCategoryType::k_small;
+    std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)> steep{};
+    steep[toUnderlying(FiringMount::k_hand)] = derivedSteepStandoff(
+        p, eye_height, firing[toUnderlying(FiringMount::k_hand)], weaponClassTarget(hand_class).up);
+    steep[toUnderlying(FiringMount::k_sidearm)] =
+        derivedSteepStandoff(p, eye_height, firing[toUnderlying(FiringMount::k_sidearm)],
+                             weaponClassTarget(weapon::WeaponCategoryType::k_side_arm).up);
+    return steep;
+}
+
 /// \brief Capacity of `SuitGeometry::thrusters`; `thruster_entries` says how many are used.
 inline constexpr std::size_t k_max_thrusters = 10;
 
@@ -241,8 +302,9 @@ inline constexpr std::size_t k_max_thrusters = 10;
 ///   then boot left/right; see `derivedThrusters`), centres in the body frame; the entries past
 ///   `thruster_entries` are zero. `arm` is the utility arm. `firing[m]` is
 ///   the point the round leaves from for mount `m`, in the aim frame (origin at the eye,
-///   `forward` the aim direction). `body_proportions` are the body's integer proportions and `body`
-///   its parts
+///   `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
+///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
+///   integer proportions and `body` its parts
 ///   (`buildBody(body_proportions, eye_height)`), in the body frame. `skeleton` is its rest
 ///   skeleton (`buildSkeleton(body_proportions, eye_height)`), in the body frame. `carriers` are
 ///   the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
@@ -255,6 +317,7 @@ struct SuitGeometry {
     U8 thruster_entries;
     ArmGeometry arm;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
+    std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)> steep;
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
     Skeleton skeleton;
@@ -391,7 +454,9 @@ struct SuitGeometryInputs {
 
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`): `type`, `eye_height`,
 ///   `body_proportions` and `firing` copied, except `firing[k_throw] = derivedThrowOffset(arm.root,
-///   eye_height)` (the input entry is ignored); `thrusters = derivedThrusters(...)` with
+///   eye_height)` (the input entry is ignored); `steep = derivedSteepStandoffs(body_proportions,
+///   eye_height, firing, capacity)` (of the input `firing`; the throw entry plays no part);
+///   `thrusters = derivedThrusters(...)` with
 ///   `thruster_entries = flames.back + 2 *
 ///   flames.shoulder + (flames.boot > 0 ? 2 : 0)`; `arm.root =
 ///   derivedArmRoot(body_proportions, capacity)`, `arm.segment_lengths =
@@ -417,6 +482,8 @@ struct SuitGeometryInputs {
                 .segment_radius = k_utility_arm_segment_radius,
                 .idle_tilt_back = in.idle_tilt_back},
         .firing = firing,
+        .steep = derivedSteepStandoffs(in.body_proportions, in.eye_height, in.firing,
+                                       description.capacity),
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions, in.eye_height),
         .skeleton = buildSkeleton(in.body_proportions, in.eye_height),
@@ -586,6 +653,7 @@ inline constexpr std::array
 ///     eye_height)`.
 ///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
 ///     describe(type).radius`.
+///   - `steep`: the clauses documented on `firingSteepStandoff`.
 ///   - Body: `body == buildBody(body_proportions, eye_height)`, so exactly `k_body_part_max`
 ///     parts with kinds and sides in the documented order; every left part is
 ///     `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape, radius and half
@@ -728,6 +796,19 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 /// \pre as `suitGeometry`; `m != FiringMount::k_count`.
 [[nodiscard]] constexpr FrameOffsetMm firingOffset(suit::SuitType t, FiringMount m) {
     return suitGeometry(t).firing[toUnderlying(m)];
+}
+
+/// \brief `suitGeometry(t).steep[m]`: how far mount `m` of suit `t` stands out in front of the
+///   shoulder line at a vertical aim, in addition to its own lever (read by physics'
+///   `firingPoint`; PLAN-steep-aim-standoff, developer 2026-09-30, "Move the firing point out").
+/// \pre as `suitGeometry`; `m != FiringMount::k_count`.
+/// \detail `k_sidearm`: `derivedSteepStandoff(body_proportions, eye_height, firing[k_sidearm],
+///   weaponClassTarget(k_side_arm).up)`. `k_hand`: the same with `firing[k_hand]` and
+///   `weaponClassTarget(c).up`, `c = k_medium` when `describe(t).capacity.medium > 0`, else
+///   `k_small`. `k_left_shoulder`, `k_right_shoulder`, `k_throw`: `{0, 0}`.
+///   Per suit (static_asserted): both values of `k_hand` and `k_sidearm` are > 0.
+[[nodiscard]] constexpr SteepStandoff firingSteepStandoff(suit::SuitType t, FiringMount m) {
+    return suitGeometry(t).steep[toUnderlying(m)];
 }
 
 /// \brief The firing mount of a carrier of class `category`: side arm -> `k_sidearm`; small,
@@ -1008,6 +1089,26 @@ namespace detail {
     return true;
 }
 
+/// \brief Whether `row.steep` keeps the clauses documented on `firingSteepStandoff`: it equals
+///   `derivedSteepStandoffs` of the row's own data, the hand and sidearm entries are positive in
+///   both fields and every other entry is `{0, 0}`.
+[[nodiscard]] constexpr bool steepHolds(SuitGeometry const& row) {
+    if (row.steep != derivedSteepStandoffs(row.body_proportions, row.eye_height, row.firing,
+                                           suit::describe(row.type).capacity)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < row.steep.size(); ++i) {
+        auto const mount = static_cast<FiringMount>(i);
+        SteepStandoff const standoff = row.steep[i];
+        if (mount == FiringMount::k_hand || mount == FiringMount::k_sidearm) {
+            if (!(standoff.up > 0 * mm && standoff.down > 0 * mm)) return false;
+        } else if (standoff != SteepStandoff{}) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// \brief Whether `row` keeps every per-row invariant documented on `k_suit_geometries`.
 [[nodiscard]] constexpr bool suitGeometryRowHolds(SuitGeometry const& row, std::size_t index) {
     suit::SuitDescription const& suit_row = suit::describe(row.type);
@@ -1071,6 +1172,7 @@ namespace detail {
     if (thrown != derivedThrowOffset(row.arm.root, row.eye_height)) return false;
     if (row.handover != derivedHandover(p) || row.swing != derivedSwing(p)) return false;
     if (!carriersHold(row)) return false;
+    if (!steepHolds(row)) return false;
     return bodyHolds(row);
 }
 
