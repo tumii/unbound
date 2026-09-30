@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D23, O5
+Next: D27, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -41,6 +41,9 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D21. death-debris and stride-and-surface-lean run in parallel: disjoint file sets (renderers and entity_effects vs `src/unbound/animation/` only), each told of the other.
 - D22. stride-and-surface-lean (orchestrator): the plan's attach lean (20 degrees onto a vertical face) broke clearance and reach (heavy chaingun M 22.9 mm into the body, thumper reach 60 mm short); promises A, B, D extended to the attached state and the lean searched down: even 1 degree breaks the light side-arm thumper's skiing reach (baseline margin 1.0 mm), so the attach lean is removed and the stride kept; criterion 5 (lean on a face) and the wall picture are unmet by decision. The probe also found a pre-existing promise A break on main at -88 (medium chaingun M 2.67 mm into the body; the test samples every 5 degrees) - ISSUES.
 - D23. Developer (2026-10-01): "Go to unattended mode, check if there are new ready plans landed if you are through". From here the orchestrator decides without asking and checks docs/plans/ for new ready plans after the series.
+- D24. death-debris fix round 1 (orchestrator): the reviewer found pieces smaller than the 50 mm cast step resting inside the ground and pieces hitting a wall at scatter speed resting in mid-air; ruled: cast step at most the contact radius plus an end-point check; rest only after a hit while moving downward.
+- D25. stride-and-surface-lean fix round 2 (orchestrator; art critic blocker and reviewer must-fixes): a sideways step must never cross the legs (side-step, each foot on its own side); walking keeps promises A and D over the full -89..+89 with no carve-out (the walking drop or half step may taper with pitch); an attached rider (structure or wall supported) never strides, although physics reports it grounded.
+- D26. death-debris fix round 2 (orchestrator, correcting D24): "velocity z < 0 before the hit" is true for almost every falling piece, so slow sideways wall hits still rested in mid-air; a piece now rests only after a hit within 45 degrees of straight down (downward speed above horizontal speed) that leaves it slower than the rest speed.
 
 ## Open points (O)
 
