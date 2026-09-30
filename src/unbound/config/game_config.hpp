@@ -513,6 +513,88 @@ struct GameConfig {
     std::string hud_element_63;
     std::string hud_element_64;
 
+    // PLAN-spectator-hud: the spectator layout, the same grammar and re-read as hud_element_*, used
+    // while watching (usesSpectatorCameras) or in a replay. spectator_element_1..12 default to the
+    // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
+    // bars and the replay speed dial, transport and timeline; 13..64 are empty.
+    std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
+    std::string spectator_element_2 =
+        "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
+        "bg=#00000080 border=2 team_border=1";
+    std::string spectator_element_3 =
+        "type=player_list name=team2 anchor=right pivot=right offset=-12,20 size=380,240 team=2 "
+        "bg=#00000080 border=2 team_border=1";
+    std::string spectator_element_4 =
+        "type=eventlog name=eventlog anchor=top-right offset=-12,60 size=420,180";
+    std::string spectator_element_5 =
+        "type=chat name=chat anchor=bottom-left offset=16,-100 size=400,100";
+    std::string spectator_element_6 =
+        "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180";
+    std::string spectator_element_7 =
+        "type=bar name=health anchor=bottom offset=-160,-110 size=100,10 stat=health";
+    std::string spectator_element_8 =
+        "type=bar name=shield anchor=bottom offset=0,-110 size=100,10 stat=shield";
+    std::string spectator_element_9 =
+        "type=bar name=energy anchor=bottom offset=160,-110 size=100,10 stat=energy";
+    std::string spectator_element_10 =
+        "type=speed_dial name=speed anchor=bottom offset=260,-58 size=150,32";
+    std::string spectator_element_11 =
+        "type=transport name=transport anchor=bottom offset=0,-58 size=240,36";
+    std::string spectator_element_12 =
+        "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
+    std::string spectator_element_13;
+    std::string spectator_element_14;
+    std::string spectator_element_15;
+    std::string spectator_element_16;
+    std::string spectator_element_17;
+    std::string spectator_element_18;
+    std::string spectator_element_19;
+    std::string spectator_element_20;
+    std::string spectator_element_21;
+    std::string spectator_element_22;
+    std::string spectator_element_23;
+    std::string spectator_element_24;
+    std::string spectator_element_25;
+    std::string spectator_element_26;
+    std::string spectator_element_27;
+    std::string spectator_element_28;
+    std::string spectator_element_29;
+    std::string spectator_element_30;
+    std::string spectator_element_31;
+    std::string spectator_element_32;
+    std::string spectator_element_33;
+    std::string spectator_element_34;
+    std::string spectator_element_35;
+    std::string spectator_element_36;
+    std::string spectator_element_37;
+    std::string spectator_element_38;
+    std::string spectator_element_39;
+    std::string spectator_element_40;
+    std::string spectator_element_41;
+    std::string spectator_element_42;
+    std::string spectator_element_43;
+    std::string spectator_element_44;
+    std::string spectator_element_45;
+    std::string spectator_element_46;
+    std::string spectator_element_47;
+    std::string spectator_element_48;
+    std::string spectator_element_49;
+    std::string spectator_element_50;
+    std::string spectator_element_51;
+    std::string spectator_element_52;
+    std::string spectator_element_53;
+    std::string spectator_element_54;
+    std::string spectator_element_55;
+    std::string spectator_element_56;
+    std::string spectator_element_57;
+    std::string spectator_element_58;
+    std::string spectator_element_59;
+    std::string spectator_element_60;
+    std::string spectator_element_61;
+    std::string spectator_element_62;
+    std::string spectator_element_63;
+    std::string spectator_element_64;
+
     // -- Loadouts --
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --

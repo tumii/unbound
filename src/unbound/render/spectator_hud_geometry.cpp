@@ -26,15 +26,18 @@ std::optional<SpectatorHudAction> playerListHit(HudElement const& e, HudRect con
     return std::nullopt;
 }
 
+std::int64_t seekAt(HudRect const& rect, PlaybackView const& playback, float x) {
+    double const fraction = timelineLayout(rect, 0.0).fractionAt(x);
+    double const span = static_cast<double>(playback.end_ns - playback.start_ns);
+    return playback.start_ns + std::llround(fraction * span);
+}
+
 std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const& rect,
                                               PlaybackView const& playback, float x, float y) {
     switch (e.type) {
         case HudElementType::k_timeline: {
             if (!contains(rect, x, y)) return std::nullopt;
-            double const fraction = timelineLayout(rect, 0.0).fractionAt(x);
-            double const span = static_cast<double>(playback.end_ns - playback.start_ns);
-            return SpectatorHudAction{SpectatorHudActionKind::k_seek, 0,
-                                      playback.start_ns + std::llround(fraction * span)};
+            return SpectatorHudAction{SpectatorHudActionKind::k_seek, 0, seekAt(rect, playback, x)};
         }
         case HudElementType::k_transport: {
             std::array<HudRect, 5> const buttons = transportButtons(rect);
@@ -67,6 +70,12 @@ std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const
 }
 
 }  // namespace
+
+std::int64_t timelineSeekNs(HudElement const& e, PlaybackView const& playback, int w, int h,
+                            float x) {
+    return seekAt(resolveHudRect(e, static_cast<float>(w), static_cast<float>(h), 0.0f, 0.0f),
+                  playback, x);
+}
 
 std::vector<float> monospaceCellXs(float x, float cell_w, std::size_t cells) {
     std::vector<float> xs;
@@ -186,7 +195,12 @@ std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
         std::optional<SpectatorHudAction> const hit =
             is_list ? playerListHit(e, rect, hud_state, x, y)
                     : playbackHit(e, rect, *hud_state.playback, x, y);
-        if (hit.has_value()) return hit;
+        if (hit.has_value()) {
+            SpectatorHudAction action = *hit;
+            action.element_index =
+                static_cast<std::size_t>(std::distance(it, layout.elements.rend()) - 1);
+            return action;
+        }
     }
     return std::nullopt;
 }
