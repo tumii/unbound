@@ -285,6 +285,37 @@ TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
+// PLAN-body-motion: body_motion defaults to on, parses both tokens, rejects another word and
+// round-trips through the graphics domain.
+TEST(GameConfigTest, BodyMotionDefaultsToOnAndParsesOff) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(GameConfig{}.body_motion, "on");
+    EXPECT_EQ(parseGameConfig("", &warnings).body_motion, "on");
+    EXPECT_EQ(parseGameConfig("body_motion = off\n", &warnings).body_motion, "off");
+    EXPECT_EQ(parseGameConfig("body_motion = on\n", &warnings).body_motion, "on");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, BodyMotionUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("body_motion = rigid\n", &warnings);
+    EXPECT_EQ(config.body_motion, "on");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("body_motion"), std::string::npos);
+}
+
+TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"on", "off"}) {
+        GameConfig custom;
+        custom.body_motion = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.body_motion, token) << token;
+    }
+}
+
 TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");

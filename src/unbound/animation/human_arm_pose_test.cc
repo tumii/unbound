@@ -16,8 +16,11 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -848,20 +851,12 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
-/// The whole-degree view pitches over which `firingWeaponPose`'s reach contract promises the
-/// right hand the grip of `w` held by a `carrier` carrier: the side-arm carrier [-80, +89] for
-/// the pistol and the shotgun and [-79, +52] for the thumper, the small and medium carriers
-/// [-80, +76]. Steeper, the hand may be off the grip until PLAN-body-motion criterion 12; the
-/// ball launcher is outside the contract (it never blocks, developer decision D9) and not asked
-/// here.
-std::pair<int, int> gripHeldPitchRangeDeg(Category carrier, weapon::WeaponType w) {
-    if (carrier != Category::k_side_arm) return {-80, 76};
-    if (w == weapon::WeaponType::k_thumper) return {-79, 52};
-    return {-80, 89};
-}
-
+// `firingWeaponPose`'s reach contract (PLAN-body-motion criterion 12, developer decision D15 5):
+// with the view yaw set to the view's yaw and the body posed by the standing body motion, the
+// right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
+// view pitch from -89 to +89.
 TEST(HumanArmReachTest,
-     TheRightShoulderReachesTheGripOfEveryHandHeldWeaponOverItsContractPitchRange) {
+     TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier :
              {Category::k_side_arm, Category::k_small, Category::k_medium}) {
@@ -878,17 +873,18 @@ TEST(HumanArmReachTest,
                 if (w == weapon::WeaponType::k_ball_launcher) continue;
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
-                PlayerState const state = holding(suit, hc.weapons, hc.slot);
-                auto const [lowest_deg, highest_deg] = gripHeldPitchRangeDeg(carrier, w);
+                PlayerState state = holding(suit, hc.weapons, hc.slot);
+                state.body.grounded = true;
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
-                    for (int pitch_deg = lowest_deg; pitch_deg <= highest_deg; ++pitch_deg) {
+                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
                         Vec3<double> const view =
                             aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
                         WeaponAim const aim = aimAlong(state, view);
                         Vec3<Length> const shoulder =
-                            partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
-                                   BodySide::k_right)
-                                .a;
+                            torsoSkeletonPose(state, aim.frame, bodyMotionTarget(state, aim))
+                                .bones[toUnderlying(Bone::k_right_upper_arm)]
+                                .origin;
                         WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
                         EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
                                             b.forward * toPalm(suit) - shoulder),
@@ -901,6 +897,156 @@ TEST(HumanArmReachTest,
             }
         }
     }
+}
+
+// The upright body's documented exceptions to the reach contract (firingWeaponPose, D17: the
+// `body_motion = off` body): the light suit's thumper on its side-arm carrier from +53 degrees up
+// and the heavy suit's chaingun M on its medium carrier from +80 to +83.
+bool uprightReachException(suit::SuitType suit, weapon::WeaponType w, Category carrier,
+                           int pitch_deg) {
+    if (suit == suit::SuitType::k_light && w == weapon::WeaponType::k_thumper &&
+        carrier == Category::k_side_arm) {
+        return pitch_deg >= 53;
+    }
+    if (suit == suit::SuitType::k_heavy && w == weapon::WeaponType::k_chaingun_m &&
+        carrier == Category::k_medium) {
+        return pitch_deg >= 80 && pitch_deg <= 83;
+    }
+    return false;
+}
+
+// firingWeaponPose's reach contract on the upright body (zero motion, the right k_shoulder_joint
+// centre of bodyPartPoses): the right hand reaches the grip of every hand-held gun but the ball
+// launcher at every whole-degree view pitch from -89 to +89, except the two documented cases.
+TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGripButTheDocumentedCases) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const carrier :
+             {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, carrier) == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                if (w == weapon::WeaponType::k_ball_launcher) continue;
+                HoldCase const hc = heldBy(suit, w, carrier);
+                ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
+                PlayerState state = holding(suit, hc.weapons, hc.slot);
+                state.body.grounded = true;
+                for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
+                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+                        if (uprightReachException(suit, w, carrier, pitch_deg)) continue;
+                        WeaponAim const aim =
+                            aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                        Vec3<Length> const shoulder =
+                            partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_shoulder_joint,
+                                   BodySide::k_right)
+                                .a;
+                        WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
+                        EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
+                                            b.forward * toPalm(suit) - shoulder),
+                                  reachOf(suit))
+                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
+                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
+                            << pitch_deg;
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- steadying ranges (PLAN-body-motion, developer decision D15 3) ---
+
+// The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
+// ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is
+// `steadyingBottomDeg`.
+int steadyingTopDeg(suit::SuitType suit, weapon::WeaponType w) {
+    using W = weapon::WeaponType;
+    switch (suit) {
+        case suit::SuitType::k_light:
+            return w == W::k_ball_launcher ? 55 : 89;
+        case suit::SuitType::k_medium:
+            return w == W::k_ball_launcher ? 42 : 89;
+        case suit::SuitType::k_heavy:
+        case suit::SuitType::k_count:
+            break;
+    }
+    switch (w) {
+        case W::k_pistol:
+            return 53;
+        case W::k_shotgun:
+            return 57;
+        case W::k_thumper:
+            return 47;
+        case W::k_ball_launcher:
+            return 28;
+        case W::k_chaingun_s:
+            return 67;
+        case W::k_chaingun_m:
+            return 60;
+        case W::k_grenade_launcher_s:
+            return 72;
+        default:
+            return 89;
+    }
+}
+
+// The lower end of the same range: -49 for the heavy suit's ball launcher, -87 for every other.
+int steadyingBottomDeg(suit::SuitType suit, weapon::WeaponType w) {
+    return suit == suit::SuitType::k_heavy && w == weapon::WeaponType::k_ball_launcher ? -49 : -87;
+}
+
+// With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
+// the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
+// documented range, for every gun a small or medium carrier holds. Pinned so the ranges cannot
+// shrink.
+TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsDocumentedRange) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, carrier) == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                HoldCase const hc = heldBy(suit, w, carrier);
+                ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
+                PlayerState state = holding(suit, hc.weapons, hc.slot);
+                state.body.grounded = true;
+                for (double const yaw_deg : {0.0, 200.0}) {
+                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    for (int pitch_deg = steadyingBottomDeg(suit, w);
+                         pitch_deg <= steadyingTopDeg(suit, w); ++pitch_deg) {
+                        WeaponAim const aim =
+                            aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                        ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
+                        HumanArmPose const left =
+                            humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).left;
+                        EXPECT_EQ(left.hold, HandHold::k_steady)
+                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
+                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
+                            << pitch_deg;
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 // --- posedBodyPartPoses ---
@@ -1833,6 +1979,112 @@ TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
                 }
             }
         }
+    }
+}
+
+// PLAN-body-motion smoke: per suit, through stepWorld on a flat floor, the agent jets up and
+// forward, flies, lands and skis, with a BodyMotionHold resolved every tick at the tick's time.
+// Airborne with forward speed the root pitch turns positive and never passes the largest target
+// seen; after landing it decays toward zero without changing sign; skiing the drop rises toward
+// crouchDrop without passing it; the held gun's box is the same with and without the motion;
+// every posed skeleton frame is orthonormal.
+TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState agent;
+        agent.agent_id = k_shooter;
+        agent.suit_type = suit;
+        agent.vitals.energy = suit::describe(suit).energy;
+        agent.vitals.armor = suit::describe(suit).armor;
+        agent.body.grounded = true;
+        agent.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+        agent.body.prev_position = agent.body.position;
+        agent.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.slots.previous = agent.slots.current;
+        WorldState world;
+        world.agents.push_back(agent);
+
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(0.0);
+        BodyMotionHold hold;
+        int airborne_ticks = 0;
+        int landed_ticks = 0;
+        int ski_ticks = 0;
+        bool was_airborne = false;
+        bool landed = false;
+        double largest_lean_target = 0.0;
+        double previous_pitch = 0.0;
+        Length previous_drop = 0.0 * mm;
+        for (int t = 0; t < 600; ++t) {
+            // Jet up and forward for the first 40 ticks, then coast, land and ski. The fixture's
+            // clamped (slice) mode moves along +x with the right key, the view faces +x.
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            in.controls.jet_held = t < 40;
+            in.controls.thrust_z = t < 40 ? 1 : 0;
+            in.controls.move_right = t < 40;
+            in.controls.ski_held = landed;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            world = stepWorld(world, wi, map, nullptr, nullptr);
+            PlayerState const& a = world.agents.front();
+            WeaponAim const aim = weaponAimOf(a);
+            BodyMotion const target = bodyMotionTarget(a, aim);
+            BodyMotion const m = resolveBodyMotion(hold, a, aim, toNanos(world.tick));
+            pruneBodyMotionHold(hold);
+
+            std::size_t const held = a.slots.current;
+            std::optional<WeaponBoxPose> const moved_box =
+                weaponBoxPoses(a, aim, world.tick, m)[held];
+            std::optional<WeaponBoxPose> const upright_box =
+                weaponBoxPoses(a, aim, world.tick)[held];
+            ASSERT_TRUE(moved_box.has_value() && upright_box.has_value());
+            expectVecNear(upright_box->center, moved_box->center, 1e-9 * mm);
+            EXPECT_EQ(upright_box->forward.x, moved_box->forward.x);
+            EXPECT_EQ(upright_box->forward.y, moved_box->forward.y);
+            EXPECT_EQ(upright_box->forward.z, moved_box->forward.z);
+            EXPECT_EQ(upright_box->up.z, moved_box->up.z);
+
+            SkeletonPose const skeleton = posedSkeleton(a, aim, world.tick, m);
+            for (BoneFrame const& f : skeleton.bones) {
+                EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.up, f.right), 0.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
+            }
+
+            bool const airborne =
+                !a.body.grounded && !a.body.structure_supported && !a.body.wall_supported;
+            double const ahead =
+                dot(Vec3<double>{static_cast<double>(a.body.velocity.x.numerical_value_in(mm / s)),
+                                 static_cast<double>(a.body.velocity.y.numerical_value_in(mm / s)),
+                                 0.0},
+                    detail::headingBasis(aim.frame).horizontal);
+            if (airborne && ahead > 0.0) {
+                ++airborne_ticks;
+                largest_lean_target = std::max(largest_lean_target, target.root_pitch);
+                EXPECT_GT(m.root_pitch, 0.0) << "tick " << t;
+                EXPECT_LE(m.root_pitch, largest_lean_target + 1e-12) << "tick " << t;
+                was_airborne = true;
+            } else if (was_airborne && !airborne) {
+                landed = true;
+                ++landed_ticks;
+                EXPECT_GE(m.root_pitch, 0.0) << "tick " << t;
+                EXPECT_LE(m.root_pitch, previous_pitch) << "tick " << t;
+                if (a.body.skiing) {
+                    ++ski_ticks;
+                    EXPECT_GE(m.drop, previous_drop) << "tick " << t;
+                    EXPECT_LE(m.drop, crouchDrop(suit)) << "tick " << t;
+                }
+            }
+            previous_pitch = m.root_pitch;
+            previous_drop = m.drop;
+        }
+        EXPECT_GT(airborne_ticks, 0);
+        EXPECT_GT(landed_ticks, 0);
+        EXPECT_GT(ski_ticks, 0);
+        EXPECT_GT(previous_drop, 0.0 * mm);
     }
 }
 

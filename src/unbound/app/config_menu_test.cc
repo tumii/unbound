@@ -143,6 +143,18 @@ TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
+// PLAN-body-motion: body_motion is read off `config` into every frame's scene, so it is live
+// despite the graphics section (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "body_motion") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "body_motion missing from the descriptor table";
+}
+
 // PLAN-add-glow: glow_percent is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
@@ -176,13 +188,15 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
 // PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp). PLAN-suit-body-model:
-// suit_model is read off `config` into every frame's scene.
+// suit_model is read off `config` into every frame's scene. PLAN-body-motion: body_motion
+// likewise.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
+        if (field.key == "body_motion") continue;
         if (field.key == "glow_percent") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;

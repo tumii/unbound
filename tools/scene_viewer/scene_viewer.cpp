@@ -731,6 +731,7 @@ int main(int argc, char** argv) {
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
         scene.suit_model = script.suit_model;
+        scene.body_motion = script.body_motion;
         scene.glow_percent = script.glow_percent;
         // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
         // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.

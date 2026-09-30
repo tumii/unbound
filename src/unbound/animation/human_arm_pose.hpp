@@ -598,14 +598,14 @@ namespace detail {
 ///   yields); below, `heading.right` stands for `K.right` and `up` in a hint for `K.up` (the
 ///   heading's `right` and world up with the zero motion); the ready pose is `T`'s arm bones
 ///   (`k_ready` below); "left shoulder" in the `k_steady`, `k_laser` and `k_reload` targets is the
-///   left upper-arm origin of `restSkeletonPose(state, aim.frame)`, the zero-motion shoulder, so
-///   those targets do not move with `motion` (the arm still reaches for them from `T`'s
-///   shoulder); `levelUp(f, side)` is world up made orthogonal to `f` and normalised, or, when that
-///   is shorter than 1e-6, `side` made orthogonal to `f` and normalised; `s = +1` for the right
-///   hand and `-1` for the left. `c_class = carrierClass(state.suit_type, state.loadout.weapons,
-///   current)`, `weapon = state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim,
-///   current)` with its `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))`
-///   (same centre and axes: the impaler's spine, every other weapon's own envelope).
+///   left upper-arm origin of `T`, the posed shoulder the arm reaches from (PLAN-body-motion,
+///   developer decision D15 2; with the zero motion the rest shoulder); `levelUp(f, side)` is world
+///   up made orthogonal to `f` and normalised, or, when that is shorter than 1e-6, `side` made
+///   orthogonal to `f` and normalised; `s = +1` for the right hand and `-1` for the left. `c_class
+///   = carrierClass(state.suit_type, state.loadout.weapons, current)`, `weapon =
+///   state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim, current)` with its
+///   `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))` (same centre and
+///   axes: the impaler's spine, every other weapon's own envelope).
 ///
 ///   Hand targets. Each arm is computed from a hand target: a palm point `P`, the hand's `f`
 ///   (`hand_forward`) and `u` (`hand_up`), unit and orthogonal, and a grip. The arm's wrist target
@@ -788,10 +788,30 @@ namespace detail {
 ///   before this parameter existed; every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
 ///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
-///   palm target on a held gun (`grip` on `B` or on a blend toward it, the `k_steady` target, the
-///   `k_reload` target) and the laser wrist target `W` are unchanged by `motion`; the hand-over
-///   key and the unequip poses the hands grip are `swingKeyframe` and `unequipSwingPose` with
-///   `motion`. Pure.
+///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady check
+///   and the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the laser
+///   wrist target `W` are measured from `T`'s left shoulder and so follow it (PLAN-body-motion,
+///   decision D15 2); the hand-over key and the unequip poses the hands grip are `swingKeyframe`
+///   and `unequipSwingPose` with `motion`.
+///
+///   Steadying ranges (PLAN-body-motion, developer decision D15 3; measured, not derived). With
+///   the standing motion `bodyMotionTarget(state, aim)` of animation/body_motion_drive.hpp
+///   (`body.grounded` set, not skiing), a settled hold (`slotSwitchProgress(state, now) == 1`, no
+///   reload, no melee swing, the laser not shown), the target 10 m out on the view ray and
+///   `state.look.view_yaw` the view's yaw, the left hand of a small- or medium-carried gun holds
+///   `k_steady` at every view pitch in the gun's range below and may take its non-steadying pose
+///   (`k_ready`) outside it (the hand lets go at steep pitch rather than stretch off the gun).
+///   Pitches below -87 degrees are not covered (the held gun's roll there is out of scope, D15 4).
+///   Measured at 0.05-degree steps on the tables of 2026-09-30, in degrees, the same on the small
+///   and the medium carrier:
+///   - light: every gun [-87, 89] except the ball launcher [-87, 55].
+///   - medium: every gun [-87, 89] except the ball launcher [-87, 42].
+///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-49, 28],
+///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
+///     [-87, 89].
+///   (Re-measured in PLAN-body-motion fix round 1 with the waist bend and the 15-degree downward
+///   torso share.)
+///   Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
@@ -805,8 +825,6 @@ namespace detail {
     Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
     HumanArmPose const ready_left = detail::readyArmPose(torso, BodySide::k_left);
     HumanArmPose const ready_right = detail::readyArmPose(torso, BodySide::k_right);
-    Vec3<Length> const rest_left_shoulder =
-        restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_left_upper_arm)].origin;
     HandTarget const ready_left_hand = detail::readyHand(suit, ready_left);
     HandTarget const ready_right_hand = detail::readyHand(suit, ready_right);
     auto const current = static_cast<InventorySlot>(state.slots.current);
@@ -860,7 +878,7 @@ namespace detail {
                                 grip_box.forward * (to_palm + edge_front - palm_ahead) +
                                 grip_box.right * inward;
             std::optional<Vec3<Length>> const steady =
-                leftSteadyPoint(steady_box, rest_left_shoulder, reach * k_steady_reach_fraction);
+                leftSteadyPoint(steady_box, ready_left.shoulder, reach * k_steady_reach_fraction);
             if (steady.has_value()) {
                 left_hold = HandHold::k_steady;
                 left = detail::handFromWrist(suit, *steady, grip_box.forward, -grip_box.up,
@@ -877,7 +895,7 @@ namespace detail {
     }
     if (laserShown(state) || carrier == Category::k_arm) {
         left_hold = HandHold::k_laser;
-        left = fist_along(rest_left_shoulder + aim.frame * (reach * k_laser_reach_fraction),
+        left = fist_along(ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
                           aim.frame);
     }
 
@@ -981,7 +999,7 @@ namespace detail {
                 held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
         }
         Vec3<Length> const wrist =
-            detail::clampedToReach(rest_left_shoulder, point - held.forward * to_palm, reach);
+            detail::clampedToReach(ready_left.shoulder, point - held.forward * to_palm, reach);
         HandTarget const on =
             detail::handFromWrist(suit, wrist, held.forward, -held.up, HandGrip::k_fist);
         if (left_hold == HandHold::k_ready) {
