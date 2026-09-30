@@ -1015,10 +1015,10 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
 ///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself.
 ///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
-///   ever draws while `aim_hud` holds, which already implies a real body -- never a spectator
-///   following one, per `HudState::aim_hud`'s own doc), viewport_h for sizing, and `std::nullopt`
-///   for the view yaw while `hud_state.slice_view` (the 2D side view has no meaningful yaw-
-///   relative bearing) instead of `hud_state.compass_yaw_rad`.
+///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
+///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
+///   `std::nullopt` for the view yaw while `hud_state.slice_view` (the 2D side view has no
+///   meaningful yaw- relative bearing) instead of `hud_state.compass_yaw_rad`.
 void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect, float viewport_w,
                           float viewport_h) {
     if (hud_state.crosshair == nullptr) return;
@@ -1915,16 +1915,37 @@ void drawTransportElement(PlaybackView const& playback, render::HudRect const& r
     }
 }
 
-/// \brief Draws a `speed_dial` element: a "-" button, the playback percent ("<n> %", a click
-///   resets it) and a "+" button.
+/// \brief Draws a `speed_dial` element (`render::speedDialLayout`): a "-" button, the playback
+///   percent ("<n> %", a click resets it) and a "+" button on top, and below them the speed bar:
+///   a track with a centre tick at 0 %, the span from 0 % to the current speed filled, and a
+///   handle at the current speed.
 void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
-    std::array<render::HudRect, 3> const parts = render::speedDialParts(rect);
+    render::SpeedDialLayout const dial = render::speedDialLayout(rect);
+    std::array<render::HudRect, 3> const& parts = dial.buttons;
     drawHudButton(draw_list, parts[0]);
     drawHudButton(draw_list, parts[2]);
-    float const label_px = std::min(e.font_px, rect.h * 0.6f);
+    render::HudRect const& bar = dial.bar;
+    float const track_h = std::max(2.0f, bar.h * 0.4f);
+    float const track_y = bar.y + (bar.h - track_h) * 0.5f;
+    ImVec2 const track_min(bar.x, track_y);
+    ImVec2 const track_max(bar.x + bar.w, track_y + track_h);
+    draw_list->AddRectFilled(track_min, track_max, IM_COL32(40, 40, 40, 200));
+    float const zero_x = bar.x + bar.w * 0.5f;
+    float const handle_x = dial.handleX(playback.speed_fraction);
+    draw_list->AddRectFilled(ImVec2(std::min(zero_x, handle_x), track_y),
+                             ImVec2(std::max(zero_x, handle_x), track_y + track_h),
+                             IM_COL32(200, 200, 200, 230));
+    draw_list->AddRect(track_min, track_max, IM_COL32(200, 200, 200, 255));
+    draw_list->AddLine(ImVec2(zero_x, bar.y), ImVec2(zero_x, bar.y + bar.h),
+                       IM_COL32(200, 200, 200, 255), 1.0f);
+    float const handle_half_w = std::max(3.0f, bar.h * 0.2f);
+    draw_list->AddRectFilled(ImVec2(handle_x - handle_half_w, bar.y),
+                             ImVec2(handle_x + handle_half_w, bar.y + bar.h),
+                             IM_COL32(255, 255, 255, 255), 2.0f);
+    float const label_px = std::min(e.font_px, parts[0].h * 0.8f);
     drawCenteredInRect(draw_list, parts[0], "-", label_px);
     drawCenteredInRect(draw_list, parts[2], "+", label_px);
     std::string const percent = std::to_string(playback.percent) + " %";
@@ -1934,7 +1955,8 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
 /// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
 ///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
 ///   FrameScene) allow `element` to draw at all this frame.
-/// \detail fps/ping always draw; text/line/circle/keymap/crosshair need aim_hud; minimap needs
+/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; crosshair needs
+///   crosshair_hud (aim_hud or a first-person follow); minimap needs
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
@@ -1954,8 +1976,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_line:
         case render::HudElementType::k_circle:
         case render::HudElementType::k_keymap:
-        case render::HudElementType::k_crosshair:
             return hud_state.aim_hud;
+        case render::HudElementType::k_crosshair:
+            return hud_state.crosshair_hud;
         case render::HudElementType::k_minimap:
             return hud_state.world_hud && !hud_state.slice_view;
         case render::HudElementType::k_bar:

@@ -133,15 +133,14 @@ struct HudStateInput {
 ///   input.followed ? *input.followed : input.snapshot` (a bodiless spectator never shows the
 ///   ego's stale bars: the followed agent's own state, or nothing while free-flying). Every other
 ///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
-///   `gameplay_hud`, `aim_hud`, `world_hud`, `slice_view` and `viewer_heading_yaw_override` are
-///   left at their defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not
-///   the caller.
-///   `modal_open` is copied straight from `input.modal_open` (it is the caller's own decision, not
-///   derived from anything else here). `compass_yaw_rad = has_player_state ?
-///   yawFromQuantum(snapshot.view_yaw) : nullopt` (with `snapshot` the followed agent's state when
-///   following, per the rule above) -- the one derived field besides `has_player_state`/
-///   `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements`, `event_log` are
-///   copied through like every other field. Pure.
+///   `gameplay_hud`, `aim_hud`, `crosshair_hud`, `world_hud`, `slice_view` and
+///   `viewer_heading_yaw_override` are left at their defaults -- each backend's `drawFrame` fills
+///   them from the `FrameScene`, not the caller. `modal_open` is copied straight from
+///   `input.modal_open` (it is the caller's own decision, not derived from anything else here).
+///   `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) : nullopt` (with
+///   `snapshot` the followed agent's state when following, per the rule above) -- the one derived
+///   field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`, `fov_deg`,
+///   `announcements`, `event_log` are copied through like every other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal

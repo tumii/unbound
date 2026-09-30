@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 
 // playback_clock.hpp: PlaybackClock's speed steps, pause, advance and jumps (PLAN-replay-playback
@@ -316,6 +317,41 @@ TEST(PlaybackClockSetEndTest, JumpsClampToTheNewEnd) {
     clock.setEnd(at(k_end + 1'000'000'000));
     clock.jumpBy(at(100'000'000'000));
     EXPECT_QUANTITY_EQ(at(k_end + 1'000'000'000), clock.position());
+}
+
+// -- setSpeed ------------------------------------------------------------------------------
+
+TEST(PlaybackClockSetSpeedTest, SetsTheSnappedSpeed) {
+    for (int const p : {-k_speed_max_percent, -3 * k_speed_step_percent, k_speed_step_percent, 250,
+                        k_speed_max_percent, 0, 1, -1, 101, 10'000, -10'000}) {
+        PlaybackClock clock = makeClock();
+        clock.setSpeed(p);
+        EXPECT_EQ(clock.percent(), snappedPlaybackPercent(p)) << p;
+    }
+}
+
+TEST(PlaybackClockSetSpeedTest, KeepsPositionPauseAndJumps) {
+    PlaybackClock clock = makeClock();
+    clock.jumpTo(at(k_start + 3'000'000'000));
+    clock.togglePause();
+    NanosecondI64 const position = clock.position();
+    std::uint64_t const jumps = clock.jumps();
+    clock.setSpeed(-200);
+    EXPECT_QUANTITY_EQ(position, clock.position());
+    EXPECT_TRUE(clock.paused());
+    EXPECT_EQ(clock.jumps(), jumps);
+    clock.togglePause();
+    clock.setSpeed(150);
+    EXPECT_FALSE(clock.paused());
+}
+
+TEST(PlaybackClockSetSpeedTest, AdvanceRunsAtTheSetSpeed) {
+    PlaybackClock clock = makeClock();
+    clock.jumpTo(at(k_start + 5'000'000'000));
+    NanosecondI64 const from = clock.position();
+    clock.setSpeed(-200);
+    clock.advance(at(1'000'000'000));
+    EXPECT_QUANTITY_EQ(from - at(2'000'000'000), clock.position());
 }
 
 }  // namespace

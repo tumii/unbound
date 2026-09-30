@@ -104,6 +104,45 @@ struct TimelineLayout {
 ///   `rect.h` tall at `rect.y`. Pure.
 [[nodiscard]] std::array<HudRect, 3> speedDialParts(HudRect const& rect);
 
+/// \brief The share of a `speed_dial` element's height its button row takes; the speed bar takes
+///   the rest, below it.
+inline constexpr float k_speed_dial_row_share = 0.6f;
+
+/// \brief A `speed_dial` element's parts (developer playtest 2026-09-30, "speed dial shall also
+///   be a bar"): the minus button, label and plus button row on top, and a draggable speed bar
+///   below it. The bar spans the full speed range, fraction 0 at its left edge (full reverse) to 1
+///   at its right edge (full forward); the caller maps a fraction to a speed and back
+///   (unbound/common/playback_speed.hpp's `playbackPercentAtFraction` /
+///   `playbackFractionOfPercent`, `PlaybackView::speed_fraction`), so render holds no speed range.
+struct SpeedDialLayout {
+    /// \brief `speedDialParts` of the top `k_speed_dial_row_share` of the rect's height.
+    std::array<HudRect, 3> buttons{};
+    /// \brief The rect's full width and its remaining height below the button row.
+    HudRect bar;
+    /// \brief The bar fraction at screen x: `(x - bar.x) / bar.w` clamped to [0, 1]; 0 when
+    ///   `bar.w` is not positive.
+    [[nodiscard]] double fractionAt(float x) const;
+    /// \brief The handle's screen x for bar fraction `fraction`: `bar.x + clamp(fraction, 0, 1) *
+    ///   bar.w` (a NaN counts as 0).
+    [[nodiscard]] float handleX(double fraction) const;
+};
+
+/// \brief The parts of a `speed_dial` element at `rect`: `row = (rect.x, rect.y, rect.w, rect.h *
+///   k_speed_dial_row_share)`, `buttons = speedDialParts(row)`, `bar = (rect.x, rect.y + row.h,
+///   rect.w, rect.h - row.h)`. Pure.
+/// \detail Hit testing (`spectatorHudHit`) uses half-open rects and checks the buttons before
+///   the bar, so the row/bar boundary line belongs to the bar (the row ends there) and a point on
+///   a shared edge goes to the button; a point on the bar's left edge gives fraction 0, the right
+///   edge (`bar.x + bar.w`) is outside the element.
+[[nodiscard]] SpeedDialLayout speedDialLayout(HudRect const& rect);
+
+/// \brief The speed-bar fraction under screen x on a `speed_dial` element `e` of a `w` x `h`
+///   viewport: `speedDialLayout(resolveHudRect(e, w, h, 0, 0)).fractionAt(x)` (the speed-bar
+///   drag, like `timelineSeekNs` for the timeline scrub). Does not look at `e.type`, y or any
+///   playback state. Pure.
+/// \pre w > 0 && h > 0.
+[[nodiscard]] double speedBarFraction(HudElement const& e, int w, int h, float x);
+
 /// \brief The rows a `player_list` of `team` lists, in `rows` order: every row for team 0, else
 ///   the rows whose `team` equals it. Pure.
 [[nodiscard]] std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows,
@@ -132,6 +171,7 @@ enum class SpectatorHudActionKind : std::uint8_t {
     k_faster,
     k_slower,
     k_reset_speed,
+    k_set_speed,
 };
 
 /// \brief A spectator HUD click's action and its argument.
@@ -141,8 +181,12 @@ struct SpectatorHudAction {
     std::uint64_t agent_id = 0;
     /// \brief `k_seek`: the recording time; `k_jump_by`: the signed delta.
     std::int64_t ns = 0;
+    /// \brief `k_set_speed`: the bar fraction under the press (`SpeedDialLayout::fractionAt`, in
+    ///   [0, 1]); the caller turns it into a speed.
+    double fraction = 0.0;
     /// \brief The index into `HudLayout::elements` of the element hit (the timeline a `k_seek`
-    ///   scrubs on while the button stays down, see `timelineSeekNs`).
+    ///   scrubs on, or the speed dial a `k_set_speed` drags on, while the button stays down, see
+    ///   `timelineSeekNs` and `speedBarFraction`).
     std::size_t element_index = 0;
 };
 
@@ -176,8 +220,10 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///     0).fractionAt(x) * (end_ns - start_ns))`.
 ///   - `transport`: a point in button i of `transportButtons(rect)` gives `k_toggle_pause` for the
 ///     middle button, else `k_jump_by` with `ns = k_transport_jump_ns[i]`.
-///   - `speed_dial`: `speedDialParts(rect)` minus -> `k_slower`, label -> `k_reset_speed`, plus ->
-///     `k_faster`.
+///   - `speed_dial`: with `l = speedDialLayout(rect)`: `l.buttons` minus -> `k_slower`, label ->
+///     `k_reset_speed`, plus -> `k_faster`; a point in `l.bar` -> `k_set_speed` with `fraction =
+///     l.fractionAt(x)` (the
+///     element index lets the caller keep dragging, see `speedBarFraction`).
 ///   `timeline`, `transport` and `speed_dial` hit only while `hud_state.playback` is non-null and
 ///   `active`. Every action carries `element_index`, the hit element's index in
 ///   `layout.elements`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback`

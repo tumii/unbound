@@ -59,7 +59,8 @@ std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const
             return std::nullopt;
         }
         case HudElementType::k_speed_dial: {
-            std::array<HudRect, 3> const parts = speedDialParts(rect);
+            SpeedDialLayout const dial = speedDialLayout(rect);
+            std::array<HudRect, 3> const& parts = dial.buttons;
             if (contains(parts[0], x, y)) {
                 return SpectatorHudAction{SpectatorHudActionKind::k_slower, 0, 0};
             }
@@ -68,6 +69,11 @@ std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const
             }
             if (contains(parts[2], x, y)) {
                 return SpectatorHudAction{SpectatorHudActionKind::k_faster, 0, 0};
+            }
+            if (contains(dial.bar, x, y)) {
+                SpectatorHudAction action{SpectatorHudActionKind::k_set_speed, 0, 0};
+                action.fraction = dial.fractionAt(x);
+                return action;
             }
             return std::nullopt;
         }
@@ -177,6 +183,30 @@ std::array<HudRect, 3> speedDialParts(HudRect const& rect) {
     float const label_w = std::max(0.0f, rect.w - 2.0f * side);
     return {HudRect{rect.x, rect.y, side, side}, HudRect{rect.x + side, rect.y, label_w, side},
             HudRect{rect.x + rect.w - side, rect.y, side, side}};
+}
+
+double SpeedDialLayout::fractionAt(float x) const {
+    if (bar.w <= 0.0f) return 0.0;
+    return std::clamp(static_cast<double>(x - bar.x) / static_cast<double>(bar.w), 0.0, 1.0);
+}
+
+float SpeedDialLayout::handleX(double fraction) const {
+    double const f = std::isnan(fraction) ? 0.0 : std::clamp(fraction, 0.0, 1.0);
+    return bar.x + static_cast<float>(f) * bar.w;
+}
+
+SpeedDialLayout speedDialLayout(HudRect const& rect) {
+    float const row_h = rect.h * k_speed_dial_row_share;
+    SpeedDialLayout layout;
+    layout.buttons = speedDialParts(HudRect{rect.x, rect.y, rect.w, row_h});
+    layout.bar = HudRect{rect.x, rect.y + row_h, rect.w, rect.h - row_h};
+    return layout;
+}
+
+double speedBarFraction(HudElement const& e, int w, int h, float x) {
+    return speedDialLayout(
+               resolveHudRect(e, static_cast<float>(w), static_cast<float>(h), 0.0f, 0.0f))
+        .fractionAt(x);
 }
 
 std::size_t playerListCapacity(HudRect const& rect, float font_px) {
