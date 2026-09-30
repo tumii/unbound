@@ -72,6 +72,18 @@ cc_library(
     ],
 )
 
+# PLAN-spectator-hud: one resolved spectator player-list row, a data leaf so HudState (render:api)
+# can point at rows that ui:spectator_rows builds without render reaching ui.
+cc_library(
+    name = "spectator_row",
+    hdrs = ["spectator_row.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+    ],
+)
+
 # The display unit a speed reading is drawn in (PLAN-hud-polish): SpeedUnit plus its config-token
 # and km/h conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
 cc_library(

@@ -399,3 +399,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-spectator-hud: the spectator HUD's player-list rows (buildSpectatorRows) and the weapon
+# text badge (weaponBadge); pure. The row type is the render:spectator_row data leaf.
+cc_library(
+    name = "spectator_rows",
+    srcs = ["spectator_rows.cpp"],
+    hdrs = ["spectator_rows.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:spectator_row",
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:bot_name",
+        "//unbound/game:shield",
+    ],
+)
