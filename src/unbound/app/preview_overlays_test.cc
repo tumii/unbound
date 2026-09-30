@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -149,7 +150,9 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPoint
     EXPECT_EQ(*out.lasered_agent, 1u);
     ASSERT_EQ(out.tubes.size(), 1u);  // show_path is off: the only tube is agent 1's
     PlayerState const& target = scene.world.agents[1];
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[0]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[0]);
 }
 
 TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
@@ -161,7 +164,9 @@ TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
     ASSERT_EQ(out.tubes.size(), 2u);
     expectTubeMatches(predictFor(scene, *in.path_subject, in.held), out.tubes[0]);
     PlayerState const& target = scene.world.agents[1];
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[1]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[1]);
 }
 
 TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
@@ -211,7 +216,9 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
     ASSERT_EQ(out.tubes.size(), 2u);
     PlayerState const& target = scene.world.agents[1];
     expectTubeMatches(predictFor(scene, target, in.held), out.tubes[0]);
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[1]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[1]);
 }
 
 // --- previewWorld ---
@@ -713,7 +720,9 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
     ASSERT_EQ(own.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
     expectTubeMatches(
-        withoutBodyCentres(predictFor(scene, target, inferHeldControls(target)), target),
+        withoutBodyCentres(
+            predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+            target),
         own.tubes[0]);
     RenderColor const color = markerBeamColor(turret);
     expectRgb(color.r, color.g, color.b, own.tubes[0].color);
@@ -1002,6 +1011,103 @@ TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsItsLargeWeapon) {
     scene.world.agents[1] = heavyOnItsLargeWeapon(scene.world.agents[1]);
     ASSERT_FALSE(scene.world.agents[1].look.laser_on);
     EXPECT_TRUE(anyLaserShown(scene.world));
+}
+
+// --- PLAN-ground-target-prediction: grounded runners ---
+
+// A grounded agent running along +y (sideways to the ego's +x view) well above walking pace.
+void run(PlayerState& agent) {
+    agent.body.grounded = true;
+    agent.body.velocity = Vec3<ExactSpeed>{
+        0 * (mm / s), std::llround(5.0 * k_infer_run_min_speed_mm_s) * (mm / s), 0 * (mm / s)};
+}
+
+double distanceMm(Vec3d const& a, Vec3d const& b) {
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                          suit::SuitType::k_heavy};
+
+void expectLaseredRunnerTube(suit::SuitType suit) {
+    Scene scene;
+    scene.world.agents[1].suit_type = suit;
+    run(scene.world.agents[1]);
+    PreviewOverlayInputs in = scene.inputs();
+    in.laser_on = true;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
+    ASSERT_EQ(out.tubes.size(), 1u);
+    PlayerState const& target = scene.world.agents[1];
+    std::vector<Vec3d> const& c = out.tubes[0].centers_mm;
+    ASSERT_GE(c.size(), 2u);
+    double const height_mm =
+        MilliMeterF64{suit::describe(target.suit_type).height}.numerical_value_in(mm);
+    EXPECT_GT(distanceMm(c.front(), c.back()), height_mm);
+    expectTubeMatches(predictFor(scene, target, inferHeldControls(target, in.constraint)),
+                      out.tubes[0]);
+}
+
+TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit) {
+    for (suit::SuitType const suit : k_all_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectLaseredRunnerTube(suit);
+    }
+}
+
+void expectMarkedRunnerTube(suit::SuitType suit) {
+    Scene scene;
+    scene.world.agents[1].suit_type = suit;
+    run(scene.world.agents[1]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    ASSERT_EQ(out.tubes.size(), 1u);
+    EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
+    PlayerState const& target = scene.world.agents[1];
+    expectTubeMatches(
+        withoutBodyCentres(predictFor(scene, target, inferHeldControls(target, in.constraint)),
+                           target),
+        out.tubes[0]);
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
+    for (suit::SuitType const suit : k_all_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectMarkedRunnerTube(suit);
+    }
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AMarkedSlowWalkerGetsNoTube) {
+    Scene scene;
+    scene.world.agents[1].body.velocity = Vec3<ExactSpeed>{
+        0 * (mm / s), std::llround(0.2 * k_infer_run_min_speed_mm_s) * (mm / s), 0 * (mm / s)};
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+}
+
+// Smoke: the app's entry point over a frame where a friendly marker turret marks a runner.
+TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
+    CacheScene scene;
+    run(scene.others[0]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.marked_agent = 1;
+    scene.deployables = {turret};
+    PreviewFrame f = scene.frame();
+    f.viewer_team = 1;
+    PreviewOverlayCache cache;
+    PreviewOverlays const& out = cache.update(f);
+    ASSERT_EQ(out.tubes.size(), 1u);
+    EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
+    RenderColor const color = markerBeamColor(turret);
+    expectRgb(color.r, color.g, color.b, out.tubes[0].color);
 }
 
 }  // namespace
