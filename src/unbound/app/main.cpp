@@ -2186,6 +2186,11 @@ int main(int argc, char** argv) {
         // keys count as camera keys only while the spectator camera flies free), and where the
         // SPAWN NOW button sits on this frame's display.
         unbound::app::KillCamBindings killcam_bindings;
+        // The same sets for requestsSpawnRelease in play (developer playtest 2026-09-30, D13): the
+        // spectator (bind_spec_*) and free-fly keys are kill-cam/spectator controls only while a
+        // kill-cam runs or the player spectates, so in play they request the release like any key;
+        // only the view keys stay out.
+        unbound::app::KillCamBindings play_release_bindings;
         {
             auto const add_keys = [](std::vector<int>* out, SDL_Scancode const(&keys)[2]) {
                 for (SDL_Scancode const key : keys) {
@@ -2212,6 +2217,18 @@ int main(int argc, char** argv) {
             }
             add_keys(&killcam_bindings.spawn_now, spawn_now_keys);
             add_keys(&killcam_bindings.screenshot, screenshot_keys);
+            add_keys(&play_release_bindings.playback, time_faster_keys);
+            for (auto const* keys :
+                 {&time_slower_keys, &time_reset_keys, &time_pause_keys, &replay_back_keys,
+                  &replay_forward_keys, &replay_start_keys, &replay_end_keys}) {
+                add_keys(&play_release_bindings.playback, *keys);
+            }
+            for (auto const* keys : {&toggle_view_keys, &view_first_keys, &view_third_1_keys,
+                                     &view_third_2_keys, &view_third_3_keys}) {
+                add_keys(&play_release_bindings.camera, *keys);
+            }
+            add_keys(&play_release_bindings.spawn_now, spawn_now_keys);
+            add_keys(&play_release_bindings.screenshot, screenshot_keys);
             killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
             for (auto const* keys : {&open_menu_keys, &respawn_keys, &map_keys,
                                      &loadout_screen_keys, &chat_keys, &chat_team_keys}) {
@@ -2219,6 +2236,9 @@ int main(int argc, char** argv) {
             }
             killcam_bindings.window_mode.push_back(static_cast<int>(SDL_SCANCODE_F11));
             killcam_bindings.window_mode_with_alt.push_back(static_cast<int>(SDL_SCANCODE_RETURN));
+            play_release_bindings.window_mode = killcam_bindings.window_mode;
+            play_release_bindings.window_mode_with_alt = killcam_bindings.window_mode_with_alt;
+            play_release_bindings.screens = killcam_bindings.screens;
         }
         unbound::app::ScreenRect const spawn_button_rect =
             unbound::app::spawnButtonRect(static_cast<int>(ImGui::GetIO().DisplaySize.x),
@@ -2411,7 +2431,7 @@ int main(int argc, char** argv) {
                 std::optional<unbound::app::KillCamInputEvent> const play_input =
                     killcam_input_event(event);
                 if (in_play && play_input.has_value() &&
-                    unbound::app::requestsSpawnRelease(*play_input, killcam_bindings,
+                    unbound::app::requestsSpawnRelease(*play_input, play_release_bindings,
                                                        /*over_hud_action=*/false)) {
                     if (view->local.spawn_release_ready) {
                         release_spawn(std::nullopt);

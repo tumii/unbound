@@ -591,7 +591,8 @@ inline constexpr std::array
 ///     of its points, `|right|` plus the radius or half extent and `|forward|` plus the radius or
 ///     half extent are both `<= radius`); the elbow is below the shoulder and the wrist forward
 ///     of the elbow; the backpack's front face is at or behind the chest's back face plus 20 mm.
-///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right / 4 : 0,
+///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right * 4 / 5 :
+///   0,
 ///     backpack_rear, backpack_top)` (`derivedArmRoot`); the large arm's root is
 ///     `(-(backpack_half.right*4/5), backpack_forward + backpack_half.forward, backpack_top)`; both
 ///     pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; `handover ==

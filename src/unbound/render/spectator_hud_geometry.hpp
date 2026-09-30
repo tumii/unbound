@@ -130,6 +130,10 @@ struct SpeedDialLayout {
 /// \brief The parts of a `speed_dial` element at `rect`: `row = (rect.x, rect.y, rect.w, rect.h *
 ///   k_speed_dial_row_share)`, `buttons = speedDialParts(row)`, `bar = (rect.x, rect.y + row.h,
 ///   rect.w, rect.h - row.h)`. Pure.
+/// \detail Hit testing (`spectatorHudHit`) uses half-open rects and checks the buttons before
+///   the bar, so the row/bar boundary line belongs to the bar (the row ends there) and a point on
+///   a shared edge goes to the button; a point on the bar's left edge gives fraction 0, the right
+///   edge (`bar.x + bar.w`) is outside the element.
 [[nodiscard]] SpeedDialLayout speedDialLayout(HudRect const& rect);
 
 /// \brief The speed-bar fraction under screen x on a `speed_dial` element `e` of a `w` x `h`
