@@ -81,6 +81,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        ":killcam",
         ":playback_command",
         ":session",
         "//src/unbound/audio:sound",
