@@ -1,6 +1,6 @@
 # PLAN-win6-portable-verify: build the zip on the Windows PC, run it on a clean PC, host over the Internet
 
-Status: ready
+Status: draft (was done in most parts, needs to be re-phrased) 
 High pair: no
 Run mode: **interactive — developer + Windows tester, a second Windows PC (or VM) with no developer tools, two Internet connections.** No coder is briefed. Runs last in the series; every failure goes back to the orchestrator as a finding against the plan named in the row.
 Backlog source: docs/backlog/housekeeping.md ("Windows pipeline", Internet test)
