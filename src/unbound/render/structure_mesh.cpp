@@ -503,6 +503,125 @@ void suppressContinuedCreases(std::vector<StructurePlanarFace> const& faces,
     }
 }
 
+/// \brief The outward unit normal of the flat facet through `p0`, `p1`, `p2`, flipped when needed
+///   so it points along `outward_hint` (any vector with a positive component along the true
+///   outward direction).
+Vec3d facetNormal(Vec3d const& p0, Vec3d const& p1, Vec3d const& p2, Vec3d const& outward_hint) {
+    Vec3d const n = normalize(cross(p1 - p0, p2 - p0));
+    return dot(n, outward_hint) < 0.0 ? n * -1.0 : n;
+}
+
+/// \brief Emits a k_frustum: `segments` side facets starting at world +x, CCW seen from +z, plus a
+///   bottom cap and (when top_radius_mm > 0) a top cap fan of `segments` triangles.
+/// \detail Side facet i joins the rims at angles 2*pi*i/segments and 2*pi*(i+1)/segments; with a
+///   zero top radius it is a triangle up to the apex. Crease edges are the bottom rim and the top
+///   rim (top_radius_mm > 0); seams and cap spokes are not. local_position: side (theta * (r_b +
+///   r_t) / 2, rho, z - z0), caps (x - cx, y - cy, z - z0). Yaw ignored.
+void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
+    double const r_b = s.radius_mm;
+    double const r_t = s.top_radius_mm;
+    double const z0 = s.center_z_mm - s.half_z_mm;
+    double const z1 = s.center_z_mm + s.half_z_mm;
+    double const mean_radius = 0.5 * (r_b + r_t);
+    bool const apex = r_t <= 0.0;
+    Vec3d const bottom_center{s.center_x_mm, s.center_y_mm, z0};
+    Vec3d const top_center{s.center_x_mm, s.center_y_mm, z1};
+    auto const angle_of = [&](int i) {
+        return 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(segments);
+    };
+    auto const rim = [&](double theta, double radius, double z) {
+        return Vec3d{s.center_x_mm + radius * std::cos(theta),
+                     s.center_y_mm + radius * std::sin(theta), z};
+    };
+    auto const cap_local = [&](Vec3d const& p) {
+        return Vec3d{p.x - s.center_x_mm, p.y - s.center_y_mm, p.z - z0};
+    };
+    for (int i = 0; i < segments; ++i) {
+        double const a0 = angle_of(i);
+        double const a1 = angle_of(i + 1);
+        Vec3d const b0 = rim(a0, r_b, z0);
+        Vec3d const b1 = rim(a1, r_b, z0);
+        double const mid = 0.5 * (a0 + a1);
+        Vec3d const radial_hint{std::cos(mid), std::sin(mid), 0.0};
+        Vec3d const gb0{a0 * mean_radius, r_b, 0.0};
+        Vec3d const gb1{a1 * mean_radius, r_b, 0.0};
+        if (apex) {
+            Vec3d const n = facetNormal(b0, b1, top_center, radial_hint);
+            addTri(mesh, b0, b1, top_center, n, gb0, gb1, Vec3d{mid * mean_radius, 0.0, z1 - z0},
+                   {true, false, false});
+        } else {
+            Vec3d const t1 = rim(a1, r_t, z1);
+            Vec3d const t0 = rim(a0, r_t, z1);
+            Vec3d const n = facetNormal(b0, b1, t1, radial_hint);
+            addQuad(mesh, b0, b1, t1, t0, n, gb0, gb1, Vec3d{a1 * mean_radius, r_t, z1 - z0},
+                    Vec3d{a0 * mean_radius, r_t, z1 - z0}, {true, false, true, false});
+            addTri(mesh, top_center, t0, t1, Vec3d{0.0, 0.0, 1.0}, cap_local(top_center),
+                   cap_local(t0), cap_local(t1), {false, true, false});
+        }
+        addTri(mesh, bottom_center, b0, b1, Vec3d{0.0, 0.0, -1.0}, cap_local(bottom_center),
+               cap_local(b0), cap_local(b1), {false, true, false});
+    }
+}
+
+/// \brief Emits a k_sphere: k_sphere_rings latitude bands (south pole to north pole) by
+///   `segments` longitudes starting at world +x, CCW seen from +z; the two polar bands are
+///   triangle fans, every other band quads.
+/// \detail The only crease is the equator (the band boundary at latitude 0, present because
+///   k_sphere_rings is even). local_position is (longitude * R, latitude * R, R). Yaw ignored.
+void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
+    double const radius = s.radius_mm;
+    Vec3d const center{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+    auto const latitude_of = [](int ring) {
+        return -0.5 * std::numbers::pi +
+               std::numbers::pi * static_cast<double>(ring) / static_cast<double>(k_sphere_rings);
+    };
+    auto const longitude_of = [&](int i) {
+        return 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(segments);
+    };
+    auto const surface = [&](double latitude, double longitude) {
+        return Vec3d{center.x + radius * std::cos(latitude) * std::cos(longitude),
+                     center.y + radius * std::cos(latitude) * std::sin(longitude),
+                     center.z + radius * std::sin(latitude)};
+    };
+    auto const grid = [&](double latitude, double longitude) {
+        return Vec3d{longitude * radius, latitude * radius, radius};
+    };
+    for (int ring = 0; ring < k_sphere_rings; ++ring) {
+        double const lat0 = latitude_of(ring);
+        double const lat1 = latitude_of(ring + 1);
+        bool const lower_is_equator = 2 * ring == k_sphere_rings;
+        bool const upper_is_equator = 2 * (ring + 1) == k_sphere_rings;
+        for (int i = 0; i < segments; ++i) {
+            double const lon0 = longitude_of(i);
+            double const lon1 = longitude_of(i + 1);
+            Vec3d const hint = surface(0.5 * (lat0 + lat1), 0.5 * (lon0 + lon1)) - center;
+            if (ring == 0) {
+                Vec3d const pole = surface(lat0, 0.5 * (lon0 + lon1));
+                Vec3d const p1 = surface(lat1, lon1);
+                Vec3d const p2 = surface(lat1, lon0);
+                addTri(mesh, pole, p1, p2, facetNormal(pole, p1, p2, hint),
+                       grid(lat0, 0.5 * (lon0 + lon1)), grid(lat1, lon1), grid(lat1, lon0),
+                       {false, upper_is_equator, false});
+            } else if (ring == k_sphere_rings - 1) {
+                Vec3d const p0 = surface(lat0, lon0);
+                Vec3d const p1 = surface(lat0, lon1);
+                Vec3d const pole = surface(lat1, 0.5 * (lon0 + lon1));
+                addTri(mesh, p0, p1, pole, facetNormal(p0, p1, pole, hint), grid(lat0, lon0),
+                       grid(lat0, lon1), grid(lat1, 0.5 * (lon0 + lon1)),
+                       {lower_is_equator, false, false});
+            } else {
+                Vec3d const p0 = surface(lat0, lon0);
+                Vec3d const p1 = surface(lat0, lon1);
+                Vec3d const p2 = surface(lat1, lon1);
+                Vec3d const p3 = surface(lat1, lon0);
+                addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint), grid(lat0, lon0),
+                        grid(lat0, lon1), grid(lat1, lon1), grid(lat1, lon0),
+                        {lower_is_equator, false, upper_is_equator, false});
+            }
+        }
+    }
+}
+
 }  // namespace
 
 bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,
@@ -555,7 +674,10 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                 addArc(mesh, x, s, arc_segments, s_idx, &planar_faces, &planar_face_slots);
                 break;
             case StructureKind::k_frustum:
+                addFrustum(mesh, s, std::max(3, arc_segments));
+                break;
             case StructureKind::k_sphere:
+                addSphere(mesh, s, std::max(3, arc_segments));
                 break;
         }
         auto const index_count = static_cast<std::uint32_t>(mesh.indices.size()) - first_index;

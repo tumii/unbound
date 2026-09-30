@@ -118,7 +118,13 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
 ///   single deployable's own solid, so its box cross-section is drawn identically to a map
 ///   structure's.
-/// \todo PLAN-drop-map step B4: k_frustum and k_sphere draw nothing until implemented.
+///   With `d` the horizontal distance from the slice line to a frustum's axis or a sphere's
+///   centre and `s0` the slice coordinate of the foot of that perpendicular: a frustum draws the
+///   straight-sided quad joining its bottom chord `s0 +- sqrt(r_b^2 - d^2)` at the bottom z to
+///   its top chord `s0 +- sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides;
+///   this is the planned approximation), an end at or beyond its disc's radius collapsing to the
+///   point `(s0, z*)` with `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled,
+///   outlined circle at `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,
