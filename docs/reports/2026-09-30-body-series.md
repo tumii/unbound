@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D10, O4
+Next: D12, O4
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -27,6 +27,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D7. human-proportions (developer's decision on O3, recorded here for the follow-up plans): heavy chest depth 215 instead of 190 (abdomen 180, left-shoulder forward 305), medium arm split 360/305 instead of 365/295, the clamped two-bone rounding fixed in animation code, criterion 9 widened for that file and the kernel hash. PLAN-human-hands, PLAN-robot-grippers and PLAN-movable-rig quote the old table; their coders get the final numbers in the brief.
 - D8. human-proportions: reviewer_high's two Doxygen must-fixes went back to the coder as a text-only round with criterion 9 widened to `arm_pose.hpp` for Doxygen; the art critic ran in parallel on the unchanged build; the text round was not re-reviewed.
 - D9. Developer's decision on O2 (2026-09-30, quoted: "Re measure, ball launcher shall never block; if re measure did not fix things and if the body movement comes anyway, a temporary degradation (weapon out of hand) is accepted if the follow up plan has the fix as blocking again."). So: (a) the steep-aim step 2 is re-measured on main with the human-proportions arms; (b) the ball launcher leaves the reach contract, it never blocks a merge; (c) if a miss remains, PLAN-steep-aim-standoff may land with the right hand leaving the grip where it cannot reach, provided PLAN-body-motion carries restoring the grip as a blocking acceptance criterion (the planner adds it to that plan; the orchestrator does not merge steep-aim in degraded form before that line exists).
+- D10. human-hands (orchestrator): the plan's palm-on-grip hand targets put the right wrist inside the arm's inner reach during an unequip swing past the shoulder (medium and heavy, pitch 30-45; palm miss up to 33.1 mm, `CarrierArmHandOverTest.EveryFrameOfAnUnequipTheOutgoingGunHasAHolder`). Taken: in exactly those frames the hand's forward tilts away from the shoulder by the least angle that puts the wrist back on the inner reach, palm stays on the grip (coder prototype: up to 14.5 degrees); the table's `f = X.forward` holds everywhere else. Not put to the developer: transient, a few frames of an unequip, no rule loosened.
+- D11. PLAN-move-projectile-palette-narrow-overcharge (added by the developer mid-run, committed as `92e330d`) runs in parallel with human-hands; the only shared file is `scripts/dependency_rules.txt`. Acceptance 8 by byte-identical scene renders (21 PNGs, viewer deterministic across two runs on main), no art critic, as the plan says.
 
 ## Open points (O)
 
