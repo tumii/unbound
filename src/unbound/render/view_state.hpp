@@ -68,6 +68,10 @@ struct PlaybackView {
     std::optional<std::uint64_t> viewer;
     bool live = false;     ///< the playback runs over a live match's buffer
     bool at_live = false;  ///< showing the live world itself (position == head)
+    /// \brief Where `percent` sits on the spectator HUD's speed bar, 0 (full reverse) to 1 (full
+    ///   forward): `playbackFractionOfPercent(percent)` (unbound/common/playback_speed.hpp),
+    ///   written by `SessionViewBuilder::setReplayPlayback` whatever the caller passed.
+    double speed_fraction = 0.5;
 };
 
 // Per-tick wall-clock cost of each phase of the physics tick, published by

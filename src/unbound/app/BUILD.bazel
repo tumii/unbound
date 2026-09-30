@@ -1319,6 +1319,7 @@ cc_binary(
         ":hold_or_toggle",
         ":killcam",
         ":preview_overlays",
+        "//unbound/common:playback_speed",
         ":binding_resolve",
         ":config_menu",
         ":ego_context",

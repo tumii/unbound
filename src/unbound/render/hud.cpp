@@ -1934,7 +1934,7 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
     ImVec2 const track_max(bar.x + bar.w, track_y + track_h);
     draw_list->AddRectFilled(track_min, track_max, IM_COL32(40, 40, 40, 200));
     float const zero_x = bar.x + bar.w * 0.5f;
-    float const handle_x = dial.handleX(playback.percent);
+    float const handle_x = dial.handleX(playback.speed_fraction);
     draw_list->AddRectFilled(ImVec2(std::min(zero_x, handle_x), track_y),
                              ImVec2(std::max(zero_x, handle_x), track_y + track_h),
                              IM_COL32(200, 200, 200, 230));
