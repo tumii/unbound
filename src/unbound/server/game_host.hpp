@@ -95,8 +95,8 @@ class GameHost {
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
     ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`
-    ///   (PLAN-kill-cam), which the recorded last spawn request carries too (a promotion replay
-    ///   never stamps it, see spawnPromoted). Reservation and last-spawn-request are
+    ///   (PLAN-kill-cam); the recorded last spawn request never asks for the hold, so a promotion
+    ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
     ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
     ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
@@ -105,9 +105,10 @@ class GameHost {
     ///   the same authoritative death path (false = no living body to kill).
     [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
 
-    /// The host's own SPAWN NOW (PLAN-kill-cam) -- the local counterpart of a joiner's
-    ///   k_spawn_release: `GameServer::releaseSpawnHold(k_ego_agent_id)` (false = no body held
-    ///   until release).
+    /// \brief The host's own SPAWN NOW (PLAN-kill-cam) -- the local counterpart of a joiner's
+    ///   k_spawn_release: `GameServer::releaseSpawnHold(k_ego_agent_id)`.
+    /// \detail Returns false (nothing changes) when the ego has no body held until release.
+    /// \pre Between ticks.
     [[nodiscard]] bool releaseLocalSpawnHold() { return m_server.releaseSpawnHold(k_ego_agent_id); }
 
     /// \brief Re-clamp/unclamp the served session live (the host owns its clamp).
