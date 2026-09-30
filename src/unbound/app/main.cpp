@@ -297,16 +297,22 @@ struct SpectatorCommand {
     bool shift = false;
 };
 
-/// \brief The free-fly keys held right now (W/S forward, D/A right, Space or E up, C or Q down,
-///   Left Shift boost), as a FlyInput with no look and no wheel.
+/// \brief The free-fly keys: forward, back, right, left, up (two), down (two), boost -- the one
+///   set flyKeysHeld reads and a kill-cam counts as camera keys while flying free.
+constexpr std::array<SDL_Scancode, 9> k_fly_keys{
+    SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_A,     SDL_SCANCODE_SPACE,
+    SDL_SCANCODE_E, SDL_SCANCODE_C, SDL_SCANCODE_Q, SDL_SCANCODE_LSHIFT};
+
+/// \brief The free-fly keys (`k_fly_keys`) held right now (W/S forward, D/A right, Space or E up,
+///   C or Q down, Left Shift boost), as a FlyInput with no look and no wheel.
 [[nodiscard]] unbound::ui::FlyInput flyKeysHeld() {
     bool const* const keys = SDL_GetKeyboardState(nullptr);
+    auto const held = [&](std::size_t i) { return keys[k_fly_keys[i]] ? 1 : 0; };
     unbound::ui::FlyInput input;
-    input.forward = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0);
-    input.right = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0);
-    input.up = ((keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) ? 1 : 0) -
-               ((keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) ? 1 : 0);
-    input.boost = keys[SDL_SCANCODE_LSHIFT];
+    input.forward = held(0) - held(1);
+    input.right = held(2) - held(3);
+    input.up = std::max(held(4), held(5)) - std::max(held(6), held(7));
+    input.boost = held(8) != 0;
     return input;
 }
 
@@ -1284,6 +1290,8 @@ int main(int argc, char** argv) {
     // Set by K (die and re-pick): once the body is gone, the held re-spawn at the remembered spot
     // is published while the spawn screen stays open.
     bool held_respawn_after_suicide = false;
+    // Whether the published local body existed last frame: the death edge's memory.
+    bool ego_had_body_last_frame = false;
     // The kill-cam (by its death time) the shell left itself -- skipped or released -- whose
     // published view may still read active for a frame or two.
     std::optional<std::int64_t> dismissed_killcam_death_ns;
@@ -1554,11 +1562,22 @@ int main(int argc, char** argv) {
     // own row index instead, via drawLoadoutScreen's Select callback below) -- carried into
     // `pending_loadout_index` so the funnel panel highlights exactly the chosen row (two
     // identical saved loadouts must not both light up).
+    // PLAN-kill-cam: whether the published local body waits for SPAWN NOW -- it holds until
+    // release and its hold has not run out to 0 (a hold of 0, respawn_delay_s = 0, is a live
+    // body whatever the flag says, exactly as the sim treats it).
+    auto const held_for_release = [&] {
+        return view->local.has_body && view->local.state.vitals.hold_until_release &&
+               view->local.state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
+    };
+    // Set by a loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with
+    // the new loadout (PLAN-kill-cam: a new loadout on the spawn screen restarts the hold).
+    bool loadout_repick_pending = false;
     auto const choose_loadout = [&](std::optional<int> index, unbound::Loadout const& loadout) {
         if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) return;
         pending_loadout = loadout;
         pending_loadout_index = index;
         unbound::ui::confirmLoadout(&join_funnel);
+        if (held_for_release()) loadout_repick_pending = true;
     };
     // Keys 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout.
     auto const choose_loadout_by_index = [&](int i) {
@@ -1648,7 +1667,9 @@ int main(int argc, char** argv) {
             app_mode = unbound::AppMode::k_playing;
             return false;
         }
-        respawn.hold_until_release = had_real_spawn && !tutorial_active;
+        respawn.hold_until_release =
+            had_real_spawn && !tutorial_active &&
+            respawn.initial_state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
         held_respawn_after_suicide = false;
 
         // Local play: the slice is player-chosen. Networked: keep the shared
@@ -1785,8 +1806,7 @@ int main(int argc, char** argv) {
             view->killcam.active && dismissed_killcam_death_ns != view->killcam.death_time_ns;
         // Whether the local body waits for SPAWN NOW (its hold counting down, or run out): the
         // button (or its countdown) shows, and bind_spawn_now answers to it.
-        bool const spawn_button_shown =
-            view->local.has_body && view->local.state.vitals.hold_until_release;
+        bool const spawn_button_shown = held_for_release();
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
@@ -2108,10 +2128,7 @@ int main(int argc, char** argv) {
                 add_keys(&killcam_bindings.camera, *keys);
             }
             if (spectator_camera.mode() == unbound::ui::SpectatorMode::k_free_fly) {
-                for (SDL_Scancode const key :
-                     {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D,
-                      SDL_SCANCODE_SPACE, SDL_SCANCODE_E, SDL_SCANCODE_C, SDL_SCANCODE_Q,
-                      SDL_SCANCODE_LSHIFT}) {
+                for (SDL_Scancode const key : k_fly_keys) {
                     killcam_bindings.camera.push_back(static_cast<int>(key));
                 }
             }
@@ -2498,6 +2515,12 @@ int main(int argc, char** argv) {
                     unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
                     remembered_spawn) {
                     confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else if (held_for_release() && remembered_spawn) {
+                    // PLAN-kill-cam: a body waiting for SPAWN NOW is not killed (no death on the
+                    // scoreboard): K opens the spawn screen with a fresh held re-spawn at the
+                    // remembered spot, restarting the hold.
+                    open_spawn_screen();
+                    (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 } else {
                     reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
                 }
@@ -3330,9 +3353,41 @@ int main(int argc, char** argv) {
         if (!local_view.has_body || snapshot.vitals.armor <= 0) awaiting_suicide = false;
         // PLAN-kill-cam: K's held re-spawn at the remembered spot, once the body is gone; the
         // spawn screen K opened stays.
+        bool k_suicide_respawned = false;
         if (held_respawn_after_suicide && !local_view.has_body) {
             held_respawn_after_suicide = false;
+            k_suicide_respawned = true;
             if (remembered_spawn) {
+                (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+            }
+        }
+        // PLAN-kill-cam: the death edge (a body last frame, none now, not K's own suicide) always
+        // publishes the held re-spawn at the remembered spot and loadout after a real spawn --
+        // whether or not a kill-cam is already running (on a listen host it starts in the very
+        // tick the body disappears). Only the screen depends on the kill-cam: kept in play under
+        // one, or for the grace where one can still follow, else the spawn screen.
+        bool const death_edge = ego_had_body_last_frame && !local_view.has_body &&
+                                !tutorial_active && !join_funnel.watching && !k_suicide_respawned;
+        ego_had_body_last_frame = local_view.has_body;
+        if (death_edge) {
+            map_edit_mode = false;
+            bool const held_respawn =
+                had_real_spawn && remembered_spawn.has_value() &&
+                publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+            if (app_mode == unbound::AppMode::k_playing && !killcam_on) {
+                if (held_respawn && killcam_possible) {
+                    killcam_grace_until_ns = now_ns + unbound::app::k_killcam_start_grace_ns;
+                } else {
+                    open_spawn_screen();
+                }
+            }
+        }
+        // A loadout picked on the spawn screen while the body waits for SPAWN NOW re-spawns it
+        // held at the remembered spot with the new loadout, restarting the hold.
+        if (loadout_repick_pending) {
+            loadout_repick_pending = false;
+            if (held_for_release() && remembered_spawn &&
+                app_mode == unbound::AppMode::k_birds_eye_select_spawn && !map_edit_mode) {
                 (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
         }
@@ -3348,7 +3403,7 @@ int main(int argc, char** argv) {
             // until SPAWN NOW (PLAN-kill-cam): the spawn screen stays until the release or a new
             // pick.
             if (app_mode != unbound::AppMode::k_playing && !map_edit_mode && !awaiting_suicide &&
-                !snapshot.vitals.hold_until_release) {
+                !held_for_release()) {
                 app_mode = unbound::AppMode::k_playing;
             }
         } else if (!tutorial_active && app_mode == unbound::AppMode::k_playing &&
@@ -3358,17 +3413,8 @@ int main(int argc, char** argv) {
             // still owing a step -- both belong in the map overview. A confirmed spawn is never
             // bodiless for long: awaiting_respawn is what covers the brief window between
             // publishing the RespawnRequest and the first snapshot showing the (held) body.
-            // PLAN-kill-cam: after a real spawn, a death first publishes the held re-spawn at the
-            // remembered spot and loadout; where a kill-cam can follow, play goes on for the
-            // grace (the kill-cam takes over when it arrives), otherwise the map overview opens.
-            bool const held_respawn =
-                had_real_spawn && remembered_spawn.has_value() &&
-                publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
-            if (held_respawn && killcam_possible) {
-                killcam_grace_until_ns = now_ns + unbound::app::k_killcam_start_grace_ns;
-            } else {
-                open_spawn_screen();
-            }
+            // (PLAN-kill-cam: a death's held re-spawn is the death edge's, above.)
+            open_spawn_screen();
         }
         if (killcam_grace_until_ns.has_value() && !killcam_on &&
             now_ns >= *killcam_grace_until_ns) {
@@ -3738,7 +3784,7 @@ int main(int argc, char** argv) {
         // Centered near the bottom, where the confirm button sat.
         if (!config_menu.open) {
             std::int64_t const hold_ns = unbound::toNanos(snapshot.vitals.spawn_hold_remaining_ns);
-            bool const holding = local_view.has_body && hold_ns > 0;
+            bool const holding = local_view.has_body && hold_ns > 0 && !spawn_button_shown;
             bool const in_flight = awaiting_respawn && !local_view.has_body;
             if (holding || in_flight) {
                 ImGui::SetNextWindowPos(

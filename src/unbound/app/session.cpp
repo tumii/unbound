@@ -270,9 +270,13 @@ struct LiveSpool {
     SpoolPublisher publisher;
     SessionViewBuilder view;
     std::uint64_t last_request_id = 0;
+    /// The kill of the local player waiting to start a kill-cam on the next publish, if any.
     std::optional<PendingKillCam> pending_killcam;
+    /// The killer the running (or last) kill-cam follows.
     std::uint64_t killer_id = 0;
+    /// How many kill-cams ended on their own this session (`KillCamView::ends`).
     std::uint32_t killcam_ends = 0;
+    /// The last KillCamRequest request_id acted on (0 = none yet).
     std::uint64_t last_killcam_request_id = 0;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
     SoundQueue muted_sounds;

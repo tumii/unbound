@@ -453,8 +453,7 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
                                                   static_cast<std::int64_t>(y_mm),
                                                   dir_x_milli,
                                                   dir_y_milli,
-                                                  reserve_only,
-                                                  spawn.vitals.hold_until_release};
+                                                  reserve_only};
     SpawnPoint const point = selectSpawn(
         m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm, y_mm,
         reservationsExcept(k_ego_agent_id), m_reservation_mm, m_server.state().constraint.plane);

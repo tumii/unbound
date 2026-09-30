@@ -63,8 +63,10 @@ struct SessionView;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
 ///   (PLAN-kill-cam) asks for a body whose spawn hold waits for SPAWN NOW
-///   (`PlayerState::vitals.hold_until_release`); every session thread stamps it on the spawned
-///   body only (never on `initial_state` as remembered for a promotion replay).
+///   (`PlayerState::vitals.hold_until_release`): local play and the listen host stamp it on the
+///   spawned body, a joined client sends it in its k_spawn_request; the spawn each thread
+///   remembers for a promotion replay never carries it. main.cpp asks for it only for a re-spawn
+///   after a real spawn whose `initial_state` hold is > 0.
 /// \pre `direction` is a horizontal unit vector (z == 0, x/y normalized) -- ui/spawn_marker.hpp's
 ///   `directionTowardMapCentre`/`spawnDirectionFromDrag` already produce one.
 struct RespawnRequest {
