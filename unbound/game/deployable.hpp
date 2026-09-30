@@ -40,6 +40,10 @@ inline constexpr NanosecondI64 k_mine_arm_delay_ns = 3'000'000'000 * ns;
 
 /// \brief A mine's hitpoints: CSV "explodes on ... damage" -- any hit destroys it.
 inline constexpr std::int32_t k_mine_hitpoints = 1;
+
+/// \brief Radius of the marker turret's emitter ball, which rests on the top face of its box
+///   (developer 2026-09-30: "ball of 5cm radius ontop").
+inline constexpr MilliMeterF64 k_marker_emitter_radius_mm = 50.0 * mm;
 /// \brief High bit of a deployable-minted projectile id (`deployableProjectileId`), keeping that
 ///   id space disjoint from every agent-minted `(agent_id << 32) | n` id (agent ids stay `< 2^31`
 ///   in practice).
