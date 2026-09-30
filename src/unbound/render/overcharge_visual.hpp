@@ -1,9 +1,7 @@
 #pragma once
 
-#include <array>
-#include <cstdint>
-
 #include "src/unbound/physics/state.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 
 // The overcharge indicator (PLAN-overcharge-visuals): a suit hit by a shock payload or that just
@@ -17,13 +15,9 @@
 // suit_render carries.
 namespace unbound::render {
 
-/// \brief The overcharge indicator colour (suit blink and HUD overlay), RGB 0-255 -- derived from
-///   `unbound/common/weapon/projectile_palette.hpp`'s `k_shock_hue` (PLAN-night2-color-redesign:
-///   one literal for "shock/overcharge" everywhere, never a second one here).
-inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
-    static_cast<std::uint8_t>(k_shock_hue.r * 255.0f + 0.5f),
-    static_cast<std::uint8_t>(k_shock_hue.g * 255.0f + 0.5f),
-    static_cast<std::uint8_t>(k_shock_hue.b * 255.0f + 0.5f)};
+/// \brief The overcharge indicator colour (suit blink, HUD pulse, HUD overcharge ring): exactly
+///   `k_shock_hue` (`unbound/common/weapon/projectile_palette.hpp`), never a second literal.
+inline constexpr Color k_overcharge_color = k_shock_hue;
 
 /// \brief Whether the overcharge indicator is lit for `state` at tick `now`.
 /// \detail True iff `isOvercharged(state)` (physics/state.hpp) and `now` falls in an

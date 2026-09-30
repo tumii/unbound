@@ -16,6 +16,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -49,24 +50,30 @@ namespace unbound {
 
 // --- Projectile palette -----------------------------------------------
 
-/// \brief A projectile body's own color (`unbound/common/weapon/projectile_palette.hpp`'s
-/// `projectileHue`), for
-///   the call sites that know only the body (the overview symbols): white for a body without a
-///   color of its own. Everything that knows the firing weapon draws with `colorForProjectile`.
-inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
-    ProjectileHue const hue = projectileHue(kind);
-    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
+/// \brief `color` as an opaque SDL colour: each of r, g, b is `byte / 255.0f` (the same value
+///   `toFloat(color)` gives), alpha is 1 whatever `color.a` is.
+[[nodiscard]] constexpr SDL_FColor opaqueSdlColor(Color color) {
+    ColorF32 const f = toFloat(color);
+    return SDL_FColor{f.r, f.g, f.b, 1.0f};
 }
 
-/// \brief A round's, its trail's and its explosion's colour: `weapon::color(fired_by)`
-///   (`unbound/common/weapon/projectile_palette.hpp`'s `weaponHue`) -- the body's color, mixed with
-///   a tinting payload's (a shuriken is a white-blue disc), or the payload's own color for a body
-///   without one (a grenade reads red/orange/cyan by payload, PLAN-night2-color-redesign).
+/// \brief A projectile body's own color, `opaqueSdlColor(projectileHue(kind))`
+///   (`unbound/common/weapon/projectile_palette.hpp`), for the call sites that know only the body
+///   (the overview symbols): white for a body without a color of its own. Everything that knows the
+///   firing weapon draws with `colorForProjectile`.
+inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
+    return opaqueSdlColor(projectileHue(kind));
+}
+
+/// \brief A round's, its trail's and its explosion's colour: `opaqueSdlColor(weaponHue(fired_by))`
+///   (`unbound/common/weapon/projectile_palette.hpp`; `weaponHue` is `weapon::color`) -- the body's
+///   color, mixed with a tinting payload's (a shuriken is a white-blue disc), or the payload's own
+///   color for a body without one (a grenade reads red/orange/cyan by payload,
+///   PLAN-night2-color-redesign).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
-    ProjectileHue const hue = weaponHue(fired_by);
-    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
+    return opaqueSdlColor(weaponHue(fired_by));
 }
 
 // --- Weapon box palette ----------------------------------------------------
@@ -473,14 +480,12 @@ inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // re
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
-/// \brief A `k_mine` deployable's payload core colour:
-/// `unbound/common/weapon/projectile_palette.hpp`'s
-///   `payloadHue(payload)` converted to `SDL_FColor` -- explosive red, kinetic orange or
+/// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadHue(payload))`
+///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
 ///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
 ///   (never instead of) `mineDisplayColor`'s body colour.
 [[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
-    ProjectileHue const hue = payloadHue(payload);
-    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
+    return opaqueSdlColor(payloadHue(payload));
 }
 
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,

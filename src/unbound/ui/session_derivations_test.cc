@@ -314,8 +314,7 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
 }
 
 // PLAN-event-feed-polish: a kill line's weapon segment (ui::TextSegment::tint == k_weapon)
-// resolves to world::weaponHue(tint_value) converted to a plain 0-255 SegmentColor, not the
-// line's own tone colour.
+// resolves to weaponHue(tint_value)'s own r, g, b bytes, not the line's own tone colour.
 TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     MatchEventData event;
     event.kind = MatchEventKind::k_kill;
@@ -337,10 +336,10 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     }
     ASSERT_NE(weapon_segment, nullptr);
     ASSERT_TRUE(weapon_segment->color.has_value());
-    ProjectileHue const expected = weaponHue(weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(weapon_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f));
-    EXPECT_EQ(weapon_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f));
-    EXPECT_EQ(weapon_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f));
+    Color const expected = weaponHue(weapon::WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(weapon_segment->color->r, expected.r);
+    EXPECT_EQ(weapon_segment->color->g, expected.g);
+    EXPECT_EQ(weapon_segment->color->b, expected.b);
 }
 
 // A flag line's "flag" segment (tint == k_team) resolves to world::teamHue(winner_team); a viewer
@@ -396,13 +395,10 @@ TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
         ASSERT_EQ(log.size(), 1u) << "kind " << static_cast<int>(kind);
         HudTextSegment const& weapon = log[0].segments.back();
         ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
-        ProjectileHue const expected = weaponHue(static_cast<weapon::WeaponType>(kind));
-        EXPECT_EQ(weapon.color->r, static_cast<std::uint8_t>(expected.r * 255.0f))
-            << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(weapon.color->g, static_cast<std::uint8_t>(expected.g * 255.0f))
-            << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(weapon.color->b, static_cast<std::uint8_t>(expected.b * 255.0f))
-            << "kind " << static_cast<int>(kind);
+        Color const expected = weaponHue(static_cast<weapon::WeaponType>(kind));
+        EXPECT_EQ(weapon.color->r, expected.r) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(weapon.color->g, expected.g) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(weapon.color->b, expected.b) << "kind " << static_cast<int>(kind);
     }
 }
 

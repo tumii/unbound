@@ -538,5 +538,7 @@ render:backend_2d -> render:overcharge_visual
 render:entity_visual_tuning -> render:overcharge_visual
 render:overcharge_visual -> render:visuals
 render:overcharge_visual -> common
+render:hud_overlay_tuning -> common
+render:entity_visual_tuning -> common
 render:overcharge_visual -> physics
 render:hurt_ring -> physics

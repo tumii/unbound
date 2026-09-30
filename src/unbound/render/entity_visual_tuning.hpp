@@ -6,6 +6,7 @@
 
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
@@ -46,10 +47,9 @@ constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled abo
 // yellow, while the shield's own whole-face tint (drawn earlier in the ordinary translucent pass,
 // via addTranslucentCapsule) still shows everywhere else exactly as before.
 constexpr float k_overcharge_outline_alpha = 0.85f;
-constexpr SDL_FColor k_overcharge_shell_color{static_cast<float>(k_overcharge_color[0]) / 255.0f,
-                                              static_cast<float>(k_overcharge_color[1]) / 255.0f,
-                                              static_cast<float>(k_overcharge_color[2]) / 255.0f,
-                                              k_overcharge_outline_alpha};
+constexpr SDL_FColor k_overcharge_shell_color{
+    toFloat(k_overcharge_color).r, toFloat(k_overcharge_color).g, toFloat(k_overcharge_color).b,
+    k_overcharge_outline_alpha};
 
 // Modelled thrusters (PLAN-jetpack-blast.md Phase B): bodies + glowing outlets (always), cone
 // flames while jetting, a dash flash, and a backfire sphere from the shared ground-effect

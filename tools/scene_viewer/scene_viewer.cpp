@@ -540,11 +540,9 @@ int main(int argc, char** argv) {
     // good and a bad tone.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
-        unbound::ProjectileHue const disc_hue =
+        unbound::Color const disc_hue =
             unbound::projectileHue(unbound::weapon::ProjectileType::k_disc);
-        unbound::SegmentColor const disc_color{static_cast<std::uint8_t>(disc_hue.r * 255.0f),
-                                               static_cast<std::uint8_t>(disc_hue.g * 255.0f),
-                                               static_cast<std::uint8_t>(disc_hue.b * 255.0f)};
+        unbound::SegmentColor const disc_color{disc_hue.r, disc_hue.g, disc_hue.b};
         unbound::HudTextSegment const killer{"guy", scripted_name_color(1)};
         unbound::HudTextSegment const victim{"bot_medium", scripted_name_color(2)};
         unbound::HudTextSegment const grabber{"guy", scripted_name_color(1)};

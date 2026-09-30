@@ -368,6 +368,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
@@ -429,6 +430,7 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "@imgui",
     ],
 )
@@ -441,6 +443,7 @@ cc_library(
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
+        "//unbound/common:color",
         "//unbound/modelling:suit",
         "@imgui",
     ],
@@ -733,6 +736,7 @@ cc_library(
     deps = [
         ":visuals",
         "//src/unbound/physics:types",
+        "//unbound/common:color",
         "//unbound/common:projectile_palette",
     ],
 )

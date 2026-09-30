@@ -15,21 +15,21 @@
 namespace unbound {
 namespace {
 
-bool sameHue(ProjectileHue const& a, ProjectileHue const& b) { return a == b; }
+bool sameHue(Color const& a, Color const& b) { return a == b; }
 
 // --- payloadHue -------------------------------------------------------------
 
 TEST(PayloadHueTest, GrenadePayloadsAreDistinctFromEachOther) {
-    ProjectileHue const explosive = payloadHue(weapon::PayloadType::k_explosive);
-    ProjectileHue const impulse = payloadHue(weapon::PayloadType::k_impulse);
-    ProjectileHue const shock = payloadHue(weapon::PayloadType::k_shock);
+    Color const explosive = payloadHue(weapon::PayloadType::k_explosive);
+    Color const impulse = payloadHue(weapon::PayloadType::k_impulse);
+    Color const shock = payloadHue(weapon::PayloadType::k_shock);
     EXPECT_FALSE(sameHue(explosive, impulse));
     EXPECT_FALSE(sameHue(explosive, shock));
     EXPECT_FALSE(sameHue(impulse, shock));
 }
 
 TEST(PayloadHueTest, PayloadWithoutColorIsWhite) {
-    EXPECT_TRUE(sameHue(payloadHue(weapon::PayloadType::k_none), ProjectileHue{1.0f, 1.0f, 1.0f}));
+    EXPECT_TRUE(sameHue(payloadHue(weapon::PayloadType::k_none), Color{255, 255, 255, 255}));
 }
 
 TEST(PayloadHueTest, ShockPayloadEqualsTheSharedShockHue) {
@@ -66,7 +66,8 @@ TEST(ProjectileDisplayHueTest, AColoredBodyIgnoresPayload) {
 
 // --- Rail vs mortar: relative luminance, not RGB literals --------------------
 
-double relativeLuminance(ProjectileHue const& hue) {
+double relativeLuminance(Color const& color) {
+    ColorF32 const hue = toFloat(color);
     return 0.2126 * hue.r + 0.7152 * hue.g + 0.0722 * hue.b;
 }
 
