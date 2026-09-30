@@ -860,7 +860,8 @@ std::pair<int, int> gripHeldPitchRangeDeg(Category carrier, weapon::WeaponType w
     return {-80, 89};
 }
 
-TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitch) {
+TEST(HumanArmReachTest,
+     TheRightShoulderReachesTheGripOfEveryHandHeldWeaponOverItsContractPitchRange) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier :
              {Category::k_side_arm, Category::k_small, Category::k_medium}) {
