@@ -1184,6 +1184,19 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "follow_camera_pose_test",
+    srcs = ["follow_camera_pose_test.cc"],
+    deps = [
+        ":follow_camera_pose",
+        "//src/unbound/core",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render:api Renderer. It names
 # ONLY the interface (render:api) + the select()ed concrete backend(s) -- never
