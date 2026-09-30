@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D6, O2
+Next: D7, O3
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -23,10 +23,12 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D3. skeleton-joint-tree and steep-aim-standoff run one after the other, not in parallel: both edit `suit_geometry.hpp` and each plan forbids it.
 - D4. skeleton-joint-tree: no art critic. The plan promises an unchanged picture and 48 before/after scene-viewer shots are byte-identical (again after the fix round).
 - D5. skeleton-joint-tree fix round 1 (orchestrator): although the verdict was mergeable, the coder fixed the reviewer's two low-severity rotation defects with the five confirmed header gaps, because PLAN-human-hands hangs geometry on the forearm axes. The opposite-direction rule now differs from the plan's sketch (half turn about an axis orthogonal to the rest direction, not about `right`); later coders are told in their briefs.
+- D6. steep-aim-standoff parked, the series continues with human-proportions, human-hands, robot-grippers and movable-rig, none of which names it as a prerequisite; step 1 is not merged alone (unused data whose numbers may change with the decision). PLAN-body-motion and everything after it wait on O2.
 
 ## Open points (O)
 
 - O1. Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
+- O2. PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then.
 
 ## Plans
 
@@ -60,6 +62,16 @@ MERGED `a712e3d`, 282 tests + smoke green on main.
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+### PLAN-steep-aim-standoff
+
+Not merged. coder_high landed the standoff data (step 1) and stopped at the plan's fallback 3 when applying it broke arm reach; the branch is kept with step 2 as a red commit and its revert. No tester, reviewer or critic ran.
+
+- STATUS: unchanged: nothing landed
+- ISSUES: touched: "Steep-aim-standoff stopped"
+- PLAYTEST, KEYS, MAP: unchanged: nothing landed
+- plan file: status set to in-progress (stopped)
+- worktree and branch: kept for the decision (O2)
+- journals: the coder's `.handover/steep-aim-standoff.md` stays in the kept worktree; its content is in the ISSUES entry
 
 ## Points of attention
 
