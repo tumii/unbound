@@ -182,6 +182,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:chat",
         "//unbound/common:units",
         "@googletest//:gtest",

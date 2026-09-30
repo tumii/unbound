@@ -269,5 +269,54 @@ TEST(PlaybackClockTest, SpeedKeysAndAdvanceDoNotCountJumps) {
     EXPECT_EQ(clock.jumps(), 0u);
 }
 
+// --- setEnd (PLAN-live-spooling) ----------------------------------------------------------------
+
+TEST(PlaybackClockSetEndTest, GrowingTheEndKeepsPositionSpeedPauseAndJumps) {
+    PlaybackClock clock = makeClock();
+    clock.jumpTo(at(5'000'000'000));
+    clock.slower();
+    clock.togglePause();
+    std::uint64_t const jumps = clock.jumps();
+    clock.setEnd(at(k_end + 5'000'000'000));
+    EXPECT_QUANTITY_EQ(at(k_end + 5'000'000'000), clock.end());
+    EXPECT_QUANTITY_EQ(at(5'000'000'000), clock.position());
+    EXPECT_QUANTITY_EQ(at(k_start), clock.start());
+    EXPECT_EQ(clock.percent(), 100 - k_speed_step_percent);
+    EXPECT_TRUE(clock.paused());
+    EXPECT_EQ(clock.jumps(), jumps);
+}
+
+TEST(PlaybackClockSetEndTest, ShrinkingBelowThePositionClampsItWithoutAJump) {
+    PlaybackClock clock = makeClock();
+    clock.jumpTo(at(9'000'000'000));
+    std::uint64_t const jumps = clock.jumps();
+    clock.setEnd(at(4'000'000'000));
+    EXPECT_QUANTITY_EQ(at(4'000'000'000), clock.position());
+    EXPECT_QUANTITY_EQ(at(4'000'000'000), clock.end());
+    EXPECT_FALSE(clock.paused());
+    EXPECT_EQ(clock.jumps(), jumps);
+}
+
+TEST(PlaybackClockSetEndTest, AdvanceStopsAtTheNewEnd) {
+    PlaybackClock clock = makeClock();
+    clock.setEnd(at(k_end + 10'000'000'000));
+    clock.advance(at(k_end));  // beyond the old end, short of the new one
+    EXPECT_QUANTITY_EQ(at(k_start + k_end), clock.position());
+    EXPECT_FALSE(clock.paused());
+    clock.advance(at(100'000'000'000));
+    EXPECT_QUANTITY_EQ(at(k_end + 10'000'000'000), clock.position());
+    EXPECT_TRUE(clock.paused());
+}
+
+TEST(PlaybackClockSetEndTest, JumpsClampToTheNewEnd) {
+    PlaybackClock clock = makeClock();
+    clock.setEnd(at(6'000'000'000));
+    clock.jumpTo(at(k_end));
+    EXPECT_QUANTITY_EQ(at(6'000'000'000), clock.position());
+    clock.setEnd(at(k_end + 1'000'000'000));
+    clock.jumpBy(at(100'000'000'000));
+    EXPECT_QUANTITY_EQ(at(k_end + 1'000'000'000), clock.position());
+}
+
 }  // namespace
 }  // namespace unbound::replay

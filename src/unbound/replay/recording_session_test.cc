@@ -8,8 +8,10 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
@@ -18,6 +20,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 
@@ -456,6 +459,156 @@ TEST(RecordingSessionTest, AClientRingSaveIsAClientFileStartingAtAWorldKey) {
     EXPECT_EQ(file.header.fidelity, Fidelity::k_high);
     ASSERT_FALSE(file.records.empty());
     EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
+}
+
+// --- RecordingSession: live buffer (PLAN-live-spooling) -----------------------------------------
+
+Settings liveIn(fs::path const& dir, bool record_on_start = false, bool ring = false) {
+    Settings s = settingsIn(dir, record_on_start, ring);
+    s.live_buffer = true;
+    return s;
+}
+
+TEST(RecordingSessionLiveTest, OffHasNoLiveReader) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, k_keyframe_period_ticks + 2);
+    EXPECT_EQ(session.liveReader(), nullptr);
+    EXPECT_QUANTITY_EQ(NanosecondI64{0 * ns}, session.liveHead());
+}
+
+TEST(RecordingSessionLiveTest, OnHasAReaderOnceAWorldIsRecordedWhoseEndFollowsTheFeeds) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    EXPECT_EQ(session.liveReader(), nullptr);
+    session.beginMap("cave", k_now);
+    EXPECT_EQ(session.liveReader(), nullptr) << "no world fed yet";
+    serverTicks(session, 1);
+    ASSERT_NE(session.liveReader(), nullptr);
+    ReplayReader const& reader = *session.liveReader();
+    EXPECT_TRUE(reader.hasWorld());
+    EXPECT_EQ(reader.header().role, Role::k_server);
+    EXPECT_EQ(reader.header().fidelity, Fidelity::k_low);
+    EXPECT_EQ(reader.header().map_stem, "cave");
+    EXPECT_EQ(reader.header().started_unix_s, k_now);
+    NanosecondI64 const first_end = reader.end();
+    serverTicks(session, 3 * k_keyframe_period_ticks);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_GT(session.liveReader()->end(), first_end);
+    EXPECT_GE(session.liveHead(), session.liveReader()->end());
+    EXPECT_TRUE(filesIn(dir).empty()) << "the live buffer is never written to disk";
+}
+
+TEST(RecordingSessionLiveTest, TheLiveHeadAdvancesWithEveryTick) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    NanosecondI64 const before = session.liveHead();
+    serverTicks(session, 1);
+    EXPECT_GT(session.liveHead(), before);
+}
+
+TEST(RecordingSessionLiveTest, TheLiveReaderRebuildsTheFedWorlds) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2 * k_keyframe_period_ticks);
+    ReplayReader* reader = session.liveReader();
+    ASSERT_NE(reader, nullptr);
+    WorldState const first = reader->worldAt(reader->start());
+    ASSERT_EQ(first.agents.size(), 1u);
+    EXPECT_EQ(first.agents[0].agent_id, worldAt(0).agents[0].agent_id);
+}
+
+TEST(RecordingSessionLiveTest, ANewStemClearsTheBufferAndTheSameStemKeepsIt) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2 * k_keyframe_period_ticks);
+    NanosecondI64 const head = session.liveHead();
+    session.beginMap("cave", k_now + 5);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_QUANTITY_EQ(head, session.liveHead());
+
+    session.beginMap("testbed", k_now + 10);
+    EXPECT_EQ(session.liveReader(), nullptr);
+    EXPECT_LT(session.liveHead(), head);
+    serverTicks(session, 1);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveReader()->header().map_stem, "testbed");
+    EXPECT_EQ(session.liveReader()->header().started_unix_s, k_now + 10);
+    EXPECT_LT(session.liveReader()->end(), head) << "the timeline restarts";
+}
+
+TEST(RecordingSessionLiveTest, ClearLiveEmptiesTheBufferAndTheNextFeedsRestartIt) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_client, liveIn(dir));
+    session.beginMap("cave", k_now);
+    for (std::int64_t n = 0; n < 2 * k_keyframe_period_ticks; ++n) {
+        if (n > 0) session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveReader()->header().role, Role::k_client);
+    NanosecondI64 const head = session.liveHead();
+    session.clearLive();
+    EXPECT_EQ(session.liveReader(), nullptr);
+    // A fresh client-role live recorder has begun its first tick: a world is valid right away.
+    session.clientWorld(worldAt(0));
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_LT(session.liveReader()->end(), head);
+    EXPECT_EQ(session.liveReader()->header().map_stem, "cave");
+}
+
+TEST(RecordingSessionLiveTest, ClearLiveWhenOffDoesNothing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    session.clearLive();
+    EXPECT_EQ(session.liveReader(), nullptr);
+}
+
+// Runs the same server feeds through a recording file and a ring, with or without the live
+// buffer; returns the file's and the ring save's bytes.
+std::pair<std::vector<Record>, std::vector<Record>> fileAndRing(bool live) {
+    fs::path const dir = scratch() / (live ? "live" : "plain");
+    Settings s = settingsIn(dir, /*record_on_start=*/true, /*ring=*/true);
+    s.live_buffer = live;
+    RecordingSession session(Role::k_server, s);
+    session.setServerViewer(3);
+    session.beginMap("cave", k_now);
+    std::vector<std::vector<std::byte>> const chat{
+        encodeChatLine(ChatLine{7, ChatScope::k_all, "x"})};
+    for (std::int64_t n = 0; n < 3 * k_keyframe_period_ticks; ++n) {
+        session.serverTick(worldAt(n), nullptr,
+                           n % 5 == 0 ? std::span<std::vector<std::byte> const>(chat)
+                                      : std::span<std::vector<std::byte> const>{});
+    }
+    std::string const ring = session.saveRing(k_now + 1);
+    std::optional<std::string> const file = session.stop();
+    EXPECT_TRUE(file.has_value());
+    return {readReplay(dir / file.value_or("")).records, readReplay(dir / ring).records};
+}
+
+bool sameRecords(std::vector<Record> const& a, std::vector<Record> const& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i].kind != b[i].kind || a[i].time != b[i].time || a[i].payload != b[i].payload) {
+            return false;
+        }
+    }
+    return true;
+}
+
+TEST(RecordingSessionLiveTest, TheLiveBufferLeavesTheFileAndTheRingUnchanged) {
+    auto const [plain_file, plain_ring] = fileAndRing(false);
+    auto const [live_file, live_ring] = fileAndRing(true);
+    EXPECT_FALSE(plain_file.empty());
+    EXPECT_TRUE(sameRecords(plain_file, live_file));
+    EXPECT_TRUE(sameRecords(plain_ring, live_ring));
 }
 
 }  // namespace
