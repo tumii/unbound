@@ -20,10 +20,11 @@ namespace unbound::app {
 //   unbound-client --play        -> local single-player, explicitly (what the config panel's
 //                                    "local" start action spawns, so a portable launch's marker
 //                                    does not re-open the panel in the child)
+//   unbound-client --replay FILE -> watch a recorded replay file (PLAN-replay-playback)
 // `unbound-server` is that same --serve role as its own SDL-free binary, and
 // ignores the modes it cannot play.
 // The map is loaded locally on both ends (not sent); only agent state crosses.
-enum class NetMode { k_local, k_host, k_client, k_serve };
+enum class NetMode { k_local, k_host, k_client, k_serve, k_replay };
 
 struct NetConfig {
     NetMode mode = NetMode::k_local;
@@ -39,8 +40,11 @@ struct NetConfig {
     std::string config_dir;
     // --config override: one saved-config name for all six domains.
     std::optional<std::string> config_name;
-    /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial
-    /// or --play. False for a bare launch (and for option-only launches such as --port 7788).
+    /// --replay: the replay file to play (k_replay); empty otherwise.
+    std::string replay_path;
+    /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial,
+    /// --play or --replay. False for a bare launch (and for option-only launches such as --port
+    /// 7788).
     bool explicit_mode = false;
 };
 
@@ -49,10 +53,13 @@ struct NetConfig {
 /// \detail Scans argv[1..argc) left to right: `--host`/`--serve` set the mode outright;
 ///   `--connect`, `--port`, `--config-dir` and `--config` each also consume the following
 ///   argv entry as their value (a trailing flag with no following entry leaves that field at
-///   its default); `--configure` sets configure_first; `--tutorial` sets tutorial
-///   (unconditionally, even alongside an incompatible mode flag); `--play` selects nothing
-///   beyond the k_local default -- it only sets explicit_mode. Any of --host/--connect/--serve/
-///   --configure/--tutorial/--play appearing anywhere in argv sets explicit_mode true; --port,
+///   its default); `--replay` sets mode k_replay and consumes the following entry as
+///   replay_path (a trailing `--replay` still sets the mode and leaves replay_path empty);
+///   `--configure` sets configure_first; `--tutorial` sets tutorial (unconditionally, even
+///   alongside an incompatible mode flag); `--play` selects nothing beyond the k_local default --
+///   it only sets explicit_mode. Any of --host/--connect/--serve/
+///   --configure/--tutorial/--play/--replay appearing anywhere in argv sets explicit_mode true;
+///   --port,
 ///   --config-dir and --config alone do not. Any other token is ignored and warned to stdout.
 ///   Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
