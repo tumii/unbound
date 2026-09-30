@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -253,6 +254,48 @@ TEST(AdvanceFlagsTest, FlyingFlagIsClampedIntoThePlayBoundsAndThatAxisVelocityIs
     EXPECT_LE(toMillimeters(next.flags[0].position.x),
               static_cast<std::int64_t>(std::llround(bounds.max_x_mm)));
     EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+}
+
+// A circle play area: a flying flag pushed outside ends on the disc (whole-mm rounding) with no
+// outward radial velocity left, at every azimuth.
+TEST(AdvanceFlagsTest, FlyingFlagOnACircleMapEndsInsideWithNoOutwardRadialVelocity) {
+    GameMap map = flatFloor();  // extent +-8000 mm
+    PlayBoundsMm const c = circleBounds(500.0, -300.0, 6000.0);
+    map.play_bounds = c;
+    for (int i = 0; i < 12; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 12.0 + 0.2;
+        double const ux = std::cos(a);
+        double const uy = std::sin(a);
+        auto const speed = [](double v) {
+            return static_cast<std::int64_t>(std::llround(v)) * (mm / s);
+        };
+        // Outward at 100 m/s plus a tangential 20 m/s.
+        Vec3<ExactSpeed> const v{speed(100'000.0 * ux - 20'000.0 * uy),
+                                 speed(100'000.0 * uy + 20'000.0 * ux), 0 * (mm / s)};
+        WorldState next = flyingFlagWorld(
+            pointAt(c.center_x_mm + 5900.0 * ux, c.center_y_mm + 5900.0 * uy, 5000.0), v);
+        ASSERT_EQ(next.projectiles.size(), 1u);
+        next.projectiles[0].position.x =
+            exactLengthFromMm(static_cast<std::int64_t>(std::llround(c.center_x_mm + 6500.0 * ux)));
+        next.projectiles[0].position.y =
+            exactLengthFromMm(static_cast<std::int64_t>(std::llround(c.center_y_mm + 6500.0 * uy)));
+
+        advanceFlags(&next, map, k_dt, nullptr);
+
+        ASSERT_EQ(next.flags.size(), 1u);
+        double const fx = static_cast<double>(toMillimeters(next.flags[0].position.x));
+        double const fy = static_cast<double>(toMillimeters(next.flags[0].position.y));
+        double const dx = fx - c.center_x_mm;
+        double const dy = fy - c.center_y_mm;
+        double const rho = std::hypot(dx, dy);
+        EXPECT_LE(rho, c.radius_mm + 1.0) << i;
+        double const vx = static_cast<double>(next.flags[0].velocity.x.numerical_value_in(mm / s));
+        double const vy = static_cast<double>(next.flags[0].velocity.y.numerical_value_in(mm / s));
+        // Whole mm/s rounding, plus the direction error of reading the normal off the
+        // whole-mm-rounded position (about 1 mm over the radius, times the speed).
+        double const tol = 1.0 + std::hypot(vx, vy) * 2.0 / c.radius_mm;
+        EXPECT_LE((vx * dx + vy * dy) / rho, tol) << i;
+    }
 }
 
 // (f) dropped with a timer of exactly 2*dt: after two ticks it is k_home at its own stand,
