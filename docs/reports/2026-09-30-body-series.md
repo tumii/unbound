@@ -225,7 +225,7 @@ MERGED `6b5e2a3`, 295 tests + smoke green on main, dependency check clean (416 e
 
 - STATUS: touched: "Death debris"
 - ISSUES: touched: new "Death-debris leftovers"
-- PLAYTEST: touched: §GE steps 965-969
+- PLAYTEST: touched: §GD steps 965-969
 - KEYS: unchanged: no binding (a graphics setting)
 - MAP: touched: render (`:debris`)
 - graphs: touched: regenerated
