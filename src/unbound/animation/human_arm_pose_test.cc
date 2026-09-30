@@ -849,15 +849,15 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
 }
 
 /// The whole-degree view pitches over which `firingWeaponPose`'s reach contract promises the
-/// right hand the grip of `w` held by a `carrier` carrier: the side-arm carrier [-78, +43] for
-/// the pistol and the shotgun and [-77, +30] for the thumper, the small and medium carriers
-/// [-79, +49]. Steeper, the hand may be off the grip until PLAN-body-motion criterion 12; the
+/// right hand the grip of `w` held by a `carrier` carrier: the side-arm carrier [-80, +89] for
+/// the pistol and the shotgun and [-79, +52] for the thumper, the small and medium carriers
+/// [-80, +76]. Steeper, the hand may be off the grip until PLAN-body-motion criterion 12; the
 /// ball launcher is outside the contract (it never blocks, developer decision D9) and not asked
 /// here.
 std::pair<int, int> gripHeldPitchRangeDeg(Category carrier, weapon::WeaponType w) {
-    if (carrier != Category::k_side_arm) return {-79, 49};
-    if (w == weapon::WeaponType::k_thumper) return {-77, 30};
-    return {-78, 43};
+    if (carrier != Category::k_side_arm) return {-80, 76};
+    if (w == weapon::WeaponType::k_thumper) return {-79, 52};
+    return {-80, 89};
 }
 
 TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitch) {
