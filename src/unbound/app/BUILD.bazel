@@ -199,6 +199,18 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "replay_label_test",
+    srcs = ["replay_label_test.cc"],
+    deps = [
+        ":replay_label",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The server's view policy (PLAN-server-view-policy): header-only pure predicates for main.cpp.
 cc_library(
     name = "view_policy",
