@@ -37,6 +37,7 @@ cc_library(
     hdrs = [
         "suit/body.hpp",
         "suit/body_proportions.hpp",
+        "suit/hand.hpp",
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
@@ -98,6 +99,21 @@ cc_test(
     deps = [
         ":frame_offset",
         ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-human-hands: buildHand and suitHand.
+cc_test(
+    name = "hand_test",
+    srcs = ["suit/hand_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "@googletest//:gtest",

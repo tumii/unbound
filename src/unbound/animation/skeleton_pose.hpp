@@ -131,7 +131,7 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 
 /// \brief Writes one arm of `pose` from `arm`: the bones `upper_arm`, `forearm`, `hand` get the
 ///   origins `arm.shoulder`, `arm.elbow`, `arm.wrist` and the axes documented on `posedSkeleton`,
-///   with `rest` the rest pose.
+///   with `rest` the rest pose; the hand takes `arm`'s hand axes.
 /// \pre `upper_arm`, `forearm`, `hand` are one side's arm bones; `rest`'s elbow differs from its
 ///   shoulder and wrist.
 inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose const& arm,
@@ -145,9 +145,10 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
     BoneFrame const posed_forearm = turnedFrame(
         rest_forearm, arm.elbow, rest_hand.origin - rest_forearm.origin, arm.wrist - arm.elbow);
     pose.bones[toUnderlying(forearm)] = posed_forearm;
-    BoneFrame posed_hand = posed_forearm;
-    posed_hand.origin = arm.wrist;
-    pose.bones[toUnderlying(hand)] = posed_hand;
+    pose.bones[toUnderlying(hand)] = BoneFrame{.origin = arm.wrist,
+                                               .right = cross(arm.hand_forward, arm.hand_up),
+                                               .forward = arm.hand_forward,
+                                               .up = arm.hand_up};
 }
 
 }  // namespace detail
@@ -199,17 +200,21 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///     followed by the shortest rotation that takes `-d0` onto `d1` (at most about 1.5e-6 rad),
 ///     where `k` is `R`'s `right` with its `d0` component removed, normalized (`unit(right - d0 *
 ///     dot(d0, right))`), or, when that part is shorter than 1e-6, `R`'s `forward` treated the
-///     same way. `k` is orthogonal to `d0`, so the half turn takes `d0` onto `-d0`. The hand's
-///     axes equal its forearm's.
+///     same way. `k` is orthogonal to `d0`, so the half turn takes `d0` onto `-d0`.
+///   - Hand axes. The hand's axes are that arm's `hand_forward`, `hand_up` and `right =
+///     cross(hand_forward, hand_up)` (orthonormal within 1e-9 and right-handed, `humanArmPoses`);
+///     they do not depend on the forearm's.
 ///   - Zero-length segments. `humanArmPoses` does not produce them for a `k_ready` arm (the ready
 ///     pose's segment lengths are positive on every suit, static_asserted on `suitBody`) or for a
 ///     solved arm (`solveTwoBone` keeps `|elbow - shoulder| == upper_arm_length` and `|wrist -
 ///     elbow| == forearm_length`, both positive); only the reload blend windows carry no length
-///     bound. Should a posed segment be shorter than 1e-9 mm, its bone keeps `R`'s axes (origins
-///     still exactly `arm`'s), so the result is always finite.
+///     bound. Should a posed upper arm or forearm be shorter than 1e-9 mm, its bone keeps `R`'s
+///     axes (origins still exactly `arm`'s), so the result is always finite.
 ///   Consequences: every frame is orthonormal and right-handed within 1e-9 for every posed
-///   direction, the opposite one included; an arm whose hold is `k_ready` has all three of its
-///   bones equal to `R`'s (origins within 1e-9 mm, axes exactly); for every arm whose segments
+///   direction, the opposite one included; an arm whose hold is `k_ready` has its upper arm and
+///   forearm equal to `R`'s (origins within 1e-9 mm, axes exactly) and its hand at `R`'s hand
+///   origin (within 1e-9 mm) with the ready hand's axes (`hand_forward` the unit rest forearm
+///   direction, `hand_up` world up since the rest forearm is level); for every arm whose segments
 ///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d0` is its
 ///   posed direction `d1` within 1e-9, and likewise for the forearm, in every branch. The roll of
 ///   an arm bone about its own segment is whatever the rotation above gives; no other roll is

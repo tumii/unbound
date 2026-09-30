@@ -16,6 +16,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -208,8 +209,8 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 /// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (arm_radius * 6 / 5),
 ///   bodyLandmarks(p).backpack_forward / 2, bodyLandmarks(p).chest_center_up)` -- the inner face
 ///   of a gun the small pair hands to the right hand (and, mirrored, the medium pair to the left
-///   hand), beside the right flank two hand radii outside the shoulder joint, half-way between the
-///   backpack's depth centre and the body's centre plane, at chest height. Pure integer
+///   hand), beside the right flank `2 * (arm_radius * 6 / 5)` outside the shoulder joint, half-way
+///   between the backpack's depth centre and the body's centre plane, at chest height. Pure integer
 ///   arithmetic (`/` truncates).
 /// \detail PLAN-weapon-stow-and-equip (developer 2026-09-29, "move H"): the smallest move of the
 ///   former anchor (backpack depth centre, abdomen height) among the landmark heights and depths
@@ -218,6 +219,10 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   shoulder joint on every suit (margins then 95, 63 and 18 mm for the ball launcher on the
 ///   light, medium and heavy; with the PLAN-human-proportions bodies the smallest margins are 203,
 ///   220 and 207 mm, the grenade launcher S); the former anchor left it 77..336 mm out of reach.
+///   Since PLAN-human-hands the rule reads on the right wrist of that grip (the palm on
+///   animation's `gripPalmPoint`, the wrist `hand.wrist_to_palm` behind it along the gun's
+///   `forward`); the anchor still keeps it, the smallest margins 140, 149 and 132 mm (light,
+///   medium, heavy; the grenade launcher S), measured with a throwaway probe on 2026-09-30.
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
     return {.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
@@ -249,7 +254,8 @@ inline constexpr std::size_t k_max_thrusters = 10;
 ///   skeleton (`buildSkeleton(body_proportions, eye_height)`), in the body frame. `carriers` are
 ///   the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
-///   (`derivedSwing(body_proportions)`), both in the body frame.
+///   (`derivedSwing(body_proportions)`), both in the body frame. `hand` is the human right hand
+///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
 struct SuitGeometry {
     suit::SuitType type;
     MilliMeterI32 eye_height;
@@ -263,6 +269,7 @@ struct SuitGeometry {
     CarrierArms carriers;
     FrameOffsetMm handover;
     FrameOffsetMm swing;
+    HandGeometry hand;
 };
 
 /// \brief Nozzle and flame counts of a suit's thrusters: `back` the nozzles in the back row along
@@ -401,7 +408,8 @@ struct SuitGeometryInputs {
 ///   `arm.idle_tilt_back = idle_tilt_back`; `body = buildBody(body_proportions, eye_height)`;
 ///   `skeleton = buildSkeleton(body_proportions, eye_height)`;
 ///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`;
-///   `handover = derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`.
+///   `handover = derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`;
+///   `hand = buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
@@ -426,6 +434,7 @@ struct SuitGeometryInputs {
                                        in.carrier_segment_lengths),
         .handover = derivedHandover(in.body_proportions),
         .swing = derivedSwing(in.body_proportions),
+        .hand = buildHand(in.body_proportions),
     };
 }
 
@@ -593,7 +602,7 @@ inline constexpr std::array
 ///     `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape, radius and half
 ///     extents); the foot box bottom is at `up == 0`; the head top `eye_height + head_radius <=
 ///     describe(type).height`; every sphere, capsule and cylinder radius is > 0 and every capsule
-///     and cylinder has `a != b`; every part except forearms and hands lies within
+///     and cylinder has `a != b`; every part except forearms and wrist joints lies within
 ///     `describe(type).radius` of the vertical axis, checked on its axis-aligned bound (for each
 ///     of its points, `|right|` plus the radius or half extent and `|forward|` plus the radius or
 ///     half extent are both `<= radius`); the elbow is below the shoulder and the wrist forward
@@ -727,7 +736,7 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 /// \detail Beyond `buildBody`'s own guarantees, per suit (static_asserted on
 ///   `k_suit_geometries`):
 ///   - the head top (`eye_height + head_radius`) is at most `describe(t).height`;
-///   - every part except forearms and hands lies within `describe(t).radius` of the vertical
+///   - every part except forearms and wrist joints lies within `describe(t).radius` of the vertical
 ///     axis;
 ///   - the backpack lies behind the chest.
 ///   The suit's thrusters, utility-arm root, carrier arms and swing anchors are derived from the
@@ -748,8 +757,8 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   `bones = bodyPartBones(part.kind, part.side)` for each part:
 ///   - every capsule and cylinder part has `a == joint[bones.bone]` and `b ==
 ///     joint[bones.end_bone]`;
-///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_hand`, `k_hip_joint` and `k_knee_joint` part
-///     has `a == joint[bones.bone]`;
+///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint` and
+///     `k_knee_joint` part has `a == joint[bones.bone]`;
 ///   - every left joint is `mirroredAcrossRight` of its `mirroredBone` twin;
 ///   - every joint's `up` is in `[0, describe(t).height]`;
 ///   - the joints' `up` increase strictly along `k_abdomen`, `k_chest`, `k_neck`, `k_head`, and
@@ -757,6 +766,20 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///     table, not of `buildSkeleton` for arbitrary proportions.
 [[nodiscard]] constexpr Skeleton const& suitSkeleton(suit::SuitType t) {
     return suitGeometry(t).skeleton;
+}
+
+/// \brief `suitGeometry(t).hand`: `buildHand(body_proportions)` of `t`.
+/// \pre as `suitGeometry`.
+/// \detail Per suit (static_asserted on `k_suit_geometries`): `palm_half.right >=
+///   k_weapon_trigger_half_extents.up` (the palm covers the grip's height); the mitt's
+///   `proximal_length >= 2 * k_weapon_trigger_half_extents.right + half_thickness` (the fingers
+///   reach around the grip); the mitt's `proximal_length - half_thickness >
+///   k_weapon_trigger_half_extents.right + palm_half.up` (a gripping hand's trigger box centre lies
+///   between the palm and the mitt's distal segment, `humanArmPoses`); every length, half width
+///   and half thickness is > 0, and so is every `palm_half` component; `wrist_to_palm >
+///   palm_half.forward`.
+[[nodiscard]] constexpr HandGeometry const& suitHand(suit::SuitType t) {
+    return suitGeometry(t).hand;
 }
 
 /// \brief `suitGeometry(t).firing[m]`.
@@ -817,11 +840,10 @@ namespace detail {
            magnitudeMm(point.forward) + extent_forward <= radius;
 }
 
-/// \brief Whether `kind` is a part that sits on its bone's joint: a `k_*_joint` sphere or the
-///   hand.
+/// \brief Whether `kind` is a part that sits on its bone's joint: a `k_*_joint` sphere.
 [[nodiscard]] constexpr bool isJointCenteredKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_hand || kind == BodyPartKind::k_hip_joint ||
+           kind == BodyPartKind::k_wrist_joint || kind == BodyPartKind::k_hip_joint ||
            kind == BodyPartKind::k_knee_joint;
 }
 
@@ -920,7 +942,8 @@ namespace detail {
             part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
         if (part.shape != BodyPartShape::k_box && !(part.radius > 0 * mm)) return false;
         if (segment && part.a == part.b) return false;
-        if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_hand) continue;
+        if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_wrist_joint)
+            continue;
         MilliMeterI32 const extent_right =
             part.shape == BodyPartShape::k_box ? part.half_extents.right : part.radius;
         MilliMeterI32 const extent_forward =
@@ -950,7 +973,7 @@ namespace detail {
           part_of(BodyPartKind::k_shoulder_joint).a.up)) {
         return false;
     }
-    if (!(part_of(BodyPartKind::k_hand).a.forward >
+    if (!(part_of(BodyPartKind::k_wrist_joint).a.forward >
           part_of(BodyPartKind::k_elbow_joint).a.forward)) {
         return false;
     }
@@ -1147,6 +1170,30 @@ namespace detail {
     return bodyHolds(row);
 }
 
+/// \brief Whether `row.hand` equals `buildHand(row.body_proportions)` and keeps every clause
+///   documented on `suitHand`.
+[[nodiscard]] constexpr bool handHolds(SuitGeometry const& row) {
+    HandGeometry const& hand = row.hand;
+    if (hand != buildHand(row.body_proportions)) return false;
+    if (!(hand.palm_half.right > 0 * mm && hand.palm_half.forward > 0 * mm &&
+          hand.palm_half.up > 0 * mm)) {
+        return false;
+    }
+    for (DigitGeometry const& digit : hand.digits) {
+        if (!(digit.proximal_length > 0 * mm && digit.distal_length > 0 * mm &&
+              digit.half_width > 0 * mm && digit.half_thickness > 0 * mm)) {
+            return false;
+        }
+    }
+    DigitGeometry const& mitt = hand.digits[toUnderlying(Digit::k_mitt)];
+    return hand.palm_half.right >= k_weapon_trigger_half_extents.up &&
+           mitt.proximal_length >=
+               (2 * k_weapon_trigger_half_extents.right) + mitt.half_thickness &&
+           mitt.proximal_length - mitt.half_thickness >
+               k_weapon_trigger_half_extents.right + hand.palm_half.up &&
+           hand.wrist_to_palm > hand.palm_half.forward;
+}
+
 /// \brief Whether every hand, right-shoulder and sidearm firing component's magnitude is
 ///   non-decreasing from `smaller` to `larger`.
 [[nodiscard]] constexpr bool firingGrowsWithSuit(SuitGeometry const& smaller,
@@ -1200,19 +1247,14 @@ static_assert(
     "every suit geometry row keeps the documented invariants");
 static_assert(
     [] {
-        I64 const x = k_weapon_trigger_half_extents.right.numerical_value_in(mm);
-        I64 const y = k_weapon_trigger_half_extents.forward.numerical_value_in(mm);
-        I64 const z = k_weapon_trigger_half_extents.up.numerical_value_in(mm);
         for (SuitGeometry const& row : k_suit_geometries) {
-            for (BodyPart const& part : row.body) {
-                if (part.kind != BodyPartKind::k_hand) continue;
-                I64 const hand = part.radius.numerical_value_in(mm);
-                if (!((x * x) + (y * y) + (z * z) < hand * hand)) return false;
-            }
+            if (!detail::handHolds(row)) return false;
         }
         return true;
     }(),
-    "every suit's hand sphere (the body's k_hand parts) is larger than the weapon trigger box: "
-    "its half diagonal is below the hand radius");
+    "every suit's hand is buildHand of its proportions and keeps the suitHand relations: the palm "
+    "covers the grip, the fingers reach around it and past the trigger box's centre, every size is "
+    "positive and the palm lies ahead "
+    "of the wrist");
 
 }  // namespace unbound
