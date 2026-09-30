@@ -1034,7 +1034,6 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world",
-        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
