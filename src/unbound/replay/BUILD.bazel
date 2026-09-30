@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Replay recording (PLAN-replay-recording, R1 of the replay series): the `.ubreplay` file format,
 # its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
@@ -92,5 +92,30 @@ cc_library(
         ":recorder",
         ":ring",
         "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "replay_format_test",
+    srcs = ["replay_format_test.cc"],
+    deps = [
+        ":format",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "codec_test",
+    srcs = ["codec_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
