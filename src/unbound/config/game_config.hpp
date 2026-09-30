@@ -423,10 +423,10 @@ struct GameConfig {
     Binding bind_spec_freelook{"Keypad 6", ""};
     Binding bind_spec_toggle_free{"F6", ""};
     Binding bind_spec_next{"F7", ""};
-    // PLAN-numpad-loadouts-and-flag-unearth: pick saved loadout i for the next spawn from anywhere
-    // in play (map screen, watching, alive). Inert while spectating or in a replay or the kill-cam:
-    // there the spectator camera keys and the playback keys above own the keypad, so one press
-    // never does both.
+    // PLAN-numpad-loadouts-and-flag-unearth: pick saved loadout i for the next spawn while alive
+    // and on the map screen. Inert while spectating or watching (F8), in a replay or live rewind,
+    // and in the kill-cam: there the spectator camera keys and the playback keys above own the
+    // keypad, so one press never does both.
     Binding bind_loadout_1{"Keypad 1", ""};
     Binding bind_loadout_2{"Keypad 2", ""};
     Binding bind_loadout_3{"Keypad 3", ""};
