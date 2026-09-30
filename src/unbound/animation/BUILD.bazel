@@ -65,6 +65,22 @@ cc_library(
     ],
 )
 
+# A suit's skeleton in world space, one frame per bone (restSkeletonPose, posedSkeleton,
+# PLAN-skeleton-joint-tree).
+cc_library(
+    name = "skeleton",
+    hdrs = ["skeleton_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        ":human_arm",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # A suit's static body in world space (bodyPartPoses, PLAN-suit-body-model).
 cc_library(
     name = "body",
@@ -73,8 +89,10 @@ cc_library(
     deps = [
         ":body_frame",
         ":human_arm",
+        ":skeleton",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )
