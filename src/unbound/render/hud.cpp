@@ -907,7 +907,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
         std::optional<float> const reload_overlay =
             render::weaponRowReloadOverlay(snap, static_cast<InventorySlot>(slot));
-        std::string row_name(weapon::displayName(weapon_type));
+        std::string row_name = render::weaponRowName(snap, slot);
         if (pip_fills.empty()) {
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
             if (!magazine_text.empty()) row_name += " " + magazine_text;
