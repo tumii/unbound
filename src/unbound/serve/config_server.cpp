@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -10,7 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <map>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -24,12 +28,18 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -133,6 +143,7 @@ p.dim { color:#778; }
 <button data-tab="loadouts">loadouts</button>
 <button data-tab="play">play</button>
 <button data-tab="serve">serve</button>
+<button data-tab="replays">replays</button>
 </nav>
 
 <div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
@@ -193,6 +204,17 @@ default).</p>
 <p class="dim">Runs the dedicated headless server (no window, no local player)
 with the map from the settings tab. Terminate it from the terminal.</p>
 <button class="action" onclick="start('serve')">Run dedicated server</button>
+</div>
+<div class="tab" id="tab-replays">
+<div class="row"><button class="small" onclick="loadReplays()">refresh</button><span class="dim" id="replays-dir" style="margin-left:0.8em"></span></div>
+<table id="replays-table" style="border-collapse:collapse;width:100%;margin:0.6em 0"></table>
+<pre id="replays-info" class="dim">click a replay to preview it.</pre>
+<div id="replay-preview" style="display:none">
+<canvas id="replay-map" width="360" height="360"></canvas>
+<div class="row"><button class="small" id="replay-play" onclick="toggleReplayPlay()">&#9654;</button>
+<input type="range" id="replay-slider" min="0" max="0" step="1" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
+<span id="replay-time">0:00 / 0:00</span></div>
+</div>
 </div>
 
 <button class="action" onclick="save()">Save</button>
@@ -1768,32 +1790,32 @@ function toggleWatch() {
     canvas.style.display = 'none';
   }
 }
-function drawWatchFrame(overview) {
-  const canvas = document.getElementById('play-map');
+function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
+                        terrain = watchTerrain) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (watchTerrain === null) return;
-  const scale = Math.min(canvas.width / watchTerrain.map_w_mm, canvas.height / watchTerrain.map_d_mm);
+  if (terrain === null) return;
+  const scale = Math.min(canvas.width / terrain.map_w_mm, canvas.height / terrain.map_d_mm);
   const ox = canvas.width / 2;
   const oy = canvas.height / 2;
   // World +y is screen UP (north-up), the same flipped convention render/minimap_layout.hpp's
   // overviewToScreen uses -- screen y itself still grows downward, so subtract.
   const toScreen = (x_mm, y_mm) => [ox + x_mm * scale, oy - y_mm * scale];
-  const cols = watchTerrain.cols, rows = watchTerrain.rows;
-  const cellW = watchTerrain.map_w_mm / cols, cellH = watchTerrain.map_d_mm / rows;
+  const cols = terrain.cols, rows = terrain.rows;
+  const cellW = terrain.map_w_mm / cols, cellH = terrain.map_d_mm / rows;
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const shade = parseInt(watchTerrain.shade_hex.substr((row * cols + col) * 2, 2), 16);
+      const shade = parseInt(terrain.shade_hex.substr((row * cols + col) * 2, 2), 16);
       const v = 40 + 180 * shade / 255;
       ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + Math.round(v * 0.9) + ')';
-      const [sx, sy] = toScreen(-watchTerrain.map_w_mm / 2 + col * cellW,
-                                -watchTerrain.map_d_mm / 2 + row * cellH);
+      const [sx, sy] = toScreen(-terrain.map_w_mm / 2 + col * cellW,
+                                -terrain.map_d_mm / 2 + row * cellH);
       ctx.fillRect(sx, sy, cellW * scale, cellH * scale);
     }
   }
   ctx.strokeStyle = '#dcdcdc';
-  const [bx0, by0] = toScreen(-watchTerrain.map_w_mm / 2, -watchTerrain.map_d_mm / 2);
-  ctx.strokeRect(bx0, by0, watchTerrain.map_w_mm * scale, watchTerrain.map_d_mm * scale);
+  const [bx0, by0] = toScreen(-terrain.map_w_mm / 2, -terrain.map_d_mm / 2);
+  ctx.strokeRect(bx0, by0, terrain.map_w_mm * scale, terrain.map_d_mm * scale);
   if (overview === null) return;
   for (const b of overview.blasts) {
     const alpha = 1 - b.age_ns / 350e6;
@@ -1899,6 +1921,151 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
+// The replays tab (PLAN-replay-browser): the recorded files of the replays directory, a Watch
+// button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
+// one preview request is in flight; a slider move during it is requested when it returns.
+let replayFile = null;
+let replayTerrain = null;
+let replayInFlight = false;
+let replayPending = false;
+let replayTimer = null;
+// The play button's advance per tick and its tick period, in ms: 1x playback at 10 requests/s.
+// The slider itself steps by 1 ms, so every duration's last frame is reachable.
+const replayStepMs = 100;
+function formatReplayMs(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function formatReplayBytes(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' kB';
+  return bytes + ' B';
+}
+function replayCell(row, text) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  td.style.padding = '0.2em 0.5em';
+  row.appendChild(td);
+  return td;
+}
+async function loadReplays() {
+  const r = await (await fetch('/replays')).json();
+  document.getElementById('replays-dir').textContent = r.dir;
+  const table = document.getElementById('replays-table');
+  table.innerHTML = '';
+  if (r.replays.length === 0) {
+    document.getElementById('replays-info').textContent = 'no replays in ' + r.dir;
+    return;
+  }
+  const head = document.createElement('tr');
+  for (const title of ['map', 'role', 'fidelity', 'date', 'duration', 'size', '']) {
+    replayCell(head, title).style.color = '#8fd6a0';
+  }
+  table.appendChild(head);
+  for (const rep of r.replays) {
+    const row = document.createElement('tr');
+    row.style.cursor = 'pointer';
+    if (!rep.ok) {
+      const td = replayCell(row, rep.file + ' -- broken: ' + rep.error);
+      td.colSpan = 7;
+      td.style.color = '#ff4d4d';
+      table.appendChild(row);
+      continue;
+    }
+    row.title = rep.file;
+    replayCell(row, rep.map);
+    replayCell(row, rep.role);
+    replayCell(row, rep.fidelity);
+    replayCell(row, new Date(rep.started_unix_s * 1000).toLocaleString());
+    replayCell(row, formatReplayMs(rep.duration_s * 1000) + (rep.truncated ? ' (cut)' : ''));
+    replayCell(row, formatReplayBytes(rep.bytes));
+    const watch = document.createElement('button');
+    watch.className = 'small';
+    watch.textContent = 'Watch';
+    watch.onclick = (event) => { event.stopPropagation(); start('replay ' + rep.file); };
+    replayCell(row, '').appendChild(watch);
+    row.onclick = () => previewReplay(rep.file);
+    table.appendChild(row);
+  }
+}
+async function previewReplay(file) {
+  stopReplayPlay();
+  replayFile = file;
+  replayTerrain = null;
+  const info = document.getElementById('replays-info');
+  info.textContent = 'loading ' + file + ' ...';
+  const tr = await (await fetch('/replay_terrain', { method: 'POST', body: file })).json();
+  if (file !== replayFile) return;
+  if (!tr.ok) {
+    info.textContent = tr.error;
+    document.getElementById('replay-preview').style.display = 'none';
+    replayFile = null;
+    return;
+  }
+  info.textContent = file;
+  replayTerrain = tr;
+  const slider = document.getElementById('replay-slider');
+  slider.max = 0;
+  slider.value = 0;
+  document.getElementById('replay-preview').style.display = 'block';
+  requestReplayFrame();
+}
+function requestReplayFrame() {
+  if (replayFile === null) return;
+  if (replayInFlight) {
+    replayPending = true;
+    return;
+  }
+  fetchReplayFrame();
+}
+async function fetchReplayFrame() {
+  replayInFlight = true;
+  replayPending = false;
+  const file = replayFile;
+  const slider = document.getElementById('replay-slider');
+  try {
+    const body = file + ' ' + slider.value;
+    const r = await (await fetch('/replay_overview', { method: 'POST', body: body })).json();
+    if (file === replayFile) {
+      if (!r.ok) {
+        document.getElementById('replays-info').textContent = r.error;
+        stopReplayPlay();
+      } else {
+        slider.max = r.duration_ms;
+        document.getElementById('replay-time').textContent =
+          formatReplayMs(r.position_ms) + ' / ' + formatReplayMs(r.duration_ms);
+        drawWatchFrame(r, document.getElementById('replay-map'), replayTerrain);
+      }
+    }
+  } finally {
+    replayInFlight = false;
+  }
+  if (replayPending && replayFile !== null) fetchReplayFrame();
+}
+function stopReplayPlay() {
+  if (replayTimer !== null) clearInterval(replayTimer);
+  replayTimer = null;
+  document.getElementById('replay-play').innerHTML = '&#9654;';
+}
+function toggleReplayPlay() {
+  if (replayTimer !== null || replayFile === null) {
+    stopReplayPlay();
+    return;
+  }
+  const slider = document.getElementById('replay-slider');
+  if (Number(slider.value) >= Number(slider.max)) slider.value = 0;
+  document.getElementById('replay-play').innerHTML = '&#9208;';
+  replayTimer = setInterval(() => {
+    const next = Number(slider.value) + replayStepMs;
+    if (next >= Number(slider.max)) {
+      slider.value = slider.max;
+      stopReplayPlay();
+    } else {
+      slider.value = next;
+    }
+    requestReplayFrame();
+  }, replayStepMs);
+}
 async function quitPanel() {
   await fetch('/start', { method: 'POST', body: 'quit' });
   document.body.innerHTML = '<h1>panel closed.</h1>';
@@ -1909,6 +2076,7 @@ for (const button of document.querySelectorAll('nav button')) {
     for (const t of document.querySelectorAll('.tab')) t.classList.remove('active');
     button.classList.add('active');
     document.getElementById('tab-' + button.dataset.tab).classList.add('active');
+    if (button.dataset.tab === 'replays') loadReplays();
   };
 }
 document.querySelector('nav button').click();
@@ -2468,19 +2636,293 @@ std::string queryOverviewTerrain(std::string const& address, int default_port) {
 
 std::optional<StartAction> parseStartAction(std::string const& body) {
     std::string const text = trimmed(body);
-    if (text == "local") return StartAction{StartAction::Mode::k_local, {}};
-    if (text == "host") return StartAction{StartAction::Mode::k_host, {}};
-    if (text == "serve") return StartAction{StartAction::Mode::k_serve, {}};
-    if (text == "tutorial") return StartAction{StartAction::Mode::k_tutorial, {}};
+    if (text == "local") return StartAction{StartAction::Mode::k_local, {}, {}};
+    if (text == "host") return StartAction{StartAction::Mode::k_host, {}, {}};
+    if (text == "serve") return StartAction{StartAction::Mode::k_serve, {}, {}};
+    if (text == "tutorial") return StartAction{StartAction::Mode::k_tutorial, {}, {}};
     if (text.rfind("connect ", 0) == 0) {
         std::string const address = trimmed(text.substr(std::strlen("connect ")));
         if (address.empty()) return std::nullopt;
-        return StartAction{StartAction::Mode::k_connect, address};
+        return StartAction{StartAction::Mode::k_connect, address, {}};
+    }
+    if (text == "replay") return StartAction{StartAction::Mode::k_replay, {}, {}};
+    if (text.rfind("replay ", 0) == 0) {
+        return StartAction{
+            StartAction::Mode::k_replay, {}, trimmed(text.substr(std::strlen("replay ")))};
     }
     return std::nullopt;
 }
 
+/// \brief What identifies one version of a replay file on disk: its size and modification time.
+struct ReplayFileStamp {
+    std::uintmax_t bytes = 0;
+    std::filesystem::file_time_type modified{};
+    bool operator==(ReplayFileStamp const&) const = default;
+};
+
+/// \brief One cached `scanReplay` result: the stamp it was taken at, and the scan or the reason
+///   the file could not be scanned.
+struct CachedReplayScan {
+    ReplayFileStamp stamp;
+    std::optional<replay::ReplayScan> scan;
+    std::string error;
+};
+
+/// \brief The one replay kept open for previews: its name, stamp, reader and map.
+struct OpenReplay {
+    std::string file;
+    ReplayFileStamp stamp;
+    std::unique_ptr<replay::ReplayReader> reader;
+    std::unique_ptr<GameMap> map;
+};
+
+/// \brief The panel's replay state across requests: the directories, the scan cache and the
+///   open preview.
+struct ReplayPanel {
+    std::string replays_dir;
+    std::string maps_dir;
+    std::map<std::string, CachedReplayScan> scans;
+    std::optional<OpenReplay> open;
+};
+
+/// \brief `{"ok":false,"error":"bad replay name"}`.
+std::string badReplayNameJson() { return overviewFailureJson("bad replay name"); }
+
+/// \brief The directory the replay routes read: the panel's own, or
+///   platform::resolveRuntimePath("replays") (re-resolved per request) when it is empty.
+std::filesystem::path replaysDirectory(ReplayPanel const& panel) {
+    if (!panel.replays_dir.empty()) return panel.replays_dir;
+    return platform::resolveRuntimePath("replays");
+}
+
+/// \brief The size and modification time of `path`; nullopt when either cannot be read.
+std::optional<ReplayFileStamp> stampOf(std::filesystem::path const& path) {
+    std::error_code ec;
+    std::uintmax_t const bytes = std::filesystem::file_size(path, ec);
+    if (ec) return std::nullopt;
+    std::filesystem::file_time_type const modified = std::filesystem::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return ReplayFileStamp{bytes, modified};
+}
+
+/// \brief The path of replay `name` in the panel's directory when `name` passes
+///   isReplayFileName and names a regular file there; nullopt otherwise.
+std::optional<std::filesystem::path> replayFilePath(ReplayPanel const& panel,
+                                                    std::string const& name) {
+    if (!isReplayFileName(name)) return std::nullopt;
+    std::filesystem::path const path = replaysDirectory(panel) / name;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    return path;
+}
+
+/// \brief The whole file at `path`.
+/// \throws std::runtime_error when it cannot be opened or read.
+std::vector<std::byte> readFileBytes(std::filesystem::path const& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open " + path.filename().string());
+    file.seekg(0, std::ios::end);
+    std::streamoff const size = file.tellg();
+    if (size < 0) throw std::runtime_error("cannot read " + path.filename().string());
+    file.seekg(0, std::ios::beg);
+    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
+    if (!bytes.empty() &&
+        !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
+        throw std::runtime_error("cannot read " + path.filename().string());
+    }
+    return bytes;
+}
+
+/// \brief The scan of replay `name` at `path`, from the cache when its stamp is unchanged, else
+///   read and scanned now (a failure is cached as its error text, "replay: ..." as scanReplay
+///   words it, or the read error).
+CachedReplayScan const& cachedScan(ReplayPanel* panel, std::string const& name,
+                                   std::filesystem::path const& path) {
+    std::optional<ReplayFileStamp> const stamp = stampOf(path);
+    auto const found = panel->scans.find(name);
+    if (stamp.has_value() && found != panel->scans.end() && found->second.stamp == *stamp) {
+        return found->second;
+    }
+    CachedReplayScan entry;
+    entry.stamp = stamp.value_or(ReplayFileStamp{});
+    if (!stamp.has_value()) {
+        entry.error = "cannot read " + name;
+    } else {
+        try {
+            std::vector<std::byte> const bytes = readFileBytes(path);
+            entry.scan = replay::scanReplay(bytes);
+        } catch (std::exception const& e) {
+            entry.error = e.what();
+        }
+    }
+    CachedReplayScan& slot = panel->scans[name];
+    slot = std::move(entry);
+    return slot;
+}
+
+/// \brief The map file of `stem`, or nullopt when the stem is empty, holds '/', '\\' or "..",
+///   or names no regular file.
+std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string const& stem) {
+    if (stem.empty() || stem.find('/') != std::string::npos ||
+        stem.find('\\') != std::string::npos || stem.find("..") != std::string::npos) {
+        return std::nullopt;
+    }
+    std::string const path = panel.maps_dir.empty()
+                                 ? platform::resolveRuntimePath("maps/" + stem + ".fpsmap")
+                                 : panel.maps_dir + "/" + stem + ".fpsmap";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    return path;
+}
+
+/// \brief `{"ok":false,"error":"map '<stem>' not found"}`.
+std::string mapNotFoundJson(std::string const& stem) {
+    return overviewFailureJson("map '" + stem + "' not found");
+}
+
+/// \brief GET /replays: every replay file of the panel's directory, scanned through the cache
+///   (entries of files no longer present are dropped from it), in the header comment's order.
+std::string replaysJson(ReplayPanel* panel) {
+    std::filesystem::path const dir = replaysDirectory(*panel);
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type_ec;
+        if (!it->is_regular_file(type_ec)) continue;
+        std::string const name = it->path().filename().string();
+        if (isReplayFileName(name)) names.push_back(name);
+    }
+    std::erase_if(panel->scans, [&](auto const& entry) {
+        return std::find(names.begin(), names.end(), entry.first) == names.end();
+    });
+    struct Entry {
+        std::string name;
+        CachedReplayScan const* cached = nullptr;
+    };
+    std::vector<Entry> entries;
+    entries.reserve(names.size());
+    for (std::string const& name : names) {
+        entries.push_back(Entry{name, &cachedScan(panel, name, dir / name)});
+    }
+    std::sort(entries.begin(), entries.end(), [](Entry const& a, Entry const& b) {
+        bool const a_ok = a.cached->scan.has_value();
+        bool const b_ok = b.cached->scan.has_value();
+        if (a_ok != b_ok) return a_ok;
+        if (a_ok) {
+            std::int64_t const a_start = a.cached->scan->header.started_unix_s;
+            std::int64_t const b_start = b.cached->scan->header.started_unix_s;
+            if (a_start != b_start) return a_start > b_start;
+        }
+        return a.name < b.name;
+    });
+    std::ostringstream out;
+    out << "{\"ok\":true,\"dir\":" << jsonString(dir.string()) << ",\"replays\":[";
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (i != 0) out << ",";
+        Entry const& entry = entries[i];
+        out << "{\"file\":" << jsonString(entry.name);
+        if (!entry.cached->scan.has_value()) {
+            out << ",\"ok\":false,\"error\":" << jsonString(entry.cached->error) << "}";
+            continue;
+        }
+        replay::ReplayScan const& scan = *entry.cached->scan;
+        double const duration_s =
+            static_cast<double>(toNanos(scan.last_time - scan.first_time)) / 1e9;
+        out << ",\"ok\":true,\"map\":" << jsonString(scan.header.map_stem)
+            << ",\"role\":" << jsonString(std::string(replay::roleName(scan.header.role)))
+            << ",\"fidelity\":"
+            << jsonString(std::string(replay::fidelityName(scan.header.fidelity)))
+            << ",\"started_unix_s\":" << scan.header.started_unix_s
+            << ",\"duration_s\":" << std::fixed << std::setprecision(3) << duration_s
+            << std::defaultfloat << ",\"bytes\":" << entry.cached->stamp.bytes
+            << ",\"truncated\":" << (scan.truncated ? "true" : "false") << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+/// \brief POST /replay_terrain: the shading of the map named by replay `body`'s header.
+std::string replayTerrainJson(ReplayPanel* panel, std::string const& body) {
+    std::string const name = trimmed(body);
+    std::optional<std::filesystem::path> const path = replayFilePath(*panel, name);
+    if (!path.has_value()) return badReplayNameJson();
+    CachedReplayScan const& cached = cachedScan(panel, name, *path);
+    if (!cached.scan.has_value()) return overviewFailureJson(cached.error);
+    std::string const& stem = cached.scan->header.map_stem;
+    std::optional<std::string> const map_path = replayMapPath(*panel, stem);
+    if (!map_path.has_value()) return mapNotFoundJson(stem);
+    try {
+        GameMap const map = loadMap(*map_path);
+        return overviewTerrainJson(
+            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells));
+    } catch (std::exception const& e) {
+        return overviewFailureJson(e.what());
+    }
+}
+
+/// \brief The open preview for replay `name` at `path`: the kept one when its name and stamp
+///   match, else the file decoded, indexed and its map loaded now (replacing the kept one).
+/// \throws std::runtime_error with the reason when the file or its map cannot be opened;
+///   nothing stays open then.
+OpenReplay& openReplay(ReplayPanel* panel, std::string const& name,
+                       std::filesystem::path const& path) {
+    std::optional<ReplayFileStamp> const stamp = stampOf(path);
+    if (panel->open.has_value() && stamp.has_value() && panel->open->file == name &&
+        panel->open->stamp == *stamp) {
+        return *panel->open;
+    }
+    panel->open.reset();
+    if (!stamp.has_value()) throw std::runtime_error("cannot read " + name);
+    auto reader = std::make_unique<replay::ReplayReader>(replay::decodeReplay(readFileBytes(path)));
+    std::string const stem = reader->header().map_stem;
+    std::optional<std::string> const map_path = replayMapPath(*panel, stem);
+    if (!map_path.has_value()) throw std::runtime_error("map '" + stem + "' not found");
+    auto map = std::make_unique<GameMap>(loadMap(*map_path));
+    panel->open = OpenReplay{name, *stamp, std::move(reader), std::move(map)};
+    return *panel->open;
+}
+
+/// \brief POST /replay_overview: body "<file> <ms>", split at its last space.
+std::string replayOverviewJson(ReplayPanel* panel, std::string const& body) {
+    std::string const text = trimmed(body);
+    std::size_t const space = text.rfind(' ');
+    std::string const name = trimmed(space == std::string::npos ? text : text.substr(0, space));
+    std::optional<std::filesystem::path> const path = replayFilePath(*panel, name);
+    if (!path.has_value()) return badReplayNameJson();
+    if (space == std::string::npos) return overviewFailureJson("bad position");
+    std::string const ms_text = trimmed(text.substr(space + 1));
+    std::int64_t requested_ms = 0;
+    auto const [end, parse_error] =
+        std::from_chars(ms_text.data(), ms_text.data() + ms_text.size(), requested_ms);
+    if (ms_text.empty() || parse_error != std::errc{} || end != ms_text.data() + ms_text.size()) {
+        return overviewFailureJson("bad position");
+    }
+    try {
+        OpenReplay& open = openReplay(panel, name, *path);
+        std::int64_t const duration_ms =
+            toNanos(open.reader->end() - open.reader->start()) / 1'000'000;
+        std::int64_t const position_ms = std::clamp<std::int64_t>(requested_ms, 0, duration_ms);
+        NanosecondI64 const at = open.reader->start() + (position_ms * 1'000'000) * ns;
+        std::string json = overviewJson(
+            buildOverviewFrame(open.reader->worldAt(at), *open.map, open.reader->viewerAt(at)));
+        json.pop_back();
+        json += ",\"position_ms\":" + std::to_string(position_ms) +
+                ",\"duration_ms\":" + std::to_string(duration_ms) + "}";
+        return json;
+    } catch (std::exception const& e) {
+        panel->open.reset();
+        return overviewFailureJson(e.what());
+    }
+}
+
 }  // namespace
+
+bool isReplayFileName(std::string_view name) {
+    constexpr std::string_view k_suffix = ".ubreplay";
+    if (name.size() <= k_suffix.size() || !name.ends_with(k_suffix)) return false;
+    return name.find('/') == std::string_view::npos && name.find('\\') == std::string_view::npos &&
+           name.find("..") == std::string_view::npos;
+}
 
 ConfigServer::ConfigServer(std::uint16_t port) {
     platform::initSockets();
@@ -2508,7 +2950,11 @@ std::uint16_t ConfigServer::port() const {
 }
 
 void ConfigServer::servePanel(std::string const& config_dir,
-                              std::function<std::string(StartAction const&)> launch) {
+                              std::function<std::string(StartAction const&)> launch,
+                              std::string const& replays_dir, std::string const& maps_dir) {
+    ReplayPanel replay_panel;
+    replay_panel.replays_dir = replays_dir;
+    replay_panel.maps_dir = maps_dir;
     while (true) {
         platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
         if (!platform::isValidSocket(fd)) {
@@ -2657,6 +3103,14 @@ void ConfigServer::servePanel(std::string const& config_dir,
             GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
             respond(fd, "200 OK", "application/json",
                     queryOverviewTerrain(request.body, config.net_port));
+        } else if (request.method == "GET" && request.target == "/replays") {
+            respond(fd, "200 OK", "application/json", replaysJson(&replay_panel));
+        } else if (request.method == "POST" && request.target == "/replay_terrain") {
+            respond(fd, "200 OK", "application/json",
+                    replayTerrainJson(&replay_panel, request.body));
+        } else if (request.method == "POST" && request.target == "/replay_overview") {
+            respond(fd, "200 OK", "application/json",
+                    replayOverviewJson(&replay_panel, request.body));
         } else if (request.method == "POST" && request.target == "/start") {
             if (trimmed(request.body) == "quit") {
                 respond(fd, "200 OK", "text/plain", "panel closed\n");
@@ -2666,6 +3120,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<StartAction> const action = parseStartAction(request.body);
             if (!action) {
                 respond(fd, "400 Bad Request", "text/plain", "unknown start action\n");
+            } else if (action->mode == StartAction::Mode::k_replay &&
+                       !replayFilePath(replay_panel, action->replay_file).has_value()) {
+                respond(fd, "400 Bad Request", "text/plain", "bad replay name\n");
             } else {
                 // Launch and KEEP SERVING -- the panel is a launcher, not a
                 // one-shot gate.

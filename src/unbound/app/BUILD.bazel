@@ -939,6 +939,7 @@ cc_library(
     srcs = ["launch.cpp"],
     hdrs = ["launch.hpp"],
     deps = [
+        "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/serve",
     ],

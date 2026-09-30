@@ -4,24 +4,33 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "src/unbound/platform/socket_types.hpp"
 
 namespace unbound {
 
 /// \brief A start action chosen in the panel -- the game's front door: play locally, host a
-///   listen-server, connect to an address, or run the dedicated server.
+///   listen-server, connect to an address, run the dedicated server, play the tutorial, or watch
+///   a recorded replay.
 struct StartAction {
-    enum class Mode { k_local, k_host, k_connect, k_serve, k_tutorial };
+    enum class Mode { k_local, k_host, k_connect, k_serve, k_tutorial, k_replay };
     Mode mode = Mode::k_local;
-    std::string address;  ///< k_connect only: "ip" or "ip:port".
+    std::string address;      ///< k_connect only: "ip" or "ip:port".
+    std::string replay_file;  ///< k_replay only: a file name inside the replays directory that
+                              ///< passed isReplayFileName and exists there (no directory part).
 };
+
+/// \brief Whether `name` may be served as a replay file name: at least one character followed by
+///   ".ubreplay", and no '/', '\\' or ".." anywhere in it. Pure; says nothing about whether
+///   the file exists.
+[[nodiscard]] bool isReplayFileName(std::string_view name);
 
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
 // binary. The page is tabbed (player / settings / hud / bindings / loadouts /
-// play / serve); bindings capture real key/mouse presses in the browser and
+// play / serve / replays); bindings capture real key/mouse presses in the browser and
 // store SDL scancode names; the Play tab can query a running server's
 // name/map/player-count (the out-of-band k_server_info protocol).
 //
@@ -95,12 +104,50 @@ struct StartAction {
 //                                 {"ok":false,"error":"..."}; ~200 ms budget
 //   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
 //                                 (k_overview_terrain) as JSON; ~400 ms budget
-//   POST /start                  body "local" | "host" | "connect <addr>" |
-//                                 "serve" -> hand the action to the launcher;
-//                                 the panel KEEPS serving, so one browser
+//   GET  /replays                the replays directory's listing (PLAN-replay-browser), JSON
+//                                 {"ok":true,"dir":"<replays dir>","replays":[...]}, one object
+//                                 per regular file whose name passes isReplayFileName:
+//                                 {"file","ok":true,"map","role":"server"|"client",
+//                                 "fidelity":"low"|"high","started_unix_s","duration_s","bytes",
+//                                 "truncated"} from replay::scanReplay ("duration_s" is
+//                                 last_time - first_time in seconds, "bytes" the file size), or
+//                                 {"file","ok":false,"error":"<reason>"} for a file that cannot
+//                                 be read or that scanReplay rejects. Good entries come first,
+//                                 by descending started_unix_s then ascending file name; bad
+//                                 ones follow by ascending file name. A missing directory gives
+//                                 an empty list. Scans are cached per (file name, size,
+//                                 modification time): an unchanged file is never re-read.
+//   POST /replay_terrain         body "<file>" -> the shading of the file's map as the same
+//                                 JSON /overview_terrain answers, built with
+//                                 buildOverviewTerrain(map, k_overview_terrain_cells,
+//                                 k_overview_terrain_cells). {"ok":false,"error":"map '<stem>'
+//                                 not found"} when the header's map file does not exist (a stem
+//                                 that is empty or holds '/', '\\' or ".." counts as not
+//                                 found); {"ok":false,"error":"<reason>"} when the file or the
+//                                 map fails to load.
+//   POST /replay_overview        body "<file> <ms>" -> the same JSON /overview answers for
+//                                 buildOverviewFrame(reader.worldAt(reader.start() + ms), map,
+//                                 reader.viewerAt(that time)), plus "position_ms" (the clamped
+//                                 ms) and "duration_ms" (reader.end() - reader.start(), in
+//                                 whole ms, rounded down). `ms` is a decimal integer, clamped
+//                                 to [0, duration_ms]; a missing or non-numeric ms gives
+//                                 {"ok":false,"error":"bad position"}. The last file previewed
+//                                 stays open (its reader and map) and is reopened when its size
+//                                 or modification time changes. {"ok":false,"error":"<reason>"}
+//                                 when the file does not decode or holds no world, and
+//                                 "map '<stem>' not found" as above.
+//                                 On all three replay routes a file name that fails
+//                                 isReplayFileName or names no regular file in the replays
+//                                 directory answers {"ok":false,"error":"bad replay name"}.
+//   POST /start                  body "local" | "host" | "connect <addr>" | "serve" |
+//                                 "tutorial" | "replay <file>" -> hand the action to the
+//                                 launcher; the panel KEEPS serving, so one browser
 //                                 window can start a dedicated server and
-//                                 then join it any number of times. body
-//                                 "quit" closes the panel.
+//                                 then join it any number of times. "replay <file>" hands a
+//                                 k_replay action with replay_file = <file> (surrounding spaces
+//                                 trimmed) when <file> passes isReplayFileName and names a
+//                                 regular file in the replays directory, else answers 400
+//                                 "bad replay name". body "quit" closes the panel.
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
@@ -122,9 +169,13 @@ class ConfigServer {
     ///   "configs").
     /// \detail Every start action is handed to `launch` (which spawns a game/server instance and
     ///   returns a one-line status shown in the browser); serving continues until the page's quit
-    ///   action (or a broken socket).
+    ///   action (or a broken socket). The replay routes list and open files in `replays_dir` and
+    ///   load a replay's map from `maps_dir` + "/" + stem + ".fpsmap". An empty `replays_dir`
+    ///   means platform::resolveRuntimePath("replays"), the directory recordings are written to;
+    ///   an empty `maps_dir` means platform::resolveRuntimePath("maps/" + stem + ".fpsmap").
     void servePanel(std::string const& config_dir,
-                    std::function<std::string(StartAction const&)> launch);
+                    std::function<std::string(StartAction const&)> launch,
+                    std::string const& replays_dir = {}, std::string const& maps_dir = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;

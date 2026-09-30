@@ -288,5 +288,90 @@ TEST(ChainDecoderTest, AMalformedDeltaThrowsAndKeepsTheBase) {
     EXPECT_EQ(decoder.feed(rec(RecordKind::k_world_delta, 2, encodeByteDelta(a, b))), b);
 }
 
+// --- scanReplay -------------------------------------------------------------------------------
+
+std::size_t worldRecordCount(DecodedReplay const& decoded) {
+    std::size_t n = 0;
+    for (Record const& r : decoded.records) {
+        if (r.kind == RecordKind::k_world_key || r.kind == RecordKind::k_world_delta) ++n;
+    }
+    return n;
+}
+
+void expectScanAgreesWithDecode(std::vector<std::byte> const& file) {
+    DecodedReplay const decoded = decodeReplay(file);
+    ReplayScan const scan = scanReplay(file);
+    EXPECT_EQ(scan.header.role, decoded.header.role);
+    EXPECT_EQ(scan.header.fidelity, decoded.header.fidelity);
+    EXPECT_EQ(scan.header.map_stem, decoded.header.map_stem);
+    EXPECT_EQ(scan.header.started_unix_s, decoded.header.started_unix_s);
+    EXPECT_EQ(scan.truncated, decoded.truncated);
+    EXPECT_EQ(scan.world_records, worldRecordCount(decoded));
+    if (decoded.records.empty()) {
+        EXPECT_QUANTITY_EQ(scan.first_time, NanosecondI64{0 * ns});
+        EXPECT_QUANTITY_EQ(scan.last_time, NanosecondI64{0 * ns});
+    } else {
+        EXPECT_QUANTITY_EQ(scan.first_time, decoded.records.front().time);
+        EXPECT_QUANTITY_EQ(scan.last_time, decoded.records.back().time);
+    }
+}
+
+TEST(ScanReplayTest, AgreesWithDecodeOnANormalFile) {
+    expectScanAgreesWithDecode(fileOf(sampleHeader(), sampleRecords()));
+}
+
+TEST(ScanReplayTest, AgreesWithDecodeOnAFileWithNoRecords) {
+    expectScanAgreesWithDecode(encodeHeader(sampleHeader()));
+}
+
+TEST(ScanReplayTest, AgreesWithDecodeOnATruncatedFile) {
+    std::vector<Record> records = sampleRecords();
+    records.push_back(rec(RecordKind::k_world_delta, 40'000'000, bytesOf("tail")));
+    std::vector<std::byte> const file = fileOf(sampleHeader(), records);
+    std::size_t const last_start = file.size() - encodeRecord(records.back()).size();
+    for (std::size_t cut = last_start + 1; cut < file.size(); ++cut) {
+        std::vector<std::byte> const prefix(file.begin(),
+                                            file.begin() + static_cast<std::ptrdiff_t>(cut));
+        EXPECT_TRUE(scanReplay(prefix).truncated) << cut;
+        expectScanAgreesWithDecode(prefix);
+    }
+}
+
+TEST(ScanReplayTest, CountsOnlyWorldKeysAndDeltas) {
+    std::vector<Record> const records = {rec(RecordKind::k_input_key, 0, bytesOf("i")),
+                                         rec(RecordKind::k_world_key, 5, bytesOf("w")),
+                                         rec(RecordKind::k_message, 6, {}),
+                                         rec(RecordKind::k_world_delta, 7, bytesOf("d")),
+                                         rec(RecordKind::k_input_delta, 9, bytesOf("x"))};
+    ReplayScan const scan = scanReplay(fileOf(sampleHeader(), records));
+    EXPECT_EQ(scan.world_records, 2u);
+    EXPECT_QUANTITY_EQ(scan.first_time, NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(scan.last_time, NanosecondI64{9 * ns});
+}
+
+TEST(ScanReplayTest, ThrowsOnTheSameCorruptionsAsDecode) {
+    std::vector<std::byte> const good = fileOf(sampleHeader(), sampleRecords());
+    std::vector<std::vector<std::byte>> bad;
+    auto corrupt = [&](std::size_t offset, std::byte value) {
+        std::vector<std::byte> file = good;
+        file[offset] = value;
+        bad.push_back(file);
+    };
+    corrupt(0, good[0] ^ std::byte{0xFF});
+    corrupt(k_format_offset, std::byte{static_cast<std::uint8_t>(k_replay_format_version + 1)});
+    corrupt(k_snapshot_offset, std::byte{static_cast<std::uint8_t>(k_snapshot_format_version + 1)});
+    corrupt(k_role_offset, std::byte{k_role_count});
+    corrupt(k_fidelity_offset, std::byte{k_fidelity_count});
+    corrupt(encodeHeader(sampleHeader()).size(), std::byte{k_record_kind_count});
+    bad.push_back(fileOf(sampleHeader(),
+                         {rec(RecordKind::k_message, 20, {}), rec(RecordKind::k_message, 19, {})}));
+    std::vector<std::byte> const header = encodeHeader(sampleHeader());
+    bad.emplace_back(header.begin(), header.begin() + 3);
+    for (std::size_t i = 0; i < bad.size(); ++i) {
+        EXPECT_THROW((void)decodeReplay(bad[i]), std::runtime_error) << i;
+        EXPECT_THROW((void)scanReplay(bad[i]), std::runtime_error) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::replay
