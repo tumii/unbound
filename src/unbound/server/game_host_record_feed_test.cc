@@ -173,7 +173,7 @@ TEST(GameHostRecordFeedTest, TicksFeedMatchEventsGameEventsLoadoutsAndCadenceBro
         std::size_t fed_events = 0;
         for (std::vector<std::byte> const& dg : feed) {
             if (messageType(dg) != MessageType::k_game_events) continue;
-            EXPECT_EQ(decodeGameEventsMapGeneration(dg), 0u);
+            EXPECT_EQ(decodeGameEventsMapGeneration(dg), rig.host.mapGeneration());
             std::size_t const n = decodeGameEvents(dg).size();
             EXPECT_GT(n, 0u);
             EXPECT_LE(n, k_max_game_events_per_message);
@@ -206,8 +206,8 @@ TEST(GameHostRecordFeedTest, TicksFeedMatchEventsGameEventsLoadoutsAndCadenceBro
     ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
     peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
     peer.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
-    // Long enough for the host's slow restating cadence (not a documented number).
-    for (int i = 0; i < 1000; ++i) {
+    // One full re-broadcast window: every convergent type goes out at least once in it.
+    for (int i = 0; i < static_cast<int>(k_roster_rebroadcast_ticks); ++i) {
         rig.host.setLocalInput(egoInput(i));
         rig.pump(peer, 1, check_tick);
     }
@@ -220,6 +220,92 @@ TEST(GameHostRecordFeedTest, TicksFeedMatchEventsGameEventsLoadoutsAndCadenceBro
         EXPECT_NE(std::find(seen.begin(), seen.end(), type), seen.end())
             << "no cadence broadcast of type " << static_cast<int>(type);
     }
+}
+
+TEST(GameHostRecordFeedTest, EveryConvergentTypeIsFedWithinOneRebroadcastWindowWithoutAJoiner) {
+    Rig rig(egoWorld());
+    rig.host.setRecordFeed(true);
+    for (int i = 0; i < 37; ++i) rig.host.tick();  // an arbitrary window start
+    (void)rig.host.takeRecordFeed();
+    std::vector<MessageType> seen;
+    for (std::uint64_t i = 0; i < k_roster_rebroadcast_ticks; ++i) {
+        rig.host.tick();
+        std::vector<MessageType> const types = typesOf(rig.host.takeRecordFeed());
+        seen.insert(seen.end(), types.begin(), types.end());
+    }
+    for (MessageType type : k_convergent_order) {
+        EXPECT_NE(std::find(seen.begin(), seen.end(), type), seen.end())
+            << "no broadcast of type " << static_cast<int>(type) << " within the window";
+    }
+}
+
+TEST(GameHostRecordFeedTest, MapGenerationStartsAtZeroAndRisesByOnePerChangeMap) {
+    Rig rig(egoWorld());
+    EXPECT_EQ(rig.host.mapGeneration(), 0u);
+    rig.host.tick();
+    EXPECT_EQ(rig.host.mapGeneration(), 0u) << "a tick is not a map change";
+    rig.host.changeMap("flat2", makeFlatMap(), egoWorld());
+    EXPECT_EQ(rig.host.mapGeneration(), 1u);
+    rig.host.changeMap("flat3", makeFlatMap(), egoWorld());
+    EXPECT_EQ(rig.host.mapGeneration(), 2u);
+}
+
+TEST(GameHostRecordFeedTest, GameEventsAfterAMapChangeCarryTheNewGeneration) {
+    Rig rig(egoWorld());
+    rig.host.changeMap("flat2", makeFlatMap(), egoWorld());
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+    std::size_t batches = 0;
+    for (int i = 0; i < 300; ++i) {
+        rig.host.setLocalInput(egoInput(i));
+        rig.host.tick();
+        for (std::vector<std::byte> const& dg : rig.host.takeRecordFeed()) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            ++batches;
+            EXPECT_EQ(decodeGameEventsMapGeneration(dg), rig.host.mapGeneration());
+        }
+    }
+    EXPECT_GT(batches, 0u) << "the firing ego produced no events; the test is vacuous";
+}
+
+TEST(GameHostRecordFeedTest, PlayerJoinedWaitsForBothSpawnAndIdentityAndComesOnce) {
+    Rig rig(egoWorld());
+    Peer peer{&rig.link.client()};
+    rig.join(peer);
+    ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
+    auto const joined = [&] {
+        return std::count_if(rig.match_events.begin(), rig.match_events.end(),
+                             [&](MatchEventData const& e) {
+                                 return e.kind == MatchEventKind::k_player_joined &&
+                                        e.subject_agent == peer.agent_id;
+                             });
+    };
+    EXPECT_EQ(joined(), 0) << "an agent id without an identity is not a join";
+    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    rig.pump(peer, 10);
+    EXPECT_EQ(joined(), 1);
+    peer.link->send(encodePlayerInfo(PlayerInfoData{"renamed", 1, 2, 3}));
+    rig.pump(peer, 10);
+    EXPECT_EQ(joined(), 1) << "never twice for one connection";
+}
+
+TEST(GameHostRecordFeedTest, PlayerLeftComesWhenASpawnedJoinerTimesOut) {
+    Rig rig(egoWorld());
+    Peer peer{&rig.link.client()};
+    rig.join(peer);
+    ASSERT_NE(peer.agent_id, k_unspawned_agent_id);
+    peer.link->send(encodePlayerInfo(PlayerInfoData{"joiner", 1, 2, 3}));
+    rig.pump(peer, 10);
+    std::size_t left = 0;
+    for (int i = 0; i < k_client_timeout_ticks + 50; ++i) {  // the joiner falls silent
+        rig.link.advance();
+        rig.host.poll();
+        rig.host.tick();
+        for (MatchEventData const& e : rig.host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_player_left && e.subject_agent == peer.agent_id) ++left;
+        }
+    }
+    EXPECT_EQ(left, 1u);
 }
 
 TEST(GameHostRecordFeedTest, EveryChatLineAppearsOnceWhateverItsScope) {
@@ -275,6 +361,13 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
         if (messageType(datagram) != MessageType::k_session_info) continue;
         EXPECT_EQ(decodeSessionInfo(datagram).map_name, "maps/flat2.fpsmap");
     }
+    // Queued last, in the documented group order.
+    std::vector<MessageType> const types = typesOf(feed);
+    ASSERT_GE(types.size(), k_convergent_order.size());
+    EXPECT_EQ(
+        std::vector<MessageType>(
+            types.end() - static_cast<std::ptrdiff_t>(k_convergent_order.size()), types.end()),
+        k_convergent_order);
 }
 
 TEST(GameHostRecordFeedTest, LastAppliedInputIsNullBeforeTheFirstTick) {
