@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -668,6 +669,183 @@ TEST(StructureMeshTest, BuildingTheSameMapTwiceIsBitIdentical) {
         EXPECT_EQ(first.batches[i].first_index, second.batches[i].first_index);
         EXPECT_EQ(first.batches[i].index_count, second.batches[i].index_count);
         EXPECT_EQ(first.batches[i].style, second.batches[i].style);
+    }
+}
+
+// --- frustum and sphere ---
+
+constexpr double k_rcx = 1000.0;
+constexpr double k_rcy = 2000.0;
+constexpr double k_rcz = 3000.0;
+
+StructurePrimitive frustumPrim(double bottom, double top) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_frustum;
+    s.center_x_mm = k_rcx;
+    s.center_y_mm = k_rcy;
+    s.center_z_mm = k_rcz;
+    s.half_z_mm = 1500.0;
+    s.radius_mm = bottom;
+    s.top_radius_mm = top;
+    s.style.fill_color = LayerRgba{0.9f, 0.9f, 0.8f, 1.0f};
+    return s;
+}
+
+StructurePrimitive spherePrim() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_sphere;
+    s.center_x_mm = k_rcx;
+    s.center_y_mm = k_rcy;
+    s.center_z_mm = k_rcz;
+    s.radius_mm = 2500.0;
+    s.style.fill_color = LayerRgba{0.1f, 0.2f, 0.9f, 1.0f};
+    return s;
+}
+
+constexpr double k_surface_tol_mm = 0.05;  // float rounding at a few thousand mm
+
+double rhoOf(StructureVertex const& v) {
+    return std::hypot(v.position[0] - k_rcx, v.position[1] - k_rcy);
+}
+
+bool onFrustum(StructureVertex const& v, StructurePrimitive const& f) {
+    double const z0 = f.center_z_mm - f.half_z_mm;
+    double const z1 = f.center_z_mm + f.half_z_mm;
+    double const z = v.position[2];
+    double const rho = rhoOf(v);
+    if (z < z0 - k_surface_tol_mm || z > z1 + k_surface_tol_mm) return false;
+    if (std::abs(z - z0) <= k_surface_tol_mm && rho <= f.radius_mm + k_surface_tol_mm) return true;
+    if (std::abs(z - z1) <= k_surface_tol_mm && rho <= f.top_radius_mm + k_surface_tol_mm)
+        return true;
+    double const r = f.radius_mm + (f.top_radius_mm - f.radius_mm) * (z - z0) / (z1 - z0);
+    return std::abs(rho - r) <= k_surface_tol_mm;
+}
+
+int finiteSlots(StructureVertex const& v) {
+    int n = 0;
+    for (float e : v.edge_mm) n += e != k_no_edge_mm ? 1 : 0;
+    return n;
+}
+
+bool hasZeroSlot(StructureVertex const& v) {
+    for (float e : v.edge_mm) {
+        if (e != k_no_edge_mm && std::abs(e) <= k_surface_tol_mm) return true;
+    }
+    return false;
+}
+
+// Convex solids: every facet's outward normal points away from the solid's centre.
+void expectOutwardFromCentre(StructureMesh const& mesh, double cz) {
+    for (StructureVertex const& v : mesh.vertices) {
+        Vec3f const d{v.position[0] - k_rcx, v.position[1] - k_rcy, v.position[2] - cz};
+        EXPECT_GT(dotV(toVec3f(v.normal), d), 0.0);
+    }
+}
+
+TEST(StructureMeshRevolutionTest, FrustumVerticesLieOnTheSurfaceWithOutwardConsistentNormals) {
+    for (auto [b, t] : {std::pair{2000.0, 1000.0}, std::pair{1500.0, 1500.0},
+                        std::pair{1000.0, 2000.0}, std::pair{2000.0, 0.0}}) {
+        StructurePrimitive const f = frustumPrim(b, t);
+        StructureMesh const mesh = buildStructureMesh(mapWith({f}), 16);
+        for (StructureVertex const& v : mesh.vertices) {
+            EXPECT_TRUE(onFrustum(v, f)) << b << "/" << t << " at " << v.position[0] << ","
+                                         << v.position[1] << "," << v.position[2];
+        }
+        expectConsistentWindingAndUnitNormals(mesh);
+        expectOutwardFromCentre(mesh, k_rcz);
+    }
+}
+
+TEST(StructureMeshRevolutionTest, SphereVerticesLieOnTheSurfaceWithOutwardConsistentNormals) {
+    StructurePrimitive const s = spherePrim();
+    StructureMesh const mesh = buildStructureMesh(mapWith({s}), 16);
+    for (StructureVertex const& v : mesh.vertices) {
+        double const r =
+            std::hypot(v.position[0] - k_rcx, v.position[1] - k_rcy, v.position[2] - k_rcz);
+        EXPECT_NEAR(r, s.radius_mm, k_surface_tol_mm);
+    }
+    expectConsistentWindingAndUnitNormals(mesh);
+    expectOutwardFromCentre(mesh, k_rcz);
+}
+
+TEST(StructureMeshRevolutionTest, OneBatchPerStructureCarryingItsStyle) {
+    StructurePrimitive const f = frustumPrim(2000.0, 1000.0);
+    StructurePrimitive const s = spherePrim();
+    StructureMesh const mesh = buildStructureMesh(mapWith({f, s}), 16);
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    EXPECT_EQ(mesh.batches[0].first_index, 0u);
+    EXPECT_GT(mesh.batches[0].index_count, 0u);
+    EXPECT_EQ(mesh.batches[0].style, f.style);
+    EXPECT_EQ(mesh.batches[1].first_index, mesh.batches[0].index_count);
+    EXPECT_GT(mesh.batches[1].index_count, 0u);
+    EXPECT_EQ(mesh.batches[1].style, s.style);
+    EXPECT_EQ(mesh.batches[0].index_count + mesh.batches[1].index_count, mesh.indices.size());
+}
+
+bool hasUpCap(StructureMesh const& mesh) {
+    return std::any_of(mesh.vertices.begin(), mesh.vertices.end(),
+                       [](StructureVertex const& v) { return v.normal[2] > 0.9999f; });
+}
+
+TEST(StructureMeshRevolutionTest, ZeroTopRadiusEmitsNoTopCap) {
+    EXPECT_TRUE(hasUpCap(buildStructureMesh(mapWith({frustumPrim(2000.0, 1000.0)}), 16)));
+    EXPECT_FALSE(hasUpCap(buildStructureMesh(mapWith({frustumPrim(2000.0, 0.0)}), 16)));
+}
+
+TEST(StructureMeshRevolutionTest, FrustumCreasesAreOnlyItsRims) {
+    for (double top : {1000.0, 0.0}) {
+        StructurePrimitive const f = frustumPrim(2000.0, top);
+        double const z0 = f.center_z_mm - f.half_z_mm;
+        double const z1 = f.center_z_mm + f.half_z_mm;
+        StructureMesh const mesh = buildStructureMesh(mapWith({f}), 16);
+        int const rims = top > 0.0 ? 2 : 1;
+        for (StructureVertex const& v : mesh.vertices) {
+            // No seam or spoke is a crease: at most the rims are finite, and every facet has one.
+            EXPECT_GE(finiteSlots(v), 1);
+            EXPECT_LE(finiteSlots(v), rims);
+            bool const on_bottom_rim = std::abs(v.position[2] - z0) <= k_surface_tol_mm &&
+                                       std::abs(rhoOf(v) - f.radius_mm) <= k_surface_tol_mm;
+            bool const on_top_rim = top > 0.0 && std::abs(v.position[2] - z1) <= k_surface_tol_mm &&
+                                    std::abs(rhoOf(v) - top) <= k_surface_tol_mm;
+            if (on_bottom_rim || on_top_rim) EXPECT_TRUE(hasZeroSlot(v));
+            if (!on_bottom_rim && !on_top_rim) EXPECT_FALSE(hasZeroSlot(v));
+        }
+    }
+}
+
+TEST(StructureMeshRevolutionTest, SphereCreaseIsOnlyItsEquator) {
+    StructurePrimitive const s = spherePrim();
+    StructureMesh const mesh = buildStructureMesh(mapWith({s}), 16);
+    auto at_equator = [&](StructureVertex const& v) {
+        return std::abs(v.position[2] - k_rcz) <= k_surface_tol_mm;
+    };
+    bool any_equator = false;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        bool const touches = at_equator(mesh.vertices[mesh.indices[t]]) ||
+                             at_equator(mesh.vertices[mesh.indices[t + 1]]) ||
+                             at_equator(mesh.vertices[mesh.indices[t + 2]]);
+        any_equator = any_equator || touches;
+        for (int k = 0; k < 3; ++k) {
+            StructureVertex const& v = mesh.vertices[mesh.indices[t + k]];
+            EXPECT_EQ(finiteSlots(v), touches ? 1 : 0) << "triangle " << t / 3;
+            EXPECT_EQ(hasZeroSlot(v), at_equator(v)) << "triangle " << t / 3;
+        }
+    }
+    EXPECT_TRUE(any_equator);
+}
+
+TEST(StructureMeshRevolutionTest, YawChangesNothing) {
+    StructurePrimitive f = frustumPrim(2000.0, 1000.0);
+    StructurePrimitive s = spherePrim();
+    StructureMesh const a = buildStructureMesh(mapWith({f, s}), 16);
+    f.yaw_rad = 0.8;
+    s.yaw_rad = -1.3;
+    StructureMesh const b = buildStructureMesh(mapWith({f, s}), 16);
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    ASSERT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
     }
 }
 
