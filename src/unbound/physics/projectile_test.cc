@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <type_traits>
+#include <utility>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/action_gate.hpp"
@@ -17,6 +20,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/shield.hpp"
@@ -280,6 +284,88 @@ TEST(StepProjectileTest, WallBounceMatchesRestitution) {
         state = next;
     }
     FAIL() << "ball never bounced off the wall";
+}
+
+// --- stepProjectile: a frustum and a sphere are structures like a box (PLAN-drop-map #12) ---
+
+namespace {
+StructurePrimitive testFrustum() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_frustum;
+    s.center_x_mm = 5000.0;
+    s.center_z_mm = 1500.0;
+    s.half_z_mm = 1500.0;
+    s.radius_mm = 2000.0;
+    s.top_radius_mm = 1200.0;
+    return s;
+}
+
+StructurePrimitive testSphere() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_sphere;
+    s.center_x_mm = 5000.0;
+    s.center_z_mm = 1500.0;
+    s.radius_mm = 1500.0;
+    return s;
+}
+
+// Flies `state` at the only structure of `map` until the first tick with a structure contact.
+// Returns that tick's result, or nullopt if none within 60 ticks.
+std::optional<std::pair<ProjectileState, ProjectileState>> firstStructureContact(
+    GameMap const& map, ProjectileState state) {
+    for (int i = 0; i < 60; ++i) {
+        ProjectileState const next =
+            stepProjectile(state, map, tickFromNanos(0), freeHeading(), std::span{map.structures});
+        if (next.impact_solid >= 0) return std::pair{state, next};
+        if (next.should_despawn) return std::nullopt;
+        state = next;
+    }
+    return std::nullopt;
+}
+
+ProjectileState roundAtStructureHeight(double speed_mm_s) {
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    state.prev_position = state.position;
+    state.velocity =
+        Vec3<ExactSpeed>{static_cast<Millimeters>(speed_mm_s) * mm / s, 0 * mm / s, 0 * mm / s};
+    return state;
+}
+
+double centreMm(ExactLength v) { return static_cast<double>(v.numerical_value_in(mm)); }
+}  // namespace
+
+TEST(StepProjectileTest, BallBouncesOffAFrustumAndASphereAndNeverEndsInsideThem) {
+    for (StructurePrimitive const& solid : {testFrustum(), testSphere()}) {
+        GameMap map = makeFlatGroundMap();
+        map.structures.push_back(solid);
+        auto const hit = firstStructureContact(map, roundAtStructureHeight(20000.0));
+        ASSERT_TRUE(hit.has_value()) << static_cast<int>(solid.kind);
+        auto const& [before, after] = *hit;
+        EXPECT_EQ(after.impact_solid, 0) << static_cast<int>(solid.kind);
+        EXPECT_FALSE(after.should_despawn);
+        EXPECT_GT(before.velocity.x, 0 * mm / s);
+        EXPECT_LT(after.velocity.x, 0 * mm / s) << "no reflection off " << int(solid.kind);
+        Vec3<double> const c{centreMm(after.position.x), centreMm(after.position.y),
+                             centreMm(after.position.z)};
+        EXPECT_FALSE(structureContainsPoint(solid, c)) << static_cast<int>(solid.kind);
+        // The contact registers at the surface, not somewhere short of it.
+        EXPECT_GT(c.x, solid.center_x_mm - std::max(solid.radius_mm, solid.top_radius_mm) -
+                           2.0 * asMm(TestBall{}.collisionVolume().radius_mm) - 100.0);
+    }
+}
+
+TEST(StepProjectileTest, ChaingunRoundDespawnsOnAFrustumAndOnASphere) {
+    for (StructurePrimitive const& solid : {testFrustum(), testSphere()}) {
+        GameMap map = makeFlatGroundMap();
+        map.structures.push_back(solid);
+        ProjectileState round = roundAtStructureHeight(60000.0);
+        round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+        auto const hit = firstStructureContact(map, round);
+        ASSERT_TRUE(hit.has_value()) << static_cast<int>(solid.kind);
+        EXPECT_EQ(hit->second.impact_solid, 0);
+        EXPECT_TRUE(hit->second.should_despawn);
+    }
 }
 
 // --- stepProjectile: play_bounds confines suits only, never a projectile ----
