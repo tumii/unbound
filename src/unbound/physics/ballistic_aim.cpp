@@ -1,7 +1,7 @@
 #include "src/unbound/physics/ballistic_aim.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <numbers>
 #include <optional>
 

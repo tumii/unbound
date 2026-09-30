@@ -82,8 +82,11 @@ struct BallisticFlight {
 ///   heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`, `carrierClass(
 ///   author.suit_type, author.loadout.weapons, slot)` is `k_large`, and the slot's weapon
 ///   launches a projectile (`launch_speed > 0`) whose body is `affected_by_gravity`. Pure.
-/// \detail Only the heavy suit has a large carrier, so every light and medium suit gets false; an
-///   empty slot, the melee slot and the arm slot get false.
+/// \detail An empty slot, the melee slot and the arm slot get false. For an admitted loadout
+///   (`capacityHolds(author.suit_type, author.loadout.weapons)`) only the heavy suit has a large
+///   carrier, so every light and medium suit gets false; for a loadout that breaks capacity,
+///   `carrierClass`' fallback gives a large weapon on a light or medium suit `k_large`, and the
+///   result is true when the other conditions hold.
 /// \pre `slot < k_inventory_slot_count`; `author.suit_type` valid.
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
@@ -103,10 +106,12 @@ struct BallisticFlight {
 ///   ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm;
 ///   `O2 = fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2 =
 ///   ballisticLaunchDirection(O2, Q, v, ...)`, and the result is `O2 + d2 * |Q - O2|` rounded
-///   to mm. (Two passes because the muzzle moves with the aim.) So a shot launched toward the
-///   result leaves along `d2` and, in free flight, passes through `Q` on the low arc, or comes
-///   nearest to it when `Q` is out of reach. The laser ray is the one the drawn beam uses, so
-///   the mark is where the player sees the beam end. Pure.
+///   to mm. (Two passes because the muzzle moves with the aim.) So a shot launched from `O2`
+///   toward the result leaves along `d2` and, in free flight, passes through `Q` on the low arc,
+///   or comes nearest to it when `Q` is out of reach. The shot's real origin is
+///   `fireLaunchBasis(author, result, first_projectile_id).origin`, a third muzzle point near
+///   `O2`, so the real flight holds this only approximately. The laser ray is the one the drawn
+///   beam uses, so the mark is where the player sees the beam end. Pure.
 [[nodiscard]] Vec3Point<ExactLength> ballisticAimTarget(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, Vec3Point<ExactLength> aim_target,
