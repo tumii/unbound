@@ -793,5 +793,12 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 926. **Moving shooter.** Ski at speed toward and away from the mark and fire: still lands near it along the bearing (sideways drift is not compensated).
 927. **Other large weapons.** Grenade launcher L and impaler L as in 923; chaingun L feels unchanged at short range. A grenade launcher L mark near 200 m may burst in the air short of it (fuse not modelled).
 928. **Side view.** Switch to the side view: shots go to the cursor as before.
-929. **Drawn barrel.** Fire at a near mark and watch the shoulder weapon: the barrel points along the crosshair while the round leaves steeper; report how much it bothers (the drawn elevation is a follow-up).
+~~929.~~ (superseded by 931-933, laser-tilt fixup) **Drawn barrel.** Fire at a near mark and watch the shoulder weapon: the barrel points along the crosshair while the round leaves steeper; report how much it bothers (the drawn elevation is a follow-up).
 930. **Networked.** `--host` plus one joiner as the heavy: the joiner's shells land on its marks, no rubber-banded rounds. Also watch the frame time with several bot heavies lobbing at far marks.
+
+## FT. Laser tilt, dumb fire, crosshair at launch height (playtest fixup merged 2026-09-30 `cb66e03`; latch rule, snapshot bit, launch/mark functions, tilt cache and reuse, crosshair offset and owner, panel label tested; photographed in `/tmp/unbound_sv/laser-tilt/`)
+
+931. **Tilt.** Heavy, mortar, laser on open ground at 20 m, 60 m and 100 m, third person and the side of a second player. Correct: the mortar pitches up more the farther the mark; moving/skiing it stays steady. Wrong: level barrel, or a barrel that jitters each tick while moving. Also say whether the cube reads as a raised barrel.
+932. **Crosshair at launch height.** Same, first person. Correct: the crosshair ladder sits above screen centre by the barrel's elevation (far mark: well above; near mark: slightly), and drops back to centre when the laser hits nothing. Wrong: it stays centred or jumps. Say whether it reads as "where the gun points" and whether you want a mark at the laser's landing point.
+933. **Dumb fire.** Tap V with the mortar out. Correct: beam gone for you and other players, left arm down, barrel level, crosshair centred, panel row "Mortar (dumb fire)", shots leave along the crosshair; tap V again: laser back. Switch weapons and back: still latched; die and respawn: laser on again. Wrong: other players still see your beam, or the shell still lobs onto the old mark.
+934. **Many heavies.** Several bot heavies lasering far marks while moving: frame time stays smooth (the client solves each moving heavy every tick).
