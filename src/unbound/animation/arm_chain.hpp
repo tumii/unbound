@@ -91,11 +91,14 @@ inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
 /// \pre `first > 0`, `second > 0`; `bend_hint` non-zero.
 /// \detail With `d = |target - root|`: `|joint - root| == first` and `|effector - joint| ==
 ///   second` (relative 1e-9) always. If `|first - second| <= d <= first + second`, `effector ==
-///   target` (within 1e-6 mm). If `d >= first + second - k_two_bone_full_reach_tolerance_mm`, the
-///   limb is exactly straight toward `target`: `joint = root + unit(target - root) * first` and
-///   `effector = root + unit(target - root) * (first + second)`, with no component along
-///   `bend_hint` at all (so targets on the reach sphere up to rounding give the same straight limb
-///   whichever side of it the rounding falls). If `d < |first - second|`,
+///   target` within 1e-6 mm plus floating-point rounding (at the band's lower edge below, `d =
+///   first + second - k_two_bone_full_reach_tolerance_mm`, the effector sits the band's width
+///   from `target`, up to rounding). If `d >= first + second - k_two_bone_full_reach_tolerance_mm`,
+///   the limb is exactly straight toward `target`: `joint = root + unit(target - root) * first` and
+///   `effector = root + unit(target - root) * (first + second)`, with no component along `n` (the
+///   part of `bend_hint` orthogonal to `target - root`, defined below): `dot(joint - root, n) ==
+///   0`, so targets on the reach sphere up to rounding give the same straight limb whichever side
+///   of it the rounding falls. If `d < |first - second|`,
 ///   the limb folds with `effector = root + unit(target - root) * |first - second|`. If `d` is
 ///   below 1e-6 mm, `unit(bend_hint)` stands in for the direction. The joint lies in the plane of
 ///   `target - root` and `bend_hint`, on `bend_hint`'s side: with `n` the part of `bend_hint`
