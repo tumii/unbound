@@ -724,5 +724,24 @@ TEST(SessionViewBuilderResetRoundsAboveTest, ClearsTheEndedRoundsLikeResetRounds
     EXPECT_TRUE(buffer.read().ended_rounds->empty());
 }
 
+// --- SessionViewBuilder::setReplayPlayback -------------------------------------------------------
+
+TEST(SessionViewBuilderSetReplayPlaybackTest, SetsTheSpeedFractionFromThePercentWhateverWasPassed) {
+    for (int const percent : {-replay::k_speed_max_percent, -150, 5, 100, 400}) {
+        SessionViewBuilder builder;
+        PlaybackView playback;
+        playback.active = true;
+        playback.percent = percent;
+        playback.position_ns = 7;
+        playback.speed_fraction = 0.123;
+        builder.setReplayPlayback(playback);
+        PlaybackView const& got = builder.current().replay_playback;
+        EXPECT_DOUBLE_EQ(got.speed_fraction, playbackFractionOfPercent(percent)) << percent;
+        EXPECT_EQ(got.percent, percent);
+        EXPECT_EQ(got.position_ns, 7);
+        EXPECT_TRUE(got.active);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
