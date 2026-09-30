@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D11, O2
+Next: D12, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -16,6 +16,7 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D8. spectator-hud: the art critic's round-2 fixes (badge/speed gap, flag inside the border, "+N" overflow) were checked by the orchestrator from a reshoot (`/tmp/unbound_sv/spectator-hud/r2/`) instead of a second critic run.
 - D9. replay-browser: no art critic run; the orchestrator loaded the real configure panel in headless Chromium through chromedriver (throwaway harness `/tmp/unbound_sv/replay-browser/drive.py`) with a recorded dedicated-server file plus a truncated and a junk file: no JS errors, list, "(cut)", broken row, terrain preview and slider all work (`/tmp/unbound_sv/replay-browser/*.png`). The page is a plain table plus the existing minimap drawing.
 - D10. kill-cam fix round 2 (orchestrator): reviewer_high's round-1 should-fix N1 ("Spawning..." stuck after a refused automatic held re-spawn, i.e. after every elimination in round-based modes) is fixed rather than filed, using the last normal round; the body-removed-without-death follow-up (held re-spawn also after a forced team move or a slice-wars round end) is accepted as the plan's own trigger.
+- D11. numpad-loadouts: the plan's Keypad 1-9 loadout keys collide with R3's spectator keys (Keypad 0-6, .) and R2/R6's playback keys; unless the plan settles it, the loadout keys act only when not spectating and not in a replay or kill-cam, where the spectator/playback keys win.
 
 ## Open points for the developer (O)
 
