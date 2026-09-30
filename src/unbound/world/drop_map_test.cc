@@ -60,17 +60,18 @@ struct Census {
     std::vector<StructurePrimitive> small_spheres;
 };
 
-// Rings by distance from the centre: towers nearer 45 m are inner, nearer 55 m outer, anything
-// beyond the rings a corner tower.
+// Rings by distance from the centre: frusta inside 100 m are the inner ring, beyond 150 m a corner
+// tower, the rest the outer ring. The thresholds only separate the classes; the ring radii
+// themselves are checked as relations below.
 Census const& census() {
     static Census const k_census = [] {
         Census c;
         for (StructurePrimitive const& s : dropMap().structures) {
             if (s.kind == StructureKind::k_frustum) {
                 double const rho = rhoOf(s);
-                if (rho > 75000.0) {
+                if (rho > 150000.0) {
                     c.corners.push_back(s);
-                } else if (rho < 50000.0) {
+                } else if (rho < 100000.0) {
                     c.inner.push_back(s);
                 } else {
                     c.outer.push_back(s);
@@ -106,12 +107,13 @@ std::pair<double, double> terrainRangeInDisc(double cx, double cy, double radius
 
 // --- criterion 17: what the map holds ---
 
-TEST(DropMapTest, PlayAreaIsTheHundredMetreCircleAtTheCentre) {
+// The developer's rescale (2026-09-30): a 200 m play circle.
+TEST(DropMapTest, PlayAreaIsTheTwoHundredMetreCircleAtTheCentre) {
     ASSERT_TRUE(dropMap().play_bounds.has_value());
     EXPECT_EQ(dropMap().play_bounds->shape, PlayBoundsShape::k_circle);
     EXPECT_DOUBLE_EQ(dropMap().play_bounds->center_x_mm, 0.0);
     EXPECT_DOUBLE_EQ(dropMap().play_bounds->center_y_mm, 0.0);
-    EXPECT_DOUBLE_EQ(dropMap().play_bounds->radius_mm, 100000.0);
+    EXPECT_DOUBLE_EQ(dropMap().play_bounds->radius_mm, 200000.0);
     EXPECT_EQ(effectivePlayBounds(dropMap()), *dropMap().play_bounds);
 }
 
@@ -129,21 +131,43 @@ TEST(DropMapTest, HoldsFourCornerTowersWithTheirDocumentedRadii) {
     EXPECT_EQ(quadrants, 0b1111);
 }
 
+TEST(DropMapTest, CornerTowersStandOneMetreInsideTheCircleBeyondBothRings) {
+    ASSERT_TRUE(dropMap().play_bounds.has_value());
+    double const r = dropMap().play_bounds->radius_mm;
+    double outer_max = 0.0;
+    for (StructurePrimitive const& s : census().outer) outer_max = std::max(outer_max, rhoOf(s));
+    double inner_max = 0.0;
+    for (StructurePrimitive const& s : census().inner) inner_max = std::max(inner_max, rhoOf(s));
+    double outer_min = std::numeric_limits<double>::infinity();
+    for (StructurePrimitive const& s : census().outer) outer_min = std::min(outer_min, rhoOf(s));
+    EXPECT_LT(inner_max, outer_min);
+    for (StructurePrimitive const& s : census().corners) {
+        EXPECT_NEAR(rhoOf(s), r - 1000.0, k_tol_mm);
+        EXPECT_GT(rhoOf(s), outer_max);
+    }
+}
+
+// Each ring is one circle of towers; the ring towers are 0.5 m wider than PLAN-drop-map's 1 m top
+// radius (the developer's rescale) and narrower than the corner towers.
 TEST(DropMapTest, HoldsTwoRingsOfTwelveNarrowTowersAlternatingAtFifteenDegrees) {
     ASSERT_EQ(census().inner.size(), 12u);
     ASSERT_EQ(census().outer.size(), 12u);
+    ASSERT_FALSE(census().corners.empty());
+    double const corner_top_r = census().corners.front().top_radius_mm;
     std::vector<int> inner_az;
     std::vector<int> outer_az;
-    for (StructurePrimitive const& s : census().inner) {
-        EXPECT_NEAR(rhoOf(s), 45000.0, k_tol_mm);
-        EXPECT_NEAR(s.top_radius_mm, 1000.0, k_tol_mm);
-        inner_az.push_back(azimuth15(s));
-    }
-    for (StructurePrimitive const& s : census().outer) {
-        EXPECT_NEAR(rhoOf(s), 55000.0, k_tol_mm);
-        EXPECT_NEAR(s.top_radius_mm, 1000.0, k_tol_mm);
-        outer_az.push_back(azimuth15(s));
-    }
+    auto check_ring = [&](std::vector<StructurePrimitive> const& ring, std::vector<int>& az) {
+        double const rho0 = rhoOf(ring.front());
+        for (StructurePrimitive const& s : ring) {
+            EXPECT_NEAR(rhoOf(s), rho0, k_tol_mm);
+            EXPECT_NEAR(s.top_radius_mm, 1500.0, k_tol_mm);
+            EXPECT_GE(s.radius_mm, s.top_radius_mm);
+            EXPECT_LT(s.radius_mm, corner_top_r);
+            az.push_back(azimuth15(s));
+        }
+    };
+    check_ring(census().inner, inner_az);
+    check_ring(census().outer, outer_az);
     std::ranges::sort(inner_az);
     std::ranges::sort(outer_az);
     std::vector<int> want_outer;
@@ -181,9 +205,10 @@ TEST(DropMapTest, AllCornerTopsAreEqual) {
 
 TEST(DropMapTest, ThePeakTerrainIsTenMetresAboveTheCornerTops) {
     double peak = -std::numeric_limits<double>::infinity();
-    for (double x = -100000.0; x <= 100000.0; x += 1000.0) {
-        for (double y = -100000.0; y <= 100000.0; y += 1000.0) {
-            if (x * x + y * y > 1e10) continue;
+    double const r = effectivePlayBounds(dropMap()).radius_mm;
+    for (double x = -r; x <= r; x += 1000.0) {
+        for (double y = -r; y <= r; y += 1000.0) {
+            if (x * x + y * y > r * r) continue;
             peak = std::max(peak, terrainAt(x, y));
         }
     }
@@ -199,8 +224,9 @@ void expectRingHeights(std::vector<StructurePrimitive> const& ring, std::vector<
         lo = std::min(lo, topOf(s));
         hi = std::max(hi, topOf(s));
     }
-    EXPECT_NEAR(hi - lo, 15000.0, k_tol_mm);
-    EXPECT_NEAR(lo, cornerTop() - 5000.0, k_tol_mm);
+    // The rescale raised the highest ring tops by 10 m over PLAN-drop-map's 15 m spread.
+    EXPECT_NEAR(hi - lo, 25000.0, k_tol_mm);
+    EXPECT_NEAR(lo, cornerTop() - 15000.0, k_tol_mm);
     for (StructurePrimitive const& s : ring) {
         int const az = azimuth15(s);
         if (std::ranges::find(lowest, az) != lowest.end()) {
