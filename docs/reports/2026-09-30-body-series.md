@@ -102,6 +102,21 @@ MERGED `511f321`, 282 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: `.handover/human-proportions.md` folded into ISSUES, removed with the worktree
+### PLAN-move-projectile-palette-narrow-overcharge
+
+The projectile palette lives in `//unbound/common` as `Color`, the overcharge and hurt-ring leaves take values instead of a `PlayerState`, and the three temporary render rules lines are gone; nothing drawn changes (21 scene renders byte-identical, also after the fix round). One fix round (hud.cpp palette round trips, a dead Doxygen clause, nits).
+
+MERGED `687613d`, 283 tests + smoke green on main, dependency check clean (406 edges).
+
+- STATUS: touched: the palette path and `overchargeBlinkOn` shape in the colour entries
+- ISSUES: touched: new "Palette-move leftovers"; closed "Disallowed edge `render:overcharge_visual -> world`" and Night2 leftover (f)
+- PLAYTEST: touched: §FX step 944 (optional)
+- KEYS: unchanged: no binding
+- MAP: touched: `unbound/common` (`weapon/projectile_palette.hpp`), world (palette clause dropped), render (`overcharge_visual`, `hurt_ring`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
