@@ -491,6 +491,41 @@ TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
     }
 }
 
+// Playtest fixup large-laser dumb fire: AgentLook::large_laser_off rides the snapshot (format 56),
+// independently of laser_on, in a full and a delta snapshot.
+TEST(SerializationTest, LargeLaserOffRoundTripsInAFullSnapshot) {
+    for (bool const off : {false, true}) {
+        for (bool const on : {false, true}) {
+            WorldState original = makeVariedWorld();
+            ASSERT_GE(original.agents.size(), 2u);
+            original.agents.front().look.large_laser_off = off;
+            original.agents.front().look.laser_on = on;
+            original.agents.back().look.large_laser_off = !off;
+            WorldState const restored =
+                deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+            ASSERT_EQ(restored.agents.size(), original.agents.size());
+            EXPECT_EQ(restored.agents.front().look.large_laser_off, off);
+            EXPECT_EQ(restored.agents.front().look.laser_on, on);
+            EXPECT_EQ(restored.agents.back().look.large_laser_off, !off);
+        }
+    }
+}
+
+TEST(SerializationTest, LargeLaserOffRoundTripsInADeltaSnapshot) {
+    for (bool const off : {false, true}) {
+        WorldState base = makeVariedWorld();
+        base.agents.front().look.large_laser_off = !off;
+        WorldState target = base;
+        target.agents.front().look.large_laser_off = off;
+        std::vector<std::byte> const base_bytes = serializeWorldState(base);
+        std::vector<std::byte> const delta =
+            encodeByteDelta(base_bytes, serializeWorldState(target));
+        WorldState const restored = deserializeWorldState(decodeByteDelta(base_bytes, delta));
+        ASSERT_EQ(restored.agents.size(), target.agents.size());
+        EXPECT_EQ(restored.agents.front().look.large_laser_off, off);
+    }
+}
+
 // PLAN-kill-cam: vitals.hold_until_release rides the snapshot; both values survive, per agent.
 TEST(SerializationTest, HoldUntilReleaseRoundTripsBothValues) {
     for (bool const on : {false, true}) {

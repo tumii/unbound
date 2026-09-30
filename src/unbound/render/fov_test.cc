@@ -372,5 +372,52 @@ TEST(VerticalFovRadTest, ExtremeInputsStayFiniteAndInRange) {
     EXPECT_LT(b, k_pi);
 }
 
+// --------------------------------------------------------------------------
+// crosshairOffsetYPx (playtest fixup: the crosshair reads the launch elevation)
+// --------------------------------------------------------------------------
+
+constexpr double k_fov = 1.0;  // any vertical FOV in (0, pi)
+constexpr double k_h = 900.0;
+
+TEST(CrosshairOffsetYPxTest, AnElevationEqualToTheCameraPitchIsCentred) {
+    for (double const pitch : {-0.6, 0.0, 0.3}) {
+        EXPECT_NEAR(crosshairOffsetYPx(pitch, pitch, k_fov, k_h), 0.0, 1e-9) << pitch;
+    }
+}
+
+TEST(CrosshairOffsetYPxTest, AboveTheViewIsNegativeBelowIsPositive) {
+    EXPECT_LT(crosshairOffsetYPx(0.2, 0.0, k_fov, k_h), 0.0);
+    EXPECT_GT(crosshairOffsetYPx(-0.2, 0.0, k_fov, k_h), 0.0);
+    EXPECT_LT(crosshairOffsetYPx(0.3, 0.1, k_fov, k_h), 0.0);
+}
+
+TEST(CrosshairOffsetYPxTest, TheFovEdgeMapsToTheScreenEdge) {
+    EXPECT_NEAR(crosshairOffsetYPx(k_fov / 2.0, 0.0, k_fov, k_h), -k_h / 2.0, 1e-6);
+    EXPECT_NEAR(crosshairOffsetYPx(-k_fov / 2.0, 0.0, k_fov, k_h), k_h / 2.0, 1e-6);
+}
+
+TEST(CrosshairOffsetYPxTest, OffScreenDirectionsClampToTheEdge) {
+    for (double const e : {0.9, 1.5, 3.0, 10.0}) {
+        EXPECT_DOUBLE_EQ(crosshairOffsetYPx(e, 0.0, k_fov, k_h), -k_h / 2.0) << e;
+        EXPECT_DOUBLE_EQ(crosshairOffsetYPx(-e, 0.0, k_fov, k_h), k_h / 2.0) << e;
+    }
+}
+
+TEST(CrosshairOffsetYPxTest, MonotonicInElevationAndSymmetric) {
+    double prev = crosshairOffsetYPx(-0.5, 0.0, k_fov, k_h);
+    for (double e = -0.45; e <= 0.5; e += 0.05) {
+        double const now = crosshairOffsetYPx(e, 0.0, k_fov, k_h);
+        EXPECT_LT(now, prev) << e;
+        EXPECT_NEAR(now, -crosshairOffsetYPx(-e, 0.0, k_fov, k_h), 1e-9) << e;
+        prev = now;
+    }
+}
+
+TEST(CrosshairOffsetYPxTest, ScalesWithTheViewportHeight) {
+    double const a = crosshairOffsetYPx(0.2, 0.0, k_fov, k_h);
+    EXPECT_NEAR(crosshairOffsetYPx(0.2, 0.0, k_fov, 2.0 * k_h), 2.0 * a, 1e-9);
+    EXPECT_DOUBLE_EQ(crosshairOffsetYPx(0.2, 0.0, k_fov, 0.0), 0.0);
+}
+
 }  // namespace
 }  // namespace unbound::render
