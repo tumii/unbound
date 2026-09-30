@@ -221,6 +221,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "killcam_test",
+    srcs = ["killcam_test.cc"],
+    deps = [
+        ":killcam",
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
 cc_library(
     name = "replay_thread",
