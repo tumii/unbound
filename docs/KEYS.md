@@ -54,6 +54,8 @@ Two mechanisms exist:
 | Time scale slower by 5 % of normal (min 5 %; local only) | `bind_time_slower` | Keypad - |
 | Time scale reset to 100 % and running (local only) | `bind_time_reset` | Keypad * |
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
+| Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
+| Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Trajectory preview: your own path for the next 2 s as a translucent tube (hold; press-to-toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | C |
 | Marker laser: a beam from the left wrist to the crosshair's point; a lasered player's inferred path draws as a tube; other players see the beam and the pointing left arm (PLAN-wrist-laser) (hold; press-to-toggle with `marker_laser_toggle = true`) | `bind_marker_laser` | V |
 
@@ -62,7 +64,7 @@ Dash is a double-tap of jet with a direction held, not a binding. Input setting 
 ## Tutorial (`./play --tutorial`, or the first launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K =
-suicide + respawn at the section spawn; F1–F9, N and M are inert; X and Z are
+suicide + respawn at the section spawn; F1–F10, N and M are inert; X and Z are
 unlocked by the view phases at the end (during the parcours part 2 the
 side-view key X is inert again so the free heading is never re-clamped; Z
 still works; X returns once the course completes); the weapon keys are taught in order
@@ -162,3 +164,5 @@ pairing), leaving T free. While the chat field is open it owns the keyboard
 exactly as the settings menu does: mouselook capture is released, no keystroke
 reaches gameplay, **Enter** sends and **Escape** cancels (it does not open the
 settings menu).
+
+Chat command `/record [start [low|high] | stop]` (PLAN-replay-recording): status, start or stop a recording on the host; in local play it answers "local play does not record".

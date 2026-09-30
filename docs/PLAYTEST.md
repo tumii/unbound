@@ -646,3 +646,15 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 832. **Heavy large weapon.** A as a heavy selects the large weapon without V. Correct on both screens: the beam is on from the left wrist while the large weapon is drawn; it goes off when A switches away.
 833. **Gun hand.** A with a small or medium gun holds V. Correct: the right hand keeps the gun, the left arm leaves it and points; release V: the left hand returns to steady the gun. A reload or melee while V is held takes the left hand for its duration.
 834. **Box everywhere.** Local play with bots: the box is on every suit's left wrist, in 3D and in the 2D side view (2D shows no beams, by design for now).
+
+## FC. Replay recording (PLAN-replay-recording R1, merged 2026-09-30 `dee45bc`; codec, chain decoder, recorder cadence and keyframe groups, ring cut, summary, recording session, /record, the GameHost feed and a host-plus-joiner recording smoke tested; nothing photographed)
+
+835. **Auto-record.** `./play --host` with server config `bots = 4`. Correct: "REC low" in red under the time-label position within a second; after 60 s, `replays/<date>-<map>-server-low.ubreplay` exists and grows. Wrong: no label, or no file.
+836. **F9.** Press F9. Correct: "SAVED <name>" in amber for about 3 s, then no label; the file stops growing. F9 again: "REC low" and a new file with a later timestamp.
+837. **/record.** In chat: `/record` → "recording (low)"; `/record stop` → "stopping the recording", then "saved <name>"; `/record start high` → "starting a high recording", then "recording to <name>" and "REC high"; `/record start` → "already recording (high)"; `/record fast` → the usage line.
+838. **Size.** `bazel run //src/unbound/replay:replay_info -- $PWD/replays/<file>` for a low and a high file of about 60 s each with 4 bots plus you. Report `bytes_per_min` for both (estimate ≈ 2 and 5–6 MB/min at 8 players). Wrong: an error, `truncated: yes` on a cleanly stopped file, or `orphan_deltas` > 0.
+839. **Client file.** Second instance with player config `client_record_replays = true`, `./play --connect <host>`, play 60 s, quit. Correct: a `-client-low` file; `replay_info` shows `world_key`/`world_delta`, `viewer`, and `message 16` after you hit someone.
+840. **Ring.** Player config `replay_ring = true`; host, play at least 90 s, F10. Correct: "SAVED …-server-high-ring.ubreplay"; `replay_info` duration 60-65 s. With `replay_ring = false`, F10 prints "replay ring is off" and writes nothing.
+841. **Crash.** `./play --serve` (auto-record on); join, play 30 s; Ctrl-C the server. Correct: `replay_info` reads the file, duration within 1 s of the recorded time (`truncated` either).
+842. **Map roll.** `/map <another map>` while recording: a new file with the new map's stem starts; `/restart` keeps writing the same file.
+843. **Label and local play.** Check the label at 1280×720 and 1920×1080, alone and with a TIME label from the time-scale keys: both readable, neither overlapping the score or announce line. In local play, `/record start` answers exactly one line, "local play does not record".

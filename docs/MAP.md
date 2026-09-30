@@ -210,6 +210,9 @@ their map-generation-stamped codec, carried on each joiner's reliable stream),
 `reliable_stream.hpp` (the one reliable channel; `reliable_events` is gone). Tests include `net_session_test` (server + client
 through a real link) and per-transport session tests.
 
+### replay
+`src/unbound/replay` (R1 PLAN-replay-recording; deps common, physics, sync, net; `server -> replay:format` only; nothing in replay reaches server, client, app or render): `replay_format.hpp` (`:format`, data leaf: `Fidelity`, `Role`, `RecordKind` incl. the viewer rule, `Header`, `Record`, constants), `replay_codec.hpp` (`:codec`: `encodeHeader`/`encodeRecord`/`decodeReplay`, `ChainDecoder` — the delta-chain rebuild R2 reads with), `stream_memory.hpp` + `recorder.hpp` (`:recorder`: message whitelists, convergent memory, the per-tick `Recorder`), `ring.hpp` (`:ring`), `summary.hpp` (`:summary`), `recording_session.hpp` (`:recording_session`: `Settings`, `Status`, `replayFileName`, `RecordingSession` — file lifecycle, map roll, flush, ring save), `replay_info_main.cpp` (`:replay_info` binary). App side: `app:replay_label`; `GameHost` gains the record feed (`setRecordFeed`, `takeRecordFeed`, `lastAppliedInput`, `mapGeneration`).
+
 ### server
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
 The authoritative headless sim. `overtime.hpp` (`:overtime`, pure: `scoresTied`, `decidingFlagHeld`, `overtimeVerdict`, the CTF overtime rules GameServer applies; PLAN-ctf-overtime). `game_server.hpp` (`GameServer`: tick, inputs,

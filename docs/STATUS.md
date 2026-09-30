@@ -2433,6 +2433,18 @@ history of `docs/plans/PLAN-keymapping.md`)
   review: the closing-only and `hit_t > 0` gates; on a swept contact both
   bodies stop at their contact poses for the rest of the tick.
 
+**Replays** (`src/unbound/replay`; R1 PLAN-replay-recording merged 2026-09-30 `dee45bc`; design in the
+plan's git history, run log `docs/reports/2026-09-30-replay-series.md` D1): the dedicated server,
+the listen host and a joined client record `replays/<date>-<time>-<map>-<role>-<fidelity>.ubreplay`
+files: a header, then time-stamped records of world keys every 5 s with byte-delta chains between
+(low: world every 5 ticks; high: every tick plus inputs), the whitelisted spectator messages, and
+a keyframe group restating the six convergent messages and the viewer after every key
+(`GameHost::setRecordFeed`; a map change restates the group for the new map and rolls to a new
+file). `/record [start [low|high] | stop]`, F9 start/stop, F10 saves the last 60 s ring
+(`replay_ring = true`); auto-record by config; a REC/SAVED label under the time label. Local play
+does not record. `bazel run //src/unbound/replay:replay_info -- FILE` prints a file's summary.
+Playback is R2.
+
 **Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
 - **Client-authored actions** (PLAN-client-actions, merged 2026-09-26 `845d09c`; design in git
   history of the plan and the orchestrator's addendum). Discrete actions (fire, throw, switch,
