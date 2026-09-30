@@ -1,6 +1,6 @@
 # PLAN-body-motion: the head follows the look, the body leans in the air and crouches on skis
 
-Status: in-progress (STOPPED 2026-09-30 at the plan's fallback 3 before any code: the torso rule cannot meet blocking criterion 12, see ISSUES "Body-motion stopped" and run log 2026-09-30-body-series O4; worktree `agent-af1333a541be4fb52` kept for its probes. Before the stop: ready, start only after PLAN-movable-rig and PLAN-steep-aim-standoff are merged)
+Status: ready (restart after developer decisions D15, see "Developer decisions 2026-09-30"; first attempt STOPPED 2026-09-30 at the plan's fallback 3 before any code: the torso rule cannot meet blocking criterion 12, see ISSUES "Body-motion stopped" and run log 2026-09-30-body-series O4; worktree `agent-af1333a541be4fb52` kept for its probes. Before the stop: ready, start only after PLAN-movable-rig and PLAN-steep-aim-standoff are merged)
 High pair: yes (three values are found by search against clearance and reach tests; the tempting shortcut is loosening a test)
 Backlog source: none. The developer decided on 2026-09-30 that the planning conversation is the draft. His words, quoted:
 - "we shall add better looking-animations (looking straight up and down are core gameplay mechanics and in the current rigid setup are not possible without clipping), walking, ski-crouch, jet-lean, ski-attached to surface (walls etc.)"
@@ -44,6 +44,18 @@ All of it is presentation: the camera, the hit capsule and every firing point st
 - Config: `config/game_config.hpp` `suit_model`, `config/game_config_fields.cpp` (`EnumField{&GameConfig::suit_model, {"body", "capsule"}}`), `configs/default.graphics.cfg`, `app/main.cpp` (`scene.suit_model = ...`), `tools/scene_viewer/scene_script.cpp` (`--suit-model`).
 - `firingWeaponPose`'s clearance contract (PLAN-steep-aim-standoff): hand-held classes clear the upright body at view pitches -89 to +89.
 - STATUS.md sections of the plans above. No ISSUES.md entry is closed.
+
+## Developer decisions 2026-09-30 (run log 2026-09-30-body-series D15; supersede the sections they name)
+
+The first implementation attempt stopped at fallback 3 before any code (ISSUES "Body-motion stopped" has the measurements; the probes are in `.claude/worktrees/agent-af1333a541be4fb52/.handover/`). The developer decided:
+
+1. Torso rule (supersedes the `torso_pitch` row of "The target motion", `k_torso_look_back_share` in "Numbers", fallback 2 and the matching Doxygen in the API sketch): the torso leans forward toward the look in both directions, `torso_pitch = |theta| * share(sign(theta))` about the shoulder line, with one share for looking down and one for looking up, each found by search (start from the probe's 30 degrees at straight down and 20 at straight up; 10 each way already holds the right hand everywhere but the light thumper) against the clearance promises A-C and the reach promise D. The smallest shares that satisfy every promise win. The head rule and everything else in "The target motion" stay.
+2. The left-hand steady check, the reload clamp and the laser wrist target `W` in `humanArmPoses` are measured from the posed left shoulder, not the rest shoulder (Movable-rig follow-up 3). This is a `humanArmPoses` behaviour change inside this plan's scope.
+3. The left steadying hand may let go at steep pitch: beyond a measured pitch range per suit and gun it takes its non-steadying pose (whatever `humanArmPoses` already does when the steady check fails). The ranges are measured after decisions 1 and 2, documented in `humanArmPoses`' Doxygen and pinned by a test so they cannot shrink. Criterion 12's left-hand half is narrowed to this; its right-hand half stays blocking at every pitch.
+4. The held gun's roll below about -87 degrees (`firingWeaponPose`, physics) is out of scope: criterion 9 stands; it is filed in ISSUES for a separate small physics plan. Pitches below -87 are excluded from the left-hand ranges of decision 3 only.
+5. Side view with the target behind the view is not in criterion 12. `HumanArmReachTest` sets `state.look.view_yaw` to the view's yaw (first and third person), and its ranges (`gripHeldPitchRangeDeg`) widen to the full -89..+89 for every hand-held gun but the ball launcher; the reach paragraph of `firingWeaponPose` is restated to match (Doxygen only, the one physics edit allowed).
+
+Fallback 3 now reads: A-C fail at some pitch, D fails, or a share reaches 45 degrees: stop and report as before.
 
 ## Design
 
@@ -268,7 +280,7 @@ Each holds for the light, the medium and the heavy suit.
 9. Nothing under `src/unbound/physics/` or `unbound/` is modified; `replay_test` passes.
 10. `bazel build //...`, `tools/run_tests.sh` (including `config/default_config_files_test`) and `scripts/dependency-graph.sh --check` pass; no edge line is added to `scripts/dependency_rules.txt`.
 11. Pictures at 1280x720 and 1920x1080, side view, each suit with its largest hand-held gun: standing at pitches -89, -45, 0, +45, +89; skiing at 0; airborne at full forward speed and at full sideways speed (front view for the roll). In each the gun is outside the body, the hands are on it, the pack and stowed guns sit on the back, and the feet of the skiing suit are on the ground.
-12. Blocking (developer, 2026-09-30, run log 2026-09-30-body-series D9, extended to the steadying hand by D14): PLAN-steep-aim-standoff landed (`a6a594f`) with the right hand leaving the grip at steep pitch (grip held only over [-80, +89] for pistol and shotgun and [-79, +52] for the thumper on the side-arm carrier, [-80, +76] on the small and medium carriers; worst miss 94 mm), and the heavy's left steadying hand dropping off the chaingun M at +60 while back on it at +89; this plan restores both: at every pitch from -89 to +89 degrees the right hand is on the grip, and the left hand holds its steadying target wherever it does at level aim, of every hand-held gun (`HumanArmReachTest` over that full range, no weapon exempt except the ball launcher, which never blocks). This plan is not mergeable while any hand-held gun other than the ball launcher is out of the hand.
+12. Blocking (developer, 2026-09-30, run log 2026-09-30-body-series D9, extended by D14, narrowed for the left hand by D15 decision 3 above): PLAN-steep-aim-standoff landed (`a6a594f`) with the right hand leaving the grip at steep pitch (grip held only over [-80, +89] for pistol and shotgun and [-79, +52] for the thumper on the side-arm carrier, [-80, +76] on the small and medium carriers; worst miss 94 mm), and the heavy's left steadying hand dropping off the chaingun M at +60 while back on it at +89; this plan restores both: at every pitch from -89 to +89 degrees the right hand is on the grip, and the left hand holds its steadying target wherever it does at level aim, of every hand-held gun (`HumanArmReachTest` over that full range, no weapon exempt except the ball launcher, which never blocks). This plan is not mergeable while any hand-held gun other than the ball launcher is out of the hand.
 
 ## Test contract
 
