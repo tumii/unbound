@@ -773,7 +773,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 
 ## FQ. Laser beam glow (PLAN-laser-beam-glow merged 2026-09-30 `abb8ae7`; offset rule, wrist anchoring, box geometry and the pointed-arm fist clearance tested; photographed in `/tmp/unbound_sv/laser-glow2/`, `laser-glow3/`)
 
-915. **Heavy first person.** Heavy with the large weapon equipped (laser always on), first person, 1080p and 720p, `glow_percent = 100`. Correct: the beam leaves the small box on top of the left fist and has a visible coloured halo along its whole length, still readable at 100 m against the grid. Wrong: a gap between box and beam, the beam cutting through the fist, or a flat line without a halo. Over-corrected: the halo washes out the crosshair area or the target's silhouette; then lower `k_glow_marker_beam` to `k_bright`. Also judge the mount: is a box on the knuckles acceptable, or should it read as wrist-mounted (D23)?
+~~915.~~ (confirmed 2026-09-30: beam leaves the box, clears the fist) **Heavy first person.** Heavy with the large weapon equipped (laser always on), first person, 1080p and 720p, `glow_percent = 100`. Correct: the beam leaves the small box on top of the left fist and has a visible coloured halo along its whole length, still readable at 100 m against the grid. Wrong: a gap between box and beam, the beam cutting through the fist, or a flat line without a halo. Over-corrected: the halo washes out the crosshair area or the target's silhouette; then lower `k_glow_marker_beam` to `k_bright`. Also judge the mount: is a box on the knuckles acceptable, or should it read as wrist-mounted (D23)?
 916. **Third person, light suit, V held.** Correct: the beam starts at the box on the fist; the box is visibly smaller than the hand and does not meet the stowed sword. Wrong: the box overlaps the sword.
 917. **Marker turret beam.** Place a marker turret with enemy bots around, `glow_percent = 100`. Correct: its beam glows and keeps its team colour. Wrong (critic expects this): the core reads white with only a thin coloured fringe.
 918. **Glow off.** `glow_percent = 0`: every beam is visible, with no halo.
@@ -787,7 +787,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 
 ## FS. Laser ballistic aim (PLAN-laser-ballistic-aim merged 2026-09-30 `d9f38ea`; flight model, low-arc solve, out-of-reach pick, which weapons apply, agent entry point, world landings within 1.5 m / 5 % and an authored-replay round trip tested)
 
-923. **Mortar onto the beam.** Local play, first or third person, heavy, mortar in the large slot. Aim the beam at open ground 50 m away, fire. Correct: the shell lands on the beam's end (within a couple of metres). Wrong: it lands far short as before. Over-corrected: it overshoots or takes the high arc.
+~~923.~~ (confirmed 2026-09-30) **Mortar onto the beam.** Local play, first or third person, heavy, mortar in the large slot. Aim the beam at open ground 50 m away, fire. Correct: the shell lands on the beam's end (within a couple of metres). Wrong: it lands far short as before. Over-corrected: it overshoots or takes the high arc.
 924. **Out of reach.** Aim at ground 200 m+ away: the shell flies its longest low arc toward the mark.
 925. **Manual lob.** Aim into the sky above a hill: the shell leaves along the crosshair as before.
 926. **Moving shooter.** Ski at speed toward and away from the mark and fire: still lands near it along the bearing (sideways drift is not compensated).
