@@ -1,0 +1,140 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "src/unbound/world/match_event.hpp"
+#include "unbound/common/units.hpp"
+
+// PLAN-kill-cam: the kill-cam's pure rules -- when a kill starts one, how the shell classifies an
+// input while one runs, and the texts and the SPAWN NOW button's place. SDL-free: scancodes and
+// mouse buttons arrive as plain values.
+namespace unbound::app {
+
+/// \brief How long before the death the kill-cam starts (developer: "the last 2 seconds").
+inline constexpr std::int64_t k_killcam_lead_ns = 2'000'000'000;
+/// \brief How long after the death the kill-cam runs on (the death needs a moment on screen).
+inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
+/// \brief How long the shell waits after the local body disappeared for an active kill-cam before
+///   it opens the spawn screen instead (the kill event rides the reliable stream and may trail
+///   the snapshot by a few ticks).
+inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
+
+/// \brief Whether `event` starts a kill-cam for `local_agent`.
+/// \detail True exactly for a `k_kill` whose victim (`subject_agent`) is `local_agent`, whose
+///   killer (`other_agent`) is someone else, and whose `detail` is neither
+///   `k_kill_detail_environment` nor `k_kill_detail_collision` (a weapon byte or
+///   `k_kill_detail_melee`). Every other event kind, another victim and a suicide are false. Pure.
+[[nodiscard]] bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent);
+
+/// \brief What one key or mouse event does while a kill-cam runs.
+enum class KillCamInput : std::uint8_t {
+    k_interact,   ///< keeps the kill-cam up (and still does what it does as a spectator key)
+    k_skip,       ///< ends the kill-cam and opens the spawn screen
+    k_spawn_now,  ///< releases the held spawn (SPAWN NOW)
+    k_ignore,     ///< changes nothing about the kill-cam
+};
+
+/// \brief The kind of a shell input event, as `classifyKillCamInput` sees it.
+enum class KillCamInputKind : std::uint8_t {
+    k_key_down,
+    k_key_up,
+    k_mouse_down,
+    k_mouse_up,
+    k_motion,
+    k_wheel,
+};
+
+/// \brief Which mouse button a mouse event names.
+enum class KillCamMouseButton : std::uint8_t { k_none, k_left, k_middle, k_right, k_other };
+
+/// \brief One shell input event: its kind, the key's scancode (key events), whether it is a
+///   key repeat and whether Alt was held (key events), and the button (mouse button events).
+struct KillCamInputEvent {
+    KillCamInputKind kind = KillCamInputKind::k_key_down;
+    int scancode = 0;
+    bool repeat = false;
+    bool alt = false;
+    KillCamMouseButton button = KillCamMouseButton::k_none;
+};
+
+/// \brief The resolved scancodes of the bindings `classifyKillCamInput` knows by name.
+struct KillCamBindings {
+    /// The playback keys: the four time-scale bindings and the four replay jumps.
+    std::vector<int> playback;
+    /// The spectator camera keys (the ten `bind_spec_*` bindings), the view keys
+    /// (`bind_toggle_view`, `bind_view_first`, `bind_view_third_1..3`) and, while the spectator
+    /// camera flies free, the free-fly keys.
+    std::vector<int> camera;
+    /// `bind_spawn_now`.
+    std::vector<int> spawn_now;
+    /// `bind_screenshot`.
+    std::vector<int> screenshot;
+    /// Keys that change the window mode on their own (F11).
+    std::vector<int> window_mode;
+    /// Keys that change the window mode when Alt is held (Return).
+    std::vector<int> window_mode_with_alt;
+};
+
+/// \brief Classifies one input event during a kill-cam.
+/// \detail In order:
+///   - key up, mouse up and mouse motion -> k_ignore; a key repeat -> k_ignore (a key held from
+///     before the death never skips);
+///   - a key down that changes the window mode (in `window_mode`, or in `window_mode_with_alt`
+///     with `alt`) or is in `screenshot` -> k_ignore;
+///   - a key down in `spawn_now` -> k_spawn_now when `spawn_ready`, else k_ignore;
+///   - a key down in `playback` or `camera` -> k_interact;
+///   - any other key down (Escape included) -> k_skip;
+///   - the wheel -> k_interact (it zooms the follow camera);
+///   - a right button press -> k_interact (the look button);
+///   - a left press over the SPAWN NOW button (`over_spawn_button`) -> k_spawn_now when
+///     `spawn_ready`, else k_ignore; otherwise a left press over an action of the spectator HUD
+///     (`over_hud_action`, `render::spectatorHudHit` resolved one) -> k_interact; any other left
+///     press -> k_skip;
+///   - a middle or other button press -> k_skip.
+///   Pure.
+[[nodiscard]] KillCamInput classifyKillCamInput(KillCamInputEvent const& event,
+                                                KillCamBindings const& bindings, bool spawn_ready,
+                                                bool over_hud_action, bool over_spawn_button);
+
+/// \brief "KILLCAM · <killer_name>" (the name as the roster shows it; a middle dot, U+00B7, in
+///   UTF-8). Pure.
+[[nodiscard]] std::string killCamLabel(std::string_view killer_name);
+
+/// \brief The SPAWN NOW button's text: "SPAWN NOW" when `ready`; otherwise "spawning in <s.s> s"
+///   for a positive `hold_left` (seconds with one decimal, rounded to the nearest tenth, halves
+///   up: 2.43 s -> "spawning in 2.4 s", 2.45 s -> "spawning in 2.5 s"); "" for a hold of 0 or less
+///   that is not ready. Pure.
+[[nodiscard]] std::string spawnButtonText(NanosecondI64 hold_left, bool ready);
+
+/// \brief The SPAWN NOW button's width and height at a 1080-pixel-high screen ("prominently").
+inline constexpr float k_spawn_button_width_px = 320.0f;
+inline constexpr float k_spawn_button_height_px = 64.0f;
+/// \brief The smallest the button gets on a small screen.
+inline constexpr float k_spawn_button_min_width_px = 200.0f;
+inline constexpr float k_spawn_button_min_height_px = 40.0f;
+/// \brief The button's centre, as a fraction of the screen height from the top.
+inline constexpr float k_spawn_button_centre_height_fraction = 0.6f;
+
+/// \brief An axis-aligned screen rectangle in pixels, top-left origin.
+struct ScreenRect {
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+};
+
+/// \brief Where the SPAWN NOW button (and its countdown) sits on a `screen_width` x
+///   `screen_height` screen.
+/// \detail Size: `k_spawn_button_width_px` x `k_spawn_button_height_px` scaled by
+///   `screen_height / 1080`, each floored at its `k_spawn_button_min_*` value; centred
+///   horizontally, its centre `k_spawn_button_centre_height_fraction` of the height from the
+///   top. Pure.
+[[nodiscard]] ScreenRect spawnButtonRect(int screen_width, int screen_height);
+
+/// \brief Whether the point (`x`, `y`) lies inside `rect` (edges included). Pure.
+[[nodiscard]] bool rectContains(ScreenRect const& rect, float x, float y);
+
+}  // namespace unbound::app
