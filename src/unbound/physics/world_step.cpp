@@ -8,6 +8,7 @@
 #include <variant>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -227,7 +228,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (std::optional<Vec3Point<ExactLength>> const aim_target =
                     decidingAimTarget(input, i, agent)) {
                 fire->first_projectile_id = (agent.agent_id << 32) | agent.projectiles_spawned;
-                fire->basis = fireLaunchBasis(agent, *aim_target, fire->first_projectile_id);
+                fire->basis = fireLaunchBasis(
+                    agent,
+                    ballisticAimTarget(next.agents, map, constraint, agent, fire->slot, *aim_target,
+                                       fire->first_projectile_id),
+                    fire->first_projectile_id);
             }
             // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every
             // weapon but the shotgun's 6) from the action's basis -- each its own id (consecutive

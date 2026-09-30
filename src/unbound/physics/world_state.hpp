@@ -202,6 +202,8 @@ struct WorldStepTiming {
 ///   the agent's view yaw (centre = `basis.origin`, yaw = `basis.yaw`); a `k_grapple_cast` takes
 ///   `grappleLaunchBasis` and casts from `basis.origin` along `basisViewAimDirection`. After a
 ///   spawn `projectiles_spawned = low32(first_projectile_id) + rounds spawned`.
+///   A deciding agent's `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
+///   (physics/ballistic_aim.hpp); an authored `k_fire` keeps its own basis.
 ///   `events_out->actions` receives every performed action (bases and ids filled), per agent in
 ///   agent order.
 /// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
