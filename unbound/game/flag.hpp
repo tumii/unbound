@@ -76,12 +76,10 @@ inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 ///   be raised to 60s".
 inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 
-/// \brief Height of a flag's centre of mass above its pole base -- draft ctf-stuff "center of mass
-///   top heavy". No longer read by the blast rule: since PLAN-flag-blast-push a blast pushes a
-///   free or planted flag at the nearest point of its hit volume (`physics/flag_hit_volume.hpp`'s
-///   `flagBlastVelocityDelta`), so a ground blast beside a planted flag no longer lifts it; the
-///   developer judges that change by playtest. Engineering value (the patch and T-bar sit in the
-///   top metre of the 3 m pole).
+/// \brief Height of a flag's centre of mass above its pole base. It is the point the unearth push
+///   on a planted flag aims at (`plantedFlagBlastVelocityDelta`); a flying flag's push stays at the
+///   nearest hit-volume point. Engineering value (the patch and T-bar sit in the top metre of the
+///   3 m pole).
 inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
 /// \brief Minimum magnitude the summed blast push of one tick must reach to unearth a planted
 ///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`) -- PLAN-flag-physics-2,
