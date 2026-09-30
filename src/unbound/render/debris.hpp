@@ -116,13 +116,14 @@ struct DebrisSuit {
 ///   `box.center` and the box axes rotate); with a hit at distance `h` it moves by `u * max(0, h -
 ///   contact_radius)` without turning, `velocity` becomes `-velocity * k_debris_restitution` and
 ///   `spin_rate` is multiplied by `k_debris_restitution`. A piece comes to rest only after a hit
-///   while it was moving downward (`velocity.z < 0` just before the hit, after gravity) whose speed
-///   after the hit is below `k_debris_rest_speed`: it is then `resting` with zero velocity and spin
-///   rate, and later steps skip it. After any other hit (sideways into a wall, upward into a
-///   ceiling, or fast) it keeps its reversed, damped velocity and falls on. A resting piece is
-///   never changed. A piece moves rigidly: its radius, half extents, segment length and the
-///   orthonormality of a box's axes are preserved (within rounding). Pieces do not affect each
-///   other. Pure in its arguments.
+///   that was mostly downward -- just before the hit (after gravity) its downward speed exceeds
+///   its horizontal speed, `-velocity.z > |(velocity.x, velocity.y)|`, a hit within 45 degrees of
+///   straight down -- and whose speed after the hit is below `k_debris_rest_speed`: it is then
+///   `resting` with zero velocity and spin rate, and later steps skip it. After any other hit
+///   (level or slanted sideways into a wall, upward into a ceiling, or fast) it keeps its reversed,
+///   damped velocity and falls on. A resting piece is never changed. A piece moves rigidly: its
+///   radius, half extents, segment length and the orthonormality of a box's axes are preserved
+///   (within rounding). Pieces do not affect each other. Pure in its arguments.
 void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns);
 
 /// \brief A piece's opacity `age_ns` after it was spawned: 1 for `age_ns <= k_debris_hold_ns`
