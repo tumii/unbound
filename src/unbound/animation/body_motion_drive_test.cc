@@ -752,7 +752,7 @@ TEST(BodyMotionHoldStrideTest, TwoAgentsPhasesAreIndependent) {
 // (leg-limited speed) above its mid-stance place at either end of the stance and slides up to
 // 28 mm. torsoSkeletonPose promises the stance rate only "within reach", so the header does not
 // promise this criterion; re-enable once the leg rule or the amplitudes keep the stance in reach.
-TEST(BodyMotionHoldStrideTest, DISABLED_AtASteadyWalkAStanceFootStaysPutInTheWorld) {
+TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
     constexpr std::int64_t k_tick_ns = 10'000'000;
     for (suit::SuitType const suit : k_suits) {
         double const leg_limited = legLimitedMmS(suit);

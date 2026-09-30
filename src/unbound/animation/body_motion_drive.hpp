@@ -140,6 +140,28 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 /// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
+/// \brief The knee-bend drop of a walking `suit` (PLAN-stride-and-surface-lean fix round 1).
+/// \pre `suit` valid.
+/// \detail A multiple of 10 mm: the smallest such value for which every stance target of the
+///   longest stride `bodyMotionTarget` produces (half step `restLegLength(suit) *
+///   k_step_half_leg_share`, any travel direction) lies within the leg's reach of the hip lowered
+///   by it, so that `torsoSkeletonPose` puts a stance foot exactly on its target. Found by search
+///   in 1 mm steps over 16 travel directions and 100 stance positions: the smallest drops that do
+///   it are light 53 mm, medium 58 mm, heavy 64 mm; rounded up to light 60 mm, medium 60 mm, heavy
+///   70 mm. Without it a stance foot far from mid stance is out of reach and is pulled toward the
+///   hip (up to about 50 mm on every suit).
+[[nodiscard]] constexpr Length walkDrop(suit::SuitType suit) {
+    switch (suit) {
+        case suit::SuitType::k_light:
+        case suit::SuitType::k_medium:
+            return 60.0 * mm;
+        case suit::SuitType::k_heavy:
+        case suit::SuitType::k_count:
+            break;
+    }
+    return 70.0 * mm;
+}
+
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
@@ -151,7 +173,8 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
 ///     when airborne, else 0 (also when attached: the body does not lean onto a face); `root_roll`
 ///     the same with `h.right`. Vertical velocity has no effect.
-///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, else 0.
+///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, `walkDrop(state.suit_type)` when
+///     walking (below), else 0.
 ///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
 ///     aim.frame, result)` has the world pitch `clamp(theta * k_head_look_share, ...)` whenever
@@ -161,6 +184,12 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 ///     k_step_half_leg_share, s * k_step_half_time_ns)` and `d` the unit horizontal velocity:
 ///     `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * dot(d, h.right)`,
 ///     `stride_lift = min(leg * k_step_lift_leg_share, A / 2)`. Otherwise all three are 0.
+///     Promise: with this result, and with any motion on the way to it from rest by
+///     `approachBodyMotion` (drop and half step both at the same share of the target), every
+///     stance target of `torsoSkeletonPose` is within the leg's reach, so a stance foot lies on its
+///     target and moves back in the body's frame at `4 * (stride_forward, stride_right)` per unit
+///     of phase; with `resolveBodyMotion`'s phase rate `s / (4 * A)` that is the ground speed `s`,
+///     so at a steady walk a settled stance foot stays put in the world.
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
 ///   `state` only through `suit_type`, `body.velocity` and the four body flags (not on
@@ -197,6 +226,7 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
         motion.stride_forward = half_step * dot(travel, heading.horizontal);
         motion.stride_right = half_step * dot(travel, heading.right);
         motion.stride_lift = std::min(leg * k_step_lift_leg_share, half_step / 2.0);
+        motion.drop = walkDrop(state.suit_type);
     }
     motion.head_pitch =
         std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
