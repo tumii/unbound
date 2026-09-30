@@ -1225,7 +1225,7 @@ TEST(CirclePlayBoundsTest, OutwardLaunchEndsInsideWithNoOutwardRadialVelocityFor
                 double const x = mmOf(next.body.position.x);
                 double const y = mmOf(next.body.position.y);
                 double const rho = std::hypot(x, y);
-                EXPECT_LE(rho, k_circle_r_mm + 1.0) << i << " tick " << tick;
+                EXPECT_TRUE(boundsContain(*map.play_bounds, x, y)) << i << " tick " << tick;
                 EXPECT_QUANTITY_EQ(free.body.velocity.z, next.body.velocity.z);  // z untouched
                 // A clamp shows as a different position or a wall response in the velocity (a
                 // sub-mm crossing can round back to the same whole-mm position).
@@ -1281,10 +1281,11 @@ TEST(CirclePlayBoundsTest, ABodyInsideIsUntouched) {
 
 // --- step(): a clamped session whose slice crosses the play area off-centre (PLAN-drop-map) ---
 // Documented: the along-line coordinate is clamped into the boundsLineCrossings chord, the body
-// stays on the line, and it ends every tick inside the play area up to whole-mm rounding.
+// stays on the line, and it ends every tick inside the play area exactly (boundsContain; every
+// rectangle here has whole-mm bounds).
 
 struct SliceRunResult {
-    double max_outside_mm = -1e18;     // largest signed excess over the play area (<= ~1 mm)
+    double max_outside_mm = -1e18;     // largest signed excess over the play area (<= 0)
     double max_off_line_mm = 0.0;      // largest perpendicular distance from the slice line
     double closest_to_wall_mm = 1e18;  // how near the chord end the body ever got
 };
@@ -1320,12 +1321,8 @@ SliceRunResult skiAlongSlice(GameMap const& map, Slice const& slice, double star
         double const along_to_end = std::min(s - *enter, *exit - s) / len;
         r.closest_to_wall_mm = std::min(r.closest_to_wall_mm, std::abs(along_to_end));
         PlayBoundsMm const& b = *map.play_bounds;
-        double outside = 0.0;
-        if (b.shape == PlayBoundsShape::k_circle) {
-            outside = std::hypot(x - b.center_x_mm, y - b.center_y_mm) - b.radius_mm;
-        } else {
-            outside = std::max({b.min_x_mm - x, x - b.max_x_mm, b.min_y_mm - y, y - b.max_y_mm});
-        }
+        // Documented: exactly inside (any circle, and every rectangle here has whole-mm bounds).
+        double const outside = boundsContain(b, x, y) ? 0.0 : 1.0;
         r.max_outside_mm = std::max(r.max_outside_mm, outside);
     }
     return r;
@@ -1337,7 +1334,7 @@ void expectSliceRunStaysInside(GameMap const& map, Slice const& slice, char cons
     double const mid = (*enter + *exit) / 2.0;
     for (bool const toward_plus : {true, false}) {
         SliceRunResult const r = skiAlongSlice(map, slice, mid, toward_plus, 400);
-        EXPECT_LE(r.max_outside_mm, 1.0) << what << (toward_plus ? " +dir" : " -dir");
+        EXPECT_LE(r.max_outside_mm, 0.0) << what << (toward_plus ? " +dir" : " -dir");
         EXPECT_LE(r.max_off_line_mm, 1.0) << what << (toward_plus ? " +dir" : " -dir");
         EXPECT_LE(r.closest_to_wall_mm, 100.0)
             << what << (toward_plus ? " +dir" : " -dir") << ": never reached the wall";
@@ -1375,6 +1372,154 @@ TEST(SlicePlayBoundsTest, ClampedSliceNotParallelToAnAxisStaysInsideTheRectangle
                               "diagonal across the rectangle");
     expectSliceRunStaysInside(map, Slice{Vec3d{-5000.0, 0.0, 0.0}, Vec3d{0.8, -0.6, 0.0}},
                               "shallow slope across the rectangle");
+}
+
+// --- step(): round 2 of the circle clamp contract (PLAN-drop-map) ----------
+
+// Documented: a body the circle clamp confined ends the tick inside the circle exactly, at whole
+// mm -- at every azimuth, the diagonals included -- and vertical velocity is never touched.
+TEST(CirclePlayBoundsTest, FreeHeadingClampEndsExactlyInsideAtEveryAzimuth) {
+    GameMap const map = circleTestMap();
+    GameMap const twin = unclampedTwin(map);
+    PlayerInputState const input;
+    for (int deg = 0; deg < 360; ++deg) {
+        double const a = deg * std::numbers::pi / 180.0;
+        for (double const start_r : {19999.0, 19990.0, 19700.0}) {
+            PlayerState start = freshAgent();
+            start.body.position = Vec3Point<ExactLength>{exactMm(start_r * std::cos(a)),
+                                                         exactMm(start_r * std::sin(a)), 5000 * mm};
+            start.body.velocity = Vec3<ExactSpeed>{exactMms(30000.0 * std::cos(a)),
+                                                   exactMms(30000.0 * std::sin(a)), 700 * mm / s};
+            PlayerState const next = step(start, input, k_step_now, map, freeHeading()).state;
+            PlayerState const free = step(start, input, k_step_now, twin, freeHeading()).state;
+            EXPECT_TRUE(boundsContain(*map.play_bounds, mmOf(next.body.position.x),
+                                      mmOf(next.body.position.y)))
+                << deg << " deg from " << start_r;
+            EXPECT_QUANTITY_EQ(next.body.velocity.z, free.body.velocity.z) << deg;
+        }
+    }
+}
+
+// A slice built through the whole-mm position the clamp left, heading within +-0.17 deg of the
+// tangent there: documented to cross the circle with that point on the chord, and a body walking
+// along it stays inside every tick with no teleport along the line.
+TEST(SlicePlayBoundsTest, NearTangentSliceThroughAClampedPositionCrossesAndHoldsTheBody) {
+    GameMap const map = circleTestMap();
+    PlayBoundsMm const& c = *map.play_bounds;
+    PlayerInputState const idle;
+    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+    for (int deg = 0; deg < 360; deg += 15) {
+        double const a = deg * std::numbers::pi / 180.0;
+        PlayerState ego = freshAgent();
+        ego.body.position = Vec3Point<ExactLength>{exactMm(19995.0 * std::cos(a)),
+                                                   exactMm(19995.0 * std::sin(a)), 0 * mm};
+        ego.body.velocity = Vec3<ExactSpeed>{exactMms(30000.0 * std::cos(a)),
+                                             exactMms(30000.0 * std::sin(a)), 0 * mm / s};
+        ego = step(ego, idle, k_step_now, map, freeHeading()).state;
+        double const px = mmOf(ego.body.position.x);
+        double const py = mmOf(ego.body.position.y);
+        ASSERT_TRUE(boundsContain(c, px, py)) << deg;
+        double const tangent = std::atan2(py, px) + std::numbers::pi / 2.0;
+        for (double const tilt_deg : {-0.17, -0.05, 0.0, 0.05, 0.17}) {
+            double const h = tangent + tilt_deg * std::numbers::pi / 180.0;
+            Slice const slice{Vec3d{px, py, 0.0}, Vec3d{std::cos(h), std::sin(h), 0.0}};
+            auto const [enter, exit] = boundsLineCrossings(c, slice);
+            ASSERT_TRUE(enter && exit) << deg << " tilt " << tilt_deg;
+            // The point is on the chord (to floating-point: a point on the circle with tilt 0 gives
+            // a tangent line whose direction is only as exact as cos/sin of the heading).
+            EXPECT_LE(*enter, 1e-6) << deg << " tilt " << tilt_deg;
+            EXPECT_GE(*exit, -1e-6) << deg << " tilt " << tilt_deg;
+            for (bool const toward_plus : {true, false}) {
+                PlayerState st = ego;
+                double const sign = toward_plus ? 1.0 : -1.0;
+                st.body.velocity =
+                    Vec3<ExactSpeed>{exactMms(sign * 5000.0 * std::cos(h)),
+                                     exactMms(sign * 5000.0 * std::sin(h)), 0 * mm / s};
+                PlayerInputState in;
+                in.controls.move_right = toward_plus;
+                in.controls.move_left = !toward_plus;
+                for (int tick = 0; tick < 30; ++tick) {
+                    PlayerState const next = step(st, in, k_step_now, map, slice).state;
+                    double const x = mmOf(next.body.position.x);
+                    double const y = mmOf(next.body.position.y);
+                    EXPECT_TRUE(boundsContain(c, x, y))
+                        << deg << " tilt " << tilt_deg << " tick " << tick;
+                    double const moved =
+                        std::hypot(x - mmOf(st.body.position.x), y - mmOf(st.body.position.y));
+                    double const speed = std::max(
+                        std::hypot(mmsOf(st.body.velocity.x), mmsOf(st.body.velocity.y)),
+                        std::hypot(mmsOf(next.body.velocity.x), mmsOf(next.body.velocity.y)));
+                    EXPECT_LE(moved, speed * dt_s + 2.0)
+                        << deg << " tilt " << tilt_deg << " tick " << tick << ": jumped";
+                    st = next;
+                }
+            }
+        }
+    }
+}
+
+// F4: after a chord-end clamp the along-line velocity no longer points out of the chord, and the
+// vertical velocity is what the same step without a play area gives.
+TEST(SlicePlayBoundsTest, ChordEndClampLeavesNoOutwardAlongLineVelocityAndZUntouched) {
+    GameMap const map = circleTestMap();
+    GameMap const twin = unclampedTwin(map);
+    PlayerInputState const idle;
+    for (double const line_y : {0.0, 12000.0, -16000.0, 19000.0}) {
+        Slice const slice{Vec3d{0.0, line_y, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+        auto const [enter, exit] = boundsLineCrossings(*map.play_bounds, slice);
+        ASSERT_TRUE(enter && exit);
+        for (bool const toward_plus : {true, false}) {
+            double const sign = toward_plus ? 1.0 : -1.0;
+            double const end = toward_plus ? *exit : *enter;
+            PlayerState start = freshAgent();
+            start.body.position =
+                Vec3Point<ExactLength>{exactMm(end - sign * 100.0), exactMm(line_y), 5000 * mm};
+            start.body.velocity =
+                Vec3<ExactSpeed>{exactMms(sign * 30000.0), 0 * mm / s, 1200 * mm / s};
+            PlayerState const next = step(start, idle, k_step_now, map, slice).state;
+            PlayerState const free = step(start, idle, k_step_now, twin, slice).state;
+            EXPECT_LE(sign * mmsOf(next.body.velocity.x), 0.0) << line_y << " " << sign;
+            EXPECT_QUANTITY_EQ(next.body.velocity.z, free.body.velocity.z) << line_y;
+            EXPECT_TRUE(boundsContain(*map.play_bounds, mmOf(next.body.position.x),
+                                      mmOf(next.body.position.y)))
+                << line_y << " " << sign;
+        }
+    }
+}
+
+// Documented: the chord-end response takes the full along-line speed as head-on wall impact, even
+// where the line meets the circle obliquely. So an oblique chord end and a head-on (through the
+// centre) one, hit at the same along-line speed, cost the same impact hitpoints and leave the same
+// along-line velocity.
+TEST(SlicePlayBoundsTest, ObliqueChordEndCountsTheFullAlongLineSpeedAsHeadOnImpact) {
+    GameMap const map = circleTestMap();
+    PlayerInputState const idle;
+    auto const hit = [&](double line_y) {
+        Slice const slice{Vec3d{0.0, line_y, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+        auto const [enter, exit] = boundsLineCrossings(*map.play_bounds, slice);
+        EXPECT_TRUE(enter && exit);
+        PlayerState start = freshAgent();
+        start.suit_type = suit::SuitType::k_heavy;
+        start.body.position =
+            Vec3Point<ExactLength>{exactMm(*exit - 200.0), exactMm(line_y), 5000 * mm};
+        start.body.velocity = Vec3<ExactSpeed>{80000 * mm / s, 0 * mm / s, 0 * mm / s};
+        return step(start, idle, k_step_now, map, slice);
+    };
+    AgentStep const head_on = hit(0.0);
+    AgentStep const oblique = hit(16000.0);  // meets the wall about 53 deg off its normal
+    EXPECT_GT(head_on.output.impact_hitpoints, 0);
+    EXPECT_EQ(oblique.output.impact_hitpoints, head_on.output.impact_hitpoints);
+    EXPECT_QUANTITY_EQ(oblique.state.body.velocity.x, head_on.state.body.velocity.x);
+}
+
+// Documented: a caller-supplied line that misses the play area keeps the body on the line, outside.
+TEST(SlicePlayBoundsTest, ALineMissingTheCircleKeepsTheBodyOnTheLineOutside) {
+    GameMap const map = circleTestMap();
+    Slice const slice{Vec3d{0.0, 30000.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    PlayerState start = freshAgent();
+    start.body.position = Vec3Point<ExactLength>{0 * mm, 30000 * mm, 5000 * mm};
+    PlayerState const next = step(start, PlayerInputState{}, k_step_now, map, slice).state;
+    EXPECT_QUANTITY_EQ(next.body.position.y, 30000 * mm);
 }
 
 // Documented on stepWorld / deployable_step: the play-bounds cull is on the same tick, tests
