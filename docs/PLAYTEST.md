@@ -806,3 +806,8 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 ## FU. Animation split (PLAN-animation-split merged 2026-09-30 `693a301`; a package rename and two function moves, 280 tests green; not photographed, nothing drawn changes)
 
 935. **Nothing differs.** `./play`, local game, medium suit, default loadout, third person (Z). Switch through all weapon slots, fire each, throw a grenade, fire a disc launcher. Correct: weapons hand over, arms pose and the disc flies flat exactly as before. Wrong: any weapon, arm or disc drawn differently, or a disc drawn as a sphere.
+
+## FV. Skeleton joint tree (PLAN-skeleton-joint-tree merged 2026-09-30 `a712e3d`; bone tree, rest and posed frames, part placement and a three-suit smoke tested; 48 scene-viewer pictures byte-identical before and after; reload, melee swing and first person not photographed)
+
+936. **Bodies unchanged.** `./play`, local game, third person (Z). For each of the three suits: stand, turn, look up and down, switch through every weapon slot, reload the pistol and the shotgun, swing the melee weapon, turn the laser on (V). Correct: bodies, arms and hands look and move exactly as before. Wrong: any body part detached, doubled, rotated or offset; a box (chest, pack, foot, visor) tilted; an arm segment not meeting its joint sphere.
+937. **First person.** Same suits, first person. Correct: the forearm, hand and wrist laser box sit where they did.
