@@ -32,6 +32,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -787,6 +788,82 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
+}
+
+// PLAN-kill-cam: setWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
+// true exactly for a flagged body whose hold is in (0, one tick].
+LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
+    GameMap const map = makeFlatMap();
+    WorldState world;
+    world.slice = Slice{};
+    if (with_body) {
+        PlayerState ego =
+            makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+        ego.agent_id = k_ego_agent_id;
+        ego.vitals.spawn_hold_remaining_ns = hold_ns * ns;
+        ego.vitals.hold_until_release = flag;
+        world.agents.push_back(ego);
+    }
+    SessionViewBuilder builder;
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    return builder.current().local;
+}
+
+TEST(SessionViewBuilderSetWorldTest, SpawnReleaseReadyOnlyForAFlaggedBodyHeldAtOneTick) {
+    EXPECT_TRUE(localWithHold(k_physics_tick_ns, true).spawn_release_ready);
+    EXPECT_TRUE(localWithHold(1, true).spawn_release_ready);
+    EXPECT_FALSE(localWithHold(k_physics_tick_ns + 1, true).spawn_release_ready)
+        << "the hold has not run yet";
+    EXPECT_FALSE(localWithHold(0, true).spawn_release_ready) << "already live";
+    EXPECT_FALSE(localWithHold(k_physics_tick_ns, false).spawn_release_ready) << "no flag";
+    EXPECT_FALSE(localWithHold(k_physics_tick_ns, true, /*with_body=*/false).spawn_release_ready);
+}
+
+TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutABody) {
+    EXPECT_QUANTITY_EQ(localWithHold(2'430'000'000, true).spawn_hold_left,
+                       NanosecondI64{2'430'000'000 * ns});
+    EXPECT_QUANTITY_EQ(localWithHold(0, false).spawn_hold_left, NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(localWithHold(2'430'000'000, true, /*with_body=*/false).spawn_hold_left,
+                       NanosecondI64{0 * ns});
+}
+
+// PLAN-kill-cam: setLocalPlayer replaces the local player but keeps the published world's tick;
+// setKillCam replaces the kill-cam view.
+TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
+    WorldState world;
+    world.tick = tickFromNanos(3'000'000'000);
+    world.slice = Slice{};
+    SessionViewBuilder builder;
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+
+    LocalPlayerView live = localWithHold(k_physics_tick_ns, true);
+    live.world_tick = tickFromNanos(9'000'000'000);
+    builder.setLocalPlayer(live);
+    LocalPlayerView const got = builder.current().local;
+    EXPECT_TRUE(got.has_body);
+    EXPECT_TRUE(got.spawn_release_ready);
+    EXPECT_QUANTITY_EQ(got.spawn_hold_left, live.spawn_hold_left);
+    EXPECT_EQ(toNanos(got.world_tick), toNanos(world.tick));
+}
+
+TEST(SessionViewBuilderSetKillCamTest, ReplacesTheKillCamView) {
+    SessionViewBuilder builder;
+    EXPECT_FALSE(builder.current().killcam.active);
+    KillCamView view;
+    view.active = true;
+    view.killer_id = 12;
+    view.death_time_ns = 5;
+    view.end_ns = 7;
+    view.ends = 3;
+    builder.setKillCam(view);
+    KillCamView const got = builder.current().killcam;
+    EXPECT_TRUE(got.active);
+    EXPECT_EQ(got.killer_id, 12u);
+    EXPECT_EQ(got.death_time_ns, 5);
+    EXPECT_EQ(got.end_ns, 7);
+    EXPECT_EQ(got.ends, 3u);
+    builder.setKillCam(KillCamView{});
+    EXPECT_FALSE(builder.current().killcam.active);
 }
 
 // SessionView's own doc contract: every pointer member is non-null (and empty) even before the
