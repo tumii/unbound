@@ -189,6 +189,7 @@ cc_test(
         "//unbound/game:arm",
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world:structure_contains",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
