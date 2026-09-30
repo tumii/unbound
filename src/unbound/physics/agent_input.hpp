@@ -21,8 +21,13 @@ namespace unbound {
 ///   skiable face (a fresh grab and a continued ride both read it). `view_yaw`: uint16 turns
 ///   (1/65536 of a circle, core/angle.hpp convention; every bit pattern valid, wraps).
 ///   `view_pitch`: int16 turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn).
-///   `laser_held`: the wrist laser is on this tick (V held or toggled on). No sim effect; `step()`
-///   copies it into `AgentLook::laser_on` so every viewer sees it.
+///   `laser_held`: the laser key's state this tick. `step()` copies it into `AgentLook::laser_on`
+///   (so every viewer draws a smaller weapon's laser), and a press -- `laser_held` true while the
+///   previous tick's `laser_on` is false -- made with the large carrier current flips the
+///   dumb-fire latch `AgentLook::large_laser_off` (`nextLargeLaserOff`), which the ballistic aim
+///   reads. The client sends the small-weapon laser (V held, or toggled on with
+///   `marker_laser_toggle`) on other carriers and V's raw level on the large carrier
+///   (`app::updateLaserKey`).
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
     bool move_left = false;

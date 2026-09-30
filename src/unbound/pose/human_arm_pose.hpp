@@ -341,15 +341,26 @@ namespace detail {
         .wrist;
 }
 
-/// \brief Whether `state`'s wrist laser is on: `state.look.laser_on`, or the current slot is
-///   occupied and carried by the large carrier (`carrierClass(state.suit_type,
-///   state.loadout.weapons, current) == k_large`; the large weapon always shows the laser). Pure.
+/// \brief Whether `state`'s current slot is carried by the large carrier: `carrierClass(
+///   state.suit_type, state.loadout.weapons, current) == k_large` (for an admitted loadout only a
+///   heavy's large weapon slot). Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`.
-[[nodiscard]] inline bool laserShown(PlayerState const& state) {
-    if (state.look.laser_on) return true;
+[[nodiscard]] inline bool largeCarrierCurrent(PlayerState const& state) {
     auto const current = static_cast<InventorySlot>(state.slots.current);
     return carrierClass(state.suit_type, state.loadout.weapons, current) ==
            weapon::WeaponCategoryType::k_large;
+}
+
+/// \brief Whether `state`'s wrist laser is on. When the current slot is occupied and carried by
+///   the large carrier (`largeCarrierCurrent(state)`), the laser is always on unless the dumb-fire
+///   latch is set: the result is
+///   `!state.look.large_laser_off`, whatever `state.look.laser_on` says (the laser key toggles the
+///   latch there, it does not light the laser). For every other current slot the result is
+///   `state.look.laser_on` (`large_laser_off` is ignored). Pure.
+/// \pre `state.slots.current < k_inventory_slot_count`.
+[[nodiscard]] inline bool laserShown(PlayerState const& state) {
+    if (largeCarrierCurrent(state)) return !state.look.large_laser_off;
+    return state.look.laser_on;
 }
 
 /// \brief Both human arms of `state` for `aim` at `now`.

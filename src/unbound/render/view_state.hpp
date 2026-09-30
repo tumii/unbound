@@ -258,6 +258,12 @@ struct HudState {
     ///   playing && follow_active && follow_first_person)`; the 2D backend, which has no
     ///   first-person follow, to `aim_hud`.
     bool crosshair_hud = false;
+    /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
+    ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
+    ///   (`render::crosshairOffsetYPx`), 0 otherwise. The 3D backend fills it from its FrameScene
+    ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
+    ///   crosshair (overcharge, hurt) stay at the element's own anchor.
+    float crosshair_offset_y_px = 0.0f;
     /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`), drawn
     ///   unconditionally by both backends' `drawFrame` otherwise. Defaults to true so the game's
     ///   own always-on debug window is unaffected; `tools/scene_viewer` is the one caller that

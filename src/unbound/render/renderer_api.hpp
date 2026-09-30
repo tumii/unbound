@@ -153,6 +153,24 @@ struct MarkerBeam {
     std::optional<std::uint64_t> wrist_agent;
 };
 
+/// \brief One agent whose large weapon is drawn tilted onto its ballistic launch (the solve its
+///   next shot would fire along, `ballisticLaunch` in physics/ballistic_aim.hpp).
+/// \detail The renderer poses the agent with its usual aim (`frame` unchanged: body, arms and
+///   laser keep facing the crosshair) but with `target = aim_point_mm + (drawn feet -
+///   agent_position_mm)`, so the held weapon, whose
+///   barrel points from its firing point at the aim's target, pitches to the launch elevation.
+struct BallisticTilt {
+    std::uint64_t agent_id = 0;
+    /// The solved launch aim point, world mm (`BallisticLaunch::aim_point`).
+    Vec3d aim_point_mm;
+    /// The solved launch elevation, radians (`BallisticLaunch::elevation_rad`).
+    double elevation_rad = 0.0;
+    /// The agent's feet (tick state, world mm) the tilt was listed for. The renderer moves
+    ///   `aim_point_mm` by the drawn (sub-tick blended) feet minus this, the same shift the frame
+    ///   scene gives `look.aim_target`, so a moving agent's barrel does not jump each tick.
+    Vec3d agent_position_mm;
+};
+
 /// \brief The grapple aim help drawn this frame: the reach shell and, if the cast would hit
 ///   something, the hit orb.
 struct GrappleAimOverlay {
@@ -318,6 +336,17 @@ struct FrameScene {
     // The grapple aim help (PLAN-arm-aim-aids), owned like trajectory_tubes: the reach shell and
     // hit orb while the ego charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;
+    /// The agents (ego or not) whose large weapon is drawn tilted onto its ballistic launch this
+    /// frame, at most one entry per agent id (`app::ballisticTilts`); main.cpp- and
+    /// scene-viewer-owned like `trajectory_tubes`. Only the 3D backend reads it: an agent listed
+    /// here is posed with `aim.target` replaced by its moved `aim_point_mm` (see `BallisticTilt`).
+    std::vector<BallisticTilt> ballistic_tilts;
+    /// The launch elevation of the crosshair's owner (the ego, or the agent followed in first
+    /// person) when it has a `ballistic_tilts` entry, else nullopt
+    /// (`app::crosshairLaunchElevation`). While set, the 3D backend draws the crosshair
+    /// horizontally centred and moved vertically to where that elevation projects under the drawing
+    /// camera's pitch (`crosshairOffsetYPx`).
+    std::optional<double> crosshair_launch_elevation_rad;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation

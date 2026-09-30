@@ -7,6 +7,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 
 namespace unbound::render {
@@ -165,6 +166,15 @@ std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit
     std::string const unit_caption = hudBarUnitCaption(stat, unit);
     if (!unit_caption.empty()) label += " " + unit_caption;
     return label;
+}
+
+std::string weaponRowName(PlayerState const& snap, std::uint8_t slot) {
+    std::string name(weapon::displayName(snap.loadout.weapons[slot]));
+    bool const large =
+        carrierClass(snap.suit_type, snap.loadout.weapons, static_cast<InventorySlot>(slot)) ==
+        weapon::WeaponCategoryType::k_large;
+    if (large && snap.look.large_laser_off) name += " (dumb fire)";
+    return name;
 }
 
 }  // namespace unbound::render

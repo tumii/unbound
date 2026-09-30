@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "src/unbound/core/units.hpp"
@@ -78,7 +79,8 @@ struct BallisticFlight {
                                                     Speed launch_speed, weapon::ProjectileType body,
                                                     int max_ticks);
 
-/// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the session is free
+/// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the large laser is not
+///   switched off (`!author.look.large_laser_off`, the dumb-fire latch), the session is free
 ///   heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`, `carrierClass(
 ///   author.suit_type, author.loadout.weapons, slot)` is `k_large`, and the slot's weapon
 ///   launches a projectile (`launch_speed > 0`) whose body is `affected_by_gravity`. Pure.
@@ -91,27 +93,62 @@ struct BallisticFlight {
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
 
-/// \brief The aim point a deciding agent's `k_fire` from `slot` is launched toward.
-/// \pre as `ballisticAimApplies`; `author` is the stepped state of the firing agent (its `look`
-///   is this tick's).
-/// \detail Returns `aim_target` unchanged unless all of: `ballisticAimApplies(author, slot,
-///   constraint)`; the ray `castLaserRay(agents, map, author.agent_id, eyePoint(author),
-///   aimDirFromViewAngles(author), k_marker_laser_range_mm, k_marker_laser_solid_step_mm)` ends
-///   on an agent or a solid; and the mark `Q` is at least 1 mm away horizontally from both
-///   muzzles `O1` and `O2` below. `Q` is the ray's `end`, raised by the radius of the weapon's
-///   projectile body when the ray ended on a solid (not when on an agent), each component
-///   rounded to whole mm (so it can be passed as an aim point). Then, with `v =
-///   author.body.velocity`, the weapon's launch speed and body, and `k_ballistic_max_ticks`:
-///   `O1 = fireLaunchBasis(author, Q, first_projectile_id).origin`, `d1 =
-///   ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm;
-///   `O2 = fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2 =
-///   ballisticLaunchDirection(O2, Q, v, ...)`, and the result is `O2 + d2 * |Q - O2|` rounded
-///   to mm. (Two passes because the muzzle moves with the aim.) So a shot launched from `O2`
-///   toward the result leaves along `d2` and, in free flight, passes through `Q` on the low arc,
-///   or comes nearest to it when `Q` is out of reach. The shot's real origin is
-///   `fireLaunchBasis(author, result, first_projectile_id).origin`, a third muzzle point near
-///   `O2`, so the real flight holds this only approximately. The laser ray is the one the drawn
-///   beam uses, so the mark is where the player sees the beam end. Pure.
+/// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
+///   of its launch direction.
+struct BallisticLaunch {
+    /// `O2 + d2 * |Q - O2|` rounded to mm (see `ballisticLaunch`).
+    Vec3Point<ExactLength> aim_point;
+    /// `asin(d2.z)`, radians in (-pi/2, pi/2): the solved launch elevation above the horizontal.
+    double elevation_rad = 0.0;
+    /// The mark `Q` the launch aims onto (`ballisticMark`).
+    Vec3Point<ExactLength> mark;
+    /// The second-pass muzzle `O2`, whole mm.
+    Vec3Point<ExactLength> muzzle;
+};
+
+/// \brief The mark `Q` a ballistic launch of `author`'s shot from `slot` aims onto, or `nullopt`
+///   when `ballisticAimApplies(author, slot, constraint)` is false or the laser ray ends on
+///   neither an agent nor a solid.
+/// \pre as `ballisticAimApplies`.
+/// \detail The ray is `castLaserRay(agents, map, author.agent_id, eyePoint(author),
+///   aimDirFromViewAngles(author), k_marker_laser_range_mm, k_marker_laser_solid_step_mm)`; `Q`
+///   is its `end`, raised by the radius of the weapon's projectile body when it ended on a solid
+///   (not on an agent), each component rounded to whole mm. No flight is simulated, so this is
+///   cheap next to `ballisticLaunch`. Pure.
+[[nodiscard]] std::optional<Vec3Point<ExactLength>> ballisticMark(
+    std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
+    PlayerState const& author, std::uint8_t slot);
+
+/// \brief The ballistic launch of `author`'s shot from `slot` onto the wrist laser's mark, or
+///   `nullopt` when the ballistic aim does not apply.
+/// \pre as `ballisticAimApplies`; `author` is the stepped state of the agent (its `look` is this
+///   tick's).
+/// \detail `nullopt` unless all of: `ballisticAimApplies(author, slot, constraint)` (so never
+///   while `author.look.large_laser_off`); the ray `castLaserRay(agents, map, author.agent_id,
+///   eyePoint(author), aimDirFromViewAngles(author), k_marker_laser_range_mm,
+///   k_marker_laser_solid_step_mm)` ends on an agent or a solid; and the mark `Q` is at least 1 mm
+///   away horizontally from both muzzles `O1` and `O2` below. `Q` is the ray's `end`, raised by
+///   the radius of the weapon's projectile body when the ray ended on a solid (not when on an
+///   agent), each component rounded to whole mm. Then, with `v = author.body.velocity`, the
+///   weapon's launch speed and body, and `k_ballistic_max_ticks`: `O1 = fireLaunchBasis(author, Q,
+///   first_projectile_id).origin`, `d1 = ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 *
+///   |Q - O1|` rounded to mm; `O2 = fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2
+///   = ballisticLaunchDirection(O2, Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to
+///   mm, `elevation_rad = asin(d2.z)`. (Two passes because the muzzle moves with the aim.) So a
+///   shot launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes
+///   through `Q` on the low arc, or comes nearest to it when `Q` is out of reach. The laser ray is
+///   the one the drawn beam uses, so the mark is where the player sees the beam end. `mark` is
+///   `Q` (`ballisticMark`) and `muzzle` is `O2`. Pure; costs up to two full solves.
+[[nodiscard]] std::optional<BallisticLaunch> ballisticLaunch(
+    std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
+    PlayerState const& author, std::uint8_t slot, std::uint64_t first_projectile_id);
+
+/// \brief The aim point a deciding agent's `k_fire` from `slot` is launched toward:
+///   `ballisticLaunch(agents, map, constraint, author, slot, first_projectile_id)->aim_point` when
+///   that has a value, else `aim_target` unchanged.
+/// \pre as `ballisticLaunch`.
+/// \detail The shot's real origin is `fireLaunchBasis(author, result, first_projectile_id).origin`,
+///   a third muzzle point near `O2`, so the real flight passes the mark only approximately. Pure.
 [[nodiscard]] Vec3Point<ExactLength> ballisticAimTarget(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, Vec3Point<ExactLength> aim_target,
