@@ -200,21 +200,23 @@ bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon, ComboHover h
     return changed;
 }
 
-bool drawGrenadeChassisCombo(weapon::ImpactBehavior* chassis) {
+bool drawUtilityChassisCombo(UtilityChassisOption* chassis) {
     bool changed = false;
     ImGui::PushID("chassis");
     ImGui::SetNextItemWidth(110.0f);
-    std::string const current = capitalizedToken(weapon::name(*chassis));
+    std::string const current = utilityChassisLabel(*chassis);
     if (ImGui::BeginCombo("##chassis", current.c_str())) {
         closeComboOnEscape();
-        for (weapon::ImpactBehavior const option : armThrowBehaviors()) {
+        for (UtilityChassisOption const option : utilityChassisOptions()) {
             bool const selected = option == *chassis;
-            std::string const label = capitalizedToken(weapon::name(option));
-            if (ImGui::Selectable(label.c_str(), selected)) {
+            std::string const label = utilityChassisLabel(option);
+            if (ImGui::Selectable(label.c_str(), selected) && !selected) {
                 *chassis = option;
                 changed = true;
             }
-            ImGui::SetItemTooltip("%s", grenadeChassisDescription(option).c_str());
+            if (option.behavior) {
+                ImGui::SetItemTooltip("%s", grenadeChassisDescription(*option.behavior).c_str());
+            }
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
@@ -246,36 +248,48 @@ bool drawGrenadePayloadCombo(weapon::PayloadType* payload) {
     return changed;
 }
 
-// The arm item's own display text: "Utility" for the plain grenade arm (PLAN-loadout-screen-v2 --
-// the backlog's own wording), the capitalized token for every other item.
-std::string armItemDisplayLabel(ArmItem item) {
-    if (item == ArmItem::k_grenade) return "Utility";
-    return capitalizedToken(armItemToken(item));
-}
-
-// The arm's item combo: "Utility" (always selectable, the plain grenade arm), "Protector" and
-// "Marker" (placed turrets, selectable on a suit whose armCapacity for them is at least 1 --
-// disabled otherwise, the protector then labelled "Protector (heavy)"), "Weapon" and "Grapple"
-// (PLAN-arm-alternatives: always selectable, no suit restriction).
-bool drawArmItemCombo(suit::SuitType suit, ArmItem* arm_item) {
-    static constexpr std::array<ArmItem, 5> k_arm_item_options = {
-        ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
-        ArmItem::k_weapon, ArmItem::k_grapple};
+/// \brief The arm's category combo: Utility, Weapon, Grapple, all always selectable. Returns
+///   true only when a different category was picked.
+bool drawArmCategoryCombo(ArmCategory* category) {
+    static constexpr std::array<ArmCategory, 3> k_categories = {
+        ArmCategory::k_utility, ArmCategory::k_weapon, ArmCategory::k_grapple};
     bool changed = false;
     ImGui::PushID("arm");
     ImGui::SetNextItemWidth(120.0f);
-    std::string const current = armItemDisplayLabel(*arm_item);
+    std::string const current(armCategoryLabel(*category));
     if (ImGui::BeginCombo("##arm", current.c_str())) {
         closeComboOnEscape();
-        for (ArmItem const option : k_arm_item_options) {
-            bool const selected = option == *arm_item;
-            bool const disabled = armCapacity(suit, option) < 1;
-            std::string const label = disabled && option == ArmItem::k_protector_turret
-                                          ? "Protector (heavy)"
-                                          : armItemDisplayLabel(option);
-            ImGui::BeginDisabled(disabled);
-            if (ImGui::Selectable(label.c_str(), selected)) {
-                *arm_item = option;
+        for (ArmCategory const option : k_categories) {
+            bool const selected = option == *category;
+            std::string const label(armCategoryLabel(option));
+            if (ImGui::Selectable(label.c_str(), selected) && !selected) {
+                *category = option;
+                changed = true;
+            }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+/// \brief The deployable combo beside the Deployable chassis: Protector and Marker, each disabled
+///   on a suit that cannot carry it (`deployableSelectable`, labelled by `deployableLabel`).
+///   Returns true only when a different deployable was picked.
+bool drawDeployableCombo(suit::SuitType suit, ArmItem* item) {
+    bool changed = false;
+    ImGui::PushID("deployable");
+    ImGui::SetNextItemWidth(140.0f);
+    std::string const current = deployableLabel(suit, *item);
+    if (ImGui::BeginCombo("##deployable", current.c_str())) {
+        closeComboOnEscape();
+        for (ArmItem const option : deployableArmItems()) {
+            bool const selected = option == *item;
+            std::string const label = deployableLabel(suit, option);
+            ImGui::BeginDisabled(!deployableSelectable(suit, option));
+            if (ImGui::Selectable(label.c_str(), selected) && !selected) {
+                *item = option;
                 changed = true;
             }
             ImGui::EndDisabled();
@@ -356,37 +370,66 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     }
 
     // The arm slot holds one weapon per combination; the screen edits it through the separate
-    // choices that name it (item, then the throwable's chassis/payload or the fired weapon).
-    ArmItem arm_item = armItem(row.loadout);
-    weapon::WeaponType const arm = armWeapon(row.loadout);
-    weapon::WeaponType const throwable =
-        weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
-    weapon::ImpactBehavior chassis = weapon::behavior(throwable);
-    weapon::PayloadType payload = weapon::payload(throwable);
-    weapon::WeaponType fired =
-        arm_item == ArmItem::k_weapon ? armWeapon(row.loadout) : weapon::WeaponType::k_none;
-    ImGui::TextUnformatted("Arm:");
-    ImGui::SameLine();
-    bool arm_changed = drawArmItemCombo(row.loadout.suit, &arm_item);
-    if (arm_item == ArmItem::k_weapon) {
-        ImGui::SameLine();
-        arm_changed |=
-            drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm, &fired, combo_hover);
-    }
-    // The grenade chassis/payload submenus only make sense under the plain utility arm -- hidden
-    // (not merely disabled) for any other arm item.
-    if (arm_item == ArmItem::k_grenade) {
-        ImGui::TextUnformatted("Grenade:");
-        ImGui::SameLine();
-        arm_changed |= drawGrenadeChassisCombo(&chassis);
-        ImGui::SameLine();
-        arm_changed |= drawGrenadePayloadCombo(&payload);
-    }
-    if (arm_changed) {
-        setArmChoices(row.loadout, arm_item, chassis, payload, fired);
+    // choices that name it (category, then the chassis with its payload or deployable, or the
+    // fired weapon).
+    auto const commit_arm = [&] {
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
         screen->focused_slot.reset();
+    };
+    weapon::WeaponType const arm = armWeapon(row.loadout);
+    weapon::WeaponType const throwable =
+        weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
+    weapon::ImpactBehavior const remembered_chassis = weapon::behavior(throwable);
+    weapon::PayloadType payload = weapon::payload(throwable);
+    weapon::WeaponType fired = armItem(row.loadout) == ArmItem::k_weapon
+                                   ? armWeapon(row.loadout)
+                                   : weapon::WeaponType::k_none;
+
+    ImGui::TextUnformatted("Arm:");
+    ImGui::SameLine();
+    ArmCategory category = armCategoryOf(armItem(row.loadout));
+    if (drawArmCategoryCombo(&category)) {
+        ArmItem const item = category == ArmCategory::k_weapon    ? ArmItem::k_weapon
+                             : category == ArmCategory::k_grapple ? ArmItem::k_grapple
+                                                                  : ArmItem::k_grenade;
+        setArmChoices(row.loadout, item, remembered_chassis, payload, fired);
+        commit_arm();
+    }
+    if (category == ArmCategory::k_weapon) {
+        ImGui::SameLine();
+        if (drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm, &fired, combo_hover)) {
+            setArmChoices(row.loadout, ArmItem::k_weapon, remembered_chassis, payload, fired);
+            commit_arm();
+        }
+    }
+    if (category == ArmCategory::k_utility) {
+        ImGui::TextUnformatted("Utility:");
+        ImGui::SameLine();
+        UtilityChassisOption chassis = utilityChassisOf(row.loadout);
+        if (drawUtilityChassisCombo(&chassis)) {
+            applyUtilityChassis(row.loadout, chassis, payload);
+            screen->dirty = true;
+            screen->focused_slot.reset();
+        }
+        ImGui::SameLine();
+        ArmItem deployable = armItem(row.loadout);
+        if (isDeployableArmItem(deployable)) {
+            if (drawDeployableCombo(row.loadout.suit, &deployable)) {
+                setArmChoices(row.loadout, deployable, remembered_chassis, payload,
+                              weapon::WeaponType::k_none);
+                commit_arm();
+            }
+        } else {
+            weapon::WeaponType const shown = armWeapon(row.loadout);
+            weapon::ImpactBehavior const shown_chassis = weapon::behavior(
+                weapon::isArmThrowable(shown) ? shown : weapon::k_default_arm_throw);
+            if (drawGrenadePayloadCombo(&payload)) {
+                setArmChoices(row.loadout, ArmItem::k_grenade, shown_chassis, payload,
+                              weapon::WeaponType::k_none);
+                commit_arm();
+            }
+        }
     }
 
     bool const valid = loadoutRowValid(row);

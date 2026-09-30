@@ -158,10 +158,17 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   melee combo (PLAN-night8-shock-lance, `meleeOptionsForLoadout`: blade/shock lance, no `none`
 ///   entry), one weapon combo per numbered position the row's own suit has
 ///   (`suit::weaponPositionCount`) -- a position the suit lacks is not drawn at all -- options
-///   filtered live by `weaponFitsLoadout`, an arm combo (Utility/Protector/Marker/Weapon/Grapple,
-///   a turret disabled on a suit whose `armCapacity` for it is 0), a weapon combo next to it while
-///   the arm is `k_weapon`, and -- only while the arm is the plain utility grenade (`k_grenade`) --
-///   the grenade chassis and payload combos, then a Select button (calls `on_select`, disabled when
+///   filtered live by `weaponFitsLoadout`, an arm line "Arm:" with the category combo
+///   (`armCategoryLabel`: Utility/Weapon/Grapple, showing `armCategoryOf(armItem(row))`) and a
+///   weapon combo next to it while the category is Weapon, then -- only while the category is
+///   Utility -- a "Utility:" line with the chassis combo (`utilityChassisOptions`, showing
+///   `utilityChassisOf(row)`; a pick runs `applyUtilityChassis` with the payload of the row's
+///   throwable, or of `weapon::k_default_arm_throw` while a deployable is held) and beside it the
+///   payload combo under a throwable chassis or, under Deployable, the deployable combo
+///   (`deployableArmItems`, labelled `deployableLabel`, an entry disabled when
+///   `!deployableSelectable`). Picking Utility from Weapon/Grapple arms the remembered throwable
+///   (`k_grenade`); every arm pick ends in `setArmChoices` and `sanitizeLoadout`. Then a Select
+///   button (calls `on_select`, disabled when
 ///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change
 ///   (melee included) calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears
 ///   `focused_slot`; every change runs `sanitizeLoadout` on the row immediately, so its other
