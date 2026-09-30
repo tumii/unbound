@@ -1,0 +1,194 @@
+#include "src/unbound/render/spectator_hud_geometry.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+
+namespace unbound::render {
+
+namespace {
+
+bool contains(HudRect const& r, float x, float y) {
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+std::optional<SpectatorHudAction> playerListHit(HudElement const& e, HudRect const& rect,
+                                                HudState const& hud_state, float x, float y) {
+    if (hud_state.spectator_rows == nullptr) return std::nullopt;
+    std::vector<SpectatorRow> const rows = rowsForTeam(*hud_state.spectator_rows, e.team);
+    std::vector<RowLayout> const layouts = playerListRows(rect, e.font_px, rows.size());
+    for (std::size_t i = 0; i < layouts.size(); ++i) {
+        if (contains(layouts[i].row, x, y)) {
+            return SpectatorHudAction{SpectatorHudActionKind::k_follow, rows[i].agent_id, 0};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<SpectatorHudAction> playbackHit(HudElement const& e, HudRect const& rect,
+                                              PlaybackView const& playback, float x, float y) {
+    switch (e.type) {
+        case HudElementType::k_timeline: {
+            if (!contains(rect, x, y)) return std::nullopt;
+            double const fraction = timelineLayout(rect, 0.0).fractionAt(x);
+            double const span = static_cast<double>(playback.end_ns - playback.start_ns);
+            return SpectatorHudAction{SpectatorHudActionKind::k_seek, 0,
+                                      playback.start_ns + std::llround(fraction * span)};
+        }
+        case HudElementType::k_transport: {
+            std::array<HudRect, 5> const buttons = transportButtons(rect);
+            for (std::size_t i = 0; i < buttons.size(); ++i) {
+                if (!contains(buttons[i], x, y)) continue;
+                if (k_transport_jump_ns[i] == 0) {
+                    return SpectatorHudAction{SpectatorHudActionKind::k_toggle_pause, 0, 0};
+                }
+                return SpectatorHudAction{SpectatorHudActionKind::k_jump_by, 0,
+                                          k_transport_jump_ns[i]};
+            }
+            return std::nullopt;
+        }
+        case HudElementType::k_speed_dial: {
+            std::array<HudRect, 3> const parts = speedDialParts(rect);
+            if (contains(parts[0], x, y)) {
+                return SpectatorHudAction{SpectatorHudActionKind::k_slower, 0, 0};
+            }
+            if (contains(parts[1], x, y)) {
+                return SpectatorHudAction{SpectatorHudActionKind::k_reset_speed, 0, 0};
+            }
+            if (contains(parts[2], x, y)) {
+                return SpectatorHudAction{SpectatorHudActionKind::k_faster, 0, 0};
+            }
+            return std::nullopt;
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+}  // namespace
+
+std::vector<float> monospaceCellXs(float x, float cell_w, std::size_t cells) {
+    std::vector<float> xs;
+    xs.reserve(cells);
+    for (std::size_t i = 0; i < cells; ++i) xs.push_back(x + static_cast<float>(i) * cell_w);
+    return xs;
+}
+
+std::string spectatorSpeedText(double speed_mm_s, SpeedUnit unit) {
+    long const value = std::clamp(std::lround(speedInUnit(speed_mm_s, unit)), 0L, 999L);
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "%3ld", value);
+    return std::string(buf);
+}
+
+std::string playbackClockText(std::int64_t duration_ns) {
+    std::int64_t const total_s = std::max<std::int64_t>(duration_ns, 0) / 1'000'000'000;
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%lld:%02lld", static_cast<long long>(total_s / 60),
+                  static_cast<long long>(total_s % 60));
+    return std::string(buf);
+}
+
+std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px, std::size_t row_count) {
+    std::vector<RowLayout> rows;
+    float const row_h = font_px * k_player_row_height_em;
+    if (row_h <= 0.0f) return rows;
+    float const gap = 0.2f * row_h;
+    float const cell_w = monospaceCellWidth(font_px);
+    float const bars_w = 0.2f * rect.w;
+    float const weapon_w = static_cast<float>(k_weapon_badge_cells) * cell_w;
+    float const speed_w = static_cast<float>(k_speed_cells) * cell_w;
+    float const fixed_w = row_h + bars_w + weapon_w + speed_w + row_h + 5.0f * gap;
+    float const name_w = std::max(0.0f, rect.w - fixed_w);
+    float const bar_h = 0.2f * row_h;
+    float const bar_gap = 0.1f * row_h;
+    float const stack_top_offset = (row_h - (3.0f * bar_h + 2.0f * bar_gap)) / 2.0f;
+    float const bottom = rect.y + rect.h;
+    for (std::size_t i = 0; i < row_count; ++i) {
+        float const y = rect.y + static_cast<float>(i + 1) * row_h;
+        if (y + row_h > bottom) break;
+        RowLayout r;
+        r.row = HudRect{rect.x, y, rect.w, row_h};
+        float cursor = rect.x;
+        r.suit = HudRect{cursor, y, row_h, row_h};
+        cursor += row_h + gap;
+        r.name = HudRect{cursor, y, name_w, row_h};
+        cursor += name_w + gap;
+        float const stack_y = y + stack_top_offset;
+        r.health = HudRect{cursor, stack_y, bars_w, bar_h};
+        r.shield = HudRect{cursor, stack_y + bar_h + bar_gap, bars_w, bar_h};
+        r.energy = HudRect{cursor, stack_y + 2.0f * (bar_h + bar_gap), bars_w, bar_h};
+        cursor += bars_w + gap;
+        r.weapon = HudRect{cursor, y, weapon_w, row_h};
+        cursor += weapon_w + gap;
+        r.speed = HudRect{cursor, y, speed_w, row_h};
+        cursor += speed_w + gap;
+        r.status = HudRect{cursor, y, row_h, row_h};
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+double TimelineLayout::fractionAt(float x) const {
+    if (bar.w <= 0.0f) return 0.0;
+    return std::clamp(static_cast<double>(x - bar.x) / static_cast<double>(bar.w), 0.0, 1.0);
+}
+
+TimelineLayout timelineLayout(HudRect const& rect, double fraction) {
+    double const clamped = std::isnan(fraction) ? 0.0 : std::clamp(fraction, 0.0, 1.0);
+    TimelineLayout layout;
+    layout.bar = HudRect{rect.x, rect.y + rect.h / 3.0f, rect.w, rect.h / 3.0f};
+    layout.handle_x = layout.bar.x + static_cast<float>(clamped) * layout.bar.w;
+    return layout;
+}
+
+std::array<HudRect, 5> transportButtons(HudRect const& rect) {
+    float const side = std::min(rect.h, rect.w / 5.0f);
+    float const x0 = rect.x + (rect.w - 5.0f * side) / 2.0f;
+    float const y0 = rect.y + (rect.h - side) / 2.0f;
+    std::array<HudRect, 5> buttons{};
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        buttons[i] = HudRect{x0 + static_cast<float>(i) * side, y0, side, side};
+    }
+    return buttons;
+}
+
+std::array<HudRect, 3> speedDialParts(HudRect const& rect) {
+    float const side = rect.h;
+    float const label_w = std::max(0.0f, rect.w - 2.0f * side);
+    return {HudRect{rect.x, rect.y, side, side}, HudRect{rect.x + side, rect.y, label_w, side},
+            HudRect{rect.x + rect.w - side, rect.y, side, side}};
+}
+
+std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows, std::uint8_t team) {
+    std::vector<SpectatorRow> out;
+    std::ranges::copy_if(rows, std::back_inserter(out),
+                         [team](SpectatorRow const& r) { return team == 0 || r.team == team; });
+    return out;
+}
+
+std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
+                                                  HudState const& hud_state, int w, int h, float x,
+                                                  float y) {
+    bool const playback_live = hud_state.playback != nullptr && hud_state.playback->active;
+    for (auto it = layout.elements.rbegin(); it != layout.elements.rend(); ++it) {
+        HudElement const& e = *it;
+        if (!e.enabled) continue;
+        bool const is_list = e.type == HudElementType::k_player_list;
+        bool const is_playback = e.type == HudElementType::k_timeline ||
+                                 e.type == HudElementType::k_transport ||
+                                 e.type == HudElementType::k_speed_dial;
+        if (!is_list && !is_playback) continue;
+        if (is_playback && !playback_live) continue;
+        HudRect const rect =
+            resolveHudRect(e, static_cast<float>(w), static_cast<float>(h), 0.0f, 0.0f);
+        std::optional<SpectatorHudAction> const hit =
+            is_list ? playerListHit(e, rect, hud_state, x, y)
+                    : playbackHit(e, rect, *hud_state.playback, x, y);
+        if (hit.has_value()) return hit;
+    }
+    return std::nullopt;
+}
+
+}  // namespace unbound::render

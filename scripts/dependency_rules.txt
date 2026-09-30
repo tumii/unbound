@@ -533,6 +533,8 @@ server -> replay
 # rows ui:spectator_rows builds); the shared draw/hit geometry is render:spectator_hud_geometry.
 render:spectator_row -> common
 render:api -> render:spectator_row
+# spectatorHudHit reads HudState (render:api) per the plan's API sketch.
+render:spectator_hud_geometry -> render:api
 render:spectator_hud_geometry -> render:hud_layout
 render:spectator_hud_geometry -> render:speed_unit
 render:spectator_hud_geometry -> render:spectator_row

@@ -12,6 +12,7 @@
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -47,6 +48,21 @@ enum class AppMode {
     // confirms (a plain click faces the map centre) -- one gesture, so there is no separate
     // "point chosen, waiting for the direction" mode any more (PLAN-spawn-funnel).
     k_birds_eye_select_spawn,
+};
+
+/// \brief A replay's playback state for the playback label and the spectator HUD's timeline,
+///   transport and speed dial (PLAN-replay-playback, PLAN-spectator-hud); `active` false outside
+///   replays. Times are recording times in ns; `percent` is the playback speed (never 0 while
+///   active); `viewer` the recording's viewer at `position_ns` (ReplayReader::viewerAt).
+struct PlaybackView {
+    bool active = false;
+    std::string file_name;
+    std::int64_t start_ns = 0;
+    std::int64_t end_ns = 0;
+    std::int64_t position_ns = 0;
+    int percent = 100;
+    bool paused = false;
+    std::optional<std::uint64_t> viewer;
 };
 
 // Per-tick wall-clock cost of each phase of the physics tick, published by
@@ -182,10 +198,14 @@ struct HudState {
     NetworkPing ping;
     /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
     ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
-    ///   (drawHudLayout is a no-op).
+    ///   (drawHudLayout is a no-op). PLAN-spectator-hud: the spectator layout
+    ///   (`spectator_element_*`) while watching or in a replay, else the player layout
+    ///   (`hud_element_*`); `spectator_layout` says which.
     /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
     ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;
+    /// \brief True while `layout` is the spectator layout (watching or in a replay).
+    bool spectator_layout = false;
     /// \brief The parsed crosshair file the layout's `crosshair` element draws from
     ///   (render/hud_layout.hpp's CrosshairSet); nullptr = the `crosshair` element draws nothing.
     ///   Non-owning, like `layout`; the render loop keeps it alive through drawFrame.
@@ -317,6 +337,12 @@ struct HudState {
     ///   connects, disconnects, team joins -- ui/event_log.hpp), newest first, already aged to an
     ///   `alpha > 0`. An empty vector draws nothing.
     std::vector<HudAnnouncement> event_log;
+    /// \brief The spectator HUD's player-list rows (ui::buildSpectatorRows); nullptr = every
+    ///   `player_list` element draws nothing and is never hit. Non-owning, like `layout`.
+    std::vector<render::SpectatorRow> const* spectator_rows = nullptr;
+    /// \brief The replay's playback state; nullptr or `!active` = `timeline`, `transport` and
+    ///   `speed_dial` draw nothing and are never hit. Non-owning, like `layout`.
+    PlaybackView const* playback = nullptr;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

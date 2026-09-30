@@ -1,0 +1,157 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/spectator_row.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/view_state.hpp"
+
+// PLAN-spectator-hud: the spectator HUD's rectangles (player-list rows and their parts, the
+// timeline bar and handle, the transport buttons, the speed dial) and the click hit-test. Pure, no
+// ImGui: render/hud.cpp draws from exactly these rectangles, so drawing and hit-testing agree.
+namespace unbound::render {
+
+/// \brief Characters the weapon badge occupies ("DIS M").
+inline constexpr std::size_t k_weapon_badge_cells = 5;
+
+/// \brief Characters the speed reading occupies ("%3d", clamped to 999).
+inline constexpr std::size_t k_speed_cells = 3;
+
+/// \brief A player-list row's height (and its title band's) as a multiple of the element's font.
+inline constexpr float k_player_row_height_em = 1.6f;
+
+/// \brief A monospace cell's width as a multiple of the font size, at least the advance of the
+///   widest HUD glyph used in a badge or speed ("M" in ImGui's default font is about 0.54 em).
+inline constexpr float k_monospace_cell_em = 0.65f;
+
+/// \brief The width of one monospace cell at `font_px`: `k_monospace_cell_em * font_px`. Pure.
+[[nodiscard]] constexpr float monospaceCellWidth(float font_px) {
+    return k_monospace_cell_em * font_px;
+}
+
+/// \brief The x offsets of `cells` monospace cells of width `cell_w` starting at `x`: cell i at
+///   `x + i * cell_w`; empty for 0 cells. Pure.
+[[nodiscard]] std::vector<float> monospaceCellXs(float x, float cell_w, std::size_t cells);
+
+/// \brief The speed reading of a row: `speedInUnit(speed_mm_s, unit)` rounded to the nearest
+///   integer, clamped to [0, 999], printed `%3d` (right-aligned in 3 characters, e.g. "  7",
+///   " 42", "999"). Pure.
+[[nodiscard]] std::string spectatorSpeedText(double speed_mm_s, SpeedUnit unit);
+
+/// \brief The playback clock text of a duration: "m:ss" (whole minutes unpadded, whole seconds
+///   rounded down as two digits); a negative duration shows as "0:00". Pure.
+[[nodiscard]] std::string playbackClockText(std::int64_t duration_ns);
+
+/// \brief One player-list row's rectangles.
+struct RowLayout {
+    HudRect row;
+    HudRect suit;
+    HudRect name;
+    HudRect health;
+    HudRect shield;
+    HudRect energy;
+    HudRect weapon;
+    HudRect speed;
+    HudRect status;
+};
+
+/// \brief The rows of a `player_list` at `rect`: a title band of height `row_h = font_px *
+///   k_player_row_height_em` at the top of `rect`, then up to `row_count` consecutive rows of
+///   height `row_h`, the i-th at `rect.y + (i + 1) * row_h`, only those whose bottom is not below
+///   `rect.y + rect.h` (so the count is capped by the height). Each `row` spans the full width of
+///   `rect`.
+/// \detail Within a row, left to right, separated by gaps of `0.2 * row_h`: `suit` (square,
+///   side `row_h`); `name` (the remaining width, never negative); the bar block (`0.2 * rect.w`
+///   wide) holding `health`, `shield` and `energy` stacked top to bottom, each `0.2 * row_h` tall
+///   with `0.1 * row_h` between them, the stack vertically centred; `weapon`
+///   (`k_weapon_badge_cells * monospaceCellWidth(font_px)` wide); `speed`
+///   (`k_speed_cells * monospaceCellWidth(font_px)` wide); `status` (square, side `row_h`), its
+///   right edge on the row's. `name`, `weapon` and `speed` span the row's full height. When the
+///   row is narrower than the fixed parts plus gaps, `name` has width 0 and the parts right of it
+///   extend past the row's right edge. Pure.
+[[nodiscard]] std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px,
+                                                    std::size_t row_count);
+
+/// \brief The timeline's bar and handle.
+struct TimelineLayout {
+    /// \brief The rect's full width and its vertical middle third.
+    HudRect bar;
+    /// \brief `bar.x + fraction * bar.w`, fraction clamped to [0, 1].
+    float handle_x = 0.0f;
+    /// \brief The inverse of `handle_x`: `(x - bar.x) / bar.w` clamped to [0, 1]; 0 when `bar.w`
+    ///   is not positive.
+    [[nodiscard]] double fractionAt(float x) const;
+};
+
+/// \brief The timeline of a `timeline` element at `rect` for a playback `fraction` (clamped to
+///   [0, 1]; a NaN counts as 0). Pure.
+[[nodiscard]] TimelineLayout timelineLayout(HudRect const& rect, double fraction);
+
+/// \brief Five equal square buttons, side `min(rect.h, rect.w / 5)`, adjacent, centred in `rect`
+///   both ways, left to right: -30 s, -5 s, play/pause, +5 s, +30 s. Pure.
+[[nodiscard]] std::array<HudRect, 5> transportButtons(HudRect const& rect);
+
+/// \brief The speed dial's minus button, label and plus button: squares of side `rect.h` at the
+///   left and right ends of `rect`, the label the width between them (never negative), all
+///   `rect.h` tall at `rect.y`. Pure.
+[[nodiscard]] std::array<HudRect, 3> speedDialParts(HudRect const& rect);
+
+/// \brief The rows a `player_list` of `team` lists, in `rows` order: every row for team 0, else
+///   the rows whose `team` equals it. Pure.
+[[nodiscard]] std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows,
+                                                    std::uint8_t team);
+
+/// \brief What a click on the spectator HUD does.
+enum class SpectatorHudActionKind : std::uint8_t {
+    k_follow,
+    k_seek,
+    k_jump_by,
+    k_toggle_pause,
+    k_faster,
+    k_slower,
+    k_reset_speed,
+};
+
+/// \brief A spectator HUD click's action and its argument.
+struct SpectatorHudAction {
+    SpectatorHudActionKind kind = SpectatorHudActionKind::k_follow;
+    /// \brief `k_follow`: the row's agent.
+    std::uint64_t agent_id = 0;
+    /// \brief `k_seek`: the recording time; `k_jump_by`: the signed delta.
+    std::int64_t ns = 0;
+};
+
+/// \brief The jump of each transport button, left to right (the middle one, play/pause, is 0).
+inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
+    -30'000'000'000, -5'000'000'000, 0, 5'000'000'000, 30'000'000'000};
+
+/// \brief The action under the point (x, y) of a `w` x `h` viewport.
+/// \detail Walks `layout.elements` from last to first and returns the first hit among the ENABLED
+///   `player_list`, `timeline`, `transport` and `speed_dial` elements; other element types never
+///   hit and never block. Each element's rect is `resolveHudRect(e, w, h, 0, 0)`; a rect contains
+///   a point when `x in [rect.x, rect.x + rect.w)` and `y in [rect.y, rect.y + rect.h)`.
+///   - `player_list` (only while `hud_state.spectator_rows` is non-null): the rows are
+///     `rowsForTeam(*spectator_rows, e.team)` laid out by `playerListRows(rect, e.font_px, n)`; a
+///     point inside a laid-out row's `row` gives `k_follow` of that row's agent. The title band,
+///     the empty space below the rows and the rows cut off by the height do not hit.
+///   - `timeline`: a point anywhere in the element's rect gives `k_seek` with `ns = start_ns +
+///     llround(timelineLayout(rect, 0).fractionAt(x) * (end_ns - start_ns))`.
+///   - `transport`: a point in button i of `transportButtons(rect)` gives `k_toggle_pause` for the
+///     middle button, else `k_jump_by` with `ns = k_transport_jump_ns[i]`.
+///   - `speed_dial`: `speedDialParts(rect)` minus -> `k_slower`, label -> `k_reset_speed`, plus ->
+///     `k_faster`.
+///   `timeline`, `transport` and `speed_dial` hit only while `hud_state.playback` is non-null and
+///   `active`. nullopt when nothing hits. Pure; reads only `spectator_rows` and `playback` of
+///   `hud_state`.
+/// \pre w > 0 && h > 0.
+[[nodiscard]] std::optional<SpectatorHudAction> spectatorHudHit(HudLayout const& layout,
+                                                                HudState const& hud_state, int w,
+                                                                int h, float x, float y);
+
+}  // namespace unbound::render

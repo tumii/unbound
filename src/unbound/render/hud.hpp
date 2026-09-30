@@ -3,7 +3,9 @@
 #include <imgui.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/layer_style.hpp"
@@ -76,7 +78,21 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, team-hued).
 ///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
 ///   first) stacked downward from the element's own anchor, each line's colour by
-///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo. A
+///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo.
+///   PLAN-spectator-hud: `player_list` requires `hud_state.world_hud && hud_state.spectator_rows
+///   != nullptr` and draws its `bg`, its `border` (in the list's own team hue when `team_border`,
+///   `k_no_team_hue` for team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
+///   `render::rowsForTeam(*spectator_rows, team)` laid out by `render::playerListRows` (suit glyph
+///   in the team hue, clipped name, health/shield/energy bars in the `bar` element's natural
+///   colours, the row's `weapon_badge` and `render::spectatorSpeedText` in `hud_state.speed_unit`
+///   through `drawMonospaced`, a skull when dead or the carried flag's pennant); a dead row draws
+///   at half alpha, the followed row gets a 1 px white outline. `timeline`, `transport` and
+///   `speed_dial` require `hud_state.world_hud && hud_state.playback != nullptr &&
+///   hud_state.playback->active`: the timeline's track, played part and handle
+///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
+///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
+///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
+///   A
 ///   `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
 ///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
@@ -107,6 +123,18 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
                              float heading_dx, float heading_dy);
+
+/// \brief Draws a skull glyph centred at `center`, `size_px` across, in `color`: a round cranium
+///   with two black eye holes and a jaw bar below (the spectator HUD's dead status).
+void drawSkullSymbol(ImDrawList* draw_list, ImVec2 center, float size_px, ImU32 color);
+
+/// \brief Draws `text` one character per cell of `render::monospaceCellWidth(font_px)`, each
+///   character centred in its cell (render/spectator_hud_geometry.hpp's `monospaceCellXs` from
+///   `top_left.x`), its top at `top_left.y`; `cells` cells are used: text longer than `cells` is
+///   cut, shorter text leaves blank cells at the end, spaces are blank cells. So the same
+///   `cells` columns line up whatever the font's own advances.
+void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::string_view text,
+                    std::size_t cells, ImU32 color);
 
 /// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
 /// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --

@@ -38,6 +38,7 @@ using render::SpectatorStatus;
 ///     fractions 0, `weapon` = `k_none`, `speed_mm_s` = 0.
 ///   - `name`: the `roster` entry's name for the id, else the stats row's `name` when non-empty,
 ///     else `botDisplayName(suit)` (unbound/game/bot_name.hpp) of the resolved `suit`.
+///   - `weapon_badge`: `weaponBadge(weapon)` ("" for a dead row).
 ///   - `followed`: `followed.has_value() && *followed == agent_id`.
 ///   Pure.
 [[nodiscard]] std::vector<SpectatorRow> buildSpectatorRows(

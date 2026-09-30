@@ -237,12 +237,10 @@ cc_test(
 # PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
 cc_library(
     name = "replay_label",
-    hdrs = [
-        "playback_view.hpp",
-        "replay_label.hpp",
-    ],
+    hdrs = ["replay_label.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
     ],

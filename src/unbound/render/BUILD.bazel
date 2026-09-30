@@ -56,6 +56,7 @@ cc_library(
         "//unbound/game:flag",
         ":ended_round",
         ":hud_layout",
+        ":spectator_row",
         ":speed_unit",
         ":suit_model",
         "//src/unbound/core",
@@ -81,6 +82,21 @@ cc_library(
     deps = [
         "//unbound/common:suit",
         "//unbound/common:weapon",
+    ],
+)
+
+# PLAN-spectator-hud: the spectator HUD's rectangles and click hit-test, pure (no ImGui); :hud draws
+# from the same functions.
+cc_library(
+    name = "spectator_hud_geometry",
+    srcs = ["spectator_hud_geometry.cpp"],
+    hdrs = ["spectator_hud_geometry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        ":spectator_row",
+        ":speed_unit",
     ],
 )
 
@@ -979,6 +995,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":spectator_hud_geometry",
         "//unbound/game:arm",
         "//unbound/common:suit",
         "//unbound/common:weapon",
