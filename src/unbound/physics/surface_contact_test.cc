@@ -647,6 +647,59 @@ TEST(ClassifyStructureSupportTest, OuterShellFlankIsSkiSupport) {
     EXPECT_NEAR(ski.normal.x, 1.0, 1e-6);
 }
 
+// --- Frustum and sphere support (PLAN-drop-map) ---
+
+StructurePrimitive standingFrustum(double bottom, double top, double half_h) {
+    StructurePrimitive f;
+    f.kind = StructureKind::k_frustum;
+    f.center_z_mm = half_h;  // base on z = 0
+    f.half_z_mm = half_h;
+    f.radius_mm = bottom;
+    f.top_radius_mm = top;
+    return f;
+}
+
+TEST(ClassifyStructureSupportTest, FrustumTopSupportsWalkingWithUpNormal) {
+    std::vector<StructurePrimitive> const s = {standingFrustum(2000.0, 1000.0, 1000.0)};
+    Vec3<Length> const on_top = pos(300, -200, 2299);  // 1 mm into the top disc
+    StructureSupport const rest =
+        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false, vel(0, 0, 0));
+    EXPECT_TRUE(rest.supported);
+    EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
+    EXPECT_NEAR(rest.height_mm, 2000.0, 1e-6);
+}
+
+TEST(ClassifyStructureSupportTest, SpherePoleSupportsWalkingWithUpNormal) {
+    StructurePrimitive sp;
+    sp.kind = StructureKind::k_sphere;
+    sp.center_z_mm = 3000.0;
+    sp.radius_mm = 3000.0;
+    std::vector<StructurePrimitive> const s = {sp};
+    Vec3<Length> const at_pole = pos(0, 0, 6299);
+    StructureSupport const rest =
+        classifyStructureSupport(s, at_pole, at_pole, 300.0 * mm, false, false, vel(0, 0, 0));
+    EXPECT_TRUE(rest.supported);
+    EXPECT_GT(rest.normal.z, 0.999);
+}
+
+TEST(ClassifyStructureSupportTest, SteepConeSideIsSkiOnlySupport) {
+    // r(z) = 1000 - z / 4: far steeper than any walkable slope.
+    std::vector<StructurePrimitive> const s = {standingFrustum(1000.0, 0.0, 2000.0)};
+    double const k = 1.0 / std::sqrt(1.0 + 1.0 / 16.0);
+    double const nx = k;
+    double const nz = k / 4.0;
+    ASSERT_FALSE(isWalkableFace(Vec3<double>{nx, 0.0, nz}));
+    // 1 mm pressed into the side at mid-height.
+    Vec3<Length> const c = pos(500.0 + 299.0 * nx, 0, 2000.0 + 299.0 * nz);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(0, 0, 0)).supported);
+    StructureSupport const ski = classifyStructureSupport(s, c, c, 300.0 * mm, true, false,
+                                                          vel(-1000.0 * nx, 0, -1000.0 * nz));
+    EXPECT_TRUE(ski.supported);
+    EXPECT_NEAR(ski.normal.x, nx, 1e-6);
+    EXPECT_NEAR(ski.normal.z, nz, 1e-6);
+}
+
 // --- Wall-ride feel through step(): a held horizontal line costs no downward
 // speed, an unheld slide falls, and any grind bleeds toward the detach speed. ---
 
