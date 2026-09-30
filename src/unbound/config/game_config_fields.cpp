@@ -284,6 +284,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::view_mode, {"side", "third", "first"}}},
         {"suit_model", ConfigSection::k_graphics,
          EnumField{&GameConfig::suit_model, {"body", "capsule"}}},
+        {"body_motion", ConfigSection::k_graphics,
+         EnumField{&GameConfig::body_motion, {"on", "off"}}},
         {"glow_percent", ConfigSection::k_graphics, IntField{&GameConfig::glow_percent, 0, 200}},
         {"third_1_enabled", ConfigSection::k_graphics, BoolField{&GameConfig::third_1_enabled}},
         {"third_1_distance_m", ConfigSection::k_graphics,

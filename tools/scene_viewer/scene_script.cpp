@@ -453,6 +453,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
             script.suit_model = *model;
+        } else if (flag == "--body-motion") {
+            if (value != "on" && value != "off") {
+                return "unknown --body-motion '" + std::string(value) + "'";
+            }
+            script.body_motion = value == "on";
         } else if (flag == "--glow-percent") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > render::k_glow_percent_max) {
