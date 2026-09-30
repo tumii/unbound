@@ -662,11 +662,18 @@ namespace detail {
 ///   orchestrator decision D21): the pointed arm runs from the shoulder, not the eye, so the
 ///   forearm deviates about 9 to 11 degrees from the line to the aim target; a beam leaving a box
 ///   on the forearm one hand radius behind the wrist at height `< 1.5 * r` passes through the
-///   fist. From straight above the wrist at `h_r + r / 5`, whenever `laserShown(state)` (the left
-///   arm pointed), the beam from `wristLaserPoint` toward `aim.target` stays outside the hand
-///   sphere, by more than the beam's 2 mm minimum radius, for every suit, every carrier and every
-///   pitch in [-45, 45] degrees; with the laser not shown the arm is not pointed and no beam is
-///   drawn, so nothing is promised. Heading covariance: rotating
+///   fist. Clearance promise (decision D22): while the left arm of `humanArmPoses(state, aim,
+///   now)` is the pointed laser arm -- hold `k_laser` at its final laser target, i.e. not in a
+///   slot switch (`slotSwitchProgress(state, now) == 1`) and not in a melee swing
+///   (`meleeSwingProgress(state)` is not a value `< 1`) -- and `aim.target` is at least 0.5 m from
+///   `eyePoint(state)`, the segment from `wristLaserPoint` to `aim.target` stays outside the hand
+///   sphere (centre `W`, radius `h_r`) by at least `r / 10` (a pose-side clearance margin), for
+///   every suit, every carrier and every pitch in [-45, 45] degrees (measured: at least 0.18 * r
+///   for targets 0.5 m to 10 m out). No clearance is promised in the transient states where the
+///   beam may still be drawn but the arm is not pointed: the first half of a small switch (arm
+///   resting at the ready wrist), a `k_medium` switch while `t <= 3/4` (the left hand gripping)
+///   and the blend after it, and a melee swing; nor for `aim.target` closer than 0.5 m, nor with
+///   the laser not shown (no beam). Heading covariance: rotating
 ///   `aim.frame` (and with it the heading) about the world vertical by an angle, all else equal,
 ///   rotates the box (centre and axes) about the vertical line through `state.body.position` by
 ///   the same angle (except while `meleeSwingProgress(state)` (pose/weapon_progress.hpp) is a value
@@ -696,9 +703,11 @@ namespace detail {
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now)`,
 ///   `center + forward * half_extents.z`, i.e. `W + up * (h_r + r / 5)` in `wristLaserBox`'s
-///   symbols. While `laserShown(state)`, the beam from here toward `aim.target` never enters the
-///   left hand sphere (centre `W`, radius `h_r`) for every suit, carrier and pitch in [-45, 45]
-///   degrees (see `wristLaserBox`). Heading covariant like `wristLaserBox` (rotates about the
+///   symbols. While the left arm is the pointed laser arm (not mid-switch, not mid-swing) and
+///   `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from here to `aim.target`
+///   clears the left hand sphere (centre `W`, radius `h_r`) by at least `r / 10` for every suit,
+///   carrier and pitch in [-45, 45] degrees; the transient states make no promise (see
+///   `wristLaserBox`). Heading covariant like `wristLaserBox` (rotates about the
 ///   vertical through `state.body.position` with the heading). Pure.
 /// \pre as `humanArmPoses`.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
