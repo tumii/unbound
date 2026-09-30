@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -167,6 +168,52 @@ TEST(ReplayRecordingSmokeTest, AServerSessionRecordsADecodableFileThatRebuildsTh
     ASSERT_FALSE(high.file.empty());
     EXPECT_NO_THROW((void)replay::summarize(high.file));
     EXPECT_GT(high.file.size(), low.file.size());
+}
+
+TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSixConvergentTypesInItsFirstKeyframe) {
+    fs::path const dir = scratch("late");
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), WorldState{}, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    (void)host.addBot(makeAgent(-1500.0, 5000.0, 0, suit::SuitType::k_heavy));
+
+    replay::Settings settings;
+    settings.directory = dir;
+    replay::RecordingSession session(replay::Role::k_server, settings);  // not recording yet
+    host.setRecordFeed(true);
+    session.beginMap("flat", k_now);
+    auto const step = [&] {
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> const feed = host.takeRecordFeed();
+        session.serverTick(host.state(), host.lastAppliedInput(), feed);
+    };
+    // Well past one re-broadcast window, ending off the cadence.
+    for (std::uint64_t n = 0; n < (3 * k_roster_rebroadcast_ticks) + 37; ++n) step();
+
+    std::string const name = session.start(std::nullopt, k_now + 10);
+    step();
+    ASSERT_EQ(session.stop(), name);
+
+    replay::DecodedReplay const decoded = replay::decodeReplay(readFile(dir / name));
+    ASSERT_FALSE(decoded.records.empty());
+    ASSERT_EQ(decoded.records.front().kind, replay::RecordKind::k_world_key);
+    std::vector<MessageType> group;
+    for (std::size_t i = 1;
+         i < decoded.records.size() && decoded.records[i].time == decoded.records.front().time;
+         ++i) {
+        if (decoded.records[i].kind == replay::RecordKind::k_message) {
+            group.push_back(messageType(decoded.records[i].payload));
+        }
+    }
+    for (MessageType type :
+         {MessageType::k_roster, MessageType::k_spawn_markers, MessageType::k_stats,
+          MessageType::k_session_info, MessageType::k_match_state, MessageType::k_sim_rules}) {
+        EXPECT_NE(std::find(group.begin(), group.end(), type), group.end())
+            << "type " << static_cast<int>(type) << " missing from the first keyframe group";
+    }
 }
 
 }  // namespace
