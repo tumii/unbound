@@ -460,20 +460,22 @@ namespace detail {
 ///   as capsules of the same radius; boxes as oriented boxes. For `c = k_large` (where the suit has
 ///   it) and `c = k_arm` (the railgun) the same holds at view pitches in [0, +45] degrees, as
 ///   before.
-///   Reach contract (temporary degradation accepted by the developer, 2026-09-30, run log D9):
+///   Reach contract (PLAN-body-motion criterion 12, developer decisions D9 and D15, 2026-09-30):
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this
-///   contract), with the target 10 m out on the view ray, the right wrist target the animation
-///   package's `humanArmPoses` derives from this pose for the right hand's grip (the palm point on
-///   the grip, moved back along `pose.forward` by the suit hand's wrist-to-palm distance) lies
-///   within `upper_arm_length + forearm_length` of the right `k_shoulder_joint` centre of
-///   `bodyPartPoses(state, aim.frame)`, so the right hand holds the grip, at every view pitch in:
-///   [-80, +89] degrees for the pistol and the shotgun and [-79, +52] for the thumper on the
-///   side-arm carrier (`k_sidearm` mount); [-80, +76] for every weapon on the small and medium
-///   carriers (`k_hand` mount). Steeper than that the wrist target may lie out of reach (measured
-///   at whole degrees: at most 94 mm, worst at -83 degrees): the right arm then stretches toward
-///   it as the clamped two-bone solve gives and the hand is off the grip, until
-///   PLAN-body-motion's criterion 12 brings it back at every pitch.
+///   contract), with the target 10 m out on the view ray and `state.look.view_yaw` the view's yaw
+///   (first and third person; side view with the target behind its view yaw is not covered), the
+///   right wrist target the animation package's `humanArmPoses` derives from this pose for the
+///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
+///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
+///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
+///   of a grounded state, whose torso bends toward an upward look), so the right hand holds the
+///   grip, at every view pitch in [-89, +89] degrees. On the upright body (the zero motion, the
+///   `body_motion = off` graphics setting: the right `k_shoulder_joint` centre of
+///   `bodyPartPoses(state, aim.frame)`) the same holds except for the light suit's thumper on its
+///   side-arm carrier from +53 degrees up (at most 35.4 mm short, at +71) and the heavy suit's
+///   chaingun M on its medium carrier from +80 to +83 degrees (0.4 mm), measured at whole degrees;
+///   there the right arm stretches toward the grip as the clamped two-bone solve gives.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
