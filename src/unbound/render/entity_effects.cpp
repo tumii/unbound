@@ -12,6 +12,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -78,6 +79,21 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
     entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
                                    toRenderDir(box.forward), toRenderDir(box.right),
                                    toRenderDir(box.up), color);
+}
+
+/// \brief Both hands of `humanHandPoses(state, aim, now)`, the left hand's seven boxes then the
+///   right hand's, each one `addOrientedBox` in `color`.
+/// \pre as `humanArmPoses` (`aim.frame` unit).
+void addHands(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
+              unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor color) {
+    unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now);
+    for (unbound::HandPose const* hand : {&hands.left, &hands.right}) {
+        for (unbound::WeaponBoxPose const& box : hand->parts) {
+            entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                           toRenderDir(box.forward), toRenderDir(box.right),
+                                           toRenderDir(box.up), color);
+        }
+    }
 }
 
 /// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
@@ -762,6 +778,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::BodyPartPose const& part = poses.parts[i];
         addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
     }
+    addHands(entity_renderer, state, aim, now,
+             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color));
     addWristLaserBox(entity_renderer, state, aim, now, effect_color);
 }
 
@@ -778,6 +796,8 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         }
         addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
     }
+    addHands(entity_renderer, state, aim, now,
+             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color));
     addWristLaserBox(entity_renderer, state, aim, now, effect_color);
 }
 
