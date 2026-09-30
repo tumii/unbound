@@ -4,6 +4,7 @@ cc_library(
     name = "world",
     srcs = [
         "map_data.cpp",
+        "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
         "volume_sample.cpp",
