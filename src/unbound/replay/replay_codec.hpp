@@ -45,6 +45,27 @@ struct DecodedReplay {
 ///   checked before its payload length is.
 [[nodiscard]] DecodedReplay decodeReplay(std::span<std::byte const> bytes);
 
+/// \brief A file's header and time range, found without copying any payload.
+struct ReplayScan {
+    Header header;
+    /// \brief The time of the first complete record; 0 when there is none.
+    NanosecondI64 first_time{};
+    /// \brief The time of the last complete record; 0 when there is none.
+    NanosecondI64 last_time{};
+    /// \brief How many complete k_world_key and k_world_delta records the file holds.
+    std::size_t world_records = 0;
+    /// \brief Whether an incomplete trailing record was dropped (decodeReplay's rule).
+    bool truncated = false;
+};
+
+/// \brief Reads the header and walks the record headers only (PLAN-replay-browser "Listing").
+/// \detail The same errors and truncation rule as `decodeReplay`: it throws std::runtime_error on
+///   exactly the bytes `decodeReplay` throws on, and otherwise yields `decodeReplay`'s header,
+///   its `truncated`, the times of its first and last record as `first_time` and `last_time`
+///   (both 0 when it has no record), and the count of its k_world_key plus k_world_delta
+///   records as `world_records`. Payloads are skipped by their length, never copied or decoded.
+[[nodiscard]] ReplayScan scanReplay(std::span<std::byte const> bytes);
+
 /// \brief Which delta chain a key or delta record belongs to.
 enum class Chain : std::uint8_t { k_world = 0, k_input = 1 };
 

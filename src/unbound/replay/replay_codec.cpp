@@ -56,7 +56,14 @@ std::vector<std::byte> encodeRecord(Record const& record) {
     return out;
 }
 
-DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
+namespace {
+
+/// \brief Parses the header of `bytes` into `header`, then calls `on_record(kind, time_ns,
+///   payload_offset, payload_length)` for each complete record in file order.
+/// \detail Throws on the corruptions `decodeReplay` documents; returns whether an incomplete
+///   trailing record was dropped.
+template <typename OnRecord>
+bool walkReplay(std::span<std::byte const> bytes, Header* header, OnRecord&& on_record) {
     if (bytes.size() < k_fixed_header_bytes) fail("file shorter than the header");
     if (getLittleEndian<std::uint32_t>(bytes, 0) != k_replay_magic) fail("not a replay file");
     if (static_cast<std::uint8_t>(bytes[4]) != k_replay_format_version) {
@@ -71,24 +78,20 @@ DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
     if (role_byte >= k_role_count) fail("bad role byte");
     auto const fidelity_byte = static_cast<std::uint8_t>(bytes[7]);
     if (fidelity_byte >= k_fidelity_count) fail("bad fidelity byte");
-    DecodedReplay decoded;
-    decoded.header.role = static_cast<Role>(role_byte);
-    decoded.header.fidelity = static_cast<Fidelity>(fidelity_byte);
-    decoded.header.started_unix_s =
-        static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, 8));
+    header->role = static_cast<Role>(role_byte);
+    header->fidelity = static_cast<Fidelity>(fidelity_byte);
+    header->started_unix_s = static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, 8));
     std::size_t const stem_length = static_cast<std::uint8_t>(bytes[16]);
     if (bytes.size() < k_fixed_header_bytes + stem_length) fail("map stem cut short");
+    header->map_stem.clear();
     for (std::size_t i = 0; i < stem_length; ++i) {
-        decoded.header.map_stem.push_back(static_cast<char>(bytes[k_fixed_header_bytes + i]));
+        header->map_stem.push_back(static_cast<char>(bytes[k_fixed_header_bytes + i]));
     }
     std::size_t offset = k_fixed_header_bytes + stem_length;
     std::int64_t previous_time_ns = 0;
     bool first = true;
     while (offset < bytes.size()) {
-        if (bytes.size() - offset < k_record_header_bytes) {
-            decoded.truncated = true;
-            break;
-        }
+        if (bytes.size() - offset < k_record_header_bytes) return true;
         auto const kind_byte = static_cast<std::uint8_t>(bytes[offset]);
         if (kind_byte >= k_record_kind_count) fail("bad record kind byte");
         auto const time_ns =
@@ -96,22 +99,47 @@ DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
         if (!first && time_ns < previous_time_ns) fail("record time goes backwards");
         std::size_t const payload_length = getLittleEndian<std::uint32_t>(bytes, offset + 9);
         std::size_t const payload_offset = offset + k_record_header_bytes;
-        if (bytes.size() - payload_offset < payload_length) {
-            decoded.truncated = true;
-            break;
-        }
-        Record record;
-        record.kind = static_cast<RecordKind>(kind_byte);
-        record.time = time_ns * ns;
-        record.payload.assign(
-            bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset),
-            bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset + payload_length));
-        decoded.records.push_back(std::move(record));
+        if (bytes.size() - payload_offset < payload_length) return true;
+        on_record(static_cast<RecordKind>(kind_byte), time_ns, payload_offset, payload_length);
         previous_time_ns = time_ns;
         first = false;
         offset = payload_offset + payload_length;
     }
+    return false;
+}
+
+}  // namespace
+
+DecodedReplay decodeReplay(std::span<std::byte const> bytes) {
+    DecodedReplay decoded;
+    decoded.truncated = walkReplay(
+        bytes, &decoded.header,
+        [&](RecordKind kind, std::int64_t time_ns, std::size_t payload_offset,
+            std::size_t payload_length) {
+            Record record;
+            record.kind = kind;
+            record.time = time_ns * ns;
+            record.payload.assign(
+                bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset),
+                bytes.begin() + static_cast<std::ptrdiff_t>(payload_offset + payload_length));
+            decoded.records.push_back(std::move(record));
+        });
     return decoded;
+}
+
+ReplayScan scanReplay(std::span<std::byte const> bytes) {
+    ReplayScan scan;
+    bool any = false;
+    scan.truncated = walkReplay(
+        bytes, &scan.header, [&](RecordKind kind, std::int64_t time_ns, std::size_t, std::size_t) {
+            if (!any) scan.first_time = time_ns * ns;
+            any = true;
+            scan.last_time = time_ns * ns;
+            if (kind == RecordKind::k_world_key || kind == RecordKind::k_world_delta) {
+                ++scan.world_records;
+            }
+        });
+    return scan;
 }
 
 std::optional<std::vector<std::byte>> ChainDecoder::feed(Record const& record) {
