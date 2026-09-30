@@ -109,32 +109,61 @@ LayerStyle parseLayerStyle(json const& layer) {
     return style;
 }
 
-// The top-level "play_bounds" object (optional): the play-area rectangle plus its style.
-// x_mm/y_mm are given together or not at all; either given alone is rejected so an author can
-// never end up with a rectangle unbounded on one axis by a typo.
+// The top-level "play_bounds" object (optional): the play-area rectangle or circle plus its
+// style. A rectangle's x_mm/y_mm are given together or not at all; either given alone is rejected
+// so an author can never end up with a rectangle unbounded on one axis by a typo. A circle needs
+// both center_mm and radius_mm, and each shape rejects the other shape's keys.
 void parsePlayBounds(json const& doc, ManifestSpec* spec) {
     if (!doc.contains("play_bounds")) return;
     json const& b = doc.at("play_bounds");
     if (!b.is_object()) fail("manifest.play_bounds must be an object");
 
+    std::string const shape = optString(b, "shape", "rectangle", "manifest.play_bounds.shape");
+    if (shape != "rectangle" && shape != "circle") {
+        fail("manifest.play_bounds.shape: unknown value \"" + shape +
+             "\" (expected rectangle|circle)");
+    }
     bool const has_x = b.contains("x_mm");
     bool const has_y = b.contains("y_mm");
-    if (has_x != has_y) {
-        fail("manifest.play_bounds: x_mm and y_mm must be given together");
-    }
-    if (has_x && has_y) {
-        auto const read_axis = [](json const& arr, char const* ctx) {
-            if (!arr.is_array() || arr.size() != 2 || !arr[0].is_number() || !arr[1].is_number()) {
-                fail(std::string(ctx) + ": expected [min, max] with min < max");
-            }
-            double const lo = arr[0].get<double>();
-            double const hi = arr[1].get<double>();
-            if (!(lo < hi)) fail(std::string(ctx) + ": expected [min, max] with min < max");
-            return std::pair<double, double>{lo, hi};
-        };
-        auto const [min_x, max_x] = read_axis(b.at("x_mm"), "manifest.play_bounds.x_mm");
-        auto const [min_y, max_y] = read_axis(b.at("y_mm"), "manifest.play_bounds.y_mm");
-        spec->play_bounds = PlayBoundsMm{min_x, max_x, min_y, max_y};
+    bool const has_center = b.contains("center_mm");
+    bool const has_radius = b.contains("radius_mm");
+    if (shape == "circle") {
+        if (has_x || has_y) {
+            fail("manifest.play_bounds: a circle takes center_mm and radius_mm, not x_mm/y_mm");
+        }
+        if (!has_center || !has_radius) {
+            fail("manifest.play_bounds: a circle needs center_mm and radius_mm");
+        }
+        json const& center = b.at("center_mm");
+        if (!center.is_array() || center.size() != 2 || !center[0].is_number() ||
+            !center[1].is_number()) {
+            fail("manifest.play_bounds.center_mm: expected [x, y]");
+        }
+        double const radius = readNumber(b.at("radius_mm"), "manifest.play_bounds.radius_mm");
+        if (!(radius > 0.0)) fail("manifest.play_bounds.radius_mm must be > 0");
+        spec->play_bounds = circleBounds(center[0].get<double>(), center[1].get<double>(), radius);
+    } else {
+        if (has_center || has_radius) {
+            fail("manifest.play_bounds: center_mm and radius_mm need \"shape\": \"circle\"");
+        }
+        if (has_x != has_y) {
+            fail("manifest.play_bounds: x_mm and y_mm must be given together");
+        }
+        if (has_x && has_y) {
+            auto const read_axis = [](json const& arr, char const* ctx) {
+                if (!arr.is_array() || arr.size() != 2 || !arr[0].is_number() ||
+                    !arr[1].is_number()) {
+                    fail(std::string(ctx) + ": expected [min, max] with min < max");
+                }
+                double const lo = arr[0].get<double>();
+                double const hi = arr[1].get<double>();
+                if (!(lo < hi)) fail(std::string(ctx) + ": expected [min, max] with min < max");
+                return std::pair<double, double>{lo, hi};
+            };
+            auto const [min_x, max_x] = read_axis(b.at("x_mm"), "manifest.play_bounds.x_mm");
+            auto const [min_y, max_y] = read_axis(b.at("y_mm"), "manifest.play_bounds.y_mm");
+            spec->play_bounds = PlayBoundsMm{min_x, max_x, min_y, max_y};
+        }
     }
 
     if (b.contains("color")) {
@@ -918,16 +947,18 @@ void validateSpawnZones(GameMap const& map) {
     }
 }
 
-// The play-area rectangle (optional): must lie within the (mirror-expanded) map extent, and every
-// spawn-zone anchor and objective must lie inside it, so a placement never sits somewhere a suit
-// cannot reach. Runs in the authored (pre-flip/rotate) frame, on the already mirror-expanded map.
+// The play area (optional): its bounding rectangle must lie within the (mirror-expanded) map
+// extent, and every spawn-zone anchor and objective must lie inside the area itself, so a
+// placement never sits somewhere a suit cannot reach. Runs in the authored (pre-flip/rotate)
+// frame, on the already mirror-expanded map.
 void validatePlayBounds(GameMap const& map) {
     if (!map.play_bounds.has_value()) return;
     PlayBoundsMm const& b = *map.play_bounds;
+    PlayBoundsMm const aabb = boundsAabb(b);
     double const half_w_mm = map.width_m * 1000.0 / 2.0;
     double const half_h_mm = map.depth_m * 1000.0 / 2.0;
-    if (b.min_x_mm < -half_w_mm || b.max_x_mm > half_w_mm || b.min_y_mm < -half_h_mm ||
-        b.max_y_mm > half_h_mm) {
+    if (aabb.min_x_mm < -half_w_mm || aabb.max_x_mm > half_w_mm || aabb.min_y_mm < -half_h_mm ||
+        aabb.max_y_mm > half_h_mm) {
         fail("bake: play_bounds lies outside the map extent");
     }
     for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
@@ -1209,15 +1240,20 @@ void structureStyleToJson(StructureStyle const& style, json* j) {
 }
 
 // The "play_bounds" object -- the inverse of parsePlayBounds/parseLayerRgba for BoundsStyle.
-// Absent entirely unless either the rectangle or the style differs from the defaults; within it,
-// only the keys that differ from BoundsStyle{} (x_mm/y_mm are always emitted together when the
-// rectangle is set, since parsePlayBounds requires both or neither).
+// Absent entirely unless either the area or the style differs from the defaults; within it,
+// only the keys that differ from BoundsStyle{} (x_mm/y_mm are always emitted together when a
+// rectangle is set, since parsePlayBounds requires both or neither; a circle always emits
+// "shape", center_mm and radius_mm; a rectangle never emits "shape").
 std::optional<json> playBoundsToJson(std::optional<PlayBoundsMm> const& bounds,
                                      BoundsStyle const& style) {
     BoundsStyle const default_style;
     if (!bounds.has_value() && style == default_style) return std::nullopt;
     json j;
-    if (bounds.has_value()) {
+    if (bounds.has_value() && bounds->shape == PlayBoundsShape::k_circle) {
+        j["shape"] = "circle";
+        j["center_mm"] = {bounds->center_x_mm, bounds->center_y_mm};
+        j["radius_mm"] = bounds->radius_mm;
+    } else if (bounds.has_value()) {
         j["x_mm"] = {bounds->min_x_mm, bounds->max_x_mm};
         j["y_mm"] = {bounds->min_y_mm, bounds->max_y_mm};
     }
@@ -1696,7 +1732,13 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
         o.y_mm = p.y_mm;
     }
 
-    if (map.play_bounds.has_value()) {
+    if (map.play_bounds.has_value() && map.play_bounds->shape == PlayBoundsShape::k_circle) {
+        PlayBoundsMm const& b = *map.play_bounds;
+        RegionPoint center{b.center_x_mm, b.center_y_mm};
+        if (flip_x) center.x_mm = -center.x_mm;
+        center = rotatePointQuarterTurns(center, quarter_turns);
+        map.play_bounds = circleBounds(center.x_mm, center.y_mm, b.radius_mm);
+    } else if (map.play_bounds.has_value()) {
         PlayBoundsMm const& b = *map.play_bounds;
         RegionPoint lo{b.min_x_mm, b.min_y_mm};
         RegionPoint hi{b.max_x_mm, b.max_y_mm};

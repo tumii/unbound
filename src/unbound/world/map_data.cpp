@@ -23,6 +23,8 @@ namespace {
 //   uint8     has_play_bounds
 //   4x double play_bounds min_x/max_x/min_y/max_y_mm (written always, ignored
 //             on read when has_play_bounds is 0)
+//   uint8     play_bounds shape (0 rectangle, 1 circle; written always)
+//   3x double play_bounds center_x/center_y/radius_mm (written always)
 //   4x float  bounds_style colour r/g/b/a
 //   double    bounds_style.grid_spacing_mm
 //   12x float structure_style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
@@ -147,6 +149,10 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, bounds_to_write.max_x_mm);
     writeRaw(out, bounds_to_write.min_y_mm);
     writeRaw(out, bounds_to_write.max_y_mm);
+    writeRaw(out, static_cast<std::uint8_t>(bounds_to_write.shape));
+    writeRaw(out, bounds_to_write.center_x_mm);
+    writeRaw(out, bounds_to_write.center_y_mm);
+    writeRaw(out, bounds_to_write.radius_mm);
     writeRaw(out, map.bounds_style.color.r);
     writeRaw(out, map.bounds_style.color.g);
     writeRaw(out, map.bounds_style.color.b);
@@ -341,6 +347,12 @@ GameMap loadMap(std::string const& path) {
     readRaw(in, bounds_read.max_x_mm);
     readRaw(in, bounds_read.min_y_mm);
     readRaw(in, bounds_read.max_y_mm);
+    std::uint8_t bounds_shape = 0;
+    readRaw(in, bounds_shape);
+    bounds_read.shape = static_cast<PlayBoundsShape>(bounds_shape);
+    readRaw(in, bounds_read.center_x_mm);
+    readRaw(in, bounds_read.center_y_mm);
+    readRaw(in, bounds_read.radius_mm);
     if (has_play_bounds != 0) map.play_bounds = bounds_read;
     readRaw(in, map.bounds_style.color.r);
     readRaw(in, map.bounds_style.color.g);
