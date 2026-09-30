@@ -119,6 +119,21 @@ MERGED `687613d`, 283 tests + smoke green on main, dependency check clean (406 e
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+### PLAN-human-hands
+
+Each arm ends in a seven-box hand per suit, posed per hold: gripping right hand, cradling left hand (from the art round), laser box on the back of the left hand, melee fist, reload hand; D10 turns the hand up to 15.5 degrees where the wrist would fall inside the inner reach. Headers-only round (D12) and one fix round from the art critic (D13); art critic mergeable on re-shot pictures; merge needed one Doxygen conflict against the palette plan resolved in `render/renderer.hpp`.
+
+MERGED `0d89b5b`, 285 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Human hands"
+- ISSUES: touched: new "Human-hands leftovers"; closes the D21/D22 laser promise note, eases Weapon-presentation (h)
+- PLAYTEST: touched: §FY steps 945-949
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`suit/hand.hpp`, `suitHand`), animation (`:hand`, `human_arm_pose.hpp` additions, `k_wrist_joint`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: `.handover/human-hands.md` folded into ISSUES, removed with the worktree
 
 ## Points of attention
 
