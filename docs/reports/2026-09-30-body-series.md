@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D14, O4
+Next: D15, O4
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -31,6 +31,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D11. PLAN-move-projectile-palette-narrow-overcharge (added by the developer mid-run, committed as `92e330d`) runs in parallel with human-hands; the only shared file is `scripts/dependency_rules.txt`. Acceptance 8 by byte-identical scene renders (21 PNGs, viewer deterministic across two runs on main), no art critic, as the plan says.
 - D12. human-hands: reviewer_high's must-fix (the grip-plane sentence named the wrong bottom face) and six header nits went back as a headers-only round (not counted against the budget); D10's per-suit numbers and pitch threshold were turned from promise into dated measurement, and the tests pin only the 15.5-degree bound and the rule.
 - D13. human-hands fix round 1 (functional, from the art critic, no blockers): the open steadying hand reaches past the muzzle and its thumb sticks out sideways, against the plan's "palm flat under the fore-end"; and the heavy's elbow flares to shoulder height for ~50 ms while unequipping the disc launcher M at 45 degrees up (D10 frames; main keeps it low). Sent to the coder before merge rather than filed, because the plan covers both.
+- D14. steep-aim-standoff (orchestrator, within D9): the art critic found the heavy's left steadying hand dropping off the chaingun M at +60 only (on at +30 and +89); treated as the same accepted "weapon out of hand" degradation, recorded in ISSUES, and PLAN-body-motion criterion 12 extended to the steadying hand, instead of a fix round.
 
 ## Open points (O)
 
@@ -134,6 +135,21 @@ MERGED `0d89b5b`, 285 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: `.handover/human-hands.md` folded into ISSUES, removed with the worktree
+### PLAN-steep-aim-standoff
+
+Hand-held guns stand out in front of the body at steep pitch, so none enters its owner from -89 to +89 degrees; level aim pixel-identical. Landed degraded as the developer accepted (D9, extended by D14): the hands let go beyond measured ranges until PLAN-body-motion criterion 12. First attempt stopped at fallback 3; re-measured after human-proportions and human-hands (worst miss 169 -> 94 mm); no fix round; reviewer_high and art critic mergeable.
+
+MERGED `a6a594f`, 286 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Guns clear the body at every pitch"
+- ISSUES: touched: new "Steep-aim-standoff leftovers"; closed "Steep-aim-standoff stopped"; the `k_hand` nit in Human-hands leftovers
+- PLAYTEST: touched: §FZ steps 950-953
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`firingSteepStandoff` and friends), physics `weapon_pose.hpp` entry
+- plan file: deleted; PLAN-body-motion criterion 12 updated with the ranges and the steadying hand (D14)
+- graphs: unchanged: no edge changed
+- worktree and branch: removed
+- journals: `.handover/steep-aim-standoff.md` folded into ISSUES, removed with the worktree
 
 ## Points of attention
 
