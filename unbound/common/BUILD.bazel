@@ -31,6 +31,16 @@ cc_library(
     hdrs = ["playback_speed.hpp"],
 )
 
+cc_test(
+    name = "playback_speed_test",
+    srcs = ["playback_speed_test.cc"],
+    deps = [
+        ":playback_speed",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "color",
     hdrs = ["color.hpp"],
