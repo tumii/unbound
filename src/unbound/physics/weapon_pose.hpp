@@ -357,19 +357,6 @@ namespace detail {
     return aim.frame;
 }
 
-/// \brief Which of `weaponMuzzles(weapon)` a shot leaves from, given the author's spawn count
-///   before the shot: `(spawned_before / p) % weaponMuzzles(weapon).size()` with
-///   `p = max(1, weapon::describe(weapon).firing.pellets)`.
-/// \detail Always below `weaponMuzzles(weapon).size()`; 0 for every single-muzzle weapon. Two
-///   consecutive shots of a two-muzzle weapon (the second's `spawned_before` = the first's plus
-///   `p`) get different indices.
-[[nodiscard]] inline std::size_t muzzleIndexForShot(weapon::WeaponType weapon,
-                                                    std::uint64_t spawned_before) {
-    std::uint64_t const pellets =
-        std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
-    return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
-}
-
 /// \brief The firing mount of the weapon in `slot` of a `suit` loadout: `k_right_shoulder` for
 ///   `InventorySlot::k_arm` whatever it holds; otherwise `firingMount(carrierClass(suit, weapons,
 ///   slot))` -- keyed on the carrier that holds it, not on the weapon's own category: a medium

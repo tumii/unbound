@@ -1,5 +1,5 @@
 // The aim model of physics/weapon_pose.hpp (effectiveAimTarget, weaponAim, weaponAimOf,
-// roundDirection, muzzleIndexForShot, the firing pose built on them, muzzlePoint for two-muzzle
+// roundDirection, the firing pose built on them, muzzlePoint for two-muzzle
 // weapons) and the launch bases of physics/action_gate.hpp that place spawns on it
 // (PLAN-weapon-muzzle-alignment).
 #include <gtest/gtest.h>
@@ -469,33 +469,6 @@ TEST(RoundDirectionTest, ATargetExactlyPerpendicularToTheFrameFliesAlongTheFrame
     Vec3<Length> const spawn{100.0 * mm, 0.0 * mm, 0.0 * mm};
     WeaponAim const aim{frame, Vec3<Length>{100.0 * mm, 3000.0 * mm, 0.0 * mm}};
     expectDirEq(frame, roundDirection(spawn, aim));
-}
-
-// --- muzzleIndexForShot ---
-
-TEST(MuzzleIndexForShotTest, IsZeroForEverySingleMuzzleWeapon) {
-    for (std::size_t i = 0; i < toUnderlying(WeaponType::k_count); ++i) {
-        auto const w = static_cast<WeaponType>(i);
-        if (weaponMuzzles(w).size() != 1) continue;
-        for (std::uint64_t const n : {0ULL, 1ULL, 2ULL, 7ULL, 12345ULL}) {
-            EXPECT_EQ(muzzleIndexForShot(w, n), 0u) << static_cast<int>(w) << " " << n;
-        }
-    }
-}
-
-TEST(MuzzleIndexForShotTest, ConsecutiveShotsOfATwoMuzzleWeaponAlternateAndStayInRange) {
-    for (WeaponType const w : {WeaponType::k_chaingun_l, WeaponType::k_shotgun}) {
-        std::uint64_t const p = std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
-        for (std::uint64_t shot = 0; shot < 6; ++shot) {
-            std::uint64_t const n = shot * p;
-            std::size_t const a = muzzleIndexForShot(w, n);
-            std::size_t const b = muzzleIndexForShot(w, n + p);
-            EXPECT_LT(a, weaponMuzzles(w).size());
-            EXPECT_LT(b, weaponMuzzles(w).size());
-            EXPECT_NE(a, b) << static_cast<int>(w) << " shot " << shot;
-        }
-        EXPECT_LT(muzzleIndexForShot(w, 0), weaponMuzzles(w).size());
-    }
 }
 
 // --- firingWeaponPose / heldWeaponPose over suits, mounts, pitches and targets ---
