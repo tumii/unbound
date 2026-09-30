@@ -3405,5 +3405,276 @@ TEST(MapCompileEditorGrammar, EditorSavedManifestParsesAndBakes) {
     EXPECT_EQ(map.spawn_zones[3].zone_index, 0);
 }
 
+// --- drop-map: circle play bounds, frustum and sphere structures -----------------
+
+std::string manifestWith(std::string const& tail) {
+    return std::string(R"json({ "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ], )json") +
+           tail + " }";
+}
+
+void expectParseError(std::string const& text, std::string const& message) {
+    try {
+        parseManifest(text);
+        FAIL() << "expected a rejection containing: " << message;
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find(message), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileCircleBounds, ParsesACircle) {
+    ManifestSpec const spec = parseManifest(manifestWith(
+        R"json("play_bounds": { "shape": "circle", "center_mm": [1000, -2000], "radius_mm": 5000 })json"));
+    ASSERT_TRUE(spec.play_bounds.has_value());
+    EXPECT_EQ(*spec.play_bounds, circleBounds(1000.0, -2000.0, 5000.0));
+}
+
+TEST(MapCompileCircleBounds, ExplicitRectangleShapeParsesAsBefore) {
+    ManifestSpec const spec = parseManifest(manifestWith(
+        R"json("play_bounds": { "shape": "rectangle", "x_mm": [-1000, 1000], "y_mm": [-500, 500] })json"));
+    ASSERT_TRUE(spec.play_bounds.has_value());
+    EXPECT_EQ(*spec.play_bounds, (PlayBoundsMm{-1000.0, 1000.0, -500.0, 500.0}));
+}
+
+TEST(MapCompileCircleBounds, RejectsUnknownShape) {
+    expectParseError(
+        manifestWith(R"json("play_bounds": { "shape": "hexagon" })json"),
+        R"(manifest.play_bounds.shape: unknown value "hexagon" (expected rectangle|circle))");
+}
+
+TEST(MapCompileCircleBounds, RejectsNonStringShape) {
+    expectParseError(manifestWith(R"json("play_bounds": { "shape": 3 })json"),
+                     "manifest.play_bounds.shape: expected a string");
+}
+
+TEST(MapCompileCircleBounds, RejectsMalformedCentre) {
+    for (char const* centre : {"[1]", "[1, 2, 3]", "\"x\""}) {
+        expectParseError(
+            manifestWith(
+                std::string(R"json("play_bounds": { "shape": "circle", "center_mm": )json") +
+                centre + R"json(, "radius_mm": 100 })json"),
+            "manifest.play_bounds.center_mm: expected [x, y]");
+    }
+}
+
+TEST(MapCompileCircleBounds, RejectsNonPositiveRadius) {
+    for (char const* r : {"0", "-5"}) {
+        expectParseError(
+            manifestWith(
+                std::string(
+                    R"json("play_bounds": { "shape": "circle", "center_mm": [0, 0], "radius_mm": )json") +
+                r + " }"),
+            "manifest.play_bounds.radius_mm must be > 0");
+    }
+}
+
+TEST(MapCompileCircleBounds, RejectsACircleMissingCentreOrRadius) {
+    expectParseError(
+        manifestWith(R"json("play_bounds": { "shape": "circle", "radius_mm": 100 })json"),
+        "manifest.play_bounds: a circle needs center_mm and radius_mm");
+    expectParseError(
+        manifestWith(R"json("play_bounds": { "shape": "circle", "center_mm": [0, 0] })json"),
+        "manifest.play_bounds: a circle needs center_mm and radius_mm");
+}
+
+TEST(MapCompileCircleBounds, RectangleKeysOnACircleAreRejectedBeforeTheMissingKeyMessage) {
+    expectParseError(
+        manifestWith(
+            R"json("play_bounds": { "shape": "circle", "x_mm": [-1, 1], "y_mm": [-1, 1] })json"),
+        "manifest.play_bounds: a circle takes center_mm and radius_mm, not x_mm/y_mm");
+}
+
+TEST(MapCompileCircleBounds, CircleKeysOnARectangleAreRejectedBeforeTheXYRules) {
+    expectParseError(
+        manifestWith(R"json("play_bounds": { "center_mm": [0, 0], "x_mm": [-1, 1] })json"),
+        R"(manifest.play_bounds: center_mm and radius_mm need "shape": "circle")");
+    expectParseError(manifestWith(R"json("play_bounds": { "radius_mm": 100 })json"),
+                     R"(manifest.play_bounds: center_mm and radius_mm need "shape": "circle")");
+}
+
+TEST(MapCompileCircleBounds, StyleKeysApplyToACircle) {
+    ManifestSpec const spec = parseManifest(manifestWith(
+        R"json("play_bounds": { "shape": "circle", "center_mm": [0, 0], "radius_mm": 5000,
+                                "color": [0.2, 0.9, 1.0, 0.8], "grid_spacing_mm": 2000 })json"));
+    EXPECT_FLOAT_EQ(spec.bounds_style.color.g, 0.9f);
+    EXPECT_DOUBLE_EQ(spec.bounds_style.grid_spacing_mm, 2000.0);
+}
+
+TEST(MapCompileCircleBounds, SerializeRoundTripsACircleAndARectangle) {
+    for (PlayBoundsMm const b :
+         {circleBounds(1500.0, -2500.0, 7000.0), PlayBoundsMm{-2000.0, 3000.0, -1000.0, 4000.0}}) {
+        ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+        spec.play_bounds = b;
+        spec.bounds_style.grid_spacing_mm = 1500.0;
+        ManifestSpec const p = parseManifest(serializeManifest(spec));
+        ASSERT_TRUE(p.play_bounds.has_value());
+        EXPECT_EQ(*p.play_bounds, b);
+        EXPECT_EQ(p.bounds_style, spec.bounds_style);
+    }
+}
+
+TEST(MapCompileCircleBounds, BakeRejectsACircleOutsideTheExtentAndAcceptsOneTouchingIt) {
+    ManifestSpec outside = flatSlabSpec();  // extent +-8000 mm
+    outside.play_bounds = circleBounds(0.0, 0.0, 8000.5);
+    try {
+        bakeMap(outside, flatSlabImages());
+        FAIL() << "expected the circle outside the extent to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("bake: play_bounds lies outside the map extent"),
+                  std::string::npos)
+            << e.what();
+    }
+    ManifestSpec offset = flatSlabSpec();
+    offset.play_bounds = circleBounds(3000.0, 0.0, 5500.0);
+    EXPECT_THROW(bakeMap(offset, flatSlabImages()), std::runtime_error);
+
+    ManifestSpec touching = flatSlabSpec();
+    touching.play_bounds = circleBounds(0.0, 0.0, 8000.0);
+    EXPECT_NO_THROW(bakeMap(touching, flatSlabImages()));
+}
+
+TEST(MapCompileCircleBounds, BakeValidatesAnchorsAgainstTheCircleNotItsSquare) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.play_bounds = circleBounds(0.0, 0.0, 5000.0);
+    addObjective(&spec, MapObjective{ObjectiveKind::k_flag_stand, 1, 4000.0, 4000.0, 0.0});
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+    ManifestSpec ok = flatSlabSpec();
+    ok.play_bounds = circleBounds(0.0, 0.0, 5000.0);
+    addObjective(&ok, MapObjective{ObjectiveKind::k_flag_stand, 1, 3000.0, 3000.0, 0.0});
+    EXPECT_NO_THROW(bakeMap(ok, flatSlabImages()));
+}
+
+TEST(MapCompileCircleBounds, OrientationMovesTheCentreLikeAnObjectiveAndKeepsTheRadius) {
+    for (bool flip : {false, true}) {
+        for (int turns = 0; turns < 4; ++turns) {
+            GameMap map = minimalMapWithLayer();
+            map.play_bounds = circleBounds(1000.0, -2500.0, 1200.0);
+            map.objectives.push_back(
+                MapObjective{ObjectiveKind::k_flag_stand, 1, 1000.0, -2500.0, 0.0});
+            GameMap const r = transformMapOrientation(std::move(map), flip, turns);
+            ASSERT_TRUE(r.play_bounds.has_value());
+            ASSERT_EQ(r.objectives.size(), 1u);
+            EXPECT_EQ(r.play_bounds->shape, PlayBoundsShape::k_circle);
+            EXPECT_DOUBLE_EQ(r.play_bounds->center_x_mm, r.objectives[0].x_mm) << flip << turns;
+            EXPECT_DOUBLE_EQ(r.play_bounds->center_y_mm, r.objectives[0].y_mm) << flip << turns;
+            EXPECT_DOUBLE_EQ(r.play_bounds->radius_mm, 1200.0);
+        }
+    }
+}
+
+StructurePrimitive makeFrustum(double cx, double cy, double cz, double bottom, double top,
+                               double half_h) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_frustum;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.radius_mm = bottom;
+    s.top_radius_mm = top;
+    s.half_z_mm = half_h;
+    return s;
+}
+
+StructurePrimitive makeSphere(double cx, double cy, double cz, double r) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_sphere;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.radius_mm = r;
+    return s;
+}
+
+TEST(MapCompileRevolution, ParsesFrustumAndSphereKeys) {
+    ManifestSpec const spec = parseManifest(manifestWith(R"json("structures": [
+        { "kind": "frustum", "center_mm": [100, 200, 300], "bottom_radius_mm": 6000,
+          "top_radius_mm": 5000, "half_height_mm": 4000 },
+        { "kind": "sphere", "center_mm": [-100, -200, 700], "radius_mm": 3000 } ])json"));
+    ASSERT_EQ(spec.structures.size(), 2u);
+    StructurePrimitive const& f = spec.structures[0];
+    EXPECT_EQ(f.kind, StructureKind::k_frustum);
+    EXPECT_DOUBLE_EQ(f.center_x_mm, 100.0);
+    EXPECT_DOUBLE_EQ(f.center_z_mm, 300.0);
+    EXPECT_DOUBLE_EQ(f.radius_mm, 6000.0);
+    EXPECT_DOUBLE_EQ(f.top_radius_mm, 5000.0);
+    EXPECT_DOUBLE_EQ(f.half_z_mm, 4000.0);
+    StructurePrimitive const& sp = spec.structures[1];
+    EXPECT_EQ(sp.kind, StructureKind::k_sphere);
+    EXPECT_DOUBLE_EQ(sp.center_y_mm, -200.0);
+    EXPECT_DOUBLE_EQ(sp.radius_mm, 3000.0);
+}
+
+TEST(MapCompileRevolution, RejectsEachInvalidOrMissingKeyWithItsMessage) {
+    auto frustum = [](std::string const& keys) {
+        return manifestWith(
+            R"json("structures": [ { "kind": "frustum", "center_mm": [0, 0, 0], )json" + keys +
+            " } ]");
+    };
+    expectParseError(frustum(R"("bottom_radius_mm": 0, "top_radius_mm": 1, "half_height_mm": 1)"),
+                     "structure.bottom_radius_mm must be > 0");
+    expectParseError(frustum(R"("bottom_radius_mm": 1, "top_radius_mm": -1, "half_height_mm": 1)"),
+                     "structure.top_radius_mm must be >= 0");
+    expectParseError(frustum(R"("bottom_radius_mm": 1, "top_radius_mm": 0, "half_height_mm": 0)"),
+                     "structure.half_height_mm must be > 0");
+    expectParseError(frustum(R"("bottom_radius_mm": 1, "half_height_mm": 1)"),
+                     R"(structure: missing required field "top_radius_mm")");
+    expectParseError(
+        manifestWith(
+            R"json("structures": [ { "kind": "sphere", "center_mm": [0, 0, 0], "radius_mm": 0 } ])json"),
+        "structure.radius_mm must be > 0");
+    expectParseError(
+        manifestWith(R"json("structures": [ { "kind": "sphere", "center_mm": [0, 0, 0] } ])json"),
+        R"(structure: missing required field "radius_mm")");
+    expectParseError(
+        manifestWith(R"json("structures": [ { "kind": "torus", "center_mm": [0, 0, 0] } ])json"),
+        R"(structure.kind: unknown value "torus" (expected box|wedge|arc|frustum|sphere))");
+}
+
+TEST(MapCompileRevolution, SerializeRoundTripsAllFrustumCasesAndASphere) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    addStructure(&spec, makeFrustum(100.0, 200.0, 300.0, 6000.0, 5000.0, 4000.0), {});
+    addStructure(&spec, makeFrustum(-100.0, 0.0, 300.0, 2000.0, 2000.0, 1000.0), {});
+    addStructure(&spec, makeFrustum(0.0, -300.0, 900.0, 2500.0, 0.0, 1500.0), {});
+    addStructure(&spec, makeSphere(700.0, 800.0, 900.0, 3000.0), {});
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.structures.size(), spec.structures.size());
+    for (std::size_t i = 0; i < spec.structures.size(); ++i) {
+        StructurePrimitive const& a = spec.structures[i];
+        StructurePrimitive const& b = p.structures[i];
+        EXPECT_EQ(a.kind, b.kind) << i;
+        EXPECT_DOUBLE_EQ(a.center_x_mm, b.center_x_mm) << i;
+        EXPECT_DOUBLE_EQ(a.center_y_mm, b.center_y_mm) << i;
+        EXPECT_DOUBLE_EQ(a.center_z_mm, b.center_z_mm) << i;
+        EXPECT_DOUBLE_EQ(a.radius_mm, b.radius_mm) << i;
+        EXPECT_DOUBLE_EQ(a.top_radius_mm, b.top_radius_mm) << i;
+        EXPECT_DOUBLE_EQ(a.half_z_mm, b.half_z_mm) << i;
+    }
+}
+
+TEST(MapCompileRevolution, MirrorDuplicatesAFrustumAtTheReflectedCentre) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_e;
+    addStructure(&spec, makeBox(2000.0, 500.0, 3000.0, 0.0), {});
+    addStructure(&spec, makeFrustum(2000.0, 500.0, 3000.0, 800.0, 400.0, 600.0), {});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+    ASSERT_EQ(map.structures.size(), 4u);
+    // Each authored structure and its reflection; the box's copy is the reference reflection.
+    StructurePrimitive const* box_copy = nullptr;
+    std::vector<StructurePrimitive const*> frustums;
+    for (StructurePrimitive const& s : map.structures) {
+        if (s.kind == StructureKind::k_frustum) frustums.push_back(&s);
+        if (s.kind == StructureKind::k_box && s.center_x_mm != 2000.0) box_copy = &s;
+    }
+    ASSERT_NE(box_copy, nullptr);
+    ASSERT_EQ(frustums.size(), 2u);
+    StructurePrimitive const* copy = frustums[0]->center_x_mm == 2000.0 ? frustums[1] : frustums[0];
+    EXPECT_DOUBLE_EQ(copy->center_x_mm, box_copy->center_x_mm);
+    EXPECT_DOUBLE_EQ(copy->center_y_mm, box_copy->center_y_mm);
+    EXPECT_DOUBLE_EQ(copy->center_z_mm, 3000.0);
+    EXPECT_DOUBLE_EQ(copy->radius_mm, 800.0);
+    EXPECT_DOUBLE_EQ(copy->top_radius_mm, 400.0);
+    EXPECT_DOUBLE_EQ(copy->half_z_mm, 600.0);
+}
+
 }  // namespace
 }  // namespace unbound
