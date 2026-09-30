@@ -4,13 +4,12 @@
 #include <cstddef>
 #include <span>
 
-#include "src/unbound/animation/body_frame.hpp"
-#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -56,7 +55,7 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The body parts of `state`'s suit placed on `pose`, in `suitBody` order.
-/// \pre `state.suit_type` valid; every frame of `pose` orthonormal.
+/// \pre `state.suit_type` valid.
 /// \detail For each part of `suitBody(state.suit_type)`, with `bones = bodyPartBones(part.kind,
 ///   part.side)`, `j = suitSkeleton(state.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
 ///   pose.bones[bones.end_bone]` (`x - y` of two `FrameOffsetMm` is componentwise):
@@ -68,7 +67,9 @@ namespace detail {
 ///   - box: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`, `box.up = F.up`,
 ///     `box.half_extents = weaponFrameVec(part.half_extents)`, `taper_bottom_half_right` the
 ///     part's; every other shape leaves `box` default and `taper_bottom_half_right` zero.
-///   `count == k_body_part_max`.
+///   `count == k_body_part_max`. The frames of `pose` are used as given and not checked: a frame
+///   that is not orthonormal gives points and box axes that follow its axes as they are (a
+///   sheared or scaled body), never an error.
 [[nodiscard]] inline BodyPartPoses bodyPartPosesOn(PlayerState const& state,
                                                    SkeletonPose const& pose) {
     std::span<BodyPart const> const body = suitBody(state.suit_type);
@@ -77,8 +78,8 @@ namespace detail {
     BodyPartPoses poses;
     for (BodyPart const& part : body) {
         BodyPartBones const bones = bodyPartBones(part.kind, part.side);
-        std::size_t const bone = static_cast<std::size_t>(bones.bone);
-        std::size_t const end_bone = static_cast<std::size_t>(bones.end_bone);
+        std::size_t const bone = toUnderlying(bones.bone);
+        std::size_t const end_bone = toUnderlying(bones.end_bone);
         BoneFrame const& frame = pose.bones[bone];
         bool const segment =
             part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
