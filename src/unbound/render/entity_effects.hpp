@@ -254,7 +254,7 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
 ///   `segment_radius` from `joint[i]` to `joint[i+1]` per segment (joint centre to joint centre),
-///   all in `body_color` darkened by `k_arm_darken_scale`; no hand sphere (the effector
+///   all in `body_color` darkened by `k_arm_darken_scale`; no sphere at the effector (it
 ///   sits on the weapon). From state alone, so a joined client draws the same.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,

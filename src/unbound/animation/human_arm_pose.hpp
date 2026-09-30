@@ -17,16 +17,20 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The suit's own two human arms, posed to hold what the current carrier holds: the right hand on
 // a held weapon's grip, the left hand steadying it, the left arm stretched along the aim (the
-// wrist laser) or carrying the sword through a melee swing; the static ready pose otherwise.
+// wrist laser) or carrying the sword through a melee swing; the static ready pose otherwise. Each
+// arm places its palm on a hand target and solves the wrist behind it (the hand's boxes are
+// hand_pose.hpp).
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone.
 namespace unbound {
@@ -38,13 +42,22 @@ namespace unbound {
 ///   sword; `k_reload` left hand working a reload (the pistol's magazine, the shotgun's breech).
 enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee, k_reload };
 
-/// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist (the hand
-///   sphere's centre), and what it holds.
+/// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);
+///   `k_fist` closed; `k_trigger` closed with the index finger half curled.
+enum class HandGrip : std::uint8_t { k_open, k_relaxed, k_fist, k_trigger };
+
+/// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist joint; the
+///   hand's axes `hand_forward` (wrist toward knuckles) and `hand_up` (out of the back of the
+///   hand), unit and orthogonal; what it holds and how the hand is closed. The palm centre is
+///   `wrist + hand_forward * suitHand(suit).wrist_to_palm` (`palmCenter`).
 struct HumanArmPose {
     Vec3<Length> shoulder;
     Vec3<Length> elbow;
     Vec3<Length> wrist;
+    Vec3<double> hand_forward{};
+    Vec3<double> hand_up{};
     HandHold hold = HandHold::k_ready;
+    HandGrip grip = HandGrip::k_relaxed;
 };
 
 /// \brief Both human arms.
@@ -55,9 +68,9 @@ struct HumanArmPoses {
 
 /// \brief The switch progress at which the right hand passes an outgoing pair-carried gun to the
 ///   left hand (`humanArmPoses`). Engineering (fix round 3, 2026-09-29, measured with a throwaway
-///   probe): the right hand reaches the outgoing gun's `fistGripPoint` for every progress up to
-///   0.08 and the left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left
-///   hand cannot reach a gun still in the firing pose).
+///   probe): the right hand reaches the outgoing gun's grip for every progress up to 0.08 and the
+///   left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left hand cannot
+///   reach a gun still in the firing pose).
 inline constexpr double k_outgoing_hand_pass = 1.0 / 12.0;
 
 /// \brief Fraction of the arm's reach inside which the left hand may steady a weapon.
@@ -69,6 +82,12 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 /// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
 ///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
 inline constexpr double k_steady_end_tolerance_mm = 1e-6;
+
+/// \brief `arm.wrist + arm.hand_forward * suitHand(suit).wrist_to_palm`: the palm centre of `arm`.
+/// \pre `suit` valid.
+[[nodiscard]] inline Vec3<Length> palmCenter(suit::SuitType suit, HumanArmPose const& arm) {
+    return arm.wrist + arm.hand_forward * MilliMeterF64{suitHand(suit).wrist_to_palm};
+}
 
 namespace detail {
 
@@ -83,43 +102,104 @@ namespace detail {
     return suitBody(suit)[index].a;
 }
 
-/// \brief The radius of `suit`'s fist, `arm_radius * 6/5` of its proportions (integer mm).
-[[nodiscard]] inline Length handRadius(suit::SuitType suit) {
-    return MilliMeterF64{suitGeometry(suit).body_proportions.arm_radius * 6 / 5};
+/// \brief Where a hand goes: its palm centre `palm`, its axes `forward` and `up` (unit,
+///   orthogonal) and its `grip`.
+struct HandTarget {
+    Vec3<Length> palm;
+    Vec3<double> forward;
+    Vec3<double> up;
+    HandGrip grip = HandGrip::k_relaxed;
+};
+
+/// \brief World up made orthogonal to `forward` and normalised; when that is shorter than 1e-6,
+///   `side` made orthogonal to `forward` and normalised.
+/// \pre `forward` unit; `side` not parallel to `forward` when `forward` is vertical.
+[[nodiscard]] inline Vec3<double> levelUp(Vec3<double> const& forward, Vec3<double> const& side) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const up = world_up - forward * dot(world_up, forward);
+    if (magnitude(up) >= 1e-6) return normalized(up);
+    return normalized(side - forward * dot(side, forward));
 }
 
-/// \brief `box` moved along its own `-up` by `drop`, every other field unchanged.
-[[nodiscard]] inline WeaponBoxPose loweredBox(WeaponBoxPose box, Length drop) {
-    box.center = box.center - box.up * drop;
-    return box;
+/// \brief `suitHand(suit).wrist_to_palm` as a length.
+[[nodiscard]] inline Length wristToPalm(suit::SuitType suit) {
+    return MilliMeterF64{suitHand(suit).wrist_to_palm};
+}
+
+/// \brief The hand target whose wrist is `wrist`: palm `wrist + forward * wristToPalm(suit)`,
+///   axes `forward` and `up`, `grip`.
+/// \pre `forward` and `up` unit and orthogonal.
+[[nodiscard]] inline HandTarget handFromWrist(suit::SuitType suit, Vec3<Length> const& wrist,
+                                              Vec3<double> const& forward, Vec3<double> const& up,
+                                              HandGrip grip) {
+    return HandTarget{
+        .palm = wrist + forward * wristToPalm(suit), .forward = forward, .up = up, .grip = grip};
+}
+
+/// \brief The blend of two hand targets by `s` (`humanArmPoses`' blend rule): `palm = a.palm +
+///   (b.palm - a.palm) * s`; `forward = a.forward + (b.forward - a.forward) * s` normalised
+///   (`a.forward` when shorter than 1e-6); `up = a.up + (b.up - a.up) * s` made orthogonal to
+///   `forward` and normalised (`levelUp(forward, side)` when shorter than 1e-6); `grip` is `b`'s
+///   when `s >= 1/2`, else `a`'s.
+[[nodiscard]] inline HandTarget blendedHand(HandTarget const& a, HandTarget const& b, double s,
+                                            Vec3<double> const& side) {
+    Vec3<double> const mixed_forward = a.forward + (b.forward - a.forward) * s;
+    Vec3<double> const forward =
+        magnitude(mixed_forward) < 1e-6 ? a.forward : normalized(mixed_forward);
+    Vec3<double> const mixed_up = a.up + (b.up - a.up) * s;
+    Vec3<double> const across = mixed_up - forward * dot(mixed_up, forward);
+    Vec3<double> const up = magnitude(across) < 1e-6 ? levelUp(forward, side) : normalized(across);
+    return HandTarget{.palm = a.palm + (b.palm - a.palm) * s,
+                      .forward = forward,
+                      .up = up,
+                      .grip = s >= 0.5 ? b.grip : a.grip};
 }
 
 /// \brief The ready pose of the arm on `side` of `state` at `heading`: the `suitBody`
 ///   `k_shoulder_joint`, `k_elbow_joint` and `k_wrist_joint` centres placed by `bodyPoint`, hold
-///   `k_ready`.
+///   `k_ready`, grip `k_relaxed`, `hand_forward = unit(wrist - elbow)`, `hand_up =
+///   levelUp(hand_forward, heading.right)`.
 [[nodiscard]] inline HumanArmPose readyArmPose(PlayerState const& state,
                                                HeadingBasis const& heading, BodySide side) {
+    Vec3<Length> const elbow = bodyPoint(
+        state, heading, sideBodyPoint(state.suit_type, side, BodyPartKind::k_elbow_joint));
+    Vec3<Length> const wrist = bodyPoint(
+        state, heading, sideBodyPoint(state.suit_type, side, BodyPartKind::k_wrist_joint));
+    Vec3<double> const forward = normalized(wrist - elbow);
     return HumanArmPose{
         .shoulder = bodyPoint(state, heading,
                               sideBodyPoint(state.suit_type, side, BodyPartKind::k_shoulder_joint)),
-        .elbow = bodyPoint(state, heading,
-                           sideBodyPoint(state.suit_type, side, BodyPartKind::k_elbow_joint)),
-        .wrist = bodyPoint(state, heading,
-                           sideBodyPoint(state.suit_type, side, BodyPartKind::k_wrist_joint)),
-        .hold = HandHold::k_ready};
+        .elbow = elbow,
+        .wrist = wrist,
+        .hand_forward = forward,
+        .hand_up = levelUp(forward, heading.right),
+        .hold = HandHold::k_ready,
+        .grip = HandGrip::k_relaxed};
+}
+
+/// \brief The hand target of the ready arm `ready`: its palm centre, its hand axes, its grip.
+[[nodiscard]] inline HandTarget readyHand(suit::SuitType suit, HumanArmPose const& ready) {
+    return handFromWrist(suit, ready.wrist, ready.hand_forward, ready.hand_up, ready.grip);
 }
 
 /// \brief The arm from `ready.shoulder` with `state`'s arm segment lengths whose wrist reaches
-///   for `target`, elbow bent toward `hint`, holding `hold`.
+///   for `target.palm - target.forward * wristToPalm`, elbow bent toward `hint`, holding `hold`,
+///   with `target`'s hand axes and grip.
 [[nodiscard]] inline HumanArmPose solvedArmPose(PlayerState const& state, HumanArmPose const& ready,
-                                                Vec3<Length> const& target,
-                                                Vec3<double> const& hint, HandHold hold) {
+                                                HandTarget const& target, Vec3<double> const& hint,
+                                                HandHold hold) {
     BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
+    Vec3<Length> const wrist = target.palm - target.forward * wristToPalm(state.suit_type);
     TwoBonePosture const posture =
-        solveTwoBone(ready.shoulder, target, MilliMeterF64{p.upper_arm_length},
+        solveTwoBone(ready.shoulder, wrist, MilliMeterF64{p.upper_arm_length},
                      MilliMeterF64{p.forearm_length}, hint);
-    return HumanArmPose{
-        .shoulder = posture.root, .elbow = posture.joint, .wrist = posture.effector, .hold = hold};
+    return HumanArmPose{.shoulder = posture.root,
+                        .elbow = posture.joint,
+                        .wrist = posture.effector,
+                        .hand_forward = target.forward,
+                        .hand_up = target.up,
+                        .hold = hold,
+                        .grip = target.grip};
 }
 
 /// \brief `target` pulled toward `shoulder` onto the sphere of radius `reach` when it lies farther
@@ -151,8 +231,8 @@ namespace detail {
 ///   box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(weaponTriggerBox(type)->offset)`.
 ///   Reads only `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger
 ///   part `weaponPartPoses(box, type, spin, fold, b)` appends, for every `spin`, `fold` and `b`;
-///   moves with `box` under translation and rotation. Not the wrist: the right wrist sits
-///   `fistGripPoint` below it (fix round 1), so the fist does not rise into the gun.
+///   moves with `box` under translation and rotation. Not the palm centre: a gripping hand's palm
+///   sits beside and below it (`gripPalmPoint`), so the hand does not rise into the gun.
 /// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
@@ -160,24 +240,34 @@ namespace detail {
     return box.center + box.right * o.x + box.up * o.y + box.forward * o.z;
 }
 
-/// \brief The right wrist on `type`'s trigger for a fist of `hand_radius`: `triggerGripPoint(box,
-///   type) - box.up * (hand_radius - k_weapon_trigger_half_extents.up)`, the point `hand_radius`
-///   below the grip box's bottom face straight under the trigger box's centre. So a hand sphere
-///   of `hand_radius` (`h`) centred there touches the grip box's bottom face from below at one
-///   point (its top meets the gun, it never rises into it). With `(x, y, z) =
-///   k_weapon_trigger_half_extents` (right 15, forward 25, up 40 mm) and `c = sqrt(x^2 + y^2)`
-///   (29.2 mm, the trigger's vertical edges' distance from the sphere's vertical axis), the sphere
-///   contains the trigger box's whole bottom face, all four lower corners included, exactly when
-///   `h >= (x^2 + y^2 + (2z)^2) / (4z)` (= 7250 / 160 = 45.3125 mm; every suit's hand radius, 60
-///   mm and up, exceeds it). It does not contain the whole box: along each vertical edge the
-///   points within `h - sqrt(h^2 - c^2)` of the top face lie outside the sphere (about 7.6, 4.8 and
-///   3.4 mm for the light, medium and heavy hand); they sit against the gun's bottom face. Reads
-///   only `box`'s centre and axes; moves with `box` under translation and rotation.
+/// \brief The point `hand_radius` below the grip box's bottom face straight under the trigger
+///   box's centre: `triggerGripPoint(box, type) - box.up * (hand_radius -
+///   k_weapon_trigger_half_extents.up)` (the trigger box's top face is the grip box's bottom
+///   face). Reads only `box`'s centre and axes; moves with `box` under translation and rotation.
 /// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `hand_radius > 0`.
 [[nodiscard]] inline Vec3<Length> fistGripPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                                 Length hand_radius) {
     return triggerGripPoint(box, type) -
            box.up * (hand_radius - MilliMeterF64{k_weapon_trigger_half_extents.up});
+}
+
+/// \brief Where the palm centre of the hand on `side` sits to grip `type` posed as `box`:
+///   `fistGripPoint(box, type, grip_span) + box.right * s * (k_weapon_trigger_half_extents.right
+///   + palm_half.up)` with `s = +1` for `k_right`, `-1` for `k_left` and `grip_span`, `palm_half`
+///   of `suitHand(suit)`.
+/// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `side` is `k_left` or
+///   `k_right`; `suit` valid.
+/// \detail The palm centre is `grip_span` below the gun's bottom face (the top face of the trigger
+///   box) and beside the trigger box on the hand's own side, the palm's inner face on the trigger
+///   box's side face. The left and right points differ by `box.right * 2 *
+///   (k_weapon_trigger_half_extents.right + palm_half.up)` up to floating-point rounding. Reads
+///   only `box`'s centre and axes; moves with `box` under translation and rotation.
+[[nodiscard]] inline Vec3<Length> gripPalmPoint(WeaponBoxPose const& box, weapon::WeaponType type,
+                                                suit::SuitType suit, BodySide side) {
+    HandGeometry const& hand = suitHand(suit);
+    double const s = side == BodySide::k_left ? -1.0 : 1.0;
+    return fistGripPoint(box, type, MilliMeterF64{hand.grip_span}) +
+           box.right * (s * MilliMeterF64{k_weapon_trigger_half_extents.right + hand.palm_half.up});
 }
 
 /// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
@@ -268,11 +358,13 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held box lowered by one
-///   hand radius, so the returned point is the wrist centre under the edge): the most forward point
-///   of the bottom-left edge segment from `A = box.center - forward*(2/3 z) - right*x - up*y` to `F
-///   = box.center + forward*(2/3 z) - right*x - up*y` (x, y, z = `box.half_extents`) whose distance
-///   to `left_shoulder` is at most `max_reach`; `nullopt` if no point of the segment is that close.
+/// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held grip box moved down
+///   by the palm's half thickness and back by `wrist_to_palm`, so the returned point is the
+///   steadying wrist, the palm centre `wrist_to_palm` ahead of it under the edge): the most forward
+///   point of the bottom-left edge segment from `A = box.center - forward*(2/3 z) - right*x - up*y`
+///   to `F = box.center + forward*(2/3 z) - right*x - up*y` (x, y, z = `box.half_extents`) whose
+///   distance to `left_shoulder` is at most `max_reach`; `nullopt` if no point of the segment is
+///   that close.
 /// \pre `box`'s axes unit and orthogonal; `max_reach > 0`.
 /// \detail `F` itself when `|F - left_shoulder| <= max_reach`; otherwise the point of the
 ///   segment's reachable interval nearest `F` (exactly at distance `max_reach`, within 1e-6 mm);
@@ -307,35 +399,51 @@ namespace detail {
     return rear + segment * std::clamp(far_root, 0.0, 1.0);
 }
 
+namespace detail {
+
+/// \brief The direction of `state`'s latched melee swing at swing `progress`:
+///   `meleeSwingDirection(yaw, pitch, h - 2*h*progress)` with `yaw`/`pitch` the latched swing
+///   angles (`state.melee.swing_yaw`, `state.melee.swing_pitch`) and `h` the melee half angle (as
+///   `meleeBladePose`: `acos` of `meleeOf(w).half_angle_cos`, clamped to [-1, 1], of the melee
+///   slot's occupant). Unit.
+/// \pre `progress` in [0, 1]; the melee slot's occupant is a melee weapon.
+[[nodiscard]] inline Vec3<double> meleeHandDirection(PlayerState const& state, double progress) {
+    weapon::WeaponType const melee_weapon =
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& spec = meleeOf(melee_weapon);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    double const sweep = half_angle - 2.0 * half_angle * progress;
+    return meleeSwingDirection(yawFromQuantum(state.melee.swing_yaw),
+                               pitchFromQuantum(state.melee.swing_pitch), sweep);
+}
+
+}  // namespace detail
+
 /// \brief The left wrist at swing `progress` of `state`'s latched melee swing, in the swing's
 ///   own frame (heading from `state.melee.swing_yaw`, pitch 0).
 /// \pre `progress` in [0, 1]; `state.suit_type` valid.
-/// \detail Target `pivot + meleeSwingDirection(yaw, pitch, h - 2*h*progress) * forearm_length`
-///   with `pivot = eyePoint(state) - (0, 0, k_melee_pivot_below_eye_mm)`, `h` the melee half
-///   angle (as `meleeBladePose`: `acos` of `meleeOf(w).half_angle_cos` of the melee slot's
-///   occupant), `yaw`/`pitch` the latched swing angles; the result is the `solveTwoBone`
+/// \detail Target `pivot + detail::meleeHandDirection(state, progress) * forearm_length` with
+///   `pivot = eyePoint(state) - (0, 0, k_melee_pivot_below_eye_mm)` (the direction is
+///   `meleeSwingDirection(yaw, pitch, h - 2*h*progress)`, `h` the melee half angle as
+///   `meleeBladePose`, `yaw`/`pitch` the latched swing angles); the result is the `solveTwoBone`
 ///   effector from the left shoulder joint centre at that heading (`feet - heading.right *
 ///   shoulder_half_width + up * shoulder_up`; `upper_arm_length`, `forearm_length`, hint `-right
 ///   - up`). Its distance to that shoulder never exceeds `upper_arm_length + forearm_length`; it
 ///   equals the target whenever the target is within reach.
 [[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double progress) {
-    weapon::WeaponType const melee_weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    weapon::Melee const& spec = meleeOf(melee_weapon);
-    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
-    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    double const sweep = half_angle - 2.0 * half_angle * progress;
     BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
     detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(swing_yaw, 0.0));
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     HumanArmPose const ready = detail::readyArmPose(state, heading, BodySide::k_left);
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    Vec3<Length> const target = pivot + meleeSwingDirection(swing_yaw, swing_pitch, sweep) *
-                                            MilliMeterF64{p.forearm_length};
-    return detail::solvedArmPose(state, ready, target, -heading.right - world_up, HandHold::k_melee)
-        .wrist;
+    Vec3<Length> const target =
+        pivot + detail::meleeHandDirection(state, progress) * MilliMeterF64{p.forearm_length};
+    TwoBonePosture const posture =
+        solveTwoBone(ready.shoulder, target, MilliMeterF64{p.upper_arm_length},
+                     MilliMeterF64{p.forearm_length}, -heading.right - world_up);
+    return posture.effector;
 }
 
 /// \brief Whether `state`'s current slot is carried by the large carrier: `carrierClass(
@@ -362,133 +470,205 @@ namespace detail {
 
 /// \brief Both human arms of `state` for `aim` at `now`.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid.
-/// \detail `R = upper_arm_length + forearm_length` of the suit; shoulders are the `suitBody`
-///   `k_shoulder_joint` centres placed by `detail::bodyPoint` at `detail::headingBasis(aim.frame)`
-///   (the points `bodyPartPoses(state, aim.frame)` yields). Holds from `c =
-///   carrierClass(state.suit_type, state.loadout.weapons, current)`, `weapon =
-///   state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim, current)` with its
-///   `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))` (same centre and
-///   axes: the impaler's spine, every other weapon's own envelope), `h` the radius of the suit's
-///   fist radius (`detail::handRadius`) and `B_h` = `B` with `center - B.up * h` (the box
-///   lowered by one hand radius, so a hand sphere centred on its bottom face touches `B`'s bottom
-///   face from below and never shows through `B`): `k_side_arm` -> right `k_grip` at
-///   `fistGripPoint(B, weapon, h)` (under the trigger box, the fist's top on `B`'s bottom face),
-///   left `k_ready`; `k_small`/`k_medium` -> right `k_grip` at `fistGripPoint(B, weapon, h)`, left
-///   `k_steady` at `leftSteadyPoint(B_h, left shoulder, R * k_steady_reach_fraction)` or `k_ready`
-///   when that is `nullopt`; `k_large`/`k_arm` -> right `k_ready`, left `k_ready`; `k_melee`/
-///   `k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or `c == k_arm`, the left arm
-///   instead holds `k_laser` at `left shoulder + aim.frame * R * k_laser_reach_fraction` (pointing
-///   the wrist laser along the aim) for every carrier; the right arm keeps its carrier's rule
-///   (a side-arm, small or medium gun keeps its right grip while the left arm points). While
-///   `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee` at
-///   `meleeHandPoint(state, q)` instead. With `t = slotSwitchProgress(state, now) < 1`, a
-///   `k_grip`/`k_steady`/`k_laser` target `T` becomes `ready_wrist + (T - ready_wrist) * t` --
-///   except for a pair-carried current slot (`c` is `k_small` or `k_medium`), whose carrier pair
-///   swings the gun to a hand at the hand-over key `H = swingKeyframe(state, aim, current,
-///   k_hand_over)`; with `B_grip` the grip box above, `C = blendWeaponPose(H, B_grip, 2t - 1)` the
-///   gun carried from `H` to the firing pose and `fist(X) = fistGripPoint(X, weapon, h)`:
-///   - `k_small` (H beside the right flank): the right target (`k_grip`) is `ready_wrist + (fist(H)
-///     - ready_wrist) * 2t` while `t <= 1/2` (on `fist(H)` at `t = 1/2`, within reach on every
-///     suit, `derivedHandover`) and `fist(C)` after; a `k_steady` or `k_laser` left target `T`
-///     (the steady point, or the laser point when the laser is shown) is the ready wrist while
-///     `t <= 1/2` and `ready_wrist + (T - ready_wrist) * (2t - 1)` after, keeping its hold (a
-///     `k_laser` arm rests at the ready wrist for the first half of a small switch, then swings
-///     up to point).
+/// \detail Symbols. `R = upper_arm_length + forearm_length` of the suit; `(a, b, c) =
+///   suitHand(suit).palm_half`, `o = suitHand(suit).wrist_to_palm`; shoulders are the `suitBody`
+///   `k_shoulder_joint` centres placed by `detail::bodyPoint` at `heading =
+///   detail::headingBasis(aim.frame)` (the points `bodyPartPoses(state, aim.frame)` yields);
+///   `levelUp(f, side)` is world up made orthogonal to `f` and normalised, or, when that is
+///   shorter than 1e-6, `side` made orthogonal to `f` and normalised; `s = +1` for the right hand
+///   and `-1` for the left. `c_class = carrierClass(state.suit_type, state.loadout.weapons,
+///   current)`, `weapon = state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim,
+///   current)` with its `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))`
+///   (same centre and axes: the impaler's spine, every other weapon's own envelope).
+///
+///   Hand targets. Each arm is computed from a hand target: a palm point `P`, the hand's `f`
+///   (`hand_forward`) and `u` (`hand_up`), unit and orthogonal, and a grip. The arm's wrist target
+///   is `P - f * o`; a non-ready arm is `solveTwoBone(shoulder, P - f * o, upper_arm_length,
+///   forearm_length, hint)` with hint `heading.right - up` (right arm) or `-heading.right - up`
+///   (left arm), its `hand_forward = f`, `hand_up = u` and `grip` the target's. Per hold:
+///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u = levelUp(f,
+///     heading.right)`, `k_relaxed`. A `k_ready` arm is exactly the ready pose: `elbow`/`wrist`
+///     equal the `k_elbow_joint`/`k_wrist_joint` centres of `bodyPartPoses(state, aim.frame)`,
+///     with those axes and grip.
+///   - `k_grip` on a gun pose `X` of weapon `w` (the firing pose `B`, a hand-over key, a blend, an
+///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
+///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
+///     the hand faces outward and the thumb is on top.
+///   - `k_steady` on `B`: `P = W + f * o` with `W = leftSteadyPoint(B', left shoulder, R *
+///     k_steady_reach_fraction)` and `B'` = `B` with `center - B.up * c - B.forward * o` (so the
+///     reach test is a test on the wrist `W`); `f = B.forward`, `u = -B.up`, `k_open`. The palm
+///     lies flat under `B`'s bottom-left edge, its face toward the gun in `B`'s bottom face plane.
+///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
+///   k_laser_reach_fraction`;
+///     `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
+///   - `k_melee` at swing progress `q`: `P = W + f * o` with `W = meleeHandPoint(state, q)`; `f =
+///     detail::meleeHandDirection(state, q)` (the swing direction of that progress); `u =
+///     levelUp(f, heading.right)`, `k_fist`.
+///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the plan
+///     point `X(p)`, `f = G.forward`, `u = -G.up`, `k_fist`; the wrist `X(p) - f * o` is clamped
+///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
+///     `f * o`.
+///
+///   Blends. `blend(A, B, s)` of two hand targets: `P = P_A + (P_B - P_A) * s`; `f = f_A + (f_B -
+///   f_A) * s` normalised (`f_A` when shorter than 1e-6); `u = u_A + (u_B - u_A) * s` made
+///   orthogonal to `f` and normalised (`levelUp(f, heading.right)` when shorter than 1e-6); the
+///   grip is `B`'s when `s >= 1/2`, else `A`'s. `ready_T` below is that side's `k_ready` target.
+///
+///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)`, left
+///   `k_ready`; `k_small`/`k_medium` -> right `k_grip` on `grip(B, weapon, right)`, left
+///   `k_steady` on `B`, or `k_ready` when `leftSteadyPoint` gives `nullopt`; `k_large`/`k_arm` ->
+///   both `k_ready`; `k_melee`/`k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or
+///   `c_class == k_arm`, the left arm instead holds `k_laser` for every carrier; the right arm
+///   keeps its carrier's rule (a side-arm, small or medium gun keeps its right grip while the left
+///   arm points).
+///
+///   Switch. With `t = slotSwitchProgress(state, now) < 1`, a `k_grip`/`k_steady`/`k_laser` target
+///   `T` becomes `blend(ready_T, T, t)` -- except for a pair-carried current slot (`c_class` is
+///   `k_small` or `k_medium`), whose carrier pair swings the gun to a hand at the hand-over key `H
+///   = swingKeyframe(state, aim, current, k_hand_over)`; with `C = blendWeaponPose(H, B, 2t - 1)`
+///   the gun carried from `H` to the firing pose:
+///   - `k_small` (H beside the right flank): the right target (`k_grip`) is `blend(ready_T,
+///     grip(H, weapon, right), 2t)` while `t <= 1/2` (on `grip(H)` at `t = 1/2`, its wrist within
+///     reach on every suit, `derivedHandover`) and `grip(C, weapon, right)` after; a `k_steady` or
+///     `k_laser` left target `T` is the ready target while `t <= 1/2` and `blend(ready_T, T, 2t -
+///     1)` after, keeping its hold (a `k_laser` arm rests at the ready pose's target for the first
+///     half of a small switch, then swings up to point).
 ///   - `k_medium` (H beside the left flank; the left hand catches it and hands it to the right on
 ///     the way to the firing pose, developer 2026-09-29): the left arm is `k_grip` with target
-///     `ready_left_wrist + (fist(H) - ready_left_wrist) * 2t` while `t <= 1/2`, `fist(C)` while
-///     `t <= 3/4`, and `fist(C) + (T_left - fist(C)) * (4t - 3)` after, where `T_left` is its own
-///     final target (the laser point when the laser is shown, else the steady point `T`, or the
-///     ready wrist when that is `nullopt`), holding `k_laser` after `3/4` when the laser is shown,
-///     `k_steady` when it steadies, else still `k_grip`; the right arm is exactly the
-///     ready pose while `t <= 1/2`, then `k_grip` with target `ready_wrist + (fist(C) -
-///     ready_wrist) * (4t - 2)` while `t <= 3/4` (on the gun with the left hand at `t = 3/4`)
-///     and `fist(C)` after.
+///     `blend(ready_T, grip(H, weapon, left), 2t)` while `t <= 1/2`, `grip(C, weapon, left)` while
+///     `t <= 3/4`, and `blend(grip(C, weapon, left), T_left, 4t - 3)` after, where `T_left` is its
+///     own final target (the laser target when the laser is shown, else the steady target, or the
+///     ready target when there is none), holding `k_laser` after `3/4` when the laser is shown,
+///     `k_steady` when it steadies, else still `k_grip`; the right arm is exactly the ready pose
+///     while `t <= 1/2`, then `k_grip` with target `blend(ready_T, grip(C, weapon, right), 4t -
+///     2)` while `t <= 3/4` (on the gun beside the left hand at `t = 3/4`) and `grip(C, weapon,
+///     right)` after.
 ///   The outgoing gun (fix round 3, orchestrator decision 2026-09-29: no frame leaves a
 ///   pair-carried gun without a holder): when `slots.previous` differs from `slots.current`, `t <
-///   1` and the previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(u) =
-///   unequipSwingPose(state, aim, previous, u)`, `g(u) = fistGripPoint(O(u), previous weapon, h)`
+///   1` and the previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(v) =
+///   unequipSwingPose(state, aim, previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)`
 ///   and the targets `T_right`, `T_left` and holds of the rules above (the incoming slot's):
 ///   - The gun is handed back beside one flank at `t = 1/2` (`returnsBesideOwnFlank`: its own
 ///     flank when the incoming slot needs the hand on the other side, else the other flank: a
 ///     small gun normally the left, a medium gun the right). The hand on that flank holds it
 ///     until `t = 1/2`; the incoming slot never needs that hand before `1/2`.
 ///   - Right hand holding (a small gun beside its own flank, a medium gun beside the right flank):
-///     `k_grip` on `g(t)` for `t < 1/2`.
+///     `k_grip` on `g(t, right)` for `t < 1/2`.
 ///   - Left hand holding (a small gun beside the left flank, a medium gun beside its own flank):
 ///     the left hand cannot reach a gun still in the firing pose on every suit, so the right hand
-///     holds it first: right `k_grip` on `g(t)` for `t < k_outgoing_hand_pass` (1/12); left
-///     `k_grip` on `T_left + (g(t) - T_left) * (t / k_outgoing_hand_pass)` for `t <
-///     k_outgoing_hand_pass` and on `g(t)` for `k_outgoing_hand_pass <= t < 1/2`.
+///     holds it first: right `k_grip` on `g(t, right)` for `t < k_outgoing_hand_pass` (1/12); left
+///     `k_grip` on `blend(T_left, g(t, left), t / k_outgoing_hand_pass)` for `t <
+///     k_outgoing_hand_pass` and on `g(t, left)` for `k_outgoing_hand_pass <= t < 1/2`.
 ///   - After its release time `r` (1/2, or `k_outgoing_hand_pass` for a right hand that passes
-///     the gun on), a holding hand moves from `g(r)` to its incoming target: `g(r) + (T - g(r)) *
-///     clamp((t - r) / (a - r), 0, 1)` with `T` its incoming target at `t` and the arrival `a`
-///     1/2 for the right hand toward an incoming small gun's hand-over key, 3/4 for the right
-///     hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or `k_grip`
-///     while that is `k_ready`.
+///     the gun on), a holding hand moves from `g(r, side)` to its incoming target: `blend(g(r,
+///     side), T, clamp((t - r) / (e - r), 0, 1))` with `T` its incoming target at `t` and the
+///     arrival `e` 1/2 for the right hand toward an incoming small gun's hand-over key, 3/4 for
+///     the right hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or
+///     `k_grip` while that is `k_ready`.
 ///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
-///   While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete switch),
-///   the left arm holds `k_reload` at the target `N + (X(p) - N) * (p / 0.2)` for `p < 0.2`,
-///   `X(p)` for `0.2 <= p < 0.8` and `X(p) + (N - X(p)) * ((p - 0.8) / 0.2)` for `p >= 0.8`, with
-///   `N` the left target the rules above give (the ready wrist for the side-arm pistol) and, on
-///   `G = firingWeaponPose(state, aim, current)`: for `k_pistol_magazine` `X(p) =
+///
+///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
+///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
+///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
+///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
+///   the `k_reload` target of the plan point `X(p)`: for `k_pistol_magazine` `X(p) =
 ///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
 ///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
 ///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`), each then clamped to the
-///   left arm's reach along the shoulder line (`detail::clampedToReach(left shoulder, ., R)`): the
-///   wrist is on the plan's target where that is within reach, else at the arm's full reach
-///   toward it (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was
-///   `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead of
-///   the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for `p <
-///   0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the
-///   solved elbow), so the arm equals the ready pose at `p = 0` and returns to it continuously: no
-///   elbow jump. In those blend windows the two segment lengths may differ from the suit's by the
-///   ready pose's own offset from a two-bone solve (no numeric bound is promised); the wrist is
-///   still the solved one. The right arm is unchanged by a reload. A melee swing in flight still
-///   takes the left hand (`k_melee`) and overrides a left-hand hold of the outgoing gun or a
-///   reload. A reload, a melee swing and a left hand holding the outgoing gun each take the left
-///   hand from the laser (`k_laser`) while they run, exactly as from any other left hold.
-///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the
-///   `k_elbow_joint`/`k_wrist_joint` centres of `bodyPartPoses(state, aim.frame)`. Every other arm
-///   is `solveTwoBone(shoulder, target, upper_arm_length, forearm_length, hint)` with hint
-///   `heading.right - up` (right arm) or
-///   `-heading.right - up` (left arm), `heading = detail::headingBasis(aim.frame)`. Hence
-///   `|elbow - shoulder| == upper_arm_length` and `|wrist - elbow| == forearm_length` for every
-///   non-ready arm (except the reload blend windows above), and the wrist is on its target
-///   whenever the target is within reach. Pure.
+///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the plan
+///   point where its wrist is within reach, else the wrist is at the arm's full reach toward
+///   `X(p) - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold
+///   was `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead
+///   of the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for
+///   `p < 0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E`
+///   the solved elbow), so the arm equals the ready pose at `p = 0` and returns to it
+///   continuously: no elbow jump. In those blend windows the two segment lengths may differ from
+///   the suit's by the ready pose's own offset from a two-bone solve (no numeric bound is
+///   promised); the wrist is still the solved one. The right arm is unchanged by a reload.
+///
+///   Melee. While `meleeSwingProgress(state)` is a value `q < 1`, the left arm is `k_melee`
+///   instead; it overrides a left-hand hold of the outgoing gun or a reload. A reload, a melee
+///   swing and a left hand holding the outgoing gun each take the left hand from the laser
+///   (`k_laser`) while they run, exactly as from any other left hold.
+///
+///   Consequences. Every arm: `hand_forward` and `hand_up` unit and orthogonal (within 1e-9) and
+///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f * o` whenever
+///   that point is within reach (`|P - f * o - shoulder| <= R`), so the palm centre is then on
+///   `P`. Every non-ready arm outside the reload's elbow-blend windows: `|elbow - shoulder| ==
+///   upper_arm_length`, `|wrist - elbow| == forearm_length`. With the hand's boxes
+///   (`humanHandPoses`, animation/hand_pose.hpp), for an arm whose wrist is on its target: a
+///   `k_grip` hand whose target is `grip(X, w, side)` itself (not a blend toward or away from it)
+///   has no point above `X`'s bottom face plane (its thumb side reaches exactly `grip_span`
+///   from the palm centre, which `gripPalmPoint` puts that far under the face), and in the hand's
+///   own coordinates about the palm centre (`up` along `hand_up`) the trigger box centre of `w`
+///   on `X` has `up` strictly between the mitt's distal segment's nearer face (`-(l1 - t_d)`,
+///   `l1` the mitt's proximal length, `t_d` its half thickness) and the palm's inner face (`-c`);
+///   a `k_steady` hand whose target is the steady target itself has the palm's face toward the
+///   gun (the face through `P - u * c`) in `B`'s bottom face plane. Heading covariance: turning
+///   `aim.frame`, `aim.target` (about the vertical line through the feet), `state.look.view_yaw`
+///   and `state.melee.swing_yaw` by the same angle about world up turns every point and axis about
+///   the vertical through the feet (the left hand in a melee swing follows the latched
+///   `swing_yaw`, not `aim.frame`); translating `state.body.position` and `aim.target` translates
+///   every point. Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
     using Category = weapon::WeaponCategoryType;
+    using detail::HandTarget;
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    BodyProportions const& p = suitGeometry(state.suit_type).body_proportions;
+    suit::SuitType const suit = state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    HandGeometry const& hand = suitHand(suit);
     Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
     HumanArmPose const ready_left = detail::readyArmPose(state, heading, BodySide::k_left);
     HumanArmPose const ready_right = detail::readyArmPose(state, heading, BodySide::k_right);
+    HandTarget const ready_left_hand = detail::readyHand(suit, ready_left);
+    HandTarget const ready_right_hand = detail::readyHand(suit, ready_right);
     auto const current = static_cast<InventorySlot>(state.slots.current);
     weapon::WeaponType const held_weapon = state.loadout.weapons[static_cast<std::size_t>(current)];
-    Category const carrier = carrierClass(state.suit_type, state.loadout.weapons, current);
+    Category const carrier = carrierClass(suit, state.loadout.weapons, current);
+    auto const blend = [&](HandTarget const& from, HandTarget const& to, double s) {
+        return detail::blendedHand(from, to, s, heading.right);
+    };
+    auto const grip_on = [&](WeaponBoxPose const& box, weapon::WeaponType type, BodySide side) {
+        bool const left_side = side == BodySide::k_left;
+        return HandTarget{.palm = gripPalmPoint(box, type, suit, side),
+                          .forward = box.forward,
+                          .up = left_side ? -box.right : box.right,
+                          .grip = left_side ? HandGrip::k_fist : HandGrip::k_trigger};
+    };
+    auto const fist_along = [&](Vec3<Length> const& wrist, Vec3<double> const& forward) {
+        return detail::handFromWrist(suit, wrist, forward, detail::levelUp(forward, heading.right),
+                                     HandGrip::k_fist);
+    };
+    WeaponBoxPose grip_box{};
+    if (carrier == Category::k_side_arm || carrier == Category::k_small ||
+        carrier == Category::k_medium) {
+        grip_box = firingWeaponPose(state, aim, current);
+        grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
+    }
 
     HandHold left_hold = HandHold::k_ready;
     HandHold right_hold = HandHold::k_ready;
-    Vec3<Length> left_target = ready_left.wrist;
-    Vec3<Length> right_target = ready_right.wrist;
+    HandTarget left = ready_left_hand;
+    HandTarget right = ready_right_hand;
     switch (carrier) {
         case Category::k_side_arm:
         case Category::k_small:
         case Category::k_medium: {
-            WeaponBoxPose grip = firingWeaponPose(state, aim, current);
-            grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
-            WeaponBoxPose const box = detail::loweredBox(grip, detail::handRadius(state.suit_type));
             right_hold = HandHold::k_grip;
-            right_target = fistGripPoint(grip, held_weapon, detail::handRadius(state.suit_type));
+            right = grip_on(grip_box, held_weapon, BodySide::k_right);
             if (carrier == Category::k_side_arm) break;
+            WeaponBoxPose steady_box = grip_box;
+            steady_box.center = grip_box.center - grip_box.up * MilliMeterF64{hand.palm_half.up} -
+                                grip_box.forward * to_palm;
             std::optional<Vec3<Length>> const steady =
-                leftSteadyPoint(box, ready_left.shoulder, reach * k_steady_reach_fraction);
+                leftSteadyPoint(steady_box, ready_left.shoulder, reach * k_steady_reach_fraction);
             if (steady.has_value()) {
                 left_hold = HandHold::k_steady;
-                left_target = *steady;
+                left = detail::handFromWrist(suit, *steady, grip_box.forward, -grip_box.up,
+                                             HandGrip::k_open);
             }
             break;
         }
@@ -501,98 +681,88 @@ namespace detail {
     }
     if (laserShown(state) || carrier == Category::k_arm) {
         left_hold = HandHold::k_laser;
-        left_target = ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction);
+        left = fist_along(ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
+                          aim.frame);
     }
 
     double const switch_progress = slotSwitchProgress(state, now);
     bool const pair_carried = carrier == Category::k_small || carrier == Category::k_medium;
     if (switch_progress < 1.0 && pair_carried) {
-        Length const hand_radius = detail::handRadius(state.suit_type);
         WeaponBoxPose const hand_over = swingKeyframe(state, aim, current, SwingKey::k_hand_over);
-        Vec3<Length> const catch_point = fistGripPoint(hand_over, held_weapon, hand_radius);
-        WeaponBoxPose grip = firingWeaponPose(state, aim, current);
-        grip.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
-        WeaponBoxPose const carried = blendWeaponPose(hand_over, grip, 2.0 * switch_progress - 1.0);
-        Vec3<Length> const carried_point = fistGripPoint(carried, held_weapon, hand_radius);
+        WeaponBoxPose const carried =
+            blendWeaponPose(hand_over, grip_box, 2.0 * switch_progress - 1.0);
         if (carrier == Category::k_small) {
             if (switch_progress <= 0.5) {
-                right_target =
-                    ready_right.wrist + (catch_point - ready_right.wrist) * (2.0 * switch_progress);
-                if (left_hold != HandHold::k_ready) left_target = ready_left.wrist;
+                right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
+                              2.0 * switch_progress);
+                if (left_hold != HandHold::k_ready) left = ready_left_hand;
             } else {
-                right_target = carried_point;
+                right = grip_on(carried, held_weapon, BodySide::k_right);
                 if (left_hold != HandHold::k_ready) {
-                    left_target = ready_left.wrist +
-                                  (left_target - ready_left.wrist) * (2.0 * switch_progress - 1.0);
+                    left = blend(ready_left_hand, left, 2.0 * switch_progress - 1.0);
                 }
             }
         } else {
-            Vec3<Length> const final_left = left_target;
+            HandTarget const final_left = left;
+            HandTarget const left_on_carried = grip_on(carried, held_weapon, BodySide::k_left);
             bool const steadies = left_hold == HandHold::k_steady;
             bool const lasers = left_hold == HandHold::k_laser;
             left_hold = HandHold::k_grip;
             if (switch_progress <= 0.5) {
-                left_target =
-                    ready_left.wrist + (catch_point - ready_left.wrist) * (2.0 * switch_progress);
+                left = blend(ready_left_hand, grip_on(hand_over, held_weapon, BodySide::k_left),
+                             2.0 * switch_progress);
                 right_hold = HandHold::k_ready;
             } else if (switch_progress <= 0.75) {
-                left_target = carried_point;
-                right_target = ready_right.wrist +
-                               (carried_point - ready_right.wrist) * (4.0 * switch_progress - 2.0);
+                left = left_on_carried;
+                right = blend(ready_right_hand, grip_on(carried, held_weapon, BodySide::k_right),
+                              4.0 * switch_progress - 2.0);
             } else {
-                left_target =
-                    carried_point + (final_left - carried_point) * (4.0 * switch_progress - 3.0);
+                left = blend(left_on_carried, final_left, 4.0 * switch_progress - 3.0);
                 if (steadies) left_hold = HandHold::k_steady;
                 if (lasers) left_hold = HandHold::k_laser;
-                right_target = carried_point;
+                right = grip_on(carried, held_weapon, BodySide::k_right);
             }
         }
     } else if (switch_progress < 1.0) {
-        if (left_hold != HandHold::k_ready) {
-            left_target = ready_left.wrist + (left_target - ready_left.wrist) * switch_progress;
-        }
+        if (left_hold != HandHold::k_ready) left = blend(ready_left_hand, left, switch_progress);
         if (right_hold != HandHold::k_ready) {
-            right_target = ready_right.wrist + (right_target - ready_right.wrist) * switch_progress;
+            right = blend(ready_right_hand, right, switch_progress);
         }
     }
     auto const previous = static_cast<InventorySlot>(state.slots.previous);
-    Category const outgoing = carrierClass(state.suit_type, state.loadout.weapons, previous);
+    Category const outgoing = carrierClass(suit, state.loadout.weapons, previous);
     bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
     if (state.slots.previous != state.slots.current && switch_progress < 1.0 && outgoing_pair) {
-        Length const hand_radius = detail::handRadius(state.suit_type);
         weapon::WeaponType const outgoing_weapon =
             state.loadout.weapons[static_cast<std::size_t>(previous)];
-        auto const grip_at = [&](double t) {
-            return fistGripPoint(unequipSwingPose(state, aim, previous, t), outgoing_weapon,
-                                 hand_radius);
+        auto const grip_at = [&](double v, BodySide side) {
+            return grip_on(unequipSwingPose(state, aim, previous, v), outgoing_weapon, side);
         };
         bool const reverse = returnsBesideOwnFlank(state, previous);
         bool const left_holds = (outgoing == Category::k_small) != reverse;
         double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
         if (switch_progress < right_release) {
             right_hold = HandHold::k_grip;
-            right_target = grip_at(switch_progress);
+            right = grip_at(switch_progress, BodySide::k_right);
         } else {
             double const arrival = carrier == Category::k_small    ? 0.5
                                    : carrier == Category::k_medium ? 0.75
                                                                    : 1.0;
             double const s =
                 std::clamp((switch_progress - right_release) / (arrival - right_release), 0.0, 1.0);
-            Vec3<Length> const release = grip_at(right_release);
-            right_target = release + (right_target - release) * s;
+            right = blend(grip_at(right_release, BodySide::k_right), right, s);
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
         }
         if (left_holds) {
             if (switch_progress < k_outgoing_hand_pass) {
-                left_target = left_target + (grip_at(switch_progress) - left_target) *
-                                                (switch_progress / k_outgoing_hand_pass);
+                left = blend(left, grip_at(switch_progress, BodySide::k_left),
+                             switch_progress / k_outgoing_hand_pass);
                 left_hold = HandHold::k_grip;
             } else if (switch_progress < 0.5) {
-                left_target = grip_at(switch_progress);
+                left = grip_at(switch_progress, BodySide::k_left);
                 left_hold = HandHold::k_grip;
             } else {
-                Vec3<Length> const release = grip_at(0.5);
-                left_target = release + (left_target - release) * (2.0 * switch_progress - 1.0);
+                left = blend(grip_at(0.5, BodySide::k_left), left, 2.0 * switch_progress - 1.0);
                 if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
             }
         }
@@ -602,123 +772,112 @@ namespace detail {
     double ready_elbow_share = 0.0;
     if (reload.has_value()) {
         WeaponBoxPose const held = firingWeaponPose(state, aim, current);
-        double const p = reload->progress;
-        Vec3<Length> const normal = left_target;
-        Vec3<Length> on{};
+        double const progress = reload->progress;
+        HandTarget const normal = left;
+        Vec3<Length> point{};
         if (reload->kind == ReloadKind::k_pistol_magazine) {
-            on = detail::pistolMagazineCenter(held, p).value_or(
-                triggerGripPoint(held, weapon::WeaponType::k_pistol));
+            point = detail::pistolMagazineCenter(held, progress)
+                        .value_or(triggerGripPoint(held, weapon::WeaponType::k_pistol));
         } else {
-            on = detail::shotgunBreechPoint(
-                held, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad());
+            point = detail::shotgunBreechPoint(
+                held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
         }
-        on = detail::clampedToReach(ready_left.shoulder, on, reach);
+        Vec3<Length> const wrist =
+            detail::clampedToReach(ready_left.shoulder, point - held.forward * to_palm, reach);
+        HandTarget const on =
+            detail::handFromWrist(suit, wrist, held.forward, -held.up, HandGrip::k_fist);
         if (left_hold == HandHold::k_ready) {
             left_hint = detail::readyElbowHint(ready_left, left_hint);
-            ready_elbow_share = p < k_reload_hand_in ? 1.0 - (p / k_reload_hand_in)
-                                : p >= k_reload_hand_out
-                                    ? (p - k_reload_hand_out) / (1.0 - k_reload_hand_out)
+            ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)
+                                : progress >= k_reload_hand_out
+                                    ? (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out)
                                     : 0.0;
         }
         left_hold = HandHold::k_reload;
-        if (p < k_reload_hand_in) {
-            left_target = normal + (on - normal) * (p / k_reload_hand_in);
-        } else if (p < k_reload_hand_out) {
-            left_target = on;
+        if (progress < k_reload_hand_in) {
+            left = blend(normal, on, progress / k_reload_hand_in);
+        } else if (progress < k_reload_hand_out) {
+            left = on;
         } else {
-            left_target =
-                on + (normal - on) * ((p - k_reload_hand_out) / (1.0 - k_reload_hand_out));
+            left = blend(on, normal, (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out));
         }
     }
     std::optional<double> const swing = meleeSwingProgress(state);
     if (swing.has_value() && *swing < 1.0) {
         left_hold = HandHold::k_melee;
-        left_target = meleeHandPoint(state, *swing);
+        left = fist_along(meleeHandPoint(state, *swing), detail::meleeHandDirection(state, *swing));
     }
 
     HumanArmPoses poses{.left = ready_left, .right = ready_right};
     if (left_hold != HandHold::k_ready) {
         Vec3<double> const hint =
             left_hold == HandHold::k_reload ? left_hint : -heading.right - world_up;
-        poses.left = detail::solvedArmPose(state, ready_left, left_target, hint, left_hold);
+        poses.left = detail::solvedArmPose(state, ready_left, left, hint, left_hold);
         if (left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
             poses.left.elbow =
                 poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
         }
     }
     if (right_hold != HandHold::k_ready) {
-        poses.right = detail::solvedArmPose(state, ready_right, right_target,
-                                            heading.right - world_up, right_hold);
+        poses.right =
+            detail::solvedArmPose(state, ready_right, right, heading.right - world_up, right_hold);
     }
     return poses;
 }
 
-/// \brief The laser box on `state`'s left wrist, built into the suit and drawn for every agent.
+/// \brief The laser box on the back of `state`'s left hand, built into the suit and drawn for
+///   every agent.
 /// \pre as `humanArmPoses`.
-/// \detail On the left arm of `humanArmPoses(state, aim, now)` with elbow `E`, wrist `W` and `a =
-///   unit(W - E)`: `forward = a` (the forearm's direction); `up` = world up made orthogonal to
-///   `a` and normalised, or, when that is shorter than 1e-6, `h.right` (`h =
-///   detail::headingBasis(aim.frame)`) made orthogonal to `a` and normalised; `right =
-///   cross(forward, up)`. The axes are unit and orthogonal with `up == cross(right, forward)`.
-///   With `r` the suit's `arm_radius` and `h_r` its hand sphere radius (`r * 6/5`): half extents
-///   `(r * 3/10, r / 5, r / 2)` (right, up, forward: a flat box half a hand long, every half
-///   extent half of the PLAN-wrist-laser box), centre `W - a * (r / 2) + up * (h_r + r / 5)`. So
-///   it sits on top of the fist like a watch: its bottom face lies in the plane tangent to the
-///   hand sphere (centre `W`, radius `h_r`) at its top point `W + up * h_r`, touching the sphere
-///   there at the centre of its bottom face's front edge, and its rear half reaches back over the
-///   forearm; its front face centre is `W + up * (h_r + r / 5)`, straight above the wrist centre.
-///   Why above the fist and not on the forearm behind it (PLAN-laser-beam-glow fix round 1,
-///   orchestrator decision D21): the pointed arm runs from the shoulder, not the eye, so the
-///   forearm deviates about 9 to 11 degrees from the line to the aim target; a beam leaving a box
-///   on the forearm one hand radius behind the wrist at height `< 1.5 * r` passes through the
-///   fist. Clearance promise (decision D22): while the left arm of `humanArmPoses(state, aim,
-///   now)` is the pointed laser arm -- hold `k_laser` at its final laser target, i.e. not in a
-///   slot switch (`slotSwitchProgress(state, now) == 1`) and not in a melee swing
-///   (`meleeSwingProgress(state)` is not a value `< 1`) -- and `aim.target` is at least 0.5 m from
-///   `eyePoint(state)`, the segment from `wristLaserPoint` to `aim.target` stays outside the hand
-///   sphere (centre `W`, radius `h_r`) by at least `r / 10` (a pose-side clearance margin), for
-///   every suit, every carrier and every pitch in [-45, 45] degrees (measured: at least 0.18 * r
-///   for targets 0.5 m to 10 m out). No clearance is promised in the transient states where the
-///   beam may still be drawn but the arm is not pointed: the first half of a small switch (arm
-///   resting at the ready wrist), a `k_medium` switch while `t <= 3/4` (the left hand gripping)
-///   and the blend after it, and a melee swing; nor for `aim.target` closer than 0.5 m, nor with
-///   the laser not shown (no beam). Heading covariance: rotating
-///   `aim.frame` (and with it the heading) about the world vertical by an angle, all else equal,
-///   rotates the box (centre and axes) about the vertical line through `state.body.position` by
-///   the same angle (except while `meleeSwingProgress(state)` (animation/weapon_progress.hpp) is a
-///   value
-///   `< 1`, when the left hand follows the latched `state.melee.swing_yaw`); translating
-///   `state.body.position` translates it. Pure.
+/// \detail With `L = humanArmPoses(state, aim, now).left`, `P = palmCenter(state.suit_type, L)`,
+///   `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's
+///   digit half thickness (every digit's) and `ar` the suit's `arm_radius`: `forward = f`, `up =
+///   u`, `right = cross(f, u)` (so `up == cross(right, forward)`, orthonormal within 1e-9); half
+///   extents `(ar * 3/10, ar / 5, ar / 2)` (right, up, forward); centre `P + u * (c + ar / 5) + f
+///   * (b + t - ar / 2)`. So its bottom face lies on the palm's top face (the back of the hand,
+///   `u * c` above `P`) and its front face centre is `P + u * (c + ar / 5) + f * (b + t)`, in the
+///   plane `b + t` ahead of the palm centre, the closed hand's foremost plane.
+///   Clearance promise: while the left arm is the pointed laser arm (hold `k_laser` at its final
+///   target: `slotSwitchProgress(state, now) == 1` and `meleeSwingProgress(state)` not a value
+///   `< 1`) and `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from
+///   `wristLaserPoint` to `aim.target` enters no box of the left hand (`humanHandPoses`), for
+///   every suit, every carrier and every pitch in [-45, 45] degrees. Why: the pointed hand is
+///   `k_fist` with `f = aim.frame`, so every hand box lies at or below `u = c` and at or behind
+///   `f = b + t` about `P`; the beam starts `ar / 5` above `u = c` on that front plane, and a
+///   target ahead of it (positive `f` component of the beam) never comes back behind the plane,
+///   while a close target behind it lies above the hand (the eye sits above the left shoulder the
+///   arm points from, so the beam's `u` stays above `c`). No promise in the transient states (a
+///   switch in progress, a melee swing), for a closer target, or with the laser not shown.
+///   Heading covariance: rotating `aim.frame` (and with it the heading) about the world vertical
+///   by an angle, all else equal, rotates the box (centre and axes) about the vertical line
+///   through `state.body.position` by the same angle (except while `meleeSwingProgress(state)`
+///   is a value `< 1`, when the left hand follows the latched `state.melee.swing_yaw`);
+///   translating `state.body.position` translates it. Pure.
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
     HumanArmPose const left = humanArmPoses(state, aim, now).left;
-    Vec3<double> const forward = normalized(left.wrist - left.elbow);
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
-    Vec3<double> up = world_up - forward * dot(world_up, forward);
-    if (magnitude(up) < 1e-6) {
-        Vec3<double> const side = detail::headingBasis(aim.frame).right;
-        up = side - forward * dot(side, forward);
-    }
-    up = normalized(up);
-    Vec3<double> const right = cross(forward, up);
+    HandGeometry const& hand = suitHand(state.suit_type);
+    Vec3<double> const forward = left.hand_forward;
+    Vec3<double> const up = left.hand_up;
     Length const r = MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius};
-    Length const hand_radius = detail::handRadius(state.suit_type);
-    return WeaponBoxPose{
-        .center = left.wrist - forward * (r * 0.5) + up * (hand_radius + r * (1.0 / 5.0)),
-        .forward = forward,
-        .right = right,
-        .up = up,
-        .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
+    Length const palm_top = MilliMeterF64{hand.palm_half.up};
+    Length const front = MilliMeterF64{hand.palm_half.forward +
+                                       hand.digits[toUnderlying(Digit::k_index)].half_thickness};
+    return WeaponBoxPose{.center = palmCenter(state.suit_type, left) +
+                                   up * (palm_top + r * (1.0 / 5.0)) + forward * (front - r * 0.5),
+                         .forward = forward,
+                         .right = cross(forward, up),
+                         .up = up,
+                         .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
 }
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now)`,
-///   `center + forward * half_extents.z`, i.e. `W + up * (h_r + r / 5)` in `wristLaserBox`'s
-///   symbols. While the left arm is the pointed laser arm (not mid-switch, not mid-swing) and
-///   `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from here to `aim.target`
-///   clears the left hand sphere (centre `W`, radius `h_r`) by at least `r / 10` for every suit,
-///   carrier and pitch in [-45, 45] degrees; the transient states make no promise (see
-///   `wristLaserBox`). Heading covariant like `wristLaserBox` (rotates about the
-///   vertical through `state.body.position` with the heading). Pure.
+///   `center + forward * half_extents.z`, i.e. `P + u * (c + ar / 5) + f * (b + t)` in
+///   `wristLaserBox`'s symbols. While the left arm is the pointed laser arm (not mid-switch, not
+///   mid-swing) and `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from here
+///   to `aim.target` enters no box of the left hand for every suit, carrier and pitch in [-45, 45]
+///   degrees; the transient states make no promise (see `wristLaserBox`). Heading covariant like
+///   `wristLaserBox` (rotates about the vertical through `state.body.position` with the heading).
+///   Pure.
 /// \pre as `humanArmPoses`.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now) {

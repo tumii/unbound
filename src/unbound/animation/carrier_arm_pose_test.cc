@@ -893,12 +893,12 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
     EXPECT_LT(lengthMm(magnitude(chaingun->center - h.center)), 1e-6);
     EXPECT_NEAR(dot(chaingun->forward, h.forward), 1.0, 1e-9);
     EXPECT_NEAR(dot(chaingun->up, h.up), 1.0, 1e-9);
-    Vec3<Length> const grip = fistGripPoint(
+    Vec3<Length> const grip = gripPalmPoint(
         h, agent->loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-        detail::handRadius(agent->suit_type));
+        agent->suit_type, BodySide::k_right);
     HumanArmPoses const arms = humanArmPoses(*agent, aim, half);
-    EXPECT_LT(lengthMm(magnitude(arms.right.wrist - grip)), 1e-6)
-        << "the right wrist is on the hand-over grip";
+    EXPECT_LT(lengthMm(magnitude(palmCenter(agent->suit_type, arms.right) - grip)), 1e-6)
+        << "the right palm is on the hand-over grip";
 }
 
 // --- hand-over ---
@@ -1318,10 +1318,10 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
 }
 
 // The fix-round-3 invariant: every frame of an unequip the outgoing pair-carried gun has a holder
-// -- a human wrist on its fistGripPoint (k_on_target 0.01 mm) or a pair member's effector on its
-// end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot of the
-// default loadout (plus the railgun in the arm slot), every incoming slot, pitches -45..+45 and t
-// over the whole switch.
+// -- a human palm on that hand's gripPalmPoint (k_on_target 0.01 mm) or a pair member's effector
+// on its end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot
+// of the default loadout (plus the railgun in the arm slot), every incoming slot, pitches
+// -45..+45 and t over the whole switch.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1354,10 +1354,12 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                         std::optional<WeaponBoxPose> const box =
                             weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
                         ASSERT_TRUE(box.has_value());
-                        Vec3<Length> const grip = fistGripPoint(*box, w, detail::handRadius(suit));
                         HumanArmPoses const hands = humanArmPoses(state, aim, k_now);
-                        double best_hand = std::min(lengthMm(magnitude(hands.left.wrist - grip)),
-                                                    lengthMm(magnitude(hands.right.wrist - grip)));
+                        double best_hand = std::min(
+                            lengthMm(magnitude(palmCenter(suit, hands.left) -
+                                               gripPalmPoint(*box, w, suit, BodySide::k_left))),
+                            lengthMm(magnitude(palmCenter(suit, hands.right) -
+                                               gripPalmPoint(*box, w, suit, BodySide::k_right))));
                         double best_member = 1e18;
                         CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
                         for (std::size_t i = 0; i < poses.count; ++i) {
