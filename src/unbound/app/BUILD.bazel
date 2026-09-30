@@ -227,6 +227,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/sync",
         "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

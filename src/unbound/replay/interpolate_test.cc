@@ -134,6 +134,24 @@ TEST(InterpolateWorldTest, HalfwayAgentPositionAndVelocityAreTheMidpoints) {
     EXPECT_QUANTITY_EQ(ExactSpeed{-1000 * (mm / s)}, one->body.velocity.z);
 }
 
+TEST(InterpolateWorldTest, AnOddPositionDifferenceRoundsTheMidpointToANeighbouringMm) {
+    WorldState a = worldA();
+    WorldState b = worldB();
+    a.agents[0].body.position = pointMm(0, 0, 0);
+    b.agents[0].body.position = pointMm(3, 0, -3);
+    PlayerState const* one = agentOf(interpolateWorld(a, b, 0.5), 1);
+    ASSERT_NE(one, nullptr);
+    // 1.5 mm and -1.5 mm: the nearest mm is either neighbour (the tie direction is not promised).
+    std::int64_t const x = toMillimeters(one->body.position.x);
+    std::int64_t const z = toMillimeters(one->body.position.z);
+    EXPECT_TRUE(x == 1 || x == 2) << x;
+    EXPECT_TRUE(z == -1 || z == -2) << z;
+    // A quarter of the way is 0.75 mm, unambiguously 1 mm.
+    PlayerState const* quarter = agentOf(interpolateWorld(a, b, 0.25), 1);
+    ASSERT_NE(quarter, nullptr);
+    expectPoint(pointMm(1, 0, -1), quarter->body.position);
+}
+
 TEST(InterpolateWorldTest, HalfwayTickIsTheMidpointTick) {
     WorldState const mid = interpolateWorld(worldA(), worldB(), 0.5);
     EXPECT_EQ(toNanos(mid.tick), 1'010'000'000);
@@ -158,7 +176,8 @@ TEST(InterpolateWorldTest, YawAcrossTheWrapTakesTheShortArc) {
     WorldState a = worldA();
     WorldState b = worldB();
     a.agents[0].look.view_yaw = 100;
-    b.agents[0].look.view_yaw = 65236;  // -400 across the wrap
+    // -400 across the wrap.
+    b.agents[0].look.view_yaw = 65236;
     PlayerState const* back = agentOf(interpolateWorld(a, b, 0.5), 1);
     ASSERT_NE(back, nullptr);
     EXPECT_EQ(back->look.view_yaw, 65436);
