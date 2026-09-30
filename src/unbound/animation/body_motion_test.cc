@@ -409,6 +409,191 @@ TEST(TorsoSkeletonPoseTest, TurningTheHeadingRotatesTheWholePoseAboutTheVertical
     }
 }
 
+// --- the drop and the leg rule (PLAN-body-motion) ---
+
+// Test inputs, not tuning values: a knee bend well inside the hip-to-ankle distance, alone and
+// with every other field.
+constexpr Length k_drop = 60.0 * mm;
+std::array<BodyMotion, 3> const k_drop_bases = {
+    BodyMotion{}, BodyMotion{.root_pitch = 0.2, .root_roll = -0.15},
+    BodyMotion{.root_pitch = -0.2, .root_roll = 0.25, .torso_pitch = 0.4, .head_pitch = 0.35}};
+
+struct LegBones {
+    Bone thigh;
+    Bone shin;
+    Bone foot;
+};
+constexpr std::array<LegBones, 2> k_legs = {
+    LegBones{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+    LegBones{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}};
+
+bool isLegBone(std::size_t i) {
+    for (LegBones const& leg : k_legs) {
+        if (i == toUnderlying(leg.thigh) || i == toUnderlying(leg.shin) ||
+            i == toUnderlying(leg.foot)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+BodyMotion dropped(BodyMotion m, Length d) {
+    m.drop = d;
+    return m;
+}
+
+// How far `knee` lies ahead, along `forward`, of the line from `hip` to `ankle`.
+Length kneeAhead(Vec3<Length> const& hip, Vec3<Length> const& knee, Vec3<Length> const& ankle,
+                 Vec3<double> const& forward) {
+    Vec3<Length> const line = ankle - hip;
+    Length const len = magnitude(line);
+    Vec3<double> const along{(line.x / len).numerical_value_in(mp_units::one),
+                             (line.y / len).numerical_value_in(mp_units::one),
+                             (line.z / len).numerical_value_in(mp_units::one)};
+    Vec3<Length> const rel = knee - hip;
+    return dot(rel - along * dot(rel, along), forward);
+}
+
+TEST(TorsoSkeletonPoseTest, ADropKeepsTheLegSegmentLengths) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        SkeletonPose const rest = restSkeletonPose(state, k_aims[1]);
+        for (BodyMotion const& base : k_drop_bases) {
+            SkeletonPose const posed = torsoSkeletonPose(state, k_aims[1], dropped(base, k_drop));
+            for (LegBones const& leg : k_legs) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit));
+                EXPECT_QUANTITY_NEAR(
+                    magnitude(bone(rest, leg.shin).origin - bone(rest, leg.thigh).origin),
+                    magnitude(bone(posed, leg.shin).origin - bone(posed, leg.thigh).origin),
+                    1e-6 * mm);
+                EXPECT_QUANTITY_NEAR(
+                    magnitude(bone(rest, leg.foot).origin - bone(rest, leg.shin).origin),
+                    magnitude(bone(posed, leg.foot).origin - bone(posed, leg.shin).origin),
+                    1e-6 * mm);
+            }
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseTest, ADropBendsTheKneeAheadOfTheLineFromHipToAnkle) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            for (BodyMotion const& base : k_drop_bases) {
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, dropped(base, k_drop));
+                Vec3<double> const forward = bone(posed, Bone::k_pelvis).forward;
+                for (LegBones const& leg : k_legs) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit));
+                    EXPECT_GT(kneeAhead(bone(posed, leg.thigh).origin, bone(posed, leg.shin).origin,
+                                        bone(posed, leg.foot).origin, forward),
+                              0.0 * mm);
+                }
+            }
+        }
+    }
+}
+
+// The feet stay planted and every bone above the legs is lowered by the drop along the root
+// transform's up (the pelvis' up), axes unchanged.
+TEST(TorsoSkeletonPoseTest, ADropLowersTheBodyAboveTheLegsAndLeavesTheFeet) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            for (BodyMotion const& base : k_drop_bases) {
+                SkeletonPose const upright = torsoSkeletonPose(state, aim, base);
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, dropped(base, k_drop));
+                Vec3<Length> const lowered = bone(upright, Bone::k_pelvis).up * k_drop;
+                for (std::size_t i = 0; i < k_bone_count; ++i) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                    if (isLegBone(i)) continue;
+                    expectVecNear(upright.bones[i].origin - lowered, posed.bones[i].origin,
+                                  1e-9 * mm);
+                    expectDirNear(upright.bones[i].right, posed.bones[i].right, 1e-12);
+                    expectDirNear(upright.bones[i].forward, posed.bones[i].forward, 1e-12);
+                    expectDirNear(upright.bones[i].up, posed.bones[i].up, 1e-12);
+                }
+                for (LegBones const& leg : k_legs) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " foot");
+                    expectVecNear(bone(upright, leg.foot).origin, bone(posed, leg.foot).origin,
+                                  1e-9 * mm);
+                    expectDirNear(bone(upright, leg.foot).forward, bone(posed, leg.foot).forward,
+                                  1e-12);
+                    expectDirNear(bone(upright, leg.foot).up, bone(posed, leg.foot).up, 1e-12);
+                }
+            }
+        }
+    }
+}
+
+// Combined with a root pitch the feet sit at their rest places under the root transform, which
+// the same motion without a drop gives.
+TEST(TorsoSkeletonPoseTest, ADropWithARootPitchPlantsTheFeetWhereTheRootTransformPutsThem) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        BodyMotion const leaning{.root_pitch = k_angle};
+        SkeletonPose const rest = restSkeletonPose(state, k_aims[0]);
+        SkeletonPose const upright = torsoSkeletonPose(state, k_aims[0], leaning);
+        SkeletonPose const posed = torsoSkeletonPose(state, k_aims[0], dropped(leaning, k_drop));
+        for (LegBones const& leg : k_legs) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit));
+            EXPECT_FALSE(sameFrame(bone(rest, leg.foot), bone(posed, leg.foot)));
+            expectVecNear(bone(upright, leg.foot).origin, bone(posed, leg.foot).origin, 1e-9 * mm);
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseTest, UnderADropEveryFrameIsOrthonormalAndKeepsItsParentDistance) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            for (BodyMotion const& base : k_drop_bases) {
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, dropped(base, k_drop));
+                for (std::size_t i = 0; i < k_bone_count; ++i) {
+                    BoneFrame const& f = posed.bones[i];
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                    EXPECT_NEAR(magnitude(f.right), 1.0, 1e-12);
+                    EXPECT_NEAR(magnitude(f.forward), 1.0, 1e-12);
+                    EXPECT_NEAR(magnitude(f.up), 1.0, 1e-12);
+                    EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-12);
+                    EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-12);
+                    expectDirNear(f.up, cross(f.right, f.forward), 1e-12);
+                    std::optional<Bone> const parent = boneParent(static_cast<Bone>(i));
+                    if (!parent.has_value()) continue;
+                    EXPECT_QUANTITY_NEAR(
+                        magnitude(rest.bones[i].origin - bone(rest, *parent).origin),
+                        magnitude(f.origin - bone(posed, *parent).origin), 1e-6 * mm);
+                }
+            }
+        }
+    }
+}
+
+// Boundary: a very small positive drop still gives finite frames with the knee ahead.
+TEST(TorsoSkeletonPoseTest, AVerySmallDropGivesFiniteFramesWithTheKneeAhead) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        SkeletonPose const posed = torsoSkeletonPose(state, k_aims[0], {.drop = 1e-3 * mm});
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            BoneFrame const& f = posed.bones[i];
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            EXPECT_TRUE(std::isfinite(f.origin.x.numerical_value_in(mm)));
+            EXPECT_TRUE(std::isfinite(f.origin.y.numerical_value_in(mm)));
+            EXPECT_TRUE(std::isfinite(f.origin.z.numerical_value_in(mm)));
+            EXPECT_TRUE(std::isfinite(f.forward.x) && std::isfinite(f.forward.y) &&
+                        std::isfinite(f.forward.z));
+            EXPECT_TRUE(std::isfinite(f.up.x) && std::isfinite(f.up.y) && std::isfinite(f.up.z));
+        }
+        Vec3<double> const forward = bone(posed, Bone::k_pelvis).forward;
+        for (LegBones const& leg : k_legs) {
+            EXPECT_GT(kneeAhead(bone(posed, leg.thigh).origin, bone(posed, leg.shin).origin,
+                                bone(posed, leg.foot).origin, forward),
+                      0.0 * mm)
+                << suit::name(suit);
+        }
+    }
+}
+
 TEST(TorsoSkeletonPoseTest, OnlyTheHeadingOfTheAimMatters) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
