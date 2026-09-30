@@ -68,4 +68,10 @@ void PlaybackClock::jumpTo(NanosecondI64 t) {
     ++m_jumps;
 }
 
+void PlaybackClock::setEnd(NanosecondI64 end) {
+    assert(m_start <= end);
+    m_end = end;
+    m_position = clamped(m_position);
+}
+
 }  // namespace unbound::replay

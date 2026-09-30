@@ -47,6 +47,11 @@ class PlaybackClock {
     void jumpBy(NanosecondI64 delta);
     /// \brief Position = t, clamped to [start, end]; speed and pause unchanged; `jumps()` + 1.
     void jumpTo(NanosecondI64 t);
+    /// \brief Moves the end to `end` (a growing live buffer, PLAN-live-spooling); the position is
+    ///   clamped to [start, new end]; speed, pause and `jumps()` are unchanged (a clamp is not a
+    ///   jump). Later calls (`advance`, the jumps, `togglePause`) use the new end.
+    /// \pre start <= end.
+    void setEnd(NanosecondI64 end);
 
     /// \brief The current recording time, always within [start, end].
     [[nodiscard]] NanosecondI64 position() const { return m_position; }
@@ -58,7 +63,7 @@ class PlaybackClock {
     [[nodiscard]] std::uint64_t jumps() const { return m_jumps; }
     /// \brief The `start` the clock was constructed with.
     [[nodiscard]] NanosecondI64 start() const { return m_start; }
-    /// \brief The `end` the clock was constructed with.
+    /// \brief The current end: the constructor's, or the last `setEnd`'s.
     [[nodiscard]] NanosecondI64 end() const { return m_end; }
 
    private:

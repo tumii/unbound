@@ -50,65 +50,80 @@ auto atOrAfterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
 }  // namespace
 
 ReplayReader::ReplayReader(DecodedReplay replay) : m_replay(std::move(replay)) {
-    for (std::size_t i = 0; i < m_replay.records.size(); ++i) {
-        Record const& record = m_replay.records[i];
-        switch (record.kind) {
-            case RecordKind::k_world_key:
-                m_segments.push_back({i});
-                m_worlds.push_back(WorldEntry{record.time, m_segments.size() - 1, 0});
-                m_viewer_events.push_back(ViewerEntry{record.time, std::nullopt});
-                break;
-            case RecordKind::k_world_delta:
-                if (m_segments.empty()) break;
-                m_segments.back().push_back(i);
-                m_worlds.push_back(
-                    WorldEntry{record.time, m_segments.size() - 1, m_segments.back().size() - 1});
-                break;
-            case RecordKind::k_viewer:
-                if (record.payload.size() != k_viewer_payload_bytes) break;
-                m_viewer_events.push_back(
-                    ViewerEntry{record.time, viewerFromPayload(record.payload)});
-                break;
-            case RecordKind::k_message: {
-                std::optional<MessageType> const type = typeOf(record.payload);
-                if (!type) break;
-                if (isConvergentMessage(*type)) {
-                    m_convergent[*type].push_back(MessageEntry{record.time, i});
-                } else {
-                    m_one_shots.push_back(MessageEntry{record.time, i});
-                }
-                break;
-            }
-            case RecordKind::k_input_key:
-            case RecordKind::k_input_delta:
-            case RecordKind::k_own_controls:
-                break;
-        }
-    }
+    for (std::size_t i = 0; i < m_replay.records.size(); ++i) indexRecord(i);
     if (m_worlds.empty()) throw std::runtime_error("replay has no world");
+}
+
+ReplayReader::ReplayReader(Header header) : m_replay(DecodedReplay{std::move(header), {}, false}) {}
+
+void ReplayReader::append(std::vector<Record> records) {
+    std::size_t const first = m_replay.records.size();
+    m_replay.records.insert(m_replay.records.end(), std::make_move_iterator(records.begin()),
+                            std::make_move_iterator(records.end()));
+    for (std::size_t i = first; i < m_replay.records.size(); ++i) indexRecord(i);
+}
+
+void ReplayReader::indexRecord(std::size_t index) {
+    Record const& record = m_replay.records[index];
+    switch (record.kind) {
+        case RecordKind::k_world_key:
+            m_segments.push_back({index});
+            m_worlds.push_back(WorldEntry{record.time, m_segments.size() - 1, 0});
+            m_viewer_events.push_back(ViewerEntry{record.time, std::nullopt});
+            break;
+        case RecordKind::k_world_delta:
+            if (m_segments.empty()) break;
+            m_segments.back().push_back(index);
+            m_worlds.push_back(
+                WorldEntry{record.time, m_segments.size() - 1, m_segments.back().size() - 1});
+            break;
+        case RecordKind::k_viewer:
+            if (record.payload.size() != k_viewer_payload_bytes) break;
+            m_viewer_events.push_back(ViewerEntry{record.time, viewerFromPayload(record.payload)});
+            break;
+        case RecordKind::k_message: {
+            std::optional<MessageType> const type = typeOf(record.payload);
+            if (!type) break;
+            if (isConvergentMessage(*type)) {
+                m_convergent[*type].push_back(MessageEntry{record.time, index});
+            } else {
+                m_one_shots.push_back(MessageEntry{record.time, index});
+            }
+            break;
+        }
+        case RecordKind::k_input_key:
+        case RecordKind::k_input_delta:
+        case RecordKind::k_own_controls:
+            break;
+    }
 }
 
 std::shared_ptr<std::vector<WorldState> const> ReplayReader::segmentWorlds(std::size_t segment) {
     auto const cached =
         std::find_if(m_cache.begin(), m_cache.end(),
                      [segment](CachedSegment const& c) { return c.segment == segment; });
+    std::vector<std::size_t> const& records = m_segments[segment];
     if (cached != m_cache.end()) {
-        CachedSegment hit = *cached;
+        CachedSegment hit = std::move(*cached);
         m_cache.erase(cached);
-        m_cache.push_back(hit);
-        return hit.worlds;
+        for (std::size_t i = hit.worlds->size(); i < records.size(); ++i) {
+            std::optional<std::vector<std::byte>> const full =
+                hit.chains.feed(m_replay.records[records[i]]);
+            hit.worlds->push_back(deserializeWorldState(*full));
+        }
+        m_cache.push_back(std::move(hit));
+        return m_cache.back().worlds;
     }
-    ChainDecoder chains;
-    auto worlds = std::make_shared<std::vector<WorldState>>();
-    worlds->reserve(m_segments[segment].size());
-    for (std::size_t const record_index : m_segments[segment]) {
+    CachedSegment decoded{segment, ChainDecoder{}, std::make_shared<std::vector<WorldState>>()};
+    decoded.worlds->reserve(records.size());
+    for (std::size_t const record_index : records) {
         std::optional<std::vector<std::byte>> const full =
-            chains.feed(m_replay.records[record_index]);
-        worlds->push_back(deserializeWorldState(*full));
+            decoded.chains.feed(m_replay.records[record_index]);
+        decoded.worlds->push_back(deserializeWorldState(*full));
     }
     if (m_cache.size() >= k_cached_segments) m_cache.erase(m_cache.begin());
-    m_cache.push_back(CachedSegment{segment, worlds});
-    return worlds;
+    m_cache.push_back(std::move(decoded));
+    return m_cache.back().worlds;
 }
 
 WorldState ReplayReader::worldOf(std::size_t index) {
