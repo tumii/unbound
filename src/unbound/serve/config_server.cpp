@@ -144,6 +144,7 @@ p.dim { color:#778; }
 <button data-tab="loadouts">loadouts</button>
 <button data-tab="play">play</button>
 <button data-tab="serve">serve</button>
+<button data-tab="replays">replays</button>
 </nav>
 
 <div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
@@ -204,6 +205,17 @@ default).</p>
 <p class="dim">Runs the dedicated headless server (no window, no local player)
 with the map from the settings tab. Terminate it from the terminal.</p>
 <button class="action" onclick="start('serve')">Run dedicated server</button>
+</div>
+<div class="tab" id="tab-replays">
+<div class="row"><button class="small" onclick="loadReplays()">refresh</button><span class="dim" id="replays-dir" style="margin-left:0.8em"></span></div>
+<table id="replays-table" style="border-collapse:collapse;width:100%;margin:0.6em 0"></table>
+<pre id="replays-info" class="dim">click a replay to preview it.</pre>
+<div id="replay-preview" style="display:none">
+<canvas id="replay-map" width="360" height="360"></canvas>
+<div class="row"><button class="small" id="replay-play" onclick="toggleReplayPlay()">&#9654;</button>
+<input type="range" id="replay-slider" min="0" max="0" step="100" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
+<span id="replay-time">0:00 / 0:00</span></div>
+</div>
 </div>
 
 <button class="action" onclick="save()">Save</button>
@@ -1779,32 +1791,32 @@ function toggleWatch() {
     canvas.style.display = 'none';
   }
 }
-function drawWatchFrame(overview) {
-  const canvas = document.getElementById('play-map');
+function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
+                        terrain = watchTerrain) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (watchTerrain === null) return;
-  const scale = Math.min(canvas.width / watchTerrain.map_w_mm, canvas.height / watchTerrain.map_d_mm);
+  if (terrain === null) return;
+  const scale = Math.min(canvas.width / terrain.map_w_mm, canvas.height / terrain.map_d_mm);
   const ox = canvas.width / 2;
   const oy = canvas.height / 2;
   // World +y is screen UP (north-up), the same flipped convention render/minimap_layout.hpp's
   // overviewToScreen uses -- screen y itself still grows downward, so subtract.
   const toScreen = (x_mm, y_mm) => [ox + x_mm * scale, oy - y_mm * scale];
-  const cols = watchTerrain.cols, rows = watchTerrain.rows;
-  const cellW = watchTerrain.map_w_mm / cols, cellH = watchTerrain.map_d_mm / rows;
+  const cols = terrain.cols, rows = terrain.rows;
+  const cellW = terrain.map_w_mm / cols, cellH = terrain.map_d_mm / rows;
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const shade = parseInt(watchTerrain.shade_hex.substr((row * cols + col) * 2, 2), 16);
+      const shade = parseInt(terrain.shade_hex.substr((row * cols + col) * 2, 2), 16);
       const v = 40 + 180 * shade / 255;
       ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + Math.round(v * 0.9) + ')';
-      const [sx, sy] = toScreen(-watchTerrain.map_w_mm / 2 + col * cellW,
-                                -watchTerrain.map_d_mm / 2 + row * cellH);
+      const [sx, sy] = toScreen(-terrain.map_w_mm / 2 + col * cellW,
+                                -terrain.map_d_mm / 2 + row * cellH);
       ctx.fillRect(sx, sy, cellW * scale, cellH * scale);
     }
   }
   ctx.strokeStyle = '#dcdcdc';
-  const [bx0, by0] = toScreen(-watchTerrain.map_w_mm / 2, -watchTerrain.map_d_mm / 2);
-  ctx.strokeRect(bx0, by0, watchTerrain.map_w_mm * scale, watchTerrain.map_d_mm * scale);
+  const [bx0, by0] = toScreen(-terrain.map_w_mm / 2, -terrain.map_d_mm / 2);
+  ctx.strokeRect(bx0, by0, terrain.map_w_mm * scale, terrain.map_d_mm * scale);
   if (overview === null) return;
   for (const b of overview.blasts) {
     const alpha = 1 - b.age_ns / 350e6;
@@ -1910,6 +1922,148 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
+// The replays tab (PLAN-replay-browser): the recorded files of the replays directory, a Watch
+// button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
+// one preview request is in flight; a slider move during it is requested when it returns.
+let replayFile = null;
+let replayTerrain = null;
+let replayInFlight = false;
+let replayPending = false;
+let replayTimer = null;
+function formatReplayMs(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function formatReplayBytes(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' kB';
+  return bytes + ' B';
+}
+function replayCell(row, text) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  td.style.padding = '0.2em 0.5em';
+  row.appendChild(td);
+  return td;
+}
+async function loadReplays() {
+  const r = await (await fetch('/replays')).json();
+  document.getElementById('replays-dir').textContent = r.dir;
+  const table = document.getElementById('replays-table');
+  table.innerHTML = '';
+  if (r.replays.length === 0) {
+    document.getElementById('replays-info').textContent = 'no replays in ' + r.dir;
+    return;
+  }
+  const head = document.createElement('tr');
+  for (const title of ['map', 'role', 'fidelity', 'date', 'duration', 'size', '']) {
+    replayCell(head, title).style.color = '#8fd6a0';
+  }
+  table.appendChild(head);
+  for (const rep of r.replays) {
+    const row = document.createElement('tr');
+    row.style.cursor = 'pointer';
+    if (!rep.ok) {
+      const td = replayCell(row, rep.file + ' -- broken: ' + rep.error);
+      td.colSpan = 7;
+      td.style.color = '#ff4d4d';
+      table.appendChild(row);
+      continue;
+    }
+    row.title = rep.file;
+    replayCell(row, rep.map);
+    replayCell(row, rep.role);
+    replayCell(row, rep.fidelity);
+    replayCell(row, new Date(rep.started_unix_s * 1000).toLocaleString());
+    replayCell(row, formatReplayMs(rep.duration_s * 1000) + (rep.truncated ? ' (cut)' : ''));
+    replayCell(row, formatReplayBytes(rep.bytes));
+    const watch = document.createElement('button');
+    watch.className = 'small';
+    watch.textContent = 'Watch';
+    watch.onclick = (event) => { event.stopPropagation(); start('replay ' + rep.file); };
+    replayCell(row, '').appendChild(watch);
+    row.onclick = () => previewReplay(rep.file);
+    table.appendChild(row);
+  }
+}
+async function previewReplay(file) {
+  stopReplayPlay();
+  replayFile = file;
+  replayTerrain = null;
+  const info = document.getElementById('replays-info');
+  info.textContent = 'loading ' + file + ' ...';
+  const tr = await (await fetch('/replay_terrain', { method: 'POST', body: file })).json();
+  if (file !== replayFile) return;
+  if (!tr.ok) {
+    info.textContent = tr.error;
+    document.getElementById('replay-preview').style.display = 'none';
+    replayFile = null;
+    return;
+  }
+  info.textContent = file;
+  replayTerrain = tr;
+  const slider = document.getElementById('replay-slider');
+  slider.max = 0;
+  slider.value = 0;
+  document.getElementById('replay-preview').style.display = 'block';
+  requestReplayFrame();
+}
+function requestReplayFrame() {
+  if (replayFile === null) return;
+  if (replayInFlight) {
+    replayPending = true;
+    return;
+  }
+  fetchReplayFrame();
+}
+async function fetchReplayFrame() {
+  replayInFlight = true;
+  replayPending = false;
+  const file = replayFile;
+  const slider = document.getElementById('replay-slider');
+  try {
+    const body = file + ' ' + slider.value;
+    const r = await (await fetch('/replay_overview', { method: 'POST', body: body })).json();
+    if (file === replayFile) {
+      if (!r.ok) {
+        document.getElementById('replays-info').textContent = r.error;
+        stopReplayPlay();
+      } else {
+        slider.max = r.duration_ms;
+        document.getElementById('replay-time').textContent =
+          formatReplayMs(r.position_ms) + ' / ' + formatReplayMs(r.duration_ms);
+        drawWatchFrame(r, document.getElementById('replay-map'), replayTerrain);
+      }
+    }
+  } finally {
+    replayInFlight = false;
+  }
+  if (replayPending && replayFile !== null) fetchReplayFrame();
+}
+function stopReplayPlay() {
+  if (replayTimer !== null) clearInterval(replayTimer);
+  replayTimer = null;
+  document.getElementById('replay-play').innerHTML = '&#9654;';
+}
+function toggleReplayPlay() {
+  if (replayTimer !== null || replayFile === null) {
+    stopReplayPlay();
+    return;
+  }
+  const slider = document.getElementById('replay-slider');
+  if (Number(slider.value) >= Number(slider.max)) slider.value = 0;
+  document.getElementById('replay-play').innerHTML = '&#9208;';
+  replayTimer = setInterval(() => {
+    const next = Number(slider.value) + 100;
+    if (next >= Number(slider.max)) {
+      slider.value = slider.max;
+      stopReplayPlay();
+    } else {
+      slider.value = next;
+    }
+    requestReplayFrame();
+  }, 100);
+}
 async function quitPanel() {
   await fetch('/start', { method: 'POST', body: 'quit' });
   document.body.innerHTML = '<h1>panel closed.</h1>';
@@ -1920,6 +2074,7 @@ for (const button of document.querySelectorAll('nav button')) {
     for (const t of document.querySelectorAll('.tab')) t.classList.remove('active');
     button.classList.add('active');
     document.getElementById('tab-' + button.dataset.tab).classList.add('active');
+    if (button.dataset.tab === 'replays') loadReplays();
   };
 }
 document.querySelector('nav button').click();
