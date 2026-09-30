@@ -80,7 +80,7 @@ cc_library(
 )
 
 # One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
-# flush) and ring save.
+# flush), ring save and the in-memory live buffer (PLAN-live-spooling).
 cc_library(
     name = "recording_session",
     srcs = ["recording_session.cpp"],
@@ -89,6 +89,7 @@ cc_library(
     deps = [
         ":codec",
         ":format",
+        ":playback",
         ":recorder",
         ":ring",
         "//src/unbound/physics:types",
