@@ -14,6 +14,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -208,9 +209,16 @@ struct FrameScene {
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
     /// no emissive term, so every effect looks exactly as before PLAN-add-glow.
     int glow_percent = 100;
-    bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
+    /// Whether `camera_override` is set: the HUD gates that hide the crosshair, the attach
+    /// indicator and the FOV wedge read it. The shell sets both together.
+    bool fly_active = false;
+    /// The free camera this frame (the player's F5 fly, a spectator's free fly, top view or
+    /// fly-to; PLAN-spectator-cameras). When set and the frame is playing (not map select), the 3D
+    /// backend draws through a perspective camera at this pose with this frame's FOV, ahead of any
+    /// follow or view-mode camera; the 2D backend ignores it.
+    std::optional<CameraPose> camera_override;
     bool debug_overlay = true;       // F3 / 2D debug-vector gate
-    bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
+    bool allow_camera_input = true;  // false while the modal menu owns input
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
     /// \brief Horizontal FOV target in degrees (render/fov.hpp) for every perspective camera this
@@ -386,6 +394,19 @@ class Renderer {
     /// \detail nullopt only when the pick can't be resolved at all (never, in practice -- both
     ///   backends fall back to a clamped point).
     [[nodiscard]] virtual std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) = 0;
+
+    /// \brief The world ray under pixel (x, y) (top-left origin, y down) through last frame's
+    ///   active camera (render3d::screenRay); nullopt on a backend without 3D cameras (2D).
+    /// \detail Before the first drawn frame the 3D backend answers through its seeded chase
+    ///   camera.
+    [[nodiscard]] virtual std::optional<Ray3d> cursorRay(float x, float y) const = 0;
+
+    /// \brief The factor the mouse wheel has scaled every third-person rig distance by
+    ///   (`FrameScene::third_person_rig`'s `distance_mm` is drawn at `distance_mm` times this);
+    ///   1 on a backend without 3D cameras (2D), and before any wheel notch.
+    /// \detail Lets the shell compute the exact pose the third-person follow camera will take
+    ///   (PLAN-spectator-cameras' fly-to destination).
+    [[nodiscard]] virtual double thirdPersonDistanceScale() const = 0;
 
     /// \brief The free-fly debug camera's own position (world mm), last frame's -- so the shell
     ///   can publish the sound listener from it while a bodiless spectator is free-flying.
