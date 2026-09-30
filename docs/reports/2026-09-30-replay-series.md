@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D22, O2
+Next: D24, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -27,6 +27,8 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D19. drop rescale: the orchestrator judged the rescale pictures itself instead of an art critic (parameter change to an already-critiqued map).
 - D20. loadout-deployable-category: the orchestrator checked the loadout-menu pictures itself (one new menu row, no new art).
 - D21. laser-beam-glow: rule for the fist-clip fix — the wrist beam must never enter the hand sphere for any suit, carrier and pitch -45..45 while the laser is shown; the coder moved the box on top of the fist to meet it.
+- D22. laser-beam-glow: the fist-clearance promise covers only the pointed laser arm and targets at least 0.5 m from the eye (margin r/10); mid-switch, mid-swing and near targets make no promise.
+- D23. laser-beam-glow: the wrist box on top of the fist is accepted against the plan's "on the forearm" (the critic's should-fix); the mount is left to the developer's playtest (PLAYTEST 915).
 
 ## Open points for the developer (O)
 
@@ -162,6 +164,17 @@ The marker is a 30×30×20 cm box with a 5 cm emitter ball, no barrel; the beam 
 - PLAYTEST: touched: §FP steps 912-914.
 - KEYS: unchanged: no bindings.
 - MAP: unchanged: no header added, moved or deleted (`deployableShieldShellBox` lives in the existing `render/entity_effects.hpp`).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-laser-beam-glow (attended)
+Wrist and turret beams glow and start on their emitters; the wrist box moved on top of the fist so the beam no longer runs through it. One fix round (D21), one contract-only round (D22), main merged into the branch for the expected test-file conflict; reviewer and art critic mergeable, the turret core washing out to white filed. MERGED `abb8ae7`, 278/278 + smoke, unused_deps clean (523), kernel hash unchanged.
+- STATUS: touched: the trajectory/marker bullet (box on the fist) and the new "Beam glow" bullet next to "Wrist laser".
+- ISSUES: touched: new "Laser-beam-glow leftovers".
+- PLAYTEST: touched: §FQ steps 915-918.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added, moved or deleted (five modified).
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.
