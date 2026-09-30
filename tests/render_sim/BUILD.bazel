@@ -18,3 +18,25 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-death-debris smoke: a DebrisField fed by a real stepWorld explosive kill.
+cc_test(
+    name = "debris_step_world_test",
+    srcs = ["debris_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:debris",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
