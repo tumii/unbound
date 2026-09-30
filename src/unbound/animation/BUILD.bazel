@@ -512,6 +512,42 @@ cc_test(
     ],
 )
 
+# PLAN-movable-rig: the motion relations of the changed pose functions, and the stepWorld smoke of
+# a switch and a throw under the zero and a non-zero motion.
+cc_test(
+    name = "motion_relations_test",
+    size = "medium",
+    srcs = ["motion_relations_test.cc"],
+    deps = [
+        ":arm_rig",
+        ":body",
+        ":body_motion",
+        ":carrier_arm",
+        ":handover",
+        ":human_arm",
+        ":pose",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-skeleton-joint-tree: bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
 # stepWorld smoke of a weapon switch and one shot per suit.
 cc_test(

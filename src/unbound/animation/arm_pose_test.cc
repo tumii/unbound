@@ -313,14 +313,14 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
 
 // --- armPose ---
 
-// armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
-// for every default-constructed test state).
 // The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
 // blendArmJoints read in place of the aim since PLAN-movable-rig.
 BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
     return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
 }
 
+// armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
+// for every default-constructed test state).
 Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {
     PlayerState state;
     state.suit_type = suit;
