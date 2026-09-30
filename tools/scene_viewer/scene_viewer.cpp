@@ -17,6 +17,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/hud_state.hpp"
@@ -786,6 +787,15 @@ int main(int argc, char** argv) {
                                       overlays.agent_beams.end());
             scene.grapple_aim = overlays.grapple_aim;
         }
+        scene.ballistic_tilts =
+            unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
+        std::optional<std::uint64_t> const crosshair_owner =
+            scene.follow_active
+                ? (scene.follow_first_person ? std::optional{scene.follow_state.agent_id}
+                                             : std::nullopt)
+                : (scene.ego_has_body ? std::optional{scene.ego.agent_id} : std::nullopt);
+        scene.crosshair_launch_elevation_rad =
+            unbound::app::crosshairLaunchElevation(scene.ballistic_tilts, crosshair_owner);
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;
