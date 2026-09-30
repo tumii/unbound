@@ -777,3 +777,10 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 916. **Third person, light suit, V held.** Correct: the beam starts at the box on the fist; the box is visibly smaller than the hand and does not meet the stowed sword. Wrong: the box overlaps the sword.
 917. **Marker turret beam.** Place a marker turret with enemy bots around, `glow_percent = 100`. Correct: its beam glows and keeps its team colour. Wrong (critic expects this): the core reads white with only a thin coloured fringe.
 918. **Glow off.** `glow_percent = 0`: every beam is visible, with no halo.
+
+## FR. Side-arm models (PLAN-sidearm-models merged 2026-09-30 `76c398d`; class target, grip floor, thumper exception, ball-launcher cone, muzzle points and a light-suit smoke tested; photographed in `/tmp/unbound_sv/sidearm/`, `sidearm2/`)
+
+919. **Pistol and ball launcher in the fist.** Each suit, pistol then ball launcher in the side-arm slot, first person 720p and third person. Correct: the pistol reads as a gun in the fist with the fist under it; the ball launcher is a short cone with a muzzle just smaller than its ball. Wrong: hand through the gun, gun through the chest at level aim. Over-corrected: the gun hides the crosshair area (critic: the light suit's cone comes close at 720p). Also: does the cone read as a launcher or as a megaphone?
+920. **Shotgun and thumper at rest.** Hold melee with shotgun or thumper in the side-arm slot, third person, all suits. Correct: the side arm rests on the forearm without cutting into the body. Tell me whether the 130 mm thumper next to a 156 mm pistol looks odd (coder's open question).
+921. **Ball launcher as the arm weapon**, chase camera, light and medium. Correct: the stowed cone does not hide the suit's silhouette. Wrong (critic expects this): a traffic cone behind the head.
+922. **Fire each side arm.** Correct: rounds leave from the muzzle as before.
