@@ -902,6 +902,7 @@ cc_test(
     srcs = ["bounds_grid_mesh_test.cc"],
     deps = [
         ":bounds_grid_mesh",
+        ":bounds_grid_tuning",
         "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

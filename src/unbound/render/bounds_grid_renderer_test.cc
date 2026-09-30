@@ -1,5 +1,8 @@
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 
+#include <cmath>
+#include <numbers>
+
 #include "gtest/gtest.h"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 
@@ -57,6 +60,35 @@ TEST(MakeBoundsGridFragUniformsTest, PacksTheCameraPosition) {
     EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -5000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 6000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[3], 0.0f);
+}
+
+TEST(MakeBoundsGridFragUniformsTest, RectangleShapeIsZeroCentreRadiusAndTheStyleSpacing) {
+    BoundsStyle style;
+    style.grid_spacing_mm = 1500.0;
+    BoundsGridFragUniforms const u =
+        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f,
+                                   PlayBoundsMm{-1000.0, 1000.0, -2000.0, 2000.0});
+    EXPECT_FLOAT_EQ(u.shape[0], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[1], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[2], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[3], 1500.0f);
+}
+
+TEST(MakeBoundsGridFragUniformsTest, CircleCopiesCentreAndRadiusAndClosesTheRingInWholeCells) {
+    for (double r : {3000.0, 47123.0, 99750.0}) {
+        for (double spacing : {1000.0, 1700.0}) {
+            BoundsStyle style;
+            style.grid_spacing_mm = spacing;
+            BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(
+                0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f, circleBounds(1200.0, -3400.0, r));
+            EXPECT_FLOAT_EQ(u.shape[0], 1200.0f);
+            EXPECT_FLOAT_EQ(u.shape[1], -3400.0f);
+            EXPECT_FLOAT_EQ(u.shape[2], static_cast<float>(r));
+            double const cells = 2.0 * std::numbers::pi * r / u.shape[3];
+            EXPECT_NEAR(cells, std::round(cells), 1e-3) << r << " " << spacing;
+            EXPECT_LE(std::abs(u.shape[3] - spacing), spacing / 2.0) << r << " " << spacing;
+        }
+    }
 }
 
 }  // namespace
