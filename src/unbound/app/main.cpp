@@ -4395,6 +4395,7 @@ int main(int argc, char** argv) {
         scene.suit_model = unbound::render::suitModelFromToken(config.suit_model)
                                .value_or(unbound::render::SuitModel::k_body);
         scene.body_motion = config.body_motion != "off";
+        scene.death_debris = config.death_debris != "off";
         scene.glow_percent = config.glow_percent;
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
