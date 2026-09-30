@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D16, O5
+Next: D18, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -33,6 +33,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D13. human-hands fix round 1 (functional, from the art critic, no blockers): the open steadying hand reaches past the muzzle and its thumb sticks out sideways, against the plan's "palm flat under the fore-end"; and the heavy's elbow flares to shoulder height for ~50 ms while unequipping the disc launcher M at 45 degrees up (D10 frames; main keeps it low). Sent to the coder before merge rather than filed, because the plan covers both.
 - D14. steep-aim-standoff (orchestrator, within D9): the art critic found the heavy's left steadying hand dropping off the chaingun M at +60 only (on at +30 and +89); treated as the same accepted "weapon out of hand" degradation, recorded in ISSUES, and PLAN-body-motion criterion 12 extended to the steadying hand, instead of a fix round.
 - D15. Developer's decisions on O4 (2026-09-30, all four recommended options): (1) the torso leans toward the look both ways, shares searched; (2) the steady check, reload clamp and laser W from the posed shoulder; (3) the left steadying hand may let go beyond measured, pinned ranges, criterion 12's left half narrowed, right half stays blocking; (4) the gun roll below -87 in physics is a separate later fix; (5) side view with the target behind is out of criterion 12, the reach test sets view_yaw. Written into PLAN-body-motion as a decision block by the orchestrator on the developer's word.
+- D16. body-motion (orchestrator, within D15): the smallest-share search gave a downward torso share of 0 (no lean looking down), contradicting the developer's "lean toward the look both ways"; the orchestrator's own wording "smallest shares win" was the cause. Down share set to 30/90 (the probe's start, passes every promise, keeps the heavy's steadying hand far longer); up share stays 12/90 (smallest passing).
+- D17. body-motion (orchestrator): criterion 12 applies with body motion on; `body_motion = off` reproduces today's upright body by design (criterion 7), whose right-hand misses (light side-arm thumper from +53, up to 35.4 mm; heavy chaingun M +80..+83, 0.4 mm) go to ISSUES.
 
 ## Open points (O)
 
