@@ -569,10 +569,10 @@ cc_test(
     deps = [
         ":api",
         ":entity_effects",
+        ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/pose:human_arm",
-        ":visuals",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "@googletest//:gtest",
