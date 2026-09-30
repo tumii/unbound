@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D25, O2
+Next: D26, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -30,6 +30,7 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D22. laser-beam-glow: the fist-clearance promise covers only the pointed laser arm and targets at least 0.5 m from the eye (margin r/10); mid-switch, mid-swing and near targets make no promise.
 - D23. laser-beam-glow: the wrist box on top of the fist is accepted against the plan's "on the forearm" (the critic's should-fix); the mount is left to the developer's playtest (PLAYTEST 915).
 - D24. sidearm-models: the orchestrator judged the critic's follow-up batch (rest pose with melee current, front views) itself instead of resuming the critic; no clipping seen.
+- D25. laser-ballistic-aim: merged after the contract-only round without a second reviewer_high pass (headers, includes and tests only; reviewer_high had found no defect).
 
 ## Open points for the developer (O)
 
@@ -187,6 +188,17 @@ Side arms are 6/5 larger (the thumper keeps 130 mm, documented exception) and th
 - PLAYTEST: touched: §FR steps 919-922.
 - KEYS: unchanged: no bindings.
 - MAP: unchanged: no header added, moved or deleted (five modified).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-laser-ballistic-aim (attended, High pair)
+The heavy's large-carrier gravity weapons now solve their elevation onto the laser mark (low arc; nearest arc when out of reach); a laser on the sky fires as before. reviewer_high found no defect; one contract-only round (admitted-loadout wording, a real bound on the agent-entry test, a test fixture that had made every loadout over capacity), merged without a second pass (D25). MERGED `d9f38ea`, 279/279 + smoke, unused_deps clean (524), kernel hash unchanged.
+- STATUS: touched: new "Laser ballistic aim" paragraph before "Running-target prediction".
+- ISSUES: touched: new "Laser-ballistic-aim leftovers".
+- PLAYTEST: touched: §FS steps 923-930.
+- KEYS: unchanged: no bindings.
+- MAP: touched: physics `ballistic_aim.hpp` added, `laser_ray.hpp` entry extended.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.
