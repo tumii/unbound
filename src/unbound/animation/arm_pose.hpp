@@ -249,7 +249,8 @@ struct FlagReach {
 ///   Clearance: with `|σ| = 1` the leg `W1 -> W2` runs at exactly `R_c` to the side, `100 mm`
 ///   (`k_flag_swing_clearance_mm`) outside `radius + k_flag_pole_radius_mm` horizontally. The
 ///   chord `W2 -> G1` clears `radius + k_flag_pole_radius_mm` for a level aim on every suit
-///   (criterion 8: the carry grip is behind the back, measured margins >= 23 mm); for a pitched aim
+///   (criterion 8: the carry grip is behind the back; smallest measured margin 6.3 mm, on the
+///   heavy, with the PLAN-human-proportions bodies); for a pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
 [[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
@@ -387,10 +388,14 @@ struct FlagReach {
 ///     reaches the release point as `p` reaches 1.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm (`throwOrigin` is `eye` plus `firingOffset(suit, k_throw)`
-///     turned rigidly with the aim, so by the triangle inequality `|throwOrigin - R| <= |eye - R| +
-///     |firingOffset(suit, k_throw)|`: about 214 + 405 = 619 mm on the light, 316 + 334 = 650 mm on
-///     the medium and 429 + 335 = 764 mm on the heavy, under `l1 + l2 + l3` (800 mm) for every
-///     aim); at level aim it equals
+///     turned rigidly with the aim, whose pitch turns it about the heading's `right`, which the
+///     body frame shares; so with `o = firingOffset(suit, k_throw)` and `r = R - eye` in the body
+///     frame, the `right` components differ by `k_arm_release_offset.right` (229 mm) at every aim
+///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(229^2
+///     + (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(229^2 +
+///     (346 + 214)^2) = 605 mm on the light, sqrt(229^2 + (277 + 283)^2) = 605 mm on the medium
+///     and sqrt(229^2 + (187 + 377)^2) = 609 mm on the heavy (PLAN-human-proportions bodies),
+///     under `l1 + l2 + l3` (800 mm) for every aim); at level aim it equals
 ///     `FK(k_release_level)` within 0.5 mm per joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
 ///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30
